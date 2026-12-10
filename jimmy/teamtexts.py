@@ -130,7 +130,7 @@ def gate(j: "Jimmy", p: Person, body: str, *, kind: str, car_ids: list, step_ids
 def with_link(j: "Jimmy", p: Person, body: str) -> str:
     """One-off texts about something off track also carry the person's page link."""
     from . import todo
-    if not j.cfg.team_batching or j._in_reply_to == p.name or "/me/" in body:
+    if not j.cfg.team_batching or j._in_reply_to == p.name or "/t/" in body:
         return body
     if p.kind == "vendor" and not j.cfg.vendor_pages:
         return body

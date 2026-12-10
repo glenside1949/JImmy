@@ -17,10 +17,10 @@ def test_parse_hours():
 def test_links_are_private(make):
     j = make(team_batching=True)
     link = todo.page_link(j.cfg, "Sam Manager")
-    key, sig = link.split("/me/")[1].split("?sig=")
-    assert todo.check(j.cfg, key, sig) == "Sam Manager"
-    assert todo.check(j.cfg, key, "0" * 32) is None
-    assert todo.check(j.cfg, todo.person_key("Ben Catanese"), sig) is None
+    c = link.split("/t/")[1]
+    names = ["Ben Catanese", "Sam Manager"]
+    assert len(c) == 20 and todo.lookup(j.cfg, c, None, names) == "Sam Manager"
+    assert todo.lookup(j.cfg, "A" * 20, None, names) is None
 
 
 def test_estimate_waits_for_round_then_page_approval(make, clock):
@@ -32,12 +32,12 @@ def test_estimate_waits_for_round_then_page_approval(make, clock):
     clock.set(2026, 12, 14, 10)
     j.run()
     sam = [b for b in texts_to(j, "0203") if "OFF TRACK" not in b and "Target Run Date" not in b]
-    assert len(sam) == 1 and "/me/" in sam[0] and "1 estimate to approve" in sam[0]
+    assert len(sam) == 1 and "/t/" in sam[0] and "1 estimate to approve" in sam[0]
     snap = j.k.snapshot()
     p = snap.person("Sam Manager")
     tasks = [t for t in todo.team_tasks(j, snap, p) if t.group == "Approve"]
     assert len(tasks) == 1 and tasks[0].photos and tasks[0].files
-    html = todo.render(j, snap, p, "k", "s")
+    html = todo.render(j, snap, p, "/t/x")
     assert "Approve" in html and "$640" in html
     msg = todo.act(j, p, tasks[0].id, "y", {}, {})
     assert "approved" in msg.lower()
@@ -87,7 +87,7 @@ def test_vendor_page_estimate_upload(make, clock):
     assert s.before_photos == 2 and s.estimate_status in ("Pending approval", "Second quote requested", "Approved")
     assert j.db.estimates(step_id=sid)[0]["file_key"].endswith(".pdf")
     # morning vendor text is just the link
-    assert all("/me/" in b or "late" in b.lower() for b in texts_to(j, "0101"))
+    assert all("/t/" in b or "late" in b.lower() for b in texts_to(j, "0101"))
 
 
 def test_parts_ordered_from_page(make, clock):
@@ -114,10 +114,8 @@ def test_link_is_stable_until_rotated(make, clock):
     todo.rotate(j.db, "Sam Manager")
     b = todo.page_link(j.cfg, "Sam Manager", j.db)
     assert b != a
-    key, sig = a.split("/me/")[1].split("?sig=")
-    assert todo.check(j.cfg, key, sig, j.db) is None
-    key, sig = b.split("/me/")[1].split("?sig=")
-    assert todo.check(j.cfg, key, sig, j.db) == "Sam Manager"
+    assert todo.lookup(j.cfg, a.split("/t/")[1], j.db, ["Sam Manager"]) is None
+    assert todo.lookup(j.cfg, b.split("/t/")[1], j.db, ["Sam Manager"]) == "Sam Manager"
 
 
 def test_page_routes(tmp_path, monkeypatch):
@@ -131,13 +129,17 @@ def test_page_routes(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     c = TestClient(appmod.app)
     link = todo.page_link(appmod.jimmy.cfg, "Sample Body Shop", appmod.jimmy.db)
-    path = link.split("8000", 1)[1] if "8000" in link else "/" + link.split("/", 3)[3]
+    path = "/t/" + link.split("/t/")[1]
     r = c.get(path)
     assert r.status_code == 200 and "today's list" in r.text
-    assert c.get(path[:-4] + "0000").status_code == 403
+    assert c.get("/t/AAAAAAAAAAAAAAAAAAAA").status_code == 404
+    from jimmy import board
+    bpath = "/t/" + board.link(appmod.jimmy).split("/t/")[1]
+    assert "Recon vs Target Run Date" in c.get(bpath).text and "Inventory map" in c.get(bpath + "/map").text
+    assert c.get(path + "/map").status_code == 404
     r = c.post("/admin/rotate-link", json={"name": "Sample Body Shop"}, headers={"x-admin-token": "secret"})
     assert r.status_code == 200
-    assert c.get(path).status_code == 403
+    assert c.get(path).status_code == 404
 
 
 def test_analysis_tables_follow_kintone(make, clock):
@@ -167,8 +169,7 @@ def test_recon_board(make, clock):
     j.run()
     html = board.render(j, j.k.snapshot())
     assert "off track" in html and "4821" in html and "no run date" in html
-    key, sig = board.link(j).split("sig=")[0], board.link(j).split("sig=")[1]
-    assert todo.check(j.cfg, todo.person_key(board.BOARD), sig, j.db) == board.BOARD
+    assert "/t/" in board.link(j)
 
 
 def test_gps_on_tap_and_map(make, clock):
@@ -184,7 +185,7 @@ def test_gps_on_tap_and_map(make, clock):
     dan = snap.person("Dan Driver")
     jobs = [t for t in todo.team_tasks(j, snap, dan) if t.id.startswith("job:")]
     assert jobs
-    html = todo.render(j, snap, dan, "k", "s")
+    html = todo.render(j, snap, dan, "/t/x")
     assert "data-gps=1" in html and "geolocation" in html
     job = next(t for t in jobs if "Sample Mechanic to" in t.detail)
     # staff taps (here Dee marking a detail done from the main shop) log GPS but never move a car

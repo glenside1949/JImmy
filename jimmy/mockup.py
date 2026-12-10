@@ -151,10 +151,9 @@ def build(out_dir: str) -> list[pathlib.Path]:
     files = []
     for name, fname in (("Joey", "staff-manager-page"), (V_BODY, "vendor-page"),
                         ("Dan Driver", "staff-driver-page")):
-        key = todo.person_key(name)
-        sig = todo.sign(cfg, name, db)
-        html = todo.render(j, snap, snap.person(name), key, sig)
-        html = re.sub(rf"/me/{re.escape(key)}/photo/(\d+)\?sig={sig}", lambda m: pics[int(m.group(1))], html)
+        base = f"/t/{todo.code(cfg, name, db)}"
+        html = todo.render(j, snap, snap.person(name), base)
+        html = re.sub(rf"{re.escape(base)}/photo/(\d+)", lambda m: pics[int(m.group(1))], html)
         f = out / f"{fname}.html"
         f.write_text(html)
         files.append(f)

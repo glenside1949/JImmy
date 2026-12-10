@@ -1,6 +1,6 @@
 """Recon dashboard: every car against its Target Run Date (Marc, Dec 10:
 "Any car off track will be tracked in the dashboard"). Private link for the
-partners and managers: /board?sig=... (same signing as the to-do pages)."""
+partners and managers: /t/<board code> (same kind of link as the to-do pages)."""
 from __future__ import annotations
 
 from collections import Counter
@@ -18,7 +18,7 @@ BOARD = "__board__"
 
 
 def link(j: "Jimmy") -> str:
-    return f"{j.cfg.public_base_url.rstrip('/')}/board?sig={todo.sign(j.cfg, BOARD, j.db)}"
+    return todo.page_link(j.cfg, BOARD, j.db)
 
 
 def render(j: "Jimmy", snap: Snapshot) -> str:
@@ -48,8 +48,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header><h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
-            f"<a style='color:#fff' href='{escape(j.cfg.public_base_url.rstrip('/'))}/map?sig="
-            f"{todo.sign(j.cfg, BOARD, j.db)}'>inventory map</a></div></header><main>"
+            f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a></div></header><main>"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
             f"</div><h3>Off track</h3>"

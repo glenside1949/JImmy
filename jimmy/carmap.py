@@ -10,7 +10,7 @@ Each car is placed by, in order:
 
 The page uses Leaflet with OpenStreetMap tiles, loaded by the viewer's browser.
 If the map library can't load, it falls back to a plain plotted view.
-Private link, signed like the recon board: /map?sig=...
+Private link: the recon board's link + /map
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 def link(j: "Jimmy") -> str:
-    return f"{j.cfg.public_base_url.rstrip('/')}/map?sig={todo.sign(j.cfg, board.BOARD, j.db)}"
+    return board.link(j) + "/map"
 
 
 def locations(j: "Jimmy") -> list[dict]:

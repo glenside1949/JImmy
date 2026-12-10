@@ -2,7 +2,7 @@
 
 1. In Render, click **New**, then **Blueprint**, and pick the `jimmy` repo. Render reads `render.yaml` and creates five things: the web service, the hourly job, the nightly backup job, the Postgres database, and a settings group named `jimmy-settings`.
 2. Render then asks for every value marked "sync: false". Fill in the ones you have now and leave the rest blank, since Jimmy starts on sample data (`JIMMY_FAKE=1`) and sends nothing. You can add the others later under **Environment Groups**, then `jimmy-settings`.
-3. Once the web service is live, copy its address (for example `https://jimmy-web.onrender.com`) into `JIMMY_PUBLIC_URL`.
+3. Give Jimmy his own address. In the web service, go to **Settings**, then **Custom Domains**, and add `jimmy.glensideauto.com`. Render shows a CNAME record (pointing to something like `jimmy-web.onrender.com`). Ask your web guy to add that CNAME at glensideauto.com's DNS. Render issues the HTTPS certificate on its own. Then set `JIMMY_PUBLIC_URL` to `https://jimmy.glensideauto.com`. Everyone's page link then looks like `https://jimmy.glensideauto.com/t/<code>`, which matches the Twilio samples.
 4. Once Kintone, Twilio and the Claude key are all in, set `JIMMY_FAKE` to `0`. `JIMMY_TEST_MODE` stays `true` until the pilot, so every text and email goes only to you.
 
 Render fills these in automatically, so leave them alone: `DATABASE_URL`, `JIMMY_ADMIN_TOKEN`, `JIMMY_INBOUND_EMAIL_SECRET`, `JIMMY_LINK_SECRET`.
@@ -12,7 +12,7 @@ Render fills these in automatically, so leave them alone: `DATABASE_URL`, `JIMMY
 | JIMMY_TEST_PHONE, JIMMY_ALERT_PHONE | Your cell, e.g. +12155551234 | You |
 | JIMMY_TEST_EMAIL, JIMMY_ALERT_EMAIL | Your email | You |
 | JIMMY_EMAIL_FROM | jimmy@glensideauto.com | The new jimmy@ account |
-| JIMMY_PUBLIC_URL | The web service's address | Render, after the first deploy |
+| JIMMY_PUBLIC_URL | `https://jimmy.glensideauto.com` | Custom domain (step 3) |
 | JIMMY_DEPARTMENTS | `Parts=Joey <last name>;Detail=<Detail manager>`, spelled exactly as on the Team tab | You |
 | JIMMY_DISPATCHER | Optional: the one person who gets driver moves. Leave blank to send moves to every Driver. | You |
 | JIMMY_ALLOW_LIST | Leave blank for now. During the pilot, list the pilot phone numbers. | Later |

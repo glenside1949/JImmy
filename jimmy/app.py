@@ -132,30 +132,45 @@ def photo_file(car_id: str, photo_id: int, sig: str = "") -> Response:
     return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
 
 
-# ---- personal to-do pages -----------------------------------------------------------
-def _me(key: str, sig: str):
-    name = todo.check(jimmy.cfg, key, sig, jimmy.db)
-    if not name:
-        raise HTTPException(403)
+# ---- personal to-do pages, recon board and map: https://<jimmy>/t/<code> ----------------
+def _who(c: str):
     snap = jimmy.k.snapshot()
-    p = snap.person(name)
-    if p is None or p.contact_status == "Inactive":
+    names = [p.name for p in snap.team + snap.vendors if p.contact_status != "Inactive"] + [board.BOARD]
+    name = todo.lookup(jimmy.cfg, c, jimmy.db, names)
+    if not name:
         raise HTTPException(404)
-    return snap, p
+    return snap, name
 
 
-@app.get("/me/{key}", response_class=HTMLResponse)
-def my_page(key: str, sig: str = "", msg: str = "") -> str:
-    snap, p = _me(key, sig)
-    return todo.render(jimmy, snap, p, key, sig, msg)
+def _me(c: str):
+    snap, name = _who(c)
+    if name == board.BOARD:
+        raise HTTPException(404)
+    return snap, snap.person(name)
+
+
+@app.get("/t/{c}", response_class=HTMLResponse)
+def my_page(c: str, msg: str = "") -> str:
+    snap, name = _who(c)
+    if name == board.BOARD:
+        return board.render(jimmy, snap)
+    return todo.render(jimmy, snap, snap.person(name), f"/t/{c}", msg)
+
+
+@app.get("/t/{c}/map", response_class=HTMLResponse)
+def inventory_map(c: str) -> str:
+    snap, name = _who(c)
+    if name != board.BOARD:
+        raise HTTPException(404)
+    return carmap.render(jimmy, snap)
 
 
 MAX_UPLOAD = 15 * 1024 * 1024
 
 
-@app.post("/me/{key}/act")
-async def my_action(key: str, req: Request, sig: str = "") -> Response:
-    _, p = _me(key, sig)
+@app.post("/t/{c}/act")
+async def my_action(c: str, req: Request) -> Response:
+    _, p = _me(c)
     form = await req.form()
     fields, files_by = {}, {}
     for k, v in form.multi_items():
@@ -167,12 +182,12 @@ async def my_action(key: str, req: Request, sig: str = "") -> Response:
             fields[k] = str(v)
     msg = todo.act(jimmy, p, fields.get("task", ""), fields.get("action", ""), fields, files_by)
     from urllib.parse import quote
-    return RedirectResponse(f"/me/{key}?sig={sig}&msg={quote(msg[:300])}", status_code=303)
+    return RedirectResponse(f"/t/{c}?msg={quote(msg[:300])}", status_code=303)
 
 
-@app.get("/me/{key}/photo/{photo_id}")
-def my_photo(key: str, photo_id: int, sig: str = "") -> Response:
-    snap, p = _me(key, sig)
+@app.get("/t/{c}/photo/{photo_id}")
+def my_photo(c: str, photo_id: int) -> Response:
+    snap, p = _me(c)
     row = next((x for x in jimmy.db.photos() if x["id"] == photo_id), None)
     found = snap.step(row["step_id"]) if row else None
     if not row or (p.kind == "vendor" and (not found or found[1].vendor != p.name)):
@@ -180,28 +195,14 @@ def my_photo(key: str, photo_id: int, sig: str = "") -> Response:
     return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
 
 
-@app.get("/me/{key}/file/est:{est_id}")
-def my_estimate_file(key: str, est_id: int, sig: str = "") -> Response:
-    _, p = _me(key, sig)
+@app.get("/t/{c}/file/est:{est_id}")
+def my_estimate_file(c: str, est_id: int) -> Response:
+    _, p = _me(c)
     est = next(iter(jimmy.db.estimates(id=[est_id])), None)
     if not est or not est["file_key"] or (p.kind == "vendor" and est["vendor"] != p.name):
         raise HTTPException(404)
     ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
     return Response(jimmy.photo_store.get(est["file_key"]), media_type=ctype)
-
-
-@app.get("/board", response_class=HTMLResponse)
-def recon_board(sig: str = "") -> str:
-    if not todo.check(jimmy.cfg, todo.person_key(board.BOARD), sig, jimmy.db):
-        raise HTTPException(403)
-    return board.render(jimmy, jimmy.k.snapshot())
-
-
-@app.get("/map", response_class=HTMLResponse)
-def inventory_map(sig: str = "") -> str:
-    if not todo.check(jimmy.cfg, todo.person_key(board.BOARD), sig, jimmy.db):
-        raise HTTPException(403)
-    return carmap.render(jimmy, jimmy.k.snapshot())
 
 
 @app.post("/admin/rotate-link")

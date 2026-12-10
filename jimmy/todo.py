@@ -1,7 +1,7 @@
 """Each person's daily to-do page (Marc, Dec 10): "each persons working page
 almost like a daily to do list that gets checked off and disappears".
 
-Every team member and vendor has a private link (/me/<key>?sig=...). The page
+Every team member and vendor has a private link (/t/<code>). The page
 is built fresh from Kintone and Jimmy's database each time it opens, so a task
 disappears as soon as it is done, whether it was done on the page, by text or
 in Kintone. Nobody logs in and nobody needs a Kintone seat: the page posts to
@@ -38,17 +38,6 @@ COVERED_KINDS = {"morning_list", "dept_parts", "dept_detail", "dispatch", "aucti
 
 
 # ---- links -------------------------------------------------------------------
-def person_key(name: str) -> str:
-    return base64.urlsafe_b64encode(name.encode()).decode().rstrip("=")
-
-
-def name_from_key(key: str) -> str:
-    try:
-        return base64.urlsafe_b64decode(key + "=" * (-len(key) % 4)).decode()
-    except Exception:  # noqa: BLE001
-        return ""
-
-
 # A person's link never changes (bookmark it, or add it to the home screen),
 # unless an admin rotates it because it leaked: POST /admin/rotate-link.
 
@@ -66,19 +55,25 @@ def rotate(db: Any, name: str) -> int:
     return v
 
 
-def sign(cfg: Any, name: str, db: Any = None) -> str:
+def code(cfg: Any, name: str, db: Any = None) -> str:
+    """The person's permanent link code: https://<jimmy>/t/<code>. 20 characters,
+    derived from a server secret, so it can't be guessed; changes only when
+    an admin rotates it."""
     v = link_version(db, name)
-    msg = f"me:{name.lower()}" + (f":{v}" if v else "")
-    return hmac.new(cfg.link_secret.encode(), msg.encode(), hashlib.sha256).hexdigest()[:32]
+    msg = f"t:{name.lower()}" + (f":{v}" if v else "")
+    raw = hmac.new(cfg.link_secret.encode(), msg.encode(), hashlib.sha256).digest()[:15]
+    return base64.urlsafe_b64encode(raw).decode()
 
 
-def check(cfg: Any, key: str, sig: str, db: Any = None) -> str | None:
-    name = name_from_key(key)
-    return name if name and hmac.compare_digest(sign(cfg, name, db), sig or "") else None
+def lookup(cfg: Any, c: str, db: Any, names: list[str]) -> str | None:
+    for n in names:
+        if hmac.compare_digest(code(cfg, n, db), c or ""):
+            return n
+    return None
 
 
 def page_link(cfg: Any, name: str, db: Any = None) -> str:
-    return f"{cfg.public_base_url.rstrip('/')}/me/{person_key(name)}?sig={sign(cfg, name, db)}"
+    return f"{cfg.public_base_url.rstrip('/')}/t/{code(cfg, name, db)}"
 
 
 # ---- tasks -------------------------------------------------------------------------
@@ -494,9 +489,9 @@ summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointe
 .counts .u{background:#fdecea;color:#c62828}"""
 
 
-def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str = "") -> str:
+def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") -> str:
+    """base is the page's own path, /t/<code>."""
     tasks = tasks_for(j, snap, p)
-    q = f"?sig={sig}"
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
             f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}</style></head><body>"
@@ -526,14 +521,14 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str
             if t.photos:
                 html.append("<div class=pics>")
                 for ph in t.photos[:8]:
-                    src = j.photo_store.url(ph["storage_key"]) or f"/me/{key}/photo/{ph['id']}{q}"
+                    src = j.photo_store.url(ph["storage_key"]) or f"{base}/photo/{ph['id']}"
                     html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' alt='{ph['phase']}'></a>")
                 html.append("</div>")
             for label, ref in t.files:
-                html.append(f"<div><a href='/me/{key}/file/{escape(ref)}{q}'>{escape(label)}</a></div>")
+                html.append(f"<div><a href='{base}/file/{escape(ref)}'>{escape(label)}</a></div>")
             if t.actions:
                 gps = any(a in GPS_ACTIONS for a, _ in t.actions) and t.id.split(":")[0] in ("job", "step")
-                html.append(f"<form method=post action='/me/{key}/act{q}' enctype='multipart/form-data'"
+                html.append(f"<form method=post action='{base}/act' enctype='multipart/form-data'"
                             f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"
                             + ("<input type=hidden name=lat><input type=hidden name=lng><input type=hidden name=acc>"
                                if gps else ""))

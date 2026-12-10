@@ -32,7 +32,7 @@ envVarGroups:
       - key: JIMMY_DISPATCHER
         sync: false
       - key: JIMMY_PUBLIC_URL
-        sync: false
+        value: https://jimmy.glensideauto.com   # custom domain on the web service (CNAME from glensideauto.com DNS)
       - key: JIMMY_ADMIN_TOKEN
         generateValue: true
       - key: JIMMY_INBOUND_EMAIL_SECRET
