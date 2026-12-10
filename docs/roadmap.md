@@ -1,0 +1,25 @@
+# Jimmy roadmap
+
+## Later build: Bill.com bill matching (approved by Marc, Dec 10, not started)
+
+Glenside pays vendors through Bill.com, and vendors send their final bills there. Plan:
+
+- **Read bills:** each hour, Jimmy reads new and open vendor bills from the Bill.com API with a read-only (or least-privilege) API user. He never pays, approves or edits a bill.
+- **Match:** each bill is tied to a car and recon step using the vendor name (as on the Vendors tab), the stock number or VIN on the bill, and the amount. Bills Jimmy can't match go on Marc's page.
+- **Check** each bill against the step:
+  - over the approved estimate, including approved supplements: flag it with the difference;
+  - no approved estimate, or before or completed photos missing: flag it;
+  - the same vendor billing the same car and step twice: flag it as a possible duplicate;
+  - transport: compare against the price-book rate.
+- **Clear to pay:** when the step is Ready to Pay (approved estimate, before photos and completed photos all in), Jimmy marks the bill clear to pay. He does this with a tag or memo in Bill.com, or on the approver's page, whichever the Bill.com API and Marc's approval setup allow. Pay By is 15 days after Ready to Pay (NET15).
+- **Show:** the approver's page gets a "Bills" section with the bill, the approved estimate, the photo link and any flags. People approve and pay in Bill.com as usual.
+- **Record:** every bill read and every flag goes into the event log and an analysis table (`bills_current`), so recon cost per car comes from real bills.
+
+Open questions for that build: which Bill.com plan and API access Glenside has, how approvals are set up in Bill.com now, and whether vendors put the stock number or VIN on their bills (if they don't, ask them to).
+
+## Other items not built yet
+
+- Pre-approval at the price-book rate (needs owner sign-off)
+- Check-in and final check inspections
+- Goals and Monday partner scorecard
+- V2: purchase and sale verification
