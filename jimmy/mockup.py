@@ -46,14 +46,14 @@ def _car(n, ymm, run, steps, bought="2026-12-08"):
     return out
 
 
-LOCATIONS = [  # fictional coordinates around Glenside, PA
-    {"name": "Glenside lot", "type": "Lot", "address": "Main lot", "lat": 40.1023, "lng": -75.1521},
-    {"name": "Overflow lot", "type": "Lot", "address": "Overflow", "lat": 40.0951, "lng": -75.1385},
-    {"name": "Manheim auction", "type": "Sale auction", "address": "Auction", "lat": 40.1704, "lng": -75.0402},
-    {"name": V_BODY, "type": "Vendor", "vendor": V_BODY, "lat": 40.1289, "lng": -75.1180},
-    {"name": V_BODY2, "type": "Vendor", "vendor": V_BODY2, "lat": 40.1617, "lng": -75.1873},
-    {"name": V_MECH, "type": "Vendor", "vendor": V_MECH, "lat": 40.1751, "lng": -75.1063},
-    {"name": "Bucks Glass Co", "type": "Vendor", "vendor": "Bucks Glass Co", "lat": 40.0789, "lng": -75.0912},
+LOCATIONS = [  # fictional spots around Manheim, PA
+    {"name": "Glenside lot", "type": "Lot", "address": "Main lot", "lat": 40.1634, "lng": -76.3950},
+    {"name": "Overflow lot", "type": "Lot", "address": "Overflow", "lat": 40.1571, "lng": -76.3822},
+    {"name": "Manheim auction", "type": "Sale auction", "address": "Auction", "lat": 40.1487, "lng": -76.3655},
+    {"name": V_BODY, "type": "Vendor", "vendor": V_BODY, "lat": 40.1898, "lng": -76.4104},
+    {"name": V_BODY2, "type": "Vendor", "vendor": V_BODY2, "lat": 40.1352, "lng": -76.4431},
+    {"name": V_MECH, "type": "Vendor", "vendor": V_MECH, "lat": 40.1795, "lng": -76.3507},
+    {"name": "Bucks Glass Co", "type": "Vendor", "vendor": "Bucks Glass Co", "lat": 40.1213, "lng": -76.3768},
 ]
 APPROVED = {"estimate_status": "Approved", "before_photos": 3}
 CARS = [
@@ -139,7 +139,7 @@ def build(out_dir: str) -> list[pathlib.Path]:
     snap = k.snapshot()
     c = snap.car("c4910")
     k.update_car(c.id, {"current_location": "In transit to Hatboro Auto Repair", "location_type": "In transit",
-                        "location_since": j.now(), "gps_lat": 40.1402, "gps_lng": -75.1290, "gps_at": j.now(),
+                        "location_since": j.now(), "gps_lat": 40.1712, "gps_lng": -76.3729, "gps_at": j.now(),
                         "gps_by": "Dan Driver (picked up)"})
     for cid, loc in (("c4911", "Overflow lot"), ("c4912", "Glenside lot"), ("c4914", "Glenside lot")):
         k.update_car(cid, {"current_location": loc, "location_type": "Lot"})

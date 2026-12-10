@@ -128,7 +128,7 @@ window.addEventListener('load',function(){
  if(window.L){var pts=D.places.map(function(p){return[p.lat,p.lng]}).concat(D.gps.map(function(c){return[c.lat,c.lng]}));
    map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
      attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
-   if(pts.length)map.fitBounds(pts,{padding:[40,40]});else map.setView([40.11,-75.15],11)}
+   if(pts.length)map.fitBounds(pts,{padding:[40,40]});else map.setView([40.1634,-76.3950],11)}
  else document.getElementById('map').innerHTML='<div id=fallback></div>';
  draw()});
 """
