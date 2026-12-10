@@ -1,0 +1,443 @@
+"""Kintone access.
+
+`KintoneStore` is the interface the rest of Jimmy uses. `FakeKintone` keeps
+everything in memory (tests, dry runs). `RealKintone` talks to the Kintone
+REST API using API tokens (no user seat needed).
+
+Field codes come from FIELD_MAP below, which uses the codes suggested in the
+field spec. Once Marc exports the real field codes, put any differences in a
+JSON file and point JIMMY_FIELDMAP at it; no code change needed.
+
+Jimmy never writes the Grok-synced fields (Purchase Price, Floored Date,
+Date We Paid); they are not in the write maps, and `_guard` refuses them.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+from datetime import date, datetime
+from typing import Any, Protocol
+
+import httpx
+
+from .config import Config
+from .models import Car, Person, Snapshot, Step
+
+GROK_FIELDS = {"purchase_price", "floored_date", "date_we_paid"}
+
+FIELD_MAP: dict[str, dict[str, str]] = {
+    "car": {
+        "stock": "stock_number",
+        "vin": "vin",
+        "year": "year",
+        "make": "make",
+        "model": "model",
+        "status": "status",
+        "purchase_date": "purchase_date",
+        "sold_date": "sold_date",
+        "current_location": "current_location",
+        "location_type": "location_type",
+        "location_since": "location_since",
+        "location_source": "location_source",
+        "next_destination": "next_destination",
+        "target_sale": "target_sale",
+        "est_ready_date": "est_ready_date",
+        "friday_slips": "friday_slips",
+        "total_recon_cost": "total_recon_cost",
+        "unbilled_recon": "unbilled_recon",
+        "steps_subtable": "recon_steps",  # only used when steps are a subtable
+    },
+    "step": {
+        "car_ref": "car_record_id",  # only used when steps are their own app
+        "type": "Type",
+        "owner": "Owner",
+        "vendor": "Vendor",
+        "drop_off": "Drop_Off",
+        "due": "Due",
+        "completed": "Date_Completed",
+        "notes": "Notes",
+        "status": "step_status",
+        "original_due": "original_due",
+        "estimate": "estimate",
+        "invoice_amount": "invoice_amount",
+        "invoice_file": "invoice_file",
+        "invoice_expected": "invoice_expected",
+        "bill_status": "bill_status",
+        "last_contact": "last_contact",
+        "date_changes": "date_changes",
+        "waiting_on": "waiting_on",
+        "slip_reason": "slip_reason",
+    },
+    "vendor": {
+        "name": "name",
+        "mobile": "mobile",
+        "email": "email",
+        "opted_in": "text_opt_in",
+        "flag": "vendor_flag",
+        "on_site": "works_on_site",
+        "contact_status": "contact_status",
+        "turnaround": "turnaround_table",  # subtable: step_type, days, price
+    },
+    "team": {
+        "name": "name",
+        "mobile": "mobile",
+        "email": "email",
+        "role": "role",
+        "limit": "bill_approval_limit",
+        "contact_status": "contact_status",
+    },
+}
+
+
+def load_field_map() -> dict[str, dict[str, str]]:
+    fm = copy.deepcopy(FIELD_MAP)
+    path = os.environ.get("JIMMY_FIELDMAP")
+    if path and os.path.exists(path):
+        with open(path) as f:
+            for section, vals in json.load(f).items():
+                fm.setdefault(section, {}).update(vals)
+    return fm
+
+
+class KintoneStore(Protocol):
+    def snapshot(self) -> Snapshot: ...
+    def update_step(self, step_id: str, changes: dict[str, Any]) -> None: ...
+    def update_car(self, car_id: str, changes: dict[str, Any]) -> None: ...
+    def update_person(self, person: Person, changes: dict[str, Any]) -> None: ...
+    def add_message_log(self, row: dict[str, Any]) -> None: ...
+    def add_date_change(self, row: dict[str, Any]) -> None: ...
+    def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None: ...
+
+
+def _guard(changes: dict[str, Any]) -> None:
+    bad = GROK_FIELDS & set(changes)
+    if bad:
+        raise ValueError(f"Jimmy never writes Grok fields: {bad}")
+
+
+# ---------------------------------------------------------------------------
+class FakeKintone:
+    """In-memory Kintone. Load from a fixture dict shaped like the domain."""
+
+    def __init__(self, data: dict[str, Any]):
+        self.cars: list[Car] = [_car_from_fixture(c) for c in data.get("cars", [])]
+        self.vendors = [Person(kind="vendor", **v) for v in data.get("vendors", [])]
+        self.team = [Person(kind="team", **t) for t in data.get("team", [])]
+        self.message_log: list[dict] = []
+        self.date_change_log: list[dict] = []
+        self.attachments: dict[str, list[str]] = {}
+        self.writes: list[tuple[str, str, dict]] = []
+
+    @classmethod
+    def from_file(cls, path: str) -> "FakeKintone":
+        with open(path) as f:
+            return cls(json.load(f))
+
+    def snapshot(self) -> Snapshot:
+        return Snapshot(
+            cars=copy.deepcopy(self.cars), vendors=copy.deepcopy(self.vendors), team=copy.deepcopy(self.team)
+        )
+
+    def _step(self, step_id: str) -> Step:
+        for c in self.cars:
+            for s in c.steps:
+                if s.id == step_id:
+                    return s
+        raise KeyError(step_id)
+
+    def update_step(self, step_id: str, changes: dict[str, Any]) -> None:
+        _guard(changes)
+        s = self._step(step_id)
+        for k, v in changes.items():
+            setattr(s, k, v)
+        self.writes.append(("step", step_id, dict(changes)))
+
+    def update_car(self, car_id: str, changes: dict[str, Any]) -> None:
+        _guard(changes)
+        c = next(c for c in self.cars if c.id == car_id)
+        for k, v in changes.items():
+            setattr(c, k, v)
+        self.writes.append(("car", car_id, dict(changes)))
+
+    def update_person(self, person: Person, changes: dict[str, Any]) -> None:
+        for p in self.vendors + self.team:
+            if p.id == person.id and p.kind == person.kind:
+                for k, v in changes.items():
+                    setattr(p, k, v)
+        self.writes.append((person.kind, person.id, dict(changes)))
+
+    def add_message_log(self, row: dict[str, Any]) -> None:
+        self.message_log.append(row)
+
+    def add_date_change(self, row: dict[str, Any]) -> None:
+        self.date_change_log.append(row)
+
+    def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
+        self.attachments.setdefault(step_id, []).append(filename)
+        self._step(step_id).has_invoice_file = True
+
+
+def _d(v: Any) -> date | None:
+    if not v:
+        return None
+    if isinstance(v, date):
+        return v
+    return date.fromisoformat(str(v)[:10])
+
+
+def _dt(v: Any) -> datetime | None:
+    if not v:
+        return None
+    if isinstance(v, datetime):
+        return v
+    return datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+
+
+def _car_from_fixture(c: dict) -> Car:
+    c = dict(c)
+    steps = c.pop("steps", [])
+    for k in ("purchase_date", "sold_date", "target_sale", "est_ready_date"):
+        c[k] = _d(c.get(k))
+    car = Car(**c)
+    for i, s in enumerate(steps):
+        s = dict(s)
+        for k in ("drop_off", "due", "original_due", "completed"):
+            s[k] = _d(s.get(k))
+        s["last_contact"] = _dt(s.get("last_contact"))
+        s.setdefault("order", i)
+        car.steps.append(Step(car_id=car.id, **s))
+    return car
+
+
+# ---------------------------------------------------------------------------
+class RealKintone:
+    """Kintone REST API client using API tokens.
+
+    Steps can live either in their own app (KINTONE_STEPS_APP_ID set) or as a
+    subtable on the car record. In subtable mode every write sends the whole
+    subtable back with row ids and the record revision, so a row is never
+    dropped and a change made by someone else in the meantime is not overwritten
+    (Kintone rejects the write; Jimmy retries next run).
+    """
+
+    OPEN_CAR_QUERY = 'status in ("IN STOCK", "PENDING")'
+
+    def __init__(self, cfg: Config, client: httpx.Client | None = None):
+        self.cfg = cfg
+        self.fm = load_field_map()
+        self.http = client or httpx.Client(
+            base_url=f"https://{cfg.kintone_domain}",
+            headers={"X-Cybozu-API-Token": cfg.kintone_token},
+            timeout=30,
+        )
+        self._step_rows: dict[str, tuple[str, str]] = {}  # step_id -> (car_id, row_id) in subtable mode
+
+    # ---- low level ----------------------------------------------------------
+    def _get_all(self, app: str, query: str = "") -> list[dict]:
+        out: list[dict] = []
+        offset = 0
+        while True:
+            q = f"{query} order by $id asc limit 500 offset {offset}".strip()
+            r = self.http.get("/k/v1/records.json", params={"app": app, "query": q})
+            r.raise_for_status()
+            recs = r.json()["records"]
+            out.extend(recs)
+            if len(recs) < 500:
+                return out
+            offset += 500
+
+    def _put(self, app: str, rec_id: str, record: dict, revision: str | None = None) -> None:
+        body: dict[str, Any] = {"app": app, "id": rec_id, "record": record}
+        if revision:
+            body["revision"] = revision
+        r = self.http.put("/k/v1/record.json", json=body)
+        r.raise_for_status()
+
+    def _post(self, app: str, record: dict) -> None:
+        if not app:
+            return
+        r = self.http.post("/k/v1/record.json", json={"app": app, "record": record})
+        r.raise_for_status()
+
+    @staticmethod
+    def _v(rec: dict, code: str, default: Any = "") -> Any:
+        f = rec.get(code)
+        if not f:
+            return default
+        v = f.get("value")
+        if isinstance(v, list) and v and isinstance(v[0], dict) and "code" in v[0]:  # user selection
+            return v[0].get("name", "")
+        return v if v not in (None, "") else default
+
+    @staticmethod
+    def _num(v: Any) -> float | None:
+        try:
+            return float(v) if v not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+
+    # ---- reads ------------------------------------------------------------------
+    def snapshot(self) -> Snapshot:
+        cf, sf = self.fm["car"], self.fm["step"]
+        cars_raw = self._get_all(self.cfg.kintone_car_app, self.OPEN_CAR_QUERY)
+        cars: dict[str, Car] = {}
+        for r in cars_raw:
+            cid = r["$id"]["value"]
+            car = Car(
+                id=cid,
+                stock=str(self._v(r, cf["stock"])),
+                vin=str(self._v(r, cf["vin"])),
+                year=str(self._v(r, cf["year"])),
+                make=str(self._v(r, cf["make"])),
+                model=str(self._v(r, cf["model"])),
+                status=self._v(r, cf["status"], "IN STOCK"),
+                purchase_date=_d(self._v(r, cf["purchase_date"], None)),
+                sold_date=_d(self._v(r, cf["sold_date"], None)),
+                current_location=self._v(r, cf["current_location"]),
+                location_type=self._v(r, cf["location_type"]),
+                location_since=_dt(self._v(r, cf["location_since"], None)),
+                location_source=self._v(r, cf["location_source"]),
+                next_destination=self._v(r, cf["next_destination"]),
+                target_sale=_d(self._v(r, cf["target_sale"], None)),
+                est_ready_date=_d(self._v(r, cf["est_ready_date"], None)),
+                friday_slips=int(self._num(self._v(r, cf["friday_slips"], 0)) or 0),
+            )
+            cars[cid] = car
+            if not self.cfg.kintone_steps_app:
+                rows = r.get(cf["steps_subtable"], {}).get("value", [])
+                for i, row in enumerate(rows):
+                    sid = f"{cid}:{row['id']}"
+                    self._step_rows[sid] = (cid, row["id"])
+                    car.steps.append(self._step_from(row["value"], sid, cid, i))
+        if self.cfg.kintone_steps_app:
+            ids = ",".join(f'"{c}"' for c in cars) or '"0"'
+            for i, r in enumerate(self._get_all(self.cfg.kintone_steps_app, f"{sf['car_ref']} in ({ids})")):
+                cid = str(self._v(r, sf["car_ref"]))
+                if cid in cars:
+                    cars[cid].steps.append(self._step_from(r, r["$id"]["value"], cid, i))
+        vendors = [self._person(r, "vendor") for r in self._get_all(self.cfg.kintone_vendors_app)] \
+            if self.cfg.kintone_vendors_app else []
+        team = [self._person(r, "team") for r in self._get_all(self.cfg.kintone_team_app)] \
+            if self.cfg.kintone_team_app else []
+        return Snapshot(cars=list(cars.values()), vendors=vendors, team=team)
+
+    def _step_from(self, rec: dict, sid: str, cid: str, order: int) -> Step:
+        sf = self.fm["step"]
+        files = self._v(rec, sf["invoice_file"], [])
+        return Step(
+            id=sid,
+            car_id=cid,
+            type=self._v(rec, sf["type"]),
+            owner=self._v(rec, sf["owner"]),
+            vendor=self._v(rec, sf["vendor"]),
+            drop_off=_d(self._v(rec, sf["drop_off"], None)),
+            due=_d(self._v(rec, sf["due"], None)),
+            original_due=_d(self._v(rec, sf["original_due"], None)),
+            completed=_d(self._v(rec, sf["completed"], None)),
+            status=self._v(rec, sf["status"], "Not scheduled"),
+            estimate=self._num(self._v(rec, sf["estimate"], None)),
+            invoice_amount=self._num(self._v(rec, sf["invoice_amount"], None)),
+            has_invoice_file=bool(files),
+            invoice_expected=self._v(rec, sf["invoice_expected"], "Yes") != "No",
+            bill_status=self._v(rec, sf["bill_status"], "None"),
+            last_contact=_dt(self._v(rec, sf["last_contact"], None)),
+            date_changes=int(self._num(self._v(rec, sf["date_changes"], 0)) or 0),
+            waiting_on=self._v(rec, sf["waiting_on"]),
+            slip_reason=self._v(rec, sf["slip_reason"]),
+            notes=self._v(rec, sf["notes"]),
+            order=order,
+        )
+
+    def _person(self, r: dict, kind: str) -> Person:
+        f = self.fm[kind]
+        p = Person(
+            id=r["$id"]["value"],
+            name=str(self._v(r, f["name"])),
+            kind=kind,
+            mobile=str(self._v(r, f["mobile"])),
+            email=str(self._v(r, f["email"])),
+            contact_status=self._v(r, f["contact_status"], "Active"),
+        )
+        if kind == "vendor":
+            p.opted_in = self._v(r, f["opted_in"], "No") == "Yes"
+            p.flag = self._v(r, f["flag"], "No")
+            p.on_site = self._v(r, f["on_site"], "No") == "Yes"
+            for row in r.get(f["turnaround"], {}).get("value", []):
+                v = row["value"]
+                t = self._v(v, "step_type")
+                if t:
+                    days = self._num(self._v(v, "days", None))
+                    price = self._num(self._v(v, "price", None))
+                    if days is not None:
+                        p.turnaround_days[t] = int(days)
+                    if price is not None:
+                        p.standard_price[t] = price
+        else:
+            p.role = self._v(r, f["role"])
+            p.approval_limit = self._num(self._v(r, f["limit"], 0)) or 0.0
+        return p
+
+    # ---- writes -------------------------------------------------------------------
+    @staticmethod
+    def _enc(v: Any) -> Any:
+        if isinstance(v, bool):
+            return "Yes" if v else "No"
+        if isinstance(v, datetime):
+            return v.strftime("%Y-%m-%dT%H:%M:%SZ") if v.tzinfo else v.isoformat()
+        if isinstance(v, date):
+            return v.isoformat()
+        if v is None:
+            return ""
+        return v
+
+    def _encode(self, section: str, changes: dict[str, Any]) -> dict:
+        _guard(changes)
+        f = self.fm[section]
+        return {f[k]: {"value": self._enc(v)} for k, v in changes.items() if k in f}
+
+    def update_car(self, car_id: str, changes: dict[str, Any]) -> None:
+        rec = self._encode("car", changes)
+        if rec:
+            self._put(self.cfg.kintone_car_app, car_id, rec)
+
+    def update_step(self, step_id: str, changes: dict[str, Any]) -> None:
+        rec = self._encode("step", changes)
+        if not rec:
+            return
+        if self.cfg.kintone_steps_app:
+            self._put(self.cfg.kintone_steps_app, step_id, rec)
+            return
+        car_id, row_id = self._step_rows[step_id]
+        sub = self.fm["car"]["steps_subtable"]
+        r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
+        r.raise_for_status()
+        full = r.json()["record"]
+        rows = full[sub]["value"]
+        for row in rows:
+            if row["id"] == row_id:
+                row["value"].update(rec)
+        # Send every row back (rows left out would be deleted), only editable fields.
+        clean_rows = [
+            {"id": row["id"], "value": {k: {"value": v["value"]} for k, v in row["value"].items()}}
+            for row in rows
+        ]
+        self._put(self.cfg.kintone_car_app, car_id, {sub: {"value": clean_rows}}, full["$revision"]["value"])
+
+    def update_person(self, person: Person, changes: dict[str, Any]) -> None:
+        app = self.cfg.kintone_vendors_app if person.kind == "vendor" else self.cfg.kintone_team_app
+        rec = self._encode(person.kind, changes)
+        if app and rec:
+            self._put(app, person.id, rec)
+
+    def add_message_log(self, row: dict[str, Any]) -> None:
+        self._post(self.cfg.kintone_message_log_app, {k: {"value": self._enc(v)} for k, v in row.items()})
+
+    def add_date_change(self, row: dict[str, Any]) -> None:
+        self._post(self.cfg.kintone_date_log_app, {k: {"value": self._enc(v)} for k, v in row.items()})
+
+    def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
+        r = self.http.post("/k/v1/file.json", files={"file": (filename, content, content_type)})
+        r.raise_for_status()
+        key = r.json()["fileKey"]
+        self.update_step(step_id, {"invoice_file": [{"fileKey": key}]})

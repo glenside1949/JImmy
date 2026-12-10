@@ -1,0 +1,352 @@
+"""Jimmy's own database (Postgres on Render, SQLite in tests).
+
+`events` is the permanent, append-only history: nothing in Jimmy's code ever
+updates or deletes a row there, and on Postgres a trigger refuses it too.
+The other tables are Jimmy's working memory (what he asked whom, which
+reminders already went out).
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from typing import Any, Iterable
+
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+    create_engine,
+    event,
+    insert,
+    select,
+    text,
+    update,
+)
+from sqlalchemy.engine import Engine
+
+from .util import utcnow
+
+metadata = MetaData()
+
+events = Table(
+    "events",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False, index=True),
+    Column("kind", String(64), nullable=False, index=True),
+    Column("car_id", String(64), index=True),
+    Column("step_id", String(64), index=True),
+    Column("person", String(200), index=True),
+    Column("channel", String(16)),
+    Column("actor", String(200)),  # who or what made the change: jimmy, vendor name, grok...
+    Column("data", JSON),
+)
+
+messages = Table(
+    "messages",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False, index=True),
+    Column("direction", String(8), nullable=False),  # out / in
+    Column("channel", String(8), nullable=False),  # sms / email
+    Column("person", String(200), index=True),
+    Column("intended_to", String(200)),  # real address
+    Column("actual_to", String(200)),  # where it really went (Marc in test mode)
+    Column("from_addr", String(200)),
+    Column("subject", String(300)),
+    Column("body", Text),
+    Column("status", String(32)),
+    Column("provider_id", String(100)),
+    Column("car_ids", JSON),
+    Column("step_ids", JSON),
+)
+
+sent_keys = Table(
+    "sent_keys",
+    metadata,
+    Column("key", String(300), primary_key=True),
+    Column("ts", DateTime(timezone=True), nullable=False),
+)
+
+asks = Table(
+    "asks",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False),
+    Column("person", String(200), index=True),
+    Column("kind", String(32)),  # checkin, late, invoice, schedule, call_vendor, decision
+    Column("car_id", String(64)),
+    Column("step_id", String(64)),
+    Column("question", Text),
+    Column("status", String(16), index=True),  # open / answered / closed
+    Column("closed_ts", DateTime(timezone=True)),
+)
+
+contact_state = Table(
+    "contact_state",
+    metadata,
+    Column("person", String(200), primary_key=True),
+    Column("first_unanswered_ts", DateTime(timezone=True)),
+    Column("last_out_ts", DateTime(timezone=True)),
+    Column("last_reply_ts", DateTime(timezone=True)),
+    Column("other_channel_ts", DateTime(timezone=True)),
+    Column("status", String(32)),  # Active / No Response
+    Column("opted_out", Integer, default=0),
+)
+
+transport_jobs = Table(
+    "transport_jobs",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False),
+    Column("car_id", String(64), index=True),
+    Column("step_id", String(64)),
+    Column("kind", String(32)),  # vendor_pickup, to_vendor, auction_run
+    Column("from_loc", String(200)),
+    Column("to_loc", String(200)),
+    Column("due", String(10)),  # YYYY-MM-DD the move should happen by
+    Column("status", String(16), index=True),  # open, picked_up, delivered, cancelled
+    Column("driver", String(200)),
+    Column("picked_up_ts", DateTime(timezone=True)),
+    Column("delivered_ts", DateTime(timezone=True)),
+)
+
+kv = Table(
+    "kv",
+    metadata,
+    Column("key", String(100), primary_key=True),
+    Column("value", Text),
+)
+
+_APPEND_ONLY_PG = """
+CREATE OR REPLACE FUNCTION events_append_only() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'events is append-only';
+END; $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS events_no_change ON events;
+CREATE TRIGGER events_no_change BEFORE UPDATE OR DELETE ON events
+  FOR EACH ROW EXECUTE FUNCTION events_append_only();
+"""
+
+_APPEND_ONLY_SQLITE = [
+    "CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events "
+    "BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;",
+    "CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events "
+    "BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;",
+]
+
+
+def _row(r: Any) -> dict:
+    """Row to dict; SQLite drops time zones, so put UTC back."""
+    from datetime import timezone
+
+    d = dict(r._mapping)
+    for k, v in d.items():
+        if isinstance(v, datetime) and v.tzinfo is None:
+            d[k] = v.replace(tzinfo=timezone.utc)
+    return d
+
+
+def _json_default(o: Any):
+    if hasattr(o, "isoformat"):
+        return o.isoformat()
+    return str(o)
+
+
+def _clean(data: Any) -> Any:
+    return json.loads(json.dumps(data, default=_json_default)) if data is not None else None
+
+
+class DB:
+    def __init__(self, url: str):
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        self.engine: Engine = create_engine(url, future=True, pool_pre_ping=True)
+        if self.engine.dialect.name == "sqlite":
+            @event.listens_for(self.engine, "connect")
+            def _fk(dbapi_conn, _):  # noqa: ANN001
+                dbapi_conn.execute("PRAGMA journal_mode=WAL")
+
+    def create_all(self) -> None:
+        metadata.create_all(self.engine)
+        with self.engine.begin() as c:
+            if self.engine.dialect.name == "postgresql":
+                c.exec_driver_sql(_APPEND_ONLY_PG)
+            elif self.engine.dialect.name == "sqlite":
+                for s in _APPEND_ONLY_SQLITE:
+                    c.exec_driver_sql(s)
+
+    # ---- events (append only) -------------------------------------------
+    def log(
+        self,
+        kind: str,
+        /,
+        *,
+        car_id: str | None = None,
+        step_id: str | None = None,
+        person: str | None = None,
+        channel: str | None = None,
+        actor: str = "jimmy",
+        ts: datetime | None = None,
+        **data: Any,
+    ) -> None:
+        with self.engine.begin() as c:
+            c.execute(
+                insert(events).values(
+                    ts=ts or utcnow(),
+                    kind=kind,
+                    car_id=car_id,
+                    step_id=step_id,
+                    person=person,
+                    channel=channel,
+                    actor=actor,
+                    data=_clean(data),
+                )
+            )
+
+    def events(self, kind: str | None = None, since: datetime | None = None, **where: Any) -> list[dict]:
+        q = select(events).order_by(events.c.id)
+        if kind:
+            q = q.where(events.c.kind == kind)
+        if since:
+            q = q.where(events.c.ts >= since)
+        for k, v in where.items():
+            q = q.where(getattr(events.c, k) == v)
+        with self.engine.connect() as c:
+            return [_row(r) for r in c.execute(q)]
+
+    def events_after_id(self, last_id: int) -> Iterable[dict]:
+        with self.engine.connect() as c:
+            for r in c.execute(select(events).where(events.c.id > last_id).order_by(events.c.id)):
+                yield _row(r)
+
+    # ---- messages ---------------------------------------------------------
+    def add_message(self, **vals: Any) -> int:
+        vals.setdefault("ts", utcnow())
+        for k in ("car_ids", "step_ids"):
+            if k in vals:
+                vals[k] = _clean(vals[k])
+        with self.engine.begin() as c:
+            return c.execute(insert(messages).values(**vals)).inserted_primary_key[0]
+
+    def messages(self, direction: str | None = None) -> list[dict]:
+        q = select(messages).order_by(messages.c.id)
+        if direction:
+            q = q.where(messages.c.direction == direction)
+        with self.engine.connect() as c:
+            return [_row(r) for r in c.execute(q)]
+
+    # ---- idempotency keys -------------------------------------------------
+    def already_sent(self, key: str) -> bool:
+        with self.engine.connect() as c:
+            return c.execute(select(sent_keys.c.key).where(sent_keys.c.key == key)).first() is not None
+
+    def mark_sent(self, key: str) -> None:
+        if self.already_sent(key):
+            return
+        with self.engine.begin() as c:
+            c.execute(insert(sent_keys).values(key=key, ts=utcnow()))
+
+    # ---- asks -------------------------------------------------------------
+    def open_ask(self, person: str, kind: str, car_id: str | None, step_id: str | None, question: str,
+                 ts: datetime | None = None) -> None:
+        with self.engine.begin() as c:
+            c.execute(
+                insert(asks).values(
+                    ts=ts or utcnow(), person=person, kind=kind, car_id=car_id, step_id=step_id,
+                    question=question, status="open",
+                )
+            )
+
+    def open_asks(self, person: str | None = None) -> list[dict]:
+        q = select(asks).where(asks.c.status == "open").order_by(asks.c.id)
+        if person:
+            q = q.where(asks.c.person == person)
+        with self.engine.connect() as c:
+            return [_row(r) for r in c.execute(q)]
+
+    def close_asks(self, person: str, step_id: str | None = None, status: str = "answered") -> None:
+        q = update(asks).where(asks.c.person == person, asks.c.status == "open")
+        if step_id:
+            q = q.where(asks.c.step_id == step_id)
+        with self.engine.begin() as c:
+            c.execute(q.values(status=status, closed_ts=utcnow()))
+
+    # ---- contact state ----------------------------------------------------
+    def contact(self, person: str) -> dict:
+        with self.engine.connect() as c:
+            r = c.execute(select(contact_state).where(contact_state.c.person == person)).first()
+        return _row(r) if r else {"person": person, "status": "Active", "opted_out": 0}
+
+    def set_contact(self, person: str, **vals: Any) -> None:
+        with self.engine.begin() as c:
+            exists = c.execute(select(contact_state.c.person).where(contact_state.c.person == person)).first()
+            if exists:
+                c.execute(update(contact_state).where(contact_state.c.person == person).values(**vals))
+            else:
+                vals.setdefault("status", "Active")
+                vals.setdefault("opted_out", 0)
+                c.execute(insert(contact_state).values(person=person, **vals))
+
+    def all_contacts(self) -> list[dict]:
+        with self.engine.connect() as c:
+            return [_row(r) for r in c.execute(select(contact_state))]
+
+    # ---- kv ---------------------------------------------------------------
+    def get(self, key: str, default: str | None = None) -> str | None:
+        with self.engine.connect() as c:
+            r = c.execute(select(kv.c.value).where(kv.c.key == key)).first()
+        return r[0] if r else default
+
+    def put(self, key: str, value: str) -> None:
+        with self.engine.begin() as c:
+            if c.execute(select(kv.c.key).where(kv.c.key == key)).first():
+                c.execute(update(kv).where(kv.c.key == key).values(value=value))
+            else:
+                c.execute(insert(kv).values(key=key, value=value))
+
+    def ping(self) -> bool:
+        with self.engine.connect() as c:
+            c.execute(text("SELECT 1"))
+        return True
+
+    # ---- queued messages (written outside business hours) ---------------
+    def queue_message(self, **vals: Any) -> None:
+        self.add_message(direction="queued", status="queued", **vals)
+
+    def queued(self) -> list[dict]:
+        with self.engine.connect() as c:
+            q = select(messages).where(messages.c.direction == "queued", messages.c.status == "queued")
+            return [_row(r) for r in c.execute(q.order_by(messages.c.id))]
+
+    def mark_flushed(self, msg_id: int) -> None:
+        with self.engine.begin() as c:
+            c.execute(update(messages).where(messages.c.id == msg_id).values(status="flushed"))
+
+    # ---- transport jobs ----------------------------------------------------
+    def add_job(self, **vals: Any) -> int:
+        vals.setdefault("ts", utcnow())
+        vals.setdefault("status", "open")
+        with self.engine.begin() as c:
+            return c.execute(insert(transport_jobs).values(**vals)).inserted_primary_key[0]
+
+    def jobs(self, status: str | tuple[str, ...] | None = ("open", "picked_up"), car_id: str | None = None) -> list[dict]:
+        q = select(transport_jobs).order_by(transport_jobs.c.id)
+        if status:
+            st = (status,) if isinstance(status, str) else status
+            q = q.where(transport_jobs.c.status.in_(st))
+        if car_id:
+            q = q.where(transport_jobs.c.car_id == car_id)
+        with self.engine.connect() as c:
+            return [_row(r) for r in c.execute(q)]
+
+    def update_job(self, job_id: int, **vals: Any) -> None:
+        with self.engine.begin() as c:
+            c.execute(update(transport_jobs).where(transport_jobs.c.id == job_id).values(**vals))

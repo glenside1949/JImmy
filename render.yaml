@@ -1,0 +1,100 @@
+# Render blueprint: web service (texts/emails in), hourly run, nightly backup, Postgres.
+# Secrets are marked sync: false; enter them in the Render dashboard, never in git.
+databases:
+  - name: jimmy-db
+    plan: basic-256mb
+    databaseName: jimmy
+    user: jimmy
+
+envVarGroups:
+  - name: jimmy-settings
+    envVars:
+      - key: JIMMY_TEST_MODE
+        value: "true"          # every message goes only to Marc until the pilot
+      - key: JIMMY_TEST_PHONE
+        sync: false
+      - key: JIMMY_TEST_EMAIL
+        sync: false
+      - key: JIMMY_ALERT_PHONE
+        sync: false
+      - key: JIMMY_ALERT_EMAIL
+        sync: false
+      - key: JIMMY_ALLOW_LIST
+        sync: false
+      - key: JIMMY_DEPARTMENTS
+        sync: false            # e.g. Parts=Joey <last name>;Detail=<manager name>
+      - key: JIMMY_DISPATCHER
+        sync: false
+      - key: JIMMY_PUBLIC_URL
+        sync: false
+      - key: JIMMY_ADMIN_TOKEN
+        generateValue: true
+      - key: JIMMY_INBOUND_EMAIL_SECRET
+        generateValue: true
+      - key: KINTONE_DOMAIN
+        sync: false
+      - key: KINTONE_API_TOKEN
+        sync: false
+      - key: KINTONE_CAR_APP_ID
+        sync: false
+      - key: KINTONE_VENDORS_APP_ID
+        sync: false
+      - key: KINTONE_TEAM_APP_ID
+        sync: false
+      - key: KINTONE_MESSAGE_LOG_APP_ID
+        sync: false
+      - key: KINTONE_DATE_LOG_APP_ID
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_MESSAGING_SERVICE_SID
+        sync: false
+      - key: POSTMARK_SERVER_TOKEN
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: BACKUP_BUCKET
+        sync: false
+      - key: BACKUP_S3_ENDPOINT
+        sync: false
+      - key: BACKUP_KEY_ID
+        sync: false
+      - key: BACKUP_APP_KEY
+        sync: false
+
+services:
+  - type: web
+    name: jimmy-web
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt && python -m jimmy.cli init-db
+    startCommand: uvicorn jimmy.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: jimmy-settings
+      - key: DATABASE_URL
+        fromDatabase: {name: jimmy-db, property: connectionString}
+
+  - type: cron
+    name: jimmy-hourly
+    runtime: python
+    schedule: "5 * * * *"      # every hour; Jimmy only messages inside texting hours
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m jimmy.cli run
+    envVars:
+      - fromGroup: jimmy-settings
+      - key: DATABASE_URL
+        fromDatabase: {name: jimmy-db, property: connectionString}
+
+  - type: cron
+    name: jimmy-nightly-backup
+    runtime: python
+    schedule: "30 7 * * *"     # 2:30 AM Eastern (7:30 UTC in winter)
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m jimmy.cli backup
+    envVars:
+      - fromGroup: jimmy-settings
+      - key: DATABASE_URL
+        fromDatabase: {name: jimmy-db, property: connectionString}

@@ -1,0 +1,252 @@
+from datetime import date
+
+import pytest
+from sqlalchemy.exc import DatabaseError
+
+from jimmy.models import AT_VENDOR, BILL_AWAITING, BILL_RECEIVED, DONE, LOC_AUCTION, LOC_TRANSIT, LOC_VENDOR, SCHEDULED
+from tests.conftest import texts_to
+
+BODY = "+17175550101"
+MECH = "+17175550102"
+SAM = "+17175550203"
+BEN = "+17175550201"
+JOEY = "+17175550204"
+DEE = "+17175550205"
+DAN = "+17175550206"
+
+
+def car(j, cid):
+    return next(c for c in j.k.cars if c.id == cid)
+
+
+def step(j, sid):
+    return j.k._step(sid)
+
+
+def test_bookkeeping_sets_original_due_bill_status_and_location(make):
+    j = make()
+    j.run()
+    assert step(j, "s1").original_due == date(2026, 12, 15)
+    assert step(j, "s3").bill_status == BILL_AWAITING
+    assert car(j, "c1").current_location == "Sample Body Shop"
+    assert car(j, "c1").location_type == LOC_VENDOR
+    # on-site vendor: car is at Glenside, no move needed
+    assert step(j, "s8").status == AT_VENDOR
+    assert "on site" in car(j, "c6").current_location
+    # in-house detail carries no invoice
+    assert step(j, "s2").invoice_expected is False
+    # every Kintone change is in the events log with old and new values
+    fc = j.db.events("field_change")
+    assert any(e["data"]["field"] == "original_due" and e["step_id"] == "s1" for e in fc)
+
+
+def test_vendor_gets_one_grouped_message(make):
+    j = make()
+    j.run()
+    body = texts_to(j, BODY)
+    # Sample Body Shop has a car coming due (4821) and a late one (4800): checkin + late, not one per car
+    assert len(body) == 2
+    assert any("4821" in b and "Still on track" in b for b in body)
+    assert any("4800" in b and "past due" in b for b in body)
+    # 4800 is 6 days late -> owner escalation to Ben
+    assert any("escalation" in b and "4800" in b for b in texts_to(j, BEN))
+
+
+def test_runs_are_idempotent(make):
+    j = make()
+    j.run()
+    n = len(j.sms.sent)
+    j.run()
+    assert len(j.sms.sent) == n
+
+
+def test_no_texts_outside_business_hours(make, clock):
+    clock.set(2026, 12, 14, 19)  # 7pm
+    j = make()
+    j.run()
+    assert j.sms.sent == []
+    clock.set(2026, 12, 12, 10)  # Saturday
+    j.run()
+    assert j.sms.sent == []
+
+
+def test_invoice_chase_and_manager_escalation(make):
+    j = make()
+    j.run()
+    assert any("no invoice" in b and "4790" in b for b in texts_to(j, MECH))
+    # done 12/9 (Wed), today Mon 12/14 = 3 business days -> manager told
+    assert any("invoices" in b and "4790" in b for b in texts_to(j, SAM))
+
+
+def test_reply_yes_closes_checkin(make, clock):
+    j = make()
+    j.run()
+    j.handle_inbound("sms", BODY, "4821 yes on track")
+    assert not [a for a in j.db.open_asks("Sample Body Shop") if a["step_id"] == "s1"]
+
+
+def test_reply_new_date_logs_and_tells_manager(make):
+    j = make()
+    j.run()
+    j.sms.sent.clear()
+    replies = j.handle_inbound("sms", BODY, "4821 needs parts, 12/18")
+    s = step(j, "s1")
+    assert s.due == date(2026, 12, 18)
+    assert s.original_due == date(2026, 12, 15)
+    assert s.date_changes == 1 and s.slip_reason == "Parts"
+    assert j.k.date_change_log and j.k.date_change_log[0]["new_date"] == date(2026, 12, 18)
+    assert any("moved" in b for b in texts_to(j, SAM))
+    assert replies and "new date" in replies[0]
+
+
+def test_reply_done_sets_awaiting_invoice_then_photo_attaches(make):
+    j = make()
+    j.run()
+    j.handle_inbound("sms", BODY, "4800 done")
+    s = step(j, "s4")
+    assert s.status == DONE and s.bill_status == BILL_AWAITING and s.completed == date(2026, 12, 14)
+    j.handle_inbound("sms", BODY, "", media=[(b"INVOICE stock 4800 TOTAL $1,150.00", "image/jpeg")])
+    s = step(j, "s4")
+    assert s.bill_status == BILL_RECEIVED and s.invoice_amount == 1150.0
+    assert j.k.attachments["s4"]
+
+
+def test_unclear_reply_goes_to_a_person(make):
+    j = make()
+    j.run()
+    r = j.handle_inbound("sms", BODY, "call me about the blue one")
+    assert "couldn't tell" in r[0]
+    assert any("couldn't fully read" in b for b in texts_to(j, SAM))
+
+
+def test_stop_opts_out_and_blocks_texts(make, clock):
+    j = make()
+    j.handle_inbound("sms", BODY, "STOP")
+    j.run()
+    assert texts_to(j, BODY) == []
+    # still reachable by email
+    assert any(to == "body@example.com" for to, _, _ in j.email.sent)
+
+
+def test_test_mode_sends_everything_to_marc_and_reads_his_replies_as_vendor(make):
+    j = make(test_mode=True)
+    j.run()
+    tos = {to for to, _ in j.sms.sent}
+    assert tos == {"+17175559999"}
+    assert all(b.startswith("[TEST to ") for _, b in j.sms.sent)
+    j.handle_inbound("sms", "+17175559999", "as Sample Body Shop: 4821 done")
+    assert step(j, "s1").status == DONE
+
+
+def test_send_cap_halts_and_alerts(make):
+    j = make(max_messages_per_run=2)
+    r = j.run()
+    assert r.halted
+    assert j.db.get("halted") == "1"
+    assert any("HEALTH ALERT" in b for _, b in j.sms.sent)
+    r2 = j.run()
+    assert r2.skipped
+    j.handle_inbound("sms", "+17175559999", "RESUME")
+    assert j.db.get("halted") == "0"
+
+
+def test_events_are_append_only(make):
+    j = make()
+    j.run()
+    with pytest.raises(DatabaseError):
+        with j.db.engine.begin() as c:
+            c.exec_driver_sql("UPDATE events SET kind='x'")
+    with pytest.raises(DatabaseError):
+        with j.db.engine.begin() as c:
+            c.exec_driver_sql("DELETE FROM events")
+
+
+def test_never_writes_grok_fields(make):
+    j = make()
+    with pytest.raises(ValueError):
+        j.k.update_car("c1", {"purchase_price": 1})
+
+
+def test_department_lists(make):
+    j = make()
+    j.run()
+    joey = texts_to(j, JOEY)
+    assert joey and "Need ordering" in joey[0] and "4810" in joey[0] and "bumper" in joey[0]
+    dee = texts_to(j, DEE)
+    assert dee and "Coming to you" in dee[0] and "4821" in dee[0]
+    # Joey replies with an ETA: the parts step becomes Scheduled with that due date
+    j.handle_inbound("sms", JOEY, "4810 ordered, eta 12/16")
+    s = step(j, "s5")
+    assert s.status == SCHEDULED and s.due == date(2026, 12, 16) and s.date_changes == 0
+
+
+def test_vendor_pickup_job_and_driver_flow(make):
+    j = make()
+    j.run()
+    dan = texts_to(j, DAN)
+    assert any("4790" in b and "Sample Mechanic" in b for b in dan)
+    jobs = j.db.jobs()
+    assert any(x["car_id"] == "c2" and x["kind"] == "vendor_pickup" for x in jobs)
+    # car 4810 is at the lot with a mechanic drop-off tomorrow -> move to vendor
+    assert any(x["car_id"] == "c4" and x["kind"] == "to_vendor" for x in jobs)
+    j.handle_inbound("sms", DAN, "picked up 4790")
+    assert car(j, "c2").location_type == LOC_TRANSIT
+    j.handle_inbound("sms", DAN, "dropped 4790")
+    assert car(j, "c2").current_location == "Glenside lot"
+    assert not [x for x in j.db.jobs() if x["car_id"] == "c2"]
+
+
+def test_friday_auction_run(make, clock):
+    clock.set(2026, 12, 17, 9)  # Thursday
+    j = make()
+    j.run()
+    jobs = [x for x in j.db.jobs() if x["kind"] == "auction_run"]
+    assert [x["car_id"] for x in jobs] == ["c5"]
+    assert any("auction" in b and "4830" in b for b in texts_to(j, DAN))
+    j.handle_inbound("sms", DAN, "4830 delivered")
+    assert car(j, "c5").location_type == LOC_AUCTION
+
+
+def test_friday_target_and_slip(make):
+    j = make()
+    j.run()
+    c1 = car(j, "c1")
+    # body shop due Tue 12/15 + 1 transport day + Detail (no due, 3 days) = Sat 12/19,
+    # after the Thu 12/17 cutoff -> Friday 12/25
+    assert c1.target_sale == date(2026, 12, 25)
+    j.handle_inbound("sms", BODY, "4821 backlog, 12/28")
+    j.run()
+    assert car(j, "c1").friday_slips == 1
+    assert j.db.events("friday_slip")
+
+
+def test_no_response_moves_to_email_then_manager(make, clock):
+    j = make()
+    j.run()  # Monday: Sample Mechanic asked for invoice
+    clock.set(2026, 12, 17, 11)  # Mon 7h + Tue 9h + Wed 9h + Thu 3h = 28 business hours
+    j.run()
+    assert any(to == "mech@example.com" for to, _, _ in j.email.sent)
+    clock.set(2026, 12, 22, 14)  # another 24+ business hours (Fri ends 3 PM)
+    j.run()
+    assert j.db.contact("Sample Mechanic")["status"] == "No Response"
+    assert any("hasn't answered" in b for b in texts_to(j, SAM))
+
+
+def test_backup_writes_files(make, tmp_path):
+    from jimmy.backup import run_backup
+
+    j = make()
+    j.run()
+
+    class Up:
+        def __init__(self):
+            self.keys = []
+
+        def put(self, k, b):
+            self.keys.append(k)
+
+    up = Up()
+    files = run_backup(j.cfg, j.db, j.k, now=j.now(), uploader=up)
+    assert len(files) == 4 and len(up.keys) == 4
+    n = int(j.db.get("backup_last_event_id"))
+    assert n > 0

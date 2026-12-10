@@ -1,0 +1,146 @@
+"""Settings, read from environment variables (set in Render, never committed).
+
+Every number here is a starting default. Once the Kintone Settings app exists,
+values found there override these at the start of each run (see settings.py).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from zoneinfo import ZoneInfo
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+
+def _bool(name: str, default: bool) -> bool:
+    v = os.environ.get(name)
+    if v is None:
+        return default
+    return v.strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass
+class Config:
+    # --- safety ---------------------------------------------------------
+    # TEST MODE: every outbound text/email goes to Marc only, labelled with who
+    # it was meant for. Stays on until Marc turns it off for the pilot.
+    test_mode: bool = field(default_factory=lambda: _bool("JIMMY_TEST_MODE", True))
+    test_phone: str = field(default_factory=lambda: _env("JIMMY_TEST_PHONE"))
+    test_email: str = field(default_factory=lambda: _env("JIMMY_TEST_EMAIL"))
+    # Phone/email that gets health alerts (Marc).
+    alert_phone: str = field(default_factory=lambda: _env("JIMMY_ALERT_PHONE"))
+    alert_email: str = field(default_factory=lambda: _env("JIMMY_ALERT_EMAIL"))
+    # Hard stop: a run that wants to send more than this stops and alerts Marc.
+    max_messages_per_run: int = field(default_factory=lambda: int(_env("JIMMY_MAX_MESSAGES_PER_RUN", "60")))
+    # Pilot allow-list: when set (comma separated phones/emails), only these
+    # people are ever messaged, even with test mode off.
+    allow_list: list[str] = field(
+        default_factory=lambda: [x.strip() for x in _env("JIMMY_ALLOW_LIST").split(",") if x.strip()]
+    )
+
+    # --- texting hours (Marc, Dec 10): 8 AM to 5 PM Mon-Wed, 6 PM Thu, 3 PM Fri, ET ---
+    tz: ZoneInfo = field(default_factory=lambda: ZoneInfo(_env("JIMMY_TZ", "America/New_York")))
+    hours_start: int = field(default_factory=lambda: int(_env("JIMMY_HOURS_START", "8")))
+    # End hour for Mon..Sun; 0 means no texting that day.
+    hours_end_by_day: list[int] = field(
+        default_factory=lambda: [int(x) for x in _env("JIMMY_HOURS_END_BY_DAY", "17,17,17,18,15,0,0").split(",")]
+    )
+
+    @property
+    def work_days(self) -> list[int]:
+        return [d for d, h in enumerate(self.hours_end_by_day) if h > 0]
+
+    def hours_end(self, weekday: int) -> int:
+        return self.hours_end_by_day[weekday]
+
+    # --- rule timing (Kintone Settings app overrides) --------------------
+    remind_days_before_due: int = 2
+    nudges_before_manager: int = 1
+    owner_escalation_days_late: int = 5
+    invoice_wait_days: int = 3
+    estimate_tolerance_pct: float = 10.0
+    no_response_business_hours: int = 24
+    transport_days_between_vendors: int = 1
+    # Friday cutoff: car must be ready by this weekday/hour before the sale.
+    sale_cutoff_weekday: int = 3  # Thursday 6 PM (Marc, Dec 10)
+    sale_cutoff_hour: int = 18
+    # Used when a vendor has no turnaround of its own (Marc, Dec 10)
+    default_turnaround: dict[str, int] = field(default_factory=lambda: {
+        "Mechanical": 5, "BodyShop": 7, "Body": 7})
+    fallback_turnaround_days: int = 3
+    pending_followup_days: int = 7
+    # Date-change watch
+    flag_changes_per_car: int = 2
+    flag_changes_per_30d: int = 3
+    flag_avg_slip_days: float = 2.0
+
+    # Repairs over this need a second quote (Marc, Dec 10). Used by the
+    # estimate-approval flow; Jimmy flags, a person decides.
+    second_quote_over: float = field(default_factory=lambda: float(_env("JIMMY_SECOND_QUOTE_OVER", "1000")))
+
+    # In-house departments: step type -> manager (Team name). Their steps have
+    # no outside vendor; the manager gets a daily list instead of vendor texts.
+    # e.g. JIMMY_DEPARTMENTS="Parts=Jane Doe;Detail=John Roe"
+    departments: dict[str, str] = field(default_factory=lambda: dict(
+        tuple(x.split("=", 1)) for x in _env("JIMMY_DEPARTMENTS").split(";") if "=" in x))
+    # In-house step types that never carry a vendor bill.
+    inhouse_no_invoice: list[str] = field(default_factory=lambda: [
+        x.strip() for x in _env("JIMMY_INHOUSE_NO_INVOICE", "Detail").split(",") if x.strip()])
+
+    # Drivers: Team members with role "Driver" get moves. The dispatcher (if
+    # set) gets every new job and the Friday auction run list.
+    dispatcher: str = field(default_factory=lambda: _env("JIMMY_DISPATCHER"))
+    home_location: str = field(default_factory=lambda: _env("JIMMY_HOME_LOCATION", "Glenside lot"))
+    auction_location: str = field(default_factory=lambda: _env("JIMMY_AUCTION_LOCATION", "Manheim auction"))
+    # Auction-run moves are created on this weekday for finished cars aimed at
+    # Friday (Thursday, the cutoff day), as each car finishes.
+    auction_run_list_weekday: int = 3
+
+    # Who hears escalations: names that must exist in the Team list.
+    escalation_owner: str = field(default_factory=lambda: _env("JIMMY_ESCALATION_OWNER", "Ben Catanese"))
+    escalation_backup: str = field(default_factory=lambda: _env("JIMMY_ESCALATION_BACKUP", "Marc Rubino"))
+    date_watch_recipients: list[str] = field(
+        default_factory=lambda: [
+            x.strip() for x in _env("JIMMY_DATE_WATCH_TO", "Ben Catanese,Marc Rubino").split(",") if x.strip()
+        ]
+    )
+
+    # --- services ---------------------------------------------------------
+    database_url: str = field(default_factory=lambda: _env("DATABASE_URL", "sqlite:///jimmy.db"))
+    public_base_url: str = field(default_factory=lambda: _env("JIMMY_PUBLIC_URL", "http://localhost:8000"))
+    admin_token: str = field(default_factory=lambda: _env("JIMMY_ADMIN_TOKEN"))
+
+    kintone_domain: str = field(default_factory=lambda: _env("KINTONE_DOMAIN"))  # e.g. glenside.kintone.com
+    kintone_token: str = field(default_factory=lambda: _env("KINTONE_API_TOKEN"))  # comma-separated if several apps
+    kintone_car_app: str = field(default_factory=lambda: _env("KINTONE_CAR_APP_ID"))
+    kintone_steps_app: str = field(default_factory=lambda: _env("KINTONE_STEPS_APP_ID"))  # blank = steps are a subtable
+    kintone_vendors_app: str = field(default_factory=lambda: _env("KINTONE_VENDORS_APP_ID"))
+    kintone_team_app: str = field(default_factory=lambda: _env("KINTONE_TEAM_APP_ID"))
+    kintone_settings_app: str = field(default_factory=lambda: _env("KINTONE_SETTINGS_APP_ID"))
+    kintone_message_log_app: str = field(default_factory=lambda: _env("KINTONE_MESSAGE_LOG_APP_ID"))
+    kintone_date_log_app: str = field(default_factory=lambda: _env("KINTONE_DATE_LOG_APP_ID"))
+
+    twilio_account_sid: str = field(default_factory=lambda: _env("TWILIO_ACCOUNT_SID"))
+    twilio_auth_token: str = field(default_factory=lambda: _env("TWILIO_AUTH_TOKEN"))
+    twilio_messaging_service_sid: str = field(default_factory=lambda: _env("TWILIO_MESSAGING_SERVICE_SID"))
+    twilio_from_number: str = field(default_factory=lambda: _env("TWILIO_FROM_NUMBER"))
+
+    postmark_token: str = field(default_factory=lambda: _env("POSTMARK_SERVER_TOKEN"))
+    email_from: str = field(default_factory=lambda: _env("JIMMY_EMAIL_FROM", "jimmy@glensideauto.com"))
+    inbound_email_secret: str = field(default_factory=lambda: _env("JIMMY_INBOUND_EMAIL_SECRET"))
+
+    anthropic_model: str = field(default_factory=lambda: _env("JIMMY_MODEL", "claude-opus-5-5"))
+
+    backup_bucket: str = field(default_factory=lambda: _env("BACKUP_BUCKET"))
+    backup_endpoint: str = field(default_factory=lambda: _env("BACKUP_S3_ENDPOINT"))  # B2 S3 endpoint
+    backup_key_id: str = field(default_factory=lambda: _env("BACKUP_KEY_ID"))
+    backup_key: str = field(default_factory=lambda: _env("BACKUP_APP_KEY"))
+    backup_local_dir: str = field(default_factory=lambda: _env("BACKUP_LOCAL_DIR", "backups"))
+
+    support_line: str = field(
+        default_factory=lambda: _env(
+            "JIMMY_SUPPORT_LINE", "Glenside Auto Sales support: support@glensideauto.com"
+        )
+    )

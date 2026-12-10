@@ -1,0 +1,178 @@
+"""Text and email senders (Twilio, Postmark) plus fakes for tests.
+
+The `Outbox` sits in front of both and enforces the safety rules:
+  * test mode: everything goes to Marc, labelled with the real recipient;
+  * pilot allow-list;
+  * opted-out contacts are never texted;
+  * per-run send cap (health check);
+  * every message is stored in Jimmy's DB, logged as an event and copied to
+    the Kintone Message Log.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+import httpx
+
+from .config import Config
+from .db import DB
+from .util import norm_phone, utcnow
+
+
+class SmsSender(Protocol):
+    def send(self, to: str, body: str) -> str: ...
+
+
+class EmailSender(Protocol):
+    def send(self, to: str, subject: str, body: str) -> str: ...
+
+
+@dataclass
+class FakeSms:
+    sent: list[tuple[str, str]] = field(default_factory=list)
+
+    def send(self, to: str, body: str) -> str:
+        self.sent.append((to, body))
+        return f"SMfake{len(self.sent)}"
+
+
+@dataclass
+class FakeEmail:
+    sent: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def send(self, to: str, subject: str, body: str) -> str:
+        self.sent.append((to, subject, body))
+        return f"email-fake-{len(self.sent)}"
+
+
+class TwilioSms:
+    def __init__(self, cfg: Config, client: httpx.Client | None = None):
+        self.cfg = cfg
+        self.http = client or httpx.Client(
+            base_url="https://api.twilio.com",
+            auth=(cfg.twilio_account_sid, cfg.twilio_auth_token),
+            timeout=30,
+        )
+
+    def send(self, to: str, body: str) -> str:
+        data = {"To": to, "Body": body}
+        if self.cfg.twilio_messaging_service_sid:
+            data["MessagingServiceSid"] = self.cfg.twilio_messaging_service_sid
+        else:
+            data["From"] = self.cfg.twilio_from_number
+        r = self.http.post(f"/2010-04-01/Accounts/{self.cfg.twilio_account_sid}/Messages.json", data=data)
+        r.raise_for_status()
+        return r.json()["sid"]
+
+
+def twilio_signature_ok(auth_token: str, url: str, params: dict[str, str], signature: str) -> bool:
+    """Twilio request validation: HMAC-SHA1 of URL + sorted POST params."""
+    s = url + "".join(k + params[k] for k in sorted(params))
+    digest = hmac.new(auth_token.encode(), s.encode(), hashlib.sha1).digest()
+    return hmac.compare_digest(base64.b64encode(digest).decode(), signature or "")
+
+
+class PostmarkEmail:
+    def __init__(self, cfg: Config, client: httpx.Client | None = None):
+        self.cfg = cfg
+        self.http = client or httpx.Client(
+            base_url="https://api.postmarkapp.com",
+            headers={"X-Postmark-Server-Token": cfg.postmark_token, "Accept": "application/json"},
+            timeout=30,
+        )
+
+    def send(self, to: str, subject: str, body: str) -> str:
+        r = self.http.post(
+            "/email",
+            json={"From": self.cfg.email_from, "To": to, "Subject": subject, "TextBody": body,
+                  "MessageStream": "outbound"},
+        )
+        r.raise_for_status()
+        return r.json().get("MessageID", "")
+
+
+class SendCapReached(Exception):
+    pass
+
+
+class Outbox:
+    def __init__(self, cfg: Config, db: DB, sms: SmsSender, email: EmailSender, kintone: Any | None = None):
+        self.cfg, self.db, self.sms, self.email, self.kintone = cfg, db, sms, email, kintone
+        self.count = 0
+        self.clock = utcnow
+
+    def _allowed(self, addr: str) -> bool:
+        if not self.cfg.allow_list:
+            return True
+        a = norm_phone(addr) or addr.lower()
+        return any((norm_phone(x) or x.lower()) == a for x in self.cfg.allow_list)
+
+    def send(
+        self,
+        *,
+        person: str,
+        channel: str,
+        to: str,
+        body: str,
+        subject: str = "Glenside Auto Sales",
+        car_ids: list[str] | None = None,
+        step_ids: list[str] | None = None,
+        kind: str = "",
+        count_toward_cap: bool = True,
+    ) -> bool:
+        """Send one message. Returns False if it was blocked (opt-out, allow-list)."""
+        if count_toward_cap and self.count >= self.cfg.max_messages_per_run:
+            raise SendCapReached(f"over {self.cfg.max_messages_per_run} messages in one run")
+        state = self.db.contact(person)
+        if channel == "sms" and state.get("opted_out"):
+            self.db.log("message_blocked", person=person, channel=channel, reason="opted out", body=body)
+            return False
+        actual = to
+        out_body = body
+        if self.cfg.test_mode:
+            actual = self.cfg.test_phone if channel == "sms" else (self.cfg.test_email or self.cfg.alert_email)
+            out_body = f"[TEST to {person}] {body}" if channel == "sms" else body
+            subject = f"[TEST to {person} <{to}>] {subject}"
+            # so Marc's reply is read as coming from this person
+            self.db.put("test_last_recipient", person)
+        if not actual:
+            self.db.log("message_blocked", person=person, channel=channel, reason="no address", body=body)
+            return False
+        if not self.cfg.test_mode and not self._allowed(actual):
+            self.db.log("message_blocked", person=person, channel=channel, reason="not on pilot list", body=body)
+            return False
+        status = "sent"
+        try:
+            if channel == "sms":
+                pid = self.sms.send(actual, out_body)
+            else:
+                pid = self.email.send(actual, subject, out_body)
+        except Exception as e:  # noqa: BLE001
+            pid, status = "", f"error: {e}"[:30]
+        if count_toward_cap:
+            self.count += 1
+        now = self.clock()
+        self.db.add_message(
+            ts=now, direction="out", channel=channel, person=person, intended_to=to, actual_to=actual,
+            from_addr="jimmy", subject=subject if channel == "email" else None, body=out_body,
+            status=status, provider_id=pid, car_ids=car_ids or [], step_ids=step_ids or [],
+        )
+        self.db.log("message_sent" if status == "sent" else "message_failed", person=person, channel=channel,
+                    to=to, actual_to=actual, body=out_body, kind=kind, car_ids=car_ids or [],
+                    step_ids=step_ids or [], provider_id=pid, status=status)
+        self.db.set_contact(person, last_out_ts=now)
+        if self.kintone is not None:
+            try:
+                self.kintone.add_message_log({
+                    "date_time": now, "direction": "Sent", "phone": to, "person": person,
+                    "car": ",".join(car_ids or []), "step_type": kind, "message_text": out_body,
+                })
+            except Exception as e:  # noqa: BLE001
+                self.db.log("kintone_error", where="message_log", error=str(e))
+        if status != "sent":
+            raise RuntimeError(status)
+        return True

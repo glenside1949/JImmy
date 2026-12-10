@@ -1,0 +1,156 @@
+"""Every message Jimmy sends, in plain English, in one place, so Marc and Ben
+can review and change the wording without touching the rules.
+
+Each function returns the message body. Texts are short; one vendor's cars
+are grouped into one message.
+"""
+from __future__ import annotations
+
+from .models import Car, Step
+from .util import fmt_date
+
+SIGN = "Jimmy at Glenside Auto Sales"
+STOP = "Reply STOP to opt out."
+
+
+def _line(car: Car, step: Step, extra: str = "") -> str:
+    s = f"- {car.label}, {step.type}"
+    return s + (f", {extra}" if extra else "")
+
+
+def vendor_checkin(items: list[tuple[Car, Step]]) -> str:
+    if len(items) == 1:
+        car, step = items[0]
+        return (f"{SIGN}: {car.label} ({step.type}) is due back from you {fmt_date(step.due)}. "
+                f"Still on track? Reply YES or a new date and reason. {STOP}")
+    lines = "\n".join(_line(c, s, f"due {fmt_date(s.due)}") for c, s in items)
+    return (f"{SIGN}: these cars are coming due with you:\n{lines}\n"
+            f"Still on track? Reply YES, or the car and a new date and reason. {STOP}")
+
+
+def vendor_nudge(items: list[tuple[Car, Step]]) -> str:
+    lines = "\n".join(_line(c, s, f"due {fmt_date(s.due)}") for c, s in items)
+    return (f"{SIGN}: following up, we didn't hear back on:\n{lines}\n"
+            f"Reply YES if on track, or a new date and reason. {STOP}")
+
+
+def vendor_late(items: list[tuple[Car, Step, int]]) -> str:
+    worst = max(d for _, _, d in items)
+    lines = "\n".join(_line(c, s, f"{d} day{'s' if d != 1 else ''} late (due {fmt_date(s.due)})")
+                      for c, s, d in items)
+    if worst >= 5:
+        head = "These cars are well past due and the owners have been told:"
+    elif worst >= 3:
+        head = "These cars are past due. We need a firm date today:"
+    else:
+        head = "These cars are past due:"
+    return (f"{SIGN}: {head}\n{lines}\n"
+            f"Reply DONE, or a new date and reason (parts, waiting on Glenside, backlog, other). {STOP}")
+
+
+def vendor_invoice_request(items: list[tuple[Car, Step]]) -> str:
+    lines = "\n".join(_line(c, s, f"done {fmt_date(s.completed)}") for c, s in items)
+    return (f"{SIGN}: we have these marked done but no invoice yet:\n{lines}\n"
+            f"Reply with a photo of each invoice, or email it to jimmy@glensideauto.com. {STOP}")
+
+
+def manager_call_vendor(vendor: str, phone: str, items: list[tuple[Car, Step]]) -> str:
+    lines = "\n".join(_line(c, s, f"due {fmt_date(s.due)}") for c, s in items)
+    return (f"{SIGN}: {vendor} hasn't answered about cars due today. Please call them"
+            f"{' at ' + phone if phone else ''}:\n{lines}")
+
+
+def owner_escalation(vendor: str, manager: str, items: list[tuple[Car, Step, int]]) -> str:
+    lines = "\n".join(_line(c, s, f"{d} days late, manager {manager or '?'}") for c, s, d in items)
+    return f"{SIGN}: escalation. {vendor} is 5+ days late on:\n{lines}"
+
+
+def manager_invoice_overdue(vendor: str, items: list[tuple[Car, Step]]) -> str:
+    lines = "\n".join(_line(c, s, f"done {fmt_date(s.completed)}") for c, s in items)
+    return f"{SIGN}: {vendor} still hasn't sent invoices for:\n{lines}\nPlease follow up with them."
+
+
+def manager_new_date(car: Car, step: Step, old, new, reason: str, vendor: str) -> str:
+    return (f"{SIGN}: {vendor} moved {car.label} ({step.type}) from {fmt_date(old)} to "
+            f"{fmt_date(new)}. Reason: {reason or 'none given'}.")
+
+
+def morning_list(name: str, sections: dict[str, list[str]]) -> str:
+    parts = [f"{SIGN}: good morning {name.split()[0]}. Cars that need you today:"]
+    for title, lines in sections.items():
+        if lines:
+            parts.append(f"{title}:")
+            parts.extend(f"- {x}" for x in lines)
+    return "\n".join(parts)
+
+
+def friday_slip(car: Car, old, new, cause: str) -> str:
+    return (f"{SIGN}: {car.label} won't make Friday {fmt_date(old)}. New target {fmt_date(new)}. "
+            f"Holding it up: {cause}.")
+
+
+def friday_second_slip(car: Car, open_steps: list[Step]) -> str:
+    lines = "\n".join(f"- {s.type} at {s.vendor or 'no vendor'}, due {fmt_date(s.due)}" for s in open_steps)
+    return (f"{SIGN}: {car.label} has missed {car.friday_slips} Fridays. "
+            f"Now aimed at {fmt_date(car.target_sale)}. Open steps:\n{lines}")
+
+
+def date_watch_flag(vendor: str, reasons: list[str]) -> str:
+    return f"{SIGN}: date-change watch on {vendor}: " + "; ".join(reasons) + "."
+
+
+def no_response_other_channel(name: str, original: str) -> str:
+    return (f"Hi {name}, this is Jimmy at Glenside Auto Sales. We texted you and didn't hear back. "
+            f"Here is what we need:\n\n{original}\n\nPlease reply to this email or text us back.")
+
+
+def no_response_manager(name: str, kind: str, phone: str, email: str) -> str:
+    return (f"{SIGN}: {name} ({kind}) hasn't answered texts or email for over a business day. "
+            f"Please call them and check their number ({phone or 'none'}) and email ({email or 'none'}). "
+            f"Reply with the new number or email and I'll update it.")
+
+
+def ack(summary: list[str]) -> str:
+    if not summary:
+        return f"{SIGN}: thanks, got it."
+    return f"{SIGN}: thanks, got it:\n" + "\n".join(f"- {s}" for s in summary)
+
+
+def unclear_reply() -> str:
+    return (f"{SIGN}: sorry, I couldn't tell which car that was about. "
+            f"Please include the stock number or last 6 of the VIN.")
+
+
+def help_text(support: str) -> str:
+    return (f"{SIGN}: operational texts about vehicles you work on. Msg frequency varies. "
+            f"Msg & data rates may apply. {support}. Reply STOP to opt out.")
+
+
+def stop_confirm() -> str:
+    return f"{SIGN}: you're opted out and won't get more texts. Reply START to opt back in."
+
+
+def health_alert(reason: str) -> str:
+    return f"{SIGN} HEALTH ALERT: {reason}. Sending is paused until you reply RESUME."
+
+
+def new_moves(items) -> str:
+    lines = "\n".join(f"- {c.label}: {jb['from_loc']} to {jb['to_loc']}" for c, jb in items)
+    return (f"{SIGN}: new car moves:\n{lines}\n"
+            f"Reply 'picked up <stock>' and 'dropped <stock>' as you go.")
+
+
+def auction_run(friday, items) -> str:
+    lines = "\n".join(f"- {c.label}, now at {jb['from_loc']}" for c, jb in items)
+    return (f"{SIGN}: {len(items)} car(s) to take to the auction for Friday {friday.month}/{friday.day}:\n{lines}\n"
+            f"Reply 'dropped <stock>' when each is at the auction.")
+
+
+def department_list(dept: str, name: str, sections: dict[str, list[str]]) -> str:
+    parts = [f"{SIGN}: good morning {name.split()[0]}. {dept} today:"]
+    for title, lines in sections.items():
+        if lines:
+            parts.append(f"{title}:")
+            parts.extend(f"- {x}" for x in lines)
+    return "\n".join(parts)
+

@@ -1,0 +1,157 @@
+"""Plain domain objects. Kintone adapters convert to and from these, so the
+rules never depend on Kintone field codes."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Optional
+
+# Step status values (field spec, Recon Steps "Status")
+NOT_SCHEDULED = "Not scheduled"
+SCHEDULED = "Scheduled"
+AT_VENDOR = "At vendor"
+DONE = "Done"
+PROBLEM = "Problem"
+OPEN_STATUSES = (NOT_SCHEDULED, SCHEDULED, AT_VENDOR, PROBLEM)
+
+# Bill status
+BILL_NONE = "None"
+BILL_AWAITING = "Awaiting invoice"
+BILL_RECEIVED = "Received"
+BILL_APPROVED = "Approved"
+BILL_HELD = "Held"
+
+# Car status
+IN_STOCK = "IN STOCK"
+PENDING = "PENDING"
+SOLD = "SOLD"
+
+# Location types (car location design, proposed)
+LOC_LOT = "Lot"
+LOC_VENDOR = "At vendor"
+LOC_TRANSIT = "In transit"
+LOC_AUCTION = "Auction"
+LOC_SOLD = "Sold / gone"
+LOC_UNKNOWN = "Unknown"
+
+
+@dataclass
+class Person:
+    """A vendor or a team member. kind is 'vendor' or 'team'."""
+
+    id: str
+    name: str
+    kind: str
+    mobile: str = ""
+    email: str = ""
+    role: str = ""  # team: Staff, Manager, Owner
+    approval_limit: float = 0.0
+    opted_in: bool = True
+    contact_status: str = "Active"
+    flag: str = "No"  # vendors: No, Watch, Flagged
+    on_site: bool = False  # vendors who work at Glenside's building: no transport needed
+    turnaround_days: dict[str, int] = field(default_factory=dict)  # vendors: step type -> days
+    standard_price: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class Step:
+    id: str
+    car_id: str
+    type: str
+    owner: str = ""  # step manager (Team name)
+    vendor: str = ""  # Vendors name
+    drop_off: Optional[date] = None
+    due: Optional[date] = None
+    original_due: Optional[date] = None
+    completed: Optional[date] = None
+    status: str = NOT_SCHEDULED
+    estimate: Optional[float] = None
+    invoice_amount: Optional[float] = None
+    has_invoice_file: bool = False
+    invoice_expected: bool = True
+    bill_status: str = BILL_NONE
+    last_contact: Optional[datetime] = None
+    date_changes: int = 0
+    waiting_on: str = ""
+    slip_reason: str = ""
+    notes: str = ""
+    order: int = 0  # position in the car's step list
+
+    @property
+    def is_open(self) -> bool:
+        return self.status in OPEN_STATUSES
+
+
+@dataclass
+class Car:
+    id: str
+    stock: str
+    vin: str
+    year: str = ""
+    make: str = ""
+    model: str = ""
+    status: str = IN_STOCK
+    purchase_date: Optional[date] = None
+    sold_date: Optional[date] = None
+    # Jimmy-written fields
+    current_location: str = ""
+    location_type: str = ""
+    location_since: Optional[datetime] = None
+    location_source: str = ""
+    next_destination: str = ""
+    target_sale: Optional[date] = None
+    est_ready_date: Optional[date] = None
+    friday_slips: int = 0
+    total_recon_cost: Optional[float] = None
+    unbilled_recon: Optional[float] = None
+    steps: list[Step] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        """How Jimmy names a car in texts: Y/M/M + stock + last 6 of VIN
+        (proposed on the owner decision sheet)."""
+        ymm = " ".join(x for x in (self.year, self.make, self.model) if x)
+        vin6 = self.vin[-6:] if self.vin else "?"
+        return f"{ymm}, stock {self.stock}, VIN ..{vin6}".strip(", ")
+
+    def open_steps(self) -> list[Step]:
+        return sorted([s for s in self.steps if s.is_open], key=lambda s: s.order)
+
+
+@dataclass
+class Snapshot:
+    """Everything one run reads from Kintone."""
+
+    cars: list[Car]
+    vendors: list[Person]
+    team: list[Person]
+
+    def car(self, car_id: str) -> Car | None:
+        return next((c for c in self.cars if c.id == car_id), None)
+
+    def step(self, step_id: str) -> tuple[Car, Step] | None:
+        for c in self.cars:
+            for s in c.steps:
+                if s.id == step_id:
+                    return c, s
+        return None
+
+    def person(self, name: str) -> Person | None:
+        n = (name or "").strip().lower()
+        for p in self.vendors + self.team:
+            if p.name.strip().lower() == n:
+                return p
+        return None
+
+    def person_by_contact(self, contact: str) -> Person | None:
+        from .util import norm_phone
+
+        c = (contact or "").strip().lower()
+        ph = norm_phone(contact)
+        for p in self.vendors + self.team:
+            if ph and norm_phone(p.mobile) == ph:
+                return p
+            if p.email and p.email.strip().lower() == c:
+                return p
+        return None

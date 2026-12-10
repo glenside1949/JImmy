@@ -1,0 +1,47 @@
+"""Command line entry points (Render cron jobs call these).
+
+  python -m jimmy.cli run       hourly loop
+  python -m jimmy.cli backup    nightly backup
+  python -m jimmy.cli init-db   create tables
+  python -m jimmy.cli demo      a simulated week on fake data, prints every message
+"""
+from __future__ import annotations
+
+import sys
+
+from .backup import run_backup
+from .wiring import build
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "run"
+    if cmd == "init-db":
+        build()
+        print("tables ready")
+        return 0
+    if cmd == "run":
+        j = build()
+        r = j.run()
+        print(f"sent={r.sent} writes={r.kintone_writes} errors={len(r.errors)} halted={r.halted} {r.skipped}")
+        return 1 if r.errors else 0
+    if cmd == "backup":
+        j = build()
+        try:
+            files = run_backup(j.cfg, j.db, j.k)
+        except Exception as e:  # noqa: BLE001
+            j.db.log("backup_failed", error=repr(e))
+            j.alert(f"nightly backup failed: {e!r}"[:300])
+            return 1
+        print("\n".join(files))
+        return 0
+    if cmd == "demo":
+        from .demo import main as demo_main
+
+        demo_main()
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
