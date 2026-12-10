@@ -157,7 +157,12 @@ class Jimmy:
             self.db.log("run_end", skipped=res.skipped)
             return res
         try:
-            snap = self.k.snapshot()
+            try:
+                snap = self.k.snapshot()
+            finally:
+                alerts = getattr(self.k, "pending_alerts", None)
+                while alerts:
+                    self.alert(alerts.pop(0))
             self.db.log("kintone_read", cars=len(snap.cars), steps=sum(len(c.steps) for c in snap.cars),
                         vendors=len(snap.vendors), team=len(snap.team))
             self.bookkeeping(snap)
@@ -167,6 +172,8 @@ class Jimmy:
                 transport.plan(self, snap)
                 self.morning_lists(snap)
                 self.no_response(snap)
+            if hasattr(self.k, "write_vendor_stats"):
+                self.k.write_vendor_stats(snap, self.today(), self.now())
         except SendCapReached as e:
             self.halt(f"run tried to send too many messages ({e})")
             res.halted = True

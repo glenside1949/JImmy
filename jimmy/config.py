@@ -154,6 +154,9 @@ class Config:
     email_from: str = field(default_factory=lambda: _env("JIMMY_EMAIL_FROM", "jimmy@glensideauto.com"))
     inbound_email_secret: str = field(default_factory=lambda: _env("JIMMY_INBOUND_EMAIL_SECRET"))
 
+    # Google Sheet "Jimmy Lists" (vendors, team, price book, locations, settings)
+    google_service_account_json: str = field(default_factory=lambda: _env("GOOGLE_SERVICE_ACCOUNT_JSON"))
+    sheet_id: str = field(default_factory=lambda: _env("JIMMY_SHEET_ID"))
     anthropic_model: str = field(default_factory=lambda: _env("JIMMY_MODEL", "claude-opus-5-5"))
 
     backup_bucket: str = field(default_factory=lambda: _env("BACKUP_BUCKET"))

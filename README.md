@@ -57,6 +57,14 @@ Settings that need names from the Team list: `JIMMY_DEPARTMENTS` (e.g. `Parts=Jo
 
 New Kintone step fields used by the approval flow: Estimate Status, Approved Estimate, Approval Tier, Estimate Approved By, Estimate Approved At, Done Reported, Ready To Pay, Pay By, Before Photos, After Photos, Photos Link.
 
+## Jimmy Lists (Google Sheet)
+
+Vendors, Team, Price Book, Locations, Step Templates, Settings and Goals live in one Google Sheet instead of extra Kintone apps (`jimmy/sheets.py`). Kintone holds only the Inventory app: cars plus the Recon Steps table, with plain text fields that Jimmy fills with the exact names from the sheet. The message log and date-change history stay in Jimmy's database.
+
+Set `JIMMY_SHEET_ID` (the long id in the sheet's link) and `GOOGLE_SERVICE_ACCOUNT_JSON` (a Google Cloud service account key; share the sheet with that account's email as Editor). Without `JIMMY_SHEET_ID`, Jimmy falls back to the old Kintone vendors and team apps.
+
+Every read is checked: rows with a bad phone, duplicate name or unknown role are skipped, a missing tab means Jimmy keeps the last good copy, problems are texted to Marc once per version, and every new version is saved in the event log (`lists_version`). Header names are matched without regard to case or order, and the setup doc's names (Vendor Name, Standard Price, Default Days, Bill Approval Limit and so on) work too. Rows with Active = No are ignored. The Settings tab can change rule numbers (manager approval limit, second quote over, reminder days and so on); texting hours and the sale cutoff stay in Jimmy's own settings. Jimmy writes contact fixes (new mobile or email, opt-outs) back to the sheet and rewrites the Vendor Stats tab when the numbers change.
+
 ## Not built yet
 
-The price-book app and pre-approval at book price (needs owner sign-off), the Estimates and Price Book Kintone apps (estimates are kept in Jimmy's database for now), parts order tracking fields, vendor digest and one-tap car pages, check-in and final check, dashboards, goals and the Monday scorecard, Version 2 purchase and sale verification.
+Pre-approval at book price (needs owner sign-off), estimates are kept in Jimmy's database, parts order tracking fields, vendor digest and one-tap car pages, check-in and final check, dashboards, goals and the Monday scorecard, Version 2 purchase and sale verification.

@@ -27,6 +27,9 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
         k = RealKintone(cfg)
         sms, email = TwilioSms(cfg), PostmarkEmail(cfg)
         brain = ClaudeBrain(cfg.anthropic_model)
+    if cfg.sheet_id and not fake:
+        from .sheets import GoogleSheet, SheetBackedStore
+        k = SheetBackedStore(cfg, db, k, GoogleSheet(cfg))
     out = Outbox(cfg, db, sms, email, k)
     store = LocalPhotoStore(cfg) if fake else make_store(cfg)
     return Jimmy(cfg, db, k, out, brain, photo_store=store)

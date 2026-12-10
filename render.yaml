@@ -39,13 +39,9 @@ envVarGroups:
         sync: false
       - key: KINTONE_CAR_APP_ID
         sync: false
-      - key: KINTONE_VENDORS_APP_ID
+      - key: JIMMY_SHEET_ID
         sync: false
-      - key: KINTONE_TEAM_APP_ID
-        sync: false
-      - key: KINTONE_MESSAGE_LOG_APP_ID
-        sync: false
-      - key: KINTONE_DATE_LOG_APP_ID
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
         sync: false
       - key: TWILIO_ACCOUNT_SID
         sync: false
