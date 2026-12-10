@@ -116,6 +116,20 @@ transport_jobs = Table(
     Column("delivered_ts", DateTime(timezone=True)),
 )
 
+photos = Table(
+    "photos",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False),
+    Column("car_id", String(64), index=True),
+    Column("step_id", String(64), index=True),
+    Column("phase", String(8)),  # before / after
+    Column("storage_key", String(400)),
+    Column("content_type", String(64)),
+    Column("size", Integer),
+    Column("from_person", String(200)),
+)
+
 kv = Table(
     "kv",
     metadata,
@@ -329,6 +343,21 @@ class DB:
     def mark_flushed(self, msg_id: int) -> None:
         with self.engine.begin() as c:
             c.execute(update(messages).where(messages.c.id == msg_id).values(status="flushed"))
+
+    # ---- photos -------------------------------------------------------------
+    def add_photo(self, **vals: Any) -> int:
+        vals.setdefault("ts", utcnow())
+        with self.engine.begin() as c:
+            return c.execute(insert(photos).values(**vals)).inserted_primary_key[0]
+
+    def photos(self, car_id: str | None = None, step_id: str | None = None) -> list[dict]:
+        q = select(photos).order_by(photos.c.id)
+        if car_id:
+            q = q.where(photos.c.car_id == car_id)
+        if step_id:
+            q = q.where(photos.c.step_id == step_id)
+        with self.engine.connect() as c:
+            return [_row(r) for r in c.execute(q)]
 
     # ---- transport jobs ----------------------------------------------------
     def add_job(self, **vals: Any) -> int:

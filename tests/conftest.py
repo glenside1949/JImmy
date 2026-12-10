@@ -48,6 +48,7 @@ def make(tmp_path, clock):
         cfg.database_url = f"sqlite:///{tmp_path}/j.db"
         cfg.backup_local_dir = str(tmp_path / "backups")
         cfg.backup_bucket = ""
+        cfg.photo_local_dir = str(tmp_path / "photos")
         for k, v in over.items():
             setattr(cfg, k, v)
         db = DB(cfg.database_url)

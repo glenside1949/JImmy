@@ -7,3 +7,4 @@ backups/
 .env
 .venv/
 .pytest_cache/
+photos/

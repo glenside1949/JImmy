@@ -31,6 +31,8 @@ envVarGroups:
         generateValue: true
       - key: JIMMY_INBOUND_EMAIL_SECRET
         generateValue: true
+      - key: JIMMY_LINK_SECRET
+        generateValue: true
       - key: KINTONE_DOMAIN
         sync: false
       - key: KINTONE_API_TOKEN

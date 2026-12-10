@@ -19,7 +19,7 @@
     {"id": "c1", "stock": "4821", "vin": "1HGCV1F30KA004821", "year": "2019", "make": "Honda", "model": "Accord",
      "purchase_date": "2026-12-04",
      "steps": [
-       {"id": "s1", "type": "BodyShop", "owner": "Sam Manager", "vendor": "Sample Body Shop", "drop_off": "2026-12-08",
+       {"id": "s1", "type": "BodyShop", "owner": "Sam Manager", "vendor": "Sample Body Shop", "drop_off": "2026-12-12",
         "due": "2026-12-15", "status": "At vendor", "estimate": 900},
        {"id": "s2", "type": "Detail", "owner": "Sam Manager", "status": "Not scheduled"}
      ]},

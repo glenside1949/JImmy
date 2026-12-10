@@ -22,6 +22,7 @@ from typing import Any, Callable
 
 from . import templates as T
 from . import transport
+from . import photos as P
 from .brain import Brain, Reading
 from .channels import Outbox, SendCapReached
 from .config import Config
@@ -52,8 +53,9 @@ class RunResult:
 
 class Jimmy:
     def __init__(self, cfg: Config, db: DB, kintone: KintoneStore, outbox: Outbox, brain: Brain,
-                 now: Callable[[], datetime] = utcnow):
+                 now: Callable[[], datetime] = utcnow, photo_store: Any = None):
         self.cfg, self.db, self.k, self.out, self.brain, self._now = cfg, db, kintone, outbox, brain, now
+        self.photo_store = photo_store or P.LocalPhotoStore(cfg)
         self.writes = 0
         outbox.clock = now
 
@@ -129,6 +131,10 @@ class Jimmy:
         if v and s.type in v.turnaround_days:
             return v.turnaround_days[s.type]
         return self.cfg.default_turnaround.get(s.type, self.cfg.fallback_turnaround_days)
+
+    def needs_photos(self, s: Step) -> bool:
+        """Vendor work needs before and after photos as proof of repair."""
+        return bool(s.vendor) and (not self.cfg.photo_step_types or s.type in self.cfg.photo_step_types)
 
     def is_dept(self, s: Step) -> bool:
         return s.type in self.cfg.departments and not s.vendor
@@ -314,6 +320,7 @@ class Jimmy:
         mgr_call: dict[tuple[str, str], list] = defaultdict(list)
         owner_esc: dict[tuple[str, str], list] = defaultdict(list)
         invoice: dict[str, list] = defaultdict(list)
+        before: dict[str, list] = defaultdict(list)
         invoice_mgr: dict[tuple[str, str], list] = defaultdict(list)
         keys: list[str] = []
         open_ask_steps = {a["step_id"]: a for a in self.db.open_asks()}
@@ -352,10 +359,18 @@ class Jimmy:
                             k2 = f"owner:{s.id}:{s.due}"
                             if not self.db.already_sent(k2):
                                 owner_esc[(v, s.owner)].append((car, s, days_late)); keys.append(k2)
-                if s.status == DONE and s.bill_status == BILL_AWAITING and v:
-                    k = f"inv:{s.id}"
+                recent = s.drop_off is None or (today - s.drop_off).days <= 2  # don't ask mid-job
+                if s.status == AT_VENDOR and self.needs_photos(s) and s.before_photos == 0 and recent:
+                    k = f"before:{s.id}"
                     if not self.db.already_sent(k):
-                        invoice[v].append((car, s)); keys.append(k)
+                        before[v].append((car, s)); keys.append(k)
+                need_inv = s.status == DONE and s.bill_status == BILL_AWAITING and bool(v)
+                need_after = s.status == DONE and self.needs_photos(s) and s.after_photos == 0
+                if need_inv or need_after:
+                    k = f"inv:{s.id}" if need_inv else f"after:{s.id}"
+                    if not self.db.already_sent(k):
+                        invoice[v].append((car, s, need_inv, need_after)); keys.append(k)
+                if s.status == DONE and s.bill_status == BILL_AWAITING and v:
                     if s.completed and business_days_between(self.cfg, s.completed, today) >= self.cfg.invoice_wait_days:
                         k2 = f"invmgr:{s.id}"
                         if not self.db.already_sent(k2):
@@ -369,14 +384,22 @@ class Jimmy:
                 self._write_step(next(c for c in cars if c.id == s.car_id), s, {"last_contact": self.now()},
                                  "jimmy", kind)
 
-        for v, items in checkin.items():
-            go(snap.person(v), T.vendor_checkin(items), "checkin", items, True)
-        for v, items in nudge.items():
-            go(snap.person(v), T.vendor_nudge(items), "nudge", items, True)
-        for v, items in late.items():
-            go(snap.person(v), T.vendor_late(sorted(items, key=lambda x: -x[2])), "late", items, True)
-        for v, items in invoice.items():
-            go(snap.person(v), T.vendor_invoice_request(items), "invoice", items, True)
+        # one message per vendor per run, with every section that applies
+        per_vendor: dict[str, tuple[list[str], list, list[str]]] = defaultdict(lambda: ([], [], []))
+        for kind, groups, render in (
+            ("late", late, lambda it: T.vendor_late(sorted(it, key=lambda x: -x[2]))),
+            ("checkin", checkin, T.vendor_checkin),
+            ("nudge", nudge, T.vendor_nudge),
+            ("before_photos", before, T.vendor_before_photos),
+            ("invoice", invoice, T.vendor_closeout),
+        ):
+            for v, items in groups.items():
+                bodies, its, kinds = per_vendor[v]
+                bodies.append(render(items))
+                its.extend(items)
+                kinds.append(kind)
+        for v, (bodies, its, kinds) in per_vendor.items():
+            go(snap.person(v), T.combine(bodies), "+".join(kinds), its, True)
         for (v, owner), items in mgr_call.items():
             vp = snap.person(v)
             go(snap.person(owner) or snap.person(self.cfg.escalation_owner),
@@ -409,6 +432,9 @@ class Jimmy:
                     lists[o]["Past due"].append(f"{car.label}: {s.type} at {s.vendor}, {(today - s.due).days}d late")
                 if s.status == PROBLEM:
                     lists[o]["Problems"].append(f"{car.label}: {s.type} at {s.vendor or '?'}")
+                if (s.status == DONE and self.needs_photos(s) and s.after_photos == 0 and s.completed
+                        and business_days_between(self.cfg, s.completed, today) >= 1):
+                    lists[o]["Missing after photos"].append(f"{car.label}: {s.type} at {s.vendor}")
                 if s.waiting_on == "Glenside" and s.is_open:
                     lists[o]["Vendor waiting on us"].append(f"{car.label}: {s.type} at {s.vendor}")
                 if (s.bill_status == BILL_AWAITING and s.completed
@@ -595,11 +621,26 @@ class Jimmy:
         done_lines: list[str] = []
         needs_human: list[str] = []
 
+        car_photos: list[tuple[bytes, str]] = []
         for blob, ctype in media:
+            kind = self.brain.classify_image(blob, ctype) if p.kind == "vendor" else "other"
+            if kind == "vehicle":
+                car_photos.append((blob, ctype))
+                continue
+            if kind == "other" and p.kind != "vendor":
+                needs_human.append(f"an image from {p.name}")
+                continue
             line = self._handle_invoice(snap, p, items, blob, ctype)
             (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
+        if car_photos:
+            line = self._handle_photos(snap, p, body, car_photos)
+            if line.startswith("ok:"):
+                done_lines.append(line.removeprefix("ok:").strip())
+            else:  # ask the vendor which car; nothing else to do with this message
+                return self._reply_raw(channel, from_addr, p.name, T.photo_which_car(), p)
 
-        if body and not (media and len(body) < 4):
+        if body and not (media and (len(body) < 4 or re.fullmatch(
+                r"\s*(before|after)?\s*(photos?|pics?|pictures?)?\s*(for|of)?\s*#?\w*\s*", body.lower()))):
             reading = self.brain.read_reply(p.name, p.kind, body, items, self.today())
             self.db.log("reply_read", person=p.name, summary=reading.summary, needs_human=reading.needs_human,
                         actions=[a.__dict__ for a in reading.actions])
@@ -679,6 +720,9 @@ class Jimmy:
                 self._write_step(car, s, ch, actor, "vendor reported done")
                 self.db.log("step_event", car_id=car.id, step_id=s.id, event="done", by=p.name)
                 lines.append(f"{car.label}: {s.type} marked done")
+                if self.needs_photos(s) and s.after_photos == 0:
+                    lines.append(f"please text after photos of stock {car.stock}"
+                                 + (" and the invoice" if s.bill_status == BILL_AWAITING else ""))
                 self.db.log("ready_for_pickup", car_id=car.id, step_id=s.id, at=s.vendor,
                             next=car.next_destination)
             elif a.action == "problem":
@@ -766,7 +810,49 @@ class Jimmy:
         self._write_step(car, s, ch, p.name, "invoice received")
         self.db.close_asks(p.name, s.id)
         # bill approval routing comes in the Jan 11 phase; Jimmy never approves.
+        if self.needs_photos(s) and s.after_photos == 0:
+            self.db.log("invoice_held_for_photos", car_id=car.id, step_id=s.id)
+            return (f"ok: {car.label}: invoice ${inv.amount or 0:,.2f} received. It goes for approval "
+                    f"once we have after photos of the work")
         return f"ok: {car.label}: invoice ${inv.amount or 0:,.2f} received"
+
+    def _handle_photos(self, snap: Snapshot, p: Person, body: str, pics: list[tuple[bytes, str]]) -> str:
+        """Vehicle photos from a vendor: work out which car/step and whether
+        they are before or after photos, store them, update Kintone."""
+        t = (body or "").lower()
+        mine = [(c, s) for c in snap.cars for s in c.steps if s.vendor == p.name and c.status != SOLD]
+        named = [(c, s) for c, s in mine if c.stock and re.search(rf"\b{re.escape(c.stock)}\b", t)]
+        if named:
+            open_ = [(c, s) for c, s in named if s.is_open]
+            cands = open_ or sorted(named, key=lambda x: x[1].completed or date.min)[-1:]
+        else:
+            cands = [(c, s) for c, s in mine
+                     if (s.status == AT_VENDOR and s.before_photos == 0)
+                     or (s.status == DONE and self.needs_photos(s) and s.after_photos == 0)]
+        if len(cands) != 1:
+            self.db.log("photos_unmatched", person=p.name, count=len(pics), candidates=len(cands))
+            return f"{len(pics)} photo(s) from {p.name} couldn't be matched to one car"
+        car, s = cands[0]
+        if "before" in t:
+            phase = "before"
+        elif "after" in t or "done" in t or "finished" in t:
+            phase = "after"
+        else:
+            phase = "after" if s.status == DONE else "before"
+        n0 = len([x for x in self.db.photos(step_id=s.id) if x["phase"] == phase])
+        for i, (blob, ctype) in enumerate(pics):
+            key = P.key_for(car.stock, s.type, s.id, phase, n0 + i + 1, ctype)
+            self.photo_store.put(key, blob, ctype)
+            self.db.add_photo(ts=self.now(), car_id=car.id, step_id=s.id, phase=phase, storage_key=key,
+                              content_type=ctype, size=len(blob), from_person=p.name)
+        self.db.log("photos_received", car_id=car.id, step_id=s.id, person=p.name, phase=phase, count=len(pics))
+        field_ = "before_photos" if phase == "before" else "after_photos"
+        self._write_step(car, s, {field_: getattr(s, field_) + len(pics),
+                                  "photos_link": P.page_link(self.cfg, car.id)}, p.name, f"{phase} photos")
+        msg = f"ok: {car.label}: {len(pics)} {phase} photo(s) saved"
+        if phase == "after" and s.bill_status == BILL_RECEIVED:
+            self.db.log("invoice_released_photos_in", car_id=car.id, step_id=s.id)
+        return msg
 
     # ---- date-change watch --------------------------------------------------------------
     def date_watch(self, snap: Snapshot, vendor: str) -> None:

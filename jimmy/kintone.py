@@ -68,6 +68,9 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "date_changes": "date_changes",
         "waiting_on": "waiting_on",
         "slip_reason": "slip_reason",
+        "before_photos": "before_photos",
+        "after_photos": "after_photos",
+        "photos_link": "photos_link",
     },
     "vendor": {
         "name": "name",
@@ -347,6 +350,9 @@ class RealKintone:
             slip_reason=self._v(rec, sf["slip_reason"]),
             notes=self._v(rec, sf["notes"]),
             order=order,
+            before_photos=int(self._num(self._v(rec, sf["before_photos"], 0)) or 0),
+            after_photos=int(self._num(self._v(rec, sf["after_photos"], 0)) or 0),
+            photos_link=self._v(rec, sf["photos_link"]),
         )
 
     def _person(self, r: dict, kind: str) -> Person:

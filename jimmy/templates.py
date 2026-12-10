@@ -54,6 +54,43 @@ def vendor_invoice_request(items: list[tuple[Car, Step]]) -> str:
             f"Reply with a photo of each invoice, or email it to jimmy@glensideauto.com. {STOP}")
 
 
+def vendor_before_photos(items: list[tuple[Car, Step]]) -> str:
+    lines = "\n".join(_line(c, s) for c, s in items)
+    return (f"{SIGN}: please text a few BEFORE photos of the damage/work area before you start on:\n{lines}\n"
+            f"Put the stock number in the text. We keep them as proof of the repair. {STOP}")
+
+
+def vendor_closeout(items) -> str:
+    """items: (car, step, need_invoice, need_after_photos)"""
+    lines = []
+    for c, s, inv, pics in items:
+        need = " and ".join(x for x, f in (("AFTER photos", pics), ("invoice", inv)) if f)
+        lines.append(_line(c, s, f"done {fmt_date(s.completed)}: need {need}"))
+    body = "\n".join(lines)
+    return (f"{SIGN}: to close out these cars we still need:\n{body}\n"
+            f"Text the photos and a photo of the invoice with the stock number, or email them to "
+            f"jimmy@glensideauto.com. {STOP}")
+
+
+def photo_which_car() -> str:
+    return (f"{SIGN}: thanks for the photos. Which car are they for? Please resend with the stock number "
+            f"and BEFORE or AFTER.")
+
+
+def combine(bodies: list[str]) -> str:
+    """One text per vendor per run: join the parts, sign once, STOP once."""
+    if len(bodies) == 1:
+        return bodies[0]
+    parts = []
+    for i, b in enumerate(bodies):
+        b = b.replace(f" {STOP}", "").replace(STOP, "").strip()
+        if i:
+            b = b.removeprefix(f"{SIGN}: ")
+            b = b[:1].upper() + b[1:]
+        parts.append(b)
+    return "\n\n".join(parts) + f"\n{STOP}"
+
+
 def manager_call_vendor(vendor: str, phone: str, items: list[tuple[Car, Step]]) -> str:
     lines = "\n".join(_line(c, s, f"due {fmt_date(s.due)}") for c, s in items)
     return (f"{SIGN}: {vendor} hasn't answered about cars due today. Please call them"

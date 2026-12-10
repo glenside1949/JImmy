@@ -44,10 +44,12 @@ def test_vendor_gets_one_grouped_message(make):
     j = make()
     j.run()
     body = texts_to(j, BODY)
-    # Sample Body Shop has a car coming due (4821) and a late one (4800): checkin + late, not one per car
-    assert len(body) == 2
-    assert any("4821" in b and "Still on track" in b for b in body)
-    assert any("4800" in b and "past due" in b for b in body)
+    # Sample Body Shop: a car coming due (4821), a late one (4800), before photos for the new
+    # drop-off (4821): all in ONE text
+    assert len(body) == 1
+    assert "4821" in body[0] and "Still on track" in body[0]
+    assert "4800" in body[0] and "past due" in body[0]
+    assert "BEFORE photos" in body[0] and body[0].count("Reply STOP") == 1
     # 4800 is 6 days late -> owner escalation to Ben
     assert any("escalation" in b and "4800" in b for b in texts_to(j, BEN))
 
@@ -73,7 +75,7 @@ def test_no_texts_outside_business_hours(make, clock):
 def test_invoice_chase_and_manager_escalation(make):
     j = make()
     j.run()
-    assert any("no invoice" in b and "4790" in b for b in texts_to(j, MECH))
+    assert any("need AFTER photos and invoice" in b and "4790" in b for b in texts_to(j, MECH))
     # done 12/9 (Wed), today Mon 12/14 = 3 business days -> manager told
     assert any("invoices" in b and "4790" in b for b in texts_to(j, SAM))
 
@@ -105,10 +107,12 @@ def test_reply_done_sets_awaiting_invoice_then_photo_attaches(make):
     j.handle_inbound("sms", BODY, "4800 done")
     s = step(j, "s4")
     assert s.status == DONE and s.bill_status == BILL_AWAITING and s.completed == date(2026, 12, 14)
-    j.handle_inbound("sms", BODY, "", media=[(b"INVOICE stock 4800 TOTAL $1,150.00", "image/jpeg")])
+    r = j.handle_inbound("sms", BODY, "", media=[(b"INVOICE stock 4800 TOTAL $1,150.00", "image/jpeg")])
     s = step(j, "s4")
     assert s.bill_status == BILL_RECEIVED and s.invoice_amount == 1150.0
     assert j.k.attachments["s4"]
+    assert "once we have after photos" in r[0]
+    assert j.db.events("invoice_held_for_photos")
 
 
 def test_unclear_reply_goes_to_a_person(make):
@@ -250,3 +254,26 @@ def test_backup_writes_files(make, tmp_path):
     assert len(files) == 4 and len(up.keys) == 4
     n = int(j.db.get("backup_last_event_id"))
     assert n > 0
+
+
+def test_before_and_after_photos(make, tmp_path):
+    j = make(photo_local_dir=str(tmp_path / "photos"))
+    j.run()
+    # 4821 and 4800 are at the body shop with no before photos: one grouped request
+    req = [b for b in texts_to(j, BODY) if "BEFORE photos" in b]
+    # 4821 just dropped off -> asked; 4800 has been there two weeks -> not asked mid-job
+    assert len(req) == 1 and "4821" in req[0].split("BEFORE")[1] and "4800" not in req[0].split("BEFORE")[1]
+    # two cars waiting for before photos and no stock number -> ask which car
+    r = j.handle_inbound("sms", BODY, "", media=[(b"jpgdata1", "image/jpeg")])
+    assert "Which car" in r[0]
+    j.handle_inbound("sms", BODY, "before 4821", media=[(b"jpg1", "image/jpeg"), (b"jpg2", "image/jpeg")])
+    s1 = step(j, "s1")
+    assert s1.before_photos == 2 and "/photos/c1?sig=" in s1.photos_link
+    assert len(j.db.photos(step_id="s1")) == 2
+    # done -> ack asks for after photos; after photos land as "after"
+    r = j.handle_inbound("sms", BODY, "4821 done")
+    assert any("after photos" in x for x in r)
+    j.handle_inbound("sms", BODY, "4821", media=[(b"jpg3", "image/jpeg")])
+    assert step(j, "s1").after_photos == 1
+    assert [x["phase"] for x in j.db.photos(step_id="s1")] == ["before", "before", "after"]
+    assert (tmp_path / "photos").exists()

@@ -6,7 +6,12 @@ import hmac
 from datetime import timedelta
 
 import httpx
+from html import escape
+
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
+
+from . import photos as P
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -80,6 +85,50 @@ async def email_inbound(req: Request, token: str = "") -> dict:
             media.append((base64.b64decode(a.get("Content", "")), ctype))
     jimmy.handle_inbound("email", sender, body, media)
     return {"ok": True}
+
+
+def _check_sig(car_id: str, sig: str) -> None:
+    if not hmac.compare_digest(P.sign(jimmy.cfg, car_id), sig or ""):
+        raise HTTPException(403)
+
+
+@app.get("/photos/{car_id}", response_class=HTMLResponse)
+def photo_page(car_id: str, sig: str = "") -> str:
+    """Private page (linked from Kintone) with a car's before/after photos."""
+    _check_sig(car_id, sig)
+    jimmy.db.log("link_opened", car_id=car_id, page="photos")
+    rows = jimmy.db.photos(car_id=car_id)
+    snap = jimmy.k.snapshot()
+    car = snap.car(car_id)
+    title = escape(car.label if car else f"Car {car_id}")
+    html = [f"<html><head><meta name=viewport content='width=device-width'><title>{title}</title></head>"
+            f"<body style='font-family:sans-serif'><h2>{title}</h2>"]
+    by_step: dict[str, list[dict]] = {}
+    for r in rows:
+        by_step.setdefault(r["step_id"], []).append(r)
+    for sid, pics in by_step.items():
+        found = snap.step(sid)
+        name = f"{found[1].type} at {found[1].vendor}" if found else sid
+        html.append(f"<h3>{escape(name)}</h3>")
+        for phase in ("before", "after"):
+            ps = [x for x in pics if x["phase"] == phase]
+            html.append(f"<h4>{phase.title()} ({len(ps)})</h4><div>")
+            for x in ps:
+                src = jimmy.photo_store.url(x["storage_key"]) or f"/photos/{car_id}/file/{x['id']}?sig={sig}"
+                html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' style='height:160px;margin:4px'></a>")
+            html.append("</div>")
+    if not rows:
+        html.append("<p>No photos yet.</p>")
+    return "".join(html) + "</body></html>"
+
+
+@app.get("/photos/{car_id}/file/{photo_id}")
+def photo_file(car_id: str, photo_id: int, sig: str = "") -> Response:
+    _check_sig(car_id, sig)
+    row = next((x for x in jimmy.db.photos(car_id=car_id) if x["id"] == photo_id), None)
+    if not row:
+        raise HTTPException(404)
+    return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
 
 
 @app.post("/admin/run")

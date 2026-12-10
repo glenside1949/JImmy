@@ -10,6 +10,7 @@ from .config import Config
 from .db import DB
 from .engine import Jimmy
 from .kintone import FakeKintone, RealKintone
+from .photos import LocalPhotoStore, make_store
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "..", "tests", "fixtures", "kintone_sample.json")
 
@@ -27,4 +28,5 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
         sms, email = TwilioSms(cfg), PostmarkEmail(cfg)
         brain = ClaudeBrain(cfg.anthropic_model)
     out = Outbox(cfg, db, sms, email, k)
-    return Jimmy(cfg, db, k, out, brain)
+    store = LocalPhotoStore(cfg) if fake else make_store(cfg)
+    return Jimmy(cfg, db, k, out, brain, photo_store=store)

@@ -98,6 +98,14 @@ class Config:
     # Friday (Thursday, the cutoff day), as each car finishes.
     auction_run_list_weekday: int = 3
 
+    # Proof-of-repair photos: vendors send before photos at drop-off and after
+    # photos when done. Empty list = every vendor step type.
+    photo_step_types: list[str] = field(default_factory=lambda: [
+        x.strip() for x in _env("JIMMY_PHOTO_STEP_TYPES").split(",") if x.strip()])
+    photo_local_dir: str = field(default_factory=lambda: _env("PHOTO_LOCAL_DIR", "photos"))
+    # Secret used to sign the private photo-page links put in Kintone.
+    link_secret: str = field(default_factory=lambda: _env("JIMMY_LINK_SECRET", "dev-only"))
+
     # Who hears escalations: names that must exist in the Team list.
     escalation_owner: str = field(default_factory=lambda: _env("JIMMY_ESCALATION_OWNER", "Ben Catanese"))
     escalation_backup: str = field(default_factory=lambda: _env("JIMMY_ESCALATION_BACKUP", "Marc Rubino"))

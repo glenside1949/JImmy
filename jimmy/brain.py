@@ -64,6 +64,7 @@ class InvoiceReading:
 class Brain(Protocol):
     def read_reply(self, sender: str, sender_kind: str, text: str, items: list[dict], today: date) -> Reading: ...
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading: ...
+    def classify_image(self, image: bytes, media_type: str) -> str: ...
 
 
 # ---------------------------------------------------------------------------
@@ -108,6 +109,12 @@ READING_SCHEMA = {
         "summary": {"type": "string"},
     },
     "required": ["actions", "needs_human", "summary"],
+    "additionalProperties": False,
+}
+CLASSIFY_SCHEMA = {
+    "type": "object",
+    "properties": {"kind": {"type": "string", "enum": ["invoice", "vehicle", "other"]}},
+    "required": ["kind"],
     "additionalProperties": False,
 }
 INVOICE_SCHEMA = {
@@ -170,6 +177,22 @@ class ClaudeBrain:
         text = next(b.text for b in resp.content if b.type == "text")
         return json.loads(text)
 
+    @staticmethod
+    def _media_block(image: bytes, media_type: str) -> dict:
+        b64 = base64.standard_b64encode(image).decode()
+        if media_type == "application/pdf":
+            return {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
+        return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
+
+    def classify_image(self, image: bytes, media_type: str) -> str:
+        if media_type == "application/pdf":
+            return "invoice"
+        data = self._call([self._media_block(image, media_type),
+                           {"type": "text", "text": "Is this a vendor invoice or bill (invoice), a photo of a "
+                                                    "vehicle or vehicle part (vehicle), or something else (other)?"}],
+                          CLASSIFY_SCHEMA, "You sort images sent to a car dealer's recon team.")
+        return data["kind"]
+
     def read_reply(self, sender: str, sender_kind: str, text: str, items: list[dict], today: date) -> Reading:
         prompt = (
             f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
@@ -181,12 +204,7 @@ class ClaudeBrain:
         return _to_reading(data, {i["step_id"] for i in items})
 
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
-        b64 = base64.standard_b64encode(image).decode()
-        block = (
-            {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
-            if media_type == "application/pdf"
-            else {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
-        )
+        block = self._media_block(image, media_type)
         prompt = ("Read this vendor invoice for a car repair or recon job. Give the vendor name, the total "
                   "amount due, the car's stock number and last 6 of the VIN if shown, and the invoice date. "
                   "Use null for anything not shown. Cars this vendor has open:\n"
@@ -234,6 +252,9 @@ class FakeBrain:
         if not acts:
             return Reading(needs_human=True, summary="unclear")
         return Reading(actions=acts, summary=f"{len(acts)} update(s)")
+
+    def classify_image(self, image: bytes, media_type: str) -> str:
+        return "invoice" if b"INVOICE" in image.upper() or media_type == "application/pdf" else "vehicle"
 
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         txt = image.decode(errors="ignore")

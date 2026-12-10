@@ -77,6 +77,9 @@ class Step:
     slip_reason: str = ""
     notes: str = ""
     order: int = 0  # position in the car's step list
+    before_photos: int = 0  # count of proof-of-repair photos received
+    after_photos: int = 0
+    photos_link: str = ""
 
     @property
     def is_open(self) -> bool:
