@@ -22,8 +22,7 @@ V_BODY, V_BODY2, V_MECH, V_DET = "Keystone Collision", "Route 309 Body Works", "
 TEAM = [
     {"id": "t1", "name": "Ben Catanese", "mobile": "717-555-0201", "role": "Owner"},
     {"id": "t2", "name": "Marc Rubino", "mobile": "717-555-0202", "role": "Owner"},
-    {"id": "t3", "name": "Sam Manager", "mobile": "717-555-0203", "role": "Manager", "approval_limit": 1000},
-    {"id": "t4", "name": "Joey Parts", "mobile": "717-555-0204", "role": "Manager"},
+    {"id": "t3", "name": "Joey", "mobile": "717-555-0203", "role": "Manager", "approval_limit": 1000},
     {"id": "t5", "name": "Dee Detail", "mobile": "717-555-0205", "role": "Manager"},
     {"id": "t6", "name": "Dan Driver", "mobile": "717-555-0206", "role": "Driver"},
 ]
@@ -41,7 +40,7 @@ def _car(n, ymm, run, steps, bought="2026-12-08"):
            "status": "IN STOCK", "purchase_date": bought, "target_sale": run, "steps": []}
     for i, st in enumerate(steps):
         st = dict(st)
-        st.setdefault("owner", "Sam Manager")
+        st.setdefault("owner", "Joey")
         st["id"] = f"s{n}_{i}"
         out["steps"].append(st)
     return out
@@ -82,10 +81,10 @@ CARS = [
     _car(4909, "2020 Subaru Outback", "2027-01-08", [
         {"type": "BodyShop", "vendor": V_BODY2, "drop_off": "2026-12-13", "status": "At vendor"}]),
     _car(4910, "2015 Honda CR-V", "2027-01-08", [
-        {"type": "Parts", "owner": "Joey Parts", "status": "Not scheduled", "notes": "front struts x2"},
+        {"type": "Parts", "owner": "Joey", "status": "Not scheduled", "notes": "front struts x2"},
         {"type": "Mechanical", "vendor": V_MECH, "status": "Not scheduled"}], bought="2026-12-11"),
     _car(4911, "2017 Ford Fusion", "2026-12-18", [
-        {"type": "Parts", "owner": "Joey Parts", "status": "Scheduled", "due": "2026-12-15", "notes": "bumper cover"}]),
+        {"type": "Parts", "owner": "Joey", "status": "Scheduled", "due": "2026-12-15", "notes": "bumper cover"}]),
     _car(4912, "2019 Mazda CX-5", "2026-12-18", [
         {"type": "Detail", "owner": "Dee Detail", "status": "Scheduled", "due": "2026-12-15"}]),
     _car(4913, "2016 Toyota RAV4", "2026-12-18", [
@@ -102,7 +101,7 @@ def build(out_dir: str) -> list[pathlib.Path]:
     cfg = Config()
     cfg.test_mode = False
     cfg.team_batching = True
-    cfg.departments = {"Parts": "Joey Parts", "Detail": "Dee Detail"}
+    cfg.departments = {"Parts": "Joey", "Detail": "Dee Detail"}
     cfg.database_url = f"sqlite:///{tempfile.mkdtemp()}/m.db"
     cfg.photo_local_dir = tempfile.mkdtemp()
     cfg.public_base_url = "https://jimmy.glensideauto.com"
@@ -150,8 +149,8 @@ def build(out_dir: str) -> list[pathlib.Path]:
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     files = []
-    for name, fname in (("Sam Manager", "staff-manager-page"), (V_BODY, "vendor-page"),
-                        ("Joey Parts", "staff-parts-page"), ("Dan Driver", "staff-driver-page")):
+    for name, fname in (("Joey", "staff-manager-page"), (V_BODY, "vendor-page"),
+                        ("Dan Driver", "staff-driver-page")):
         key = todo.person_key(name)
         sig = todo.sign(cfg, name, db)
         html = todo.render(j, snap, snap.person(name), key, sig)
