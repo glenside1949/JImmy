@@ -53,6 +53,8 @@ Recon Steps are a table inside the Inventory app (set `KINTONE_CAR_APP_ID`, leav
 
 Field codes default to the ones suggested in the field spec (`jimmy/kintone.py`, `FIELD_MAP`). When the real export arrives, put differences in a JSON file and set `JIMMY_FIELDMAP` to its path. Jimmy never writes Purchase Price, Floored Date or Date We Paid (Grok's fields).
 
+**Lean Kintone and the car page.** Kintone gets only the fields people act on (list and codes: `docs/kintone-fields.md`). Everything else Jimmy tracks stays in its own database (`jimmy/lean.py`) and shows on each car's Jimmy page, `/car/<code>/<VIN>` (`jimmy/carpage.py`), which Jimmy links from the car's "Jimmy Page" field. The code in the link is signed, so a VIN alone can't open a page. To move a field into Kintone later, add it there and add its name to `JIMMY_KINTONE_CAR_FIELDS` or `JIMMY_KINTONE_STEP_FIELDS`; Jimmy copies what it already knows on the next run. Jimmy's picture on the page headers is `jimmy/static/jimmy.jpg`.
+
 Settings that need names from the Team list: `JIMMY_DEPARTMENTS` (e.g. `Parts=Joey ...;Detail=...`), `JIMMY_DISPATCHER` (optional; otherwise every Team member with role Driver gets moves), `JIMMY_ESCALATION_OWNER` (default Ben Catanese), `JIMMY_ESCALATION_BACKUP` (Marc Rubino).
 
 New Kintone step fields used by the approval flow: Estimate Status, Approved Estimate, Approval Tier, Estimate Approved By, Estimate Approved At, Done Reported, Ready To Pay, Pay By, Before Photos, After Photos, Photos Link.

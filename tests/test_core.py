@@ -16,10 +16,14 @@ DAN = "+17175550206"
 
 
 def car(j, cid):
+    if hasattr(j.k, "inner"):  # lean Kintone: what Jimmy sees, Kintone plus its own database
+        return j.k.snapshot().car(cid)
     return next(c for c in j.k.cars if c.id == cid)
 
 
 def step(j, sid):
+    if hasattr(j.k, "inner"):
+        return j.k.snapshot().step(sid)[1]
     return j.k._step(sid)
 
 
@@ -111,7 +115,8 @@ def test_done_waits_for_completed_photos(make):
     assert "COMPLETED photos" in r[0]
     # an invoice can still be sent; it's attached but never asked for
     j.handle_inbound("sms", BODY, "", media=[(b"INVOICE stock 4800 TOTAL $1,150.00", "image/jpeg")])
-    assert step(j, "s4").invoice_amount == 1150.0 and j.k.attachments["s4"]
+    assert step(j, "s4").invoice_amount == 1150.0
+    assert step(j, "s4").has_invoice_file if hasattr(j.k, "inner") else j.k.attachments["s4"]
     r = j.handle_inbound("sms", BODY, "4800", media=[(b"jpg-after", "image/jpeg")])
     s = step(j, "s4")
     assert s.status == DONE and s.completed == date(2026, 12, 14) and s.after_photos == 1

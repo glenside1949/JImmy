@@ -146,6 +146,12 @@ def build(out_dir: str) -> list[pathlib.Path]:
     snap = k.snapshot()
     pics = {ph["id"]: "data:image/jpeg;base64," + base64.b64encode(j.photo_store.get(ph["storage_key"])).decode()
             for ph in db.photos()}
+    avatar = "data:image/jpeg;base64," + base64.b64encode(
+        (pathlib.Path(__file__).parent / "static" / "jimmy.jpg").read_bytes()).decode()
+
+    def finish(html: str) -> str:
+        return html.replace("src='/jimmy.jpg'", f"src='{avatar}'")
+
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     files = []
@@ -155,15 +161,24 @@ def build(out_dir: str) -> list[pathlib.Path]:
         html = todo.render(j, snap, snap.person(name), base)
         html = re.sub(rf"{re.escape(base)}/photo/(\d+)", lambda m: pics[int(m.group(1))], html)
         f = out / f"{fname}.html"
-        f.write_text(html)
+        f.write_text(finish(html))
         files.append(f)
     from . import carmap
     f = out / "inventory-map.html"
-    f.write_text(carmap.render(j, snap))
+    f.write_text(finish(carmap.render(j, snap)))
     files.append(f)
     f = out / "recon-board.html"
-    f.write_text(board.render(j, snap))
+    f.write_text(finish(board.render(j, snap)))
     files.append(f)
+    from . import carpage
+    for cid, fname in (("c4902", "car-page"), ("c4904", "car-page-off-track")):
+        car = snap.car(cid)
+        base = carpage.path(cfg, car)
+        html = carpage.render(j, snap, car, base)
+        html = re.sub(rf"{re.escape(base)}/photo/(\d+)", lambda m: pics[int(m.group(1))], html)
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
     return files
 
 

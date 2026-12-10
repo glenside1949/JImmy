@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import board, todo
 from .models import PENDING, IN_STOCK, Snapshot
-from .util import fmt_date
+from .util import AVATAR, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -143,7 +143,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
         "<title>Jimmy: inventory map</title>"
         "<link rel=stylesheet href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
         "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
-        f"<style>{CSS}</style></head><body><header><h1>Inventory map</h1>"
+        f"<style>{CSS}</style></head><body><header>{AVATAR}<h1>Inventory map</h1>"
         f"<div style='font-size:13px'>Glenside Auto Sales · {fmt_date(j.today())} · <span id=count></span> · "
         f"{n_off} off track · <a style='color:#fff' href='{escape(board.link(j))}'>recon board</a></div></header>"
         "<div class=bar><label><input type=checkbox id=f_lot checked onchange=draw()> Lots</label>"

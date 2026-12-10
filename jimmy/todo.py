@@ -28,7 +28,7 @@ from . import approvals as A
 from . import photos as P
 from . import transport
 from .models import AT_VENDOR, DONE, EST_APPROVED, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
-from .util import fmt_date
+from .util import AVATAR, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -495,7 +495,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
             f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}</style></head><body>"
-            f"<header><h1>{escape(p.name)}: today's list</h1><p>Glenside Auto Sales · {fmt_date(j.today())} · "
+            f"<header>{AVATAR}<h1>{escape(p.name)}: today's list</h1><p>Glenside Auto Sales · {fmt_date(j.today())} · "
             f"{len(tasks)} item{'s' if len(tasks) != 1 else ''}</p></header><main>"]
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")

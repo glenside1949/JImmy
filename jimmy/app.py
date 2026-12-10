@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import photos as P
-from . import board, carmap, todo
+from . import board, carmap, carpage, todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -27,6 +27,14 @@ def _admin(req: Request) -> None:
     tok = jimmy.cfg.admin_token
     if not tok or not hmac.compare_digest(req.headers.get("x-admin-token", ""), tok):
         raise HTTPException(403)
+
+
+@app.get("/jimmy.jpg")
+def jimmy_picture() -> Response:
+    """Jimmy's picture for page headers. To change it, replace jimmy/static/jimmy.jpg."""
+    import os
+    with open(os.path.join(os.path.dirname(__file__), "static", "jimmy.jpg"), "rb") as f:
+        return Response(f.read(), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/health")
@@ -130,6 +138,40 @@ def photo_file(car_id: str, photo_id: int, sig: str = "") -> Response:
     if not row:
         raise HTTPException(404)
     return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+
+# ---- per-car Jimmy page (linked from Kintone): https://<jimmy>/car/<code>/<VIN> -------------
+def _car(c: str, vin: str):
+    snap = jimmy.k.snapshot()
+    car = carpage.find(jimmy.cfg, snap, c, vin)
+    if not car:
+        raise HTTPException(404)
+    return snap, car
+
+
+@app.get("/car/{c}/{vin}", response_class=HTMLResponse)
+def car_page(c: str, vin: str) -> str:
+    snap, car = _car(c, vin)
+    return carpage.render(jimmy, snap, car, f"/car/{c}/{vin}")
+
+
+@app.get("/car/{c}/{vin}/photo/{photo_id}")
+def car_photo(c: str, vin: str, photo_id: int) -> Response:
+    _, car = _car(c, vin)
+    row = next((x for x in jimmy.db.photos(car_id=car.id) if x["id"] == photo_id), None)
+    if not row:
+        raise HTTPException(404)
+    return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+
+@app.get("/car/{c}/{vin}/est/{est_id}")
+def car_estimate_file(c: str, vin: str, est_id: int) -> Response:
+    _, car = _car(c, vin)
+    est = next(iter(jimmy.db.estimates(id=[est_id])), None)
+    if not est or est["car_id"] != car.id or not est["file_key"]:
+        raise HTTPException(404)
+    ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
+    return Response(jimmy.photo_store.get(est["file_key"]), media_type=ctype)
 
 
 # ---- personal to-do pages, recon board and map: https://<jimmy>/t/<code> ----------------

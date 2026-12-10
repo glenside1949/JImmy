@@ -53,6 +53,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "friday_slips": "friday_slips",
         "total_recon_cost": "total_recon_cost",
         "unbilled_recon": "unbilled_recon",
+        "jimmy_page": "jimmy_page",  # Link field: the car's Jimmy page
         "steps_subtable": "recon_steps",  # only used when steps are a subtable
     },
     "step": {
@@ -332,6 +333,7 @@ class RealKintone:
                 off_track=self._v(r, cf["off_track"]),
                 off_track_reason=self._v(r, cf["off_track_reason"]),
                 days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
+                jimmy_page=self._v(r, cf["jimmy_page"]),
             )
             cars[cid] = car
             if not self.cfg.kintone_steps_app:

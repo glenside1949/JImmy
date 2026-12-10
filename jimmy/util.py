@@ -89,3 +89,10 @@ def fmt_date(d: date | None) -> str:
 
 def next_friday_on_or_after(d: date) -> date:
     return d + timedelta(days=(4 - d.weekday()) % 7)
+
+
+# Jimmy's picture on every page header. One file, easy to swap: replace
+# jimmy/static/jimmy.jpg (square works best) and redeploy.
+AVATAR_PATH = "/jimmy.jpg"
+AVATAR = (f"<img src='{AVATAR_PATH}' alt='Jimmy' style='width:42px;height:42px;border-radius:50%;object-fit:cover;"
+          "float:left;margin:0 10px 0 0;border:2px solid #fff'>")
