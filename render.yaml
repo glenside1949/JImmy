@@ -9,8 +9,14 @@ databases:
 envVarGroups:
   - name: jimmy-settings
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: JIMMY_FAKE
+        value: "1"             # sample data, nothing sent, until Kintone/Twilio/Claude keys are in; then set 0
       - key: JIMMY_TEST_MODE
         value: "true"          # every message goes only to Marc until the pilot
+      - key: JIMMY_EMAIL_FROM
+        sync: false            # jimmy@glensideauto.com
       - key: JIMMY_TEST_PHONE
         sync: false
       - key: JIMMY_TEST_EMAIL
