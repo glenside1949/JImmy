@@ -154,6 +154,14 @@ class Config:
     email_from: str = field(default_factory=lambda: _env("JIMMY_EMAIL_FROM", "jimmy@glensideauto.com"))
     inbound_email_secret: str = field(default_factory=lambda: _env("JIMMY_INBOUND_EMAIL_SECRET"))
 
+    # Team texts: digests and approval rounds instead of a text per event
+    team_batching: bool = field(default_factory=lambda: _env("JIMMY_TEAM_BATCHING", "1") == "1")
+    team_digest_hours: str = field(default_factory=lambda: _env("JIMMY_DIGEST_HOURS", "8, end"))
+    driver_digest_hours: str = field(default_factory=lambda: _env("JIMMY_DRIVER_DIGEST_HOURS", "8, 11, 2pm"))
+    approval_hours: str = field(default_factory=lambda: _env("JIMMY_APPROVAL_HOURS", "10, 1pm, end"))
+    vendor_pages: bool = field(default_factory=lambda: _env("JIMMY_VENDOR_PAGES", "1") == "1")
+    vendor_digest_hours: str = field(default_factory=lambda: _env("JIMMY_VENDOR_DIGEST_HOURS", "8, 1pm"))
+    team_daily_limit: int = field(default_factory=lambda: int(_env("JIMMY_TEAM_DAILY_LIMIT", "5")))
     # Google Sheet "Jimmy Lists" (vendors, team, price book, locations, settings)
     google_service_account_json: str = field(default_factory=lambda: _env("GOOGLE_SERVICE_ACCOUNT_JSON"))
     sheet_id: str = field(default_factory=lambda: _env("JIMMY_SHEET_ID"))

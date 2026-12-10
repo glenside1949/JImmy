@@ -45,6 +45,7 @@ def make(tmp_path, clock):
         cfg.allow_list = []
         cfg.departments = {"Parts": "Joey Parts", "Detail": "Dee Detail"}
         cfg.dispatcher = ""
+        cfg.team_batching = False
         cfg.database_url = f"sqlite:///{tmp_path}/j.db"
         cfg.backup_local_dir = str(tmp_path / "backups")
         cfg.backup_bucket = ""

@@ -38,6 +38,20 @@ if TYPE_CHECKING:
 
 DECISION_RE = re.compile(r"^\s*(y|yes|n|no|call|q|2|a|b)\s*#?\s*(\d+)?\s*[.!]?\s*$", re.I)
 YALL_RE = re.compile(r"^\s*y(es)?\s+all\s*$", re.I)
+_W = r"(?:yes|y|no|n|call|q|a|b)"
+_TOKEN = rf"(?:{_W}\s*#?\s*\d+|\d+\s*-?\s*{_W})"
+MULTI_RE = re.compile(rf"^\s*{_TOKEN}(?:[\s,;]+{_TOKEN})*\s*[.!]?\s*$", re.I)
+
+
+def multi_decisions(text: str) -> list[tuple[str, str]]:
+    """'12Y 13N', 'Y12, N13', '12-y' -> [('y', '12'), ('n', '13')]. Empty if it isn't that."""
+    if not MULTI_RE.match(text or ""):
+        return []
+    out = []
+    for m in re.finditer(rf"({_W})\s*#?\s*(\d+)|(\d+)\s*-?\s*({_W})", text, re.I):
+        word = (m.group(1) or m.group(4)).lower()
+        out.append(({"yes": "y", "no": "n"}.get(word, word), m.group(2) or m.group(3)))
+    return out
 
 
 def needs_estimate(j: "Jimmy", s: Step) -> bool:
@@ -188,8 +202,18 @@ def handle_decision(j: "Jimmy", snap: Snapshot, p: Person, text: str) -> list[st
         return out or ["Nothing to approve with Y ALL (two-quote items need A or B)."]
     m = DECISION_RE.match(text)
     if not m:
-        return None
-    word, code = m.group(1).lower(), m.group(2)
+        many = multi_decisions(text)
+        if not many:
+            return None
+        out = []
+        for word, code in many:
+            out += _one(j, snap, p, word, code, pending_for(j, p.name)) if pending_for(j, p.name) else \
+                [f"#{code}: nothing waiting."]
+        return out
+    return _one(j, snap, p, m.group(1).lower(), m.group(2), pend)
+
+
+def _one(j: "Jimmy", snap: Snapshot, p: Person, word: str, code: str | None, pend: list[dict]) -> list[str]:
     groups = _groups(pend)
     if code:
         target = next((g for g in groups.values() if any(e["id"] == int(code) for e in g)), None)

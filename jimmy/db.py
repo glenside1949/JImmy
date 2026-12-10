@@ -215,6 +215,7 @@ class DB:
                 dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     def create_all(self) -> None:
+        from . import mirror  # noqa: F401  (registers the analysis tables)
         metadata.create_all(self.engine)
         with self.engine.begin() as c:
             if self.engine.dialect.name == "postgresql":
@@ -369,6 +370,30 @@ class DB:
     def mark_flushed(self, msg_id: int) -> None:
         with self.engine.begin() as c:
             c.execute(update(messages).where(messages.c.id == msg_id).values(status="flushed"))
+
+    def held(self) -> list[dict]:
+        with self.engine.connect() as c:
+            q = select(messages).where(messages.c.direction == "held", messages.c.status.in_(("held", "held_ask", "held_seen")))
+            rows = [_row(r) for r in c.execute(q.order_by(messages.c.id))]
+        for r in rows:
+            r["_seen"] = r["status"] == "held_seen"
+        return rows
+
+    def mark_digested(self, ids: list[int]) -> None:
+        """Mentioned in a digest text; stays on the person's page until cleared."""
+        if not ids:
+            return
+        with self.engine.begin() as c:
+            c.execute(update(messages).where(messages.c.id.in_(ids), messages.c.status == "held")
+                      .values(status="held_seen"))
+            c.execute(update(messages).where(messages.c.id.in_(ids), messages.c.status == "held_ask")
+                      .values(status="held_seen"))
+
+    def release(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        with self.engine.begin() as c:
+            c.execute(update(messages).where(messages.c.id.in_(ids)).values(status="released"))
 
     # ---- photos -------------------------------------------------------------
     def add_photo(self, **vals: Any) -> int:

@@ -7,7 +7,8 @@ doesn't matter, header case doesn't matter):
 
   Vendors        Name | Contact Name | Mobile | Email | Step Types | Turnaround Days |
                  Works On Site | Text Opt-In | Opt-In Date | Contact Status
-  Team           Name | Mobile | Email | Role | Department | Approval Limit | Contact Status
+  Team           Name | Mobile | Email | Role | Department | Approval Limit | Contact Status |
+                 Digest Times | Approval Times | Text Mode | Daily Text Limit (last four optional)
   Price Book     Service Item | Step Type | Vendor | Book Price | Unit | Effective Date | Set By
   Locations      Name | Type | Address | Notes
   Step Templates Template | Order | Step Type | Default Vendor
@@ -288,7 +289,8 @@ def parse(raw: dict[str, list[list[str]]]) -> tuple[Lists, list[str], list[str]]
                    contact_status=r.get("contact status") or "Active",
                    on_site=r.get("works on site", "").lower() in ("yes", "y", "true"),
                    turnaround_days={k: v for k, v in ta.items() if v},
-                   standard_price={t: v for t, v in prices.items() if not types or t in types})
+                   standard_price={t: v for t, v in prices.items() if not types or t in types},
+                   digest_times=r.get("digest times", ""))
         L.vendors.append(p)
         L.rows[("Vendors", name.lower())] = i
         seen.add(name.lower())
@@ -309,10 +311,17 @@ def parse(raw: dict[str, list[list[str]]]) -> tuple[Lists, list[str], list[str]]
         role = r.get("role", "").strip().lower()
         if role not in ROLES:
             probs.append(f"Team row {i + 1} ({name}): role must be Staff, Manager, Owner, Buyer, Driver or Inspector")
+        mode = (r.get("text mode") or "Normal").strip().title()
+        if mode not in ("Normal", "Quiet", "Email"):
+            probs.append(f"Team row {i + 1} ({name}): Text Mode must be Normal, Quiet or Email")
+            mode = "Normal"
+        lim = r.get("daily text limit", "").strip()
         L.team.append(Person(id=f"sheet:team:{i}", name=name, kind="team", mobile=mobile,
                              email=r.get("email", ""), role=role.title(),
                              approval_limit=_money(r.get("approval limit", "")) or 0.0,
-                             contact_status=r.get("contact status") or "Active"))
+                             contact_status=r.get("contact status") or "Active",
+                             digest_times=r.get("digest times", ""), approval_times=r.get("approval times", ""),
+                             text_mode=mode, daily_text_limit=int(lim) if lim.isdigit() else 0))
         L.rows[("Team", name.lower())] = i
         seen.add(name.lower())
         dept = r.get("department", "")

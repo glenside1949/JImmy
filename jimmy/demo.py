@@ -12,6 +12,7 @@ from .config import Config
 from .db import DB
 from .engine import Jimmy
 from .kintone import FakeKintone
+from .util import local
 from .wiring import FIXTURE
 
 
@@ -39,6 +40,10 @@ def main() -> None:
         sms.sent.clear()
         email.sent.clear()
 
+    def hours(d: int, start: int, end: int) -> None:
+        for h in range(start, end):
+            at(d, h); j.run()
+
     at(14, 8); j.run(); show("Mon 12/14 8 AM run")
     at(14, 9)
     j.handle_inbound("sms", "+17175550101", "4821", media=[
@@ -52,9 +57,31 @@ def main() -> None:
     j.handle_inbound("sms", "+17175550203", "Y"); show("Sam approves the extra work")
     j.handle_inbound("sms", "+17175550206", "picked up 4790"); show("Driver picks up 4790")
     j.handle_inbound("sms", "+17175550206", "dropped 4790"); show("Driver drops 4790 at the lot")
+    hours(14, 10, 17); show("Mon 12/14 10 AM to 4 PM runs")
     at(15, 8); j.run(); show("Tue 12/15 8 AM run")
     at(15, 13); j.handle_inbound("sms", "+17175550101", "4821 done"); show("Body shop says 4821 is done")
     j.handle_inbound("sms", "+17175550101", "4821 after", media=[(b"<after photo>", "image/jpeg")])
     show("Body shop sends completed photos: step closed, Ready to Pay stamped")
+    hours(15, 14, 17); hours(16, 8, 17); show("Tue afternoon and Wed runs")
     at(17, 8); j.run(); show("Thu 12/17 8 AM run")
+    hours(17, 9, 18); hours(18, 8, 15); show("Rest of Thu and Fri runs")
     print(f"\n{len(db.events())} events logged.")
+    print("\nTexts per person per day (Mon-Fri):")
+    from collections import Counter
+    per: Counter = Counter()
+    for e in db.events("message_sent"):
+        d = e["data"] or {}
+        if e["channel"] == "sms":
+            tag = "reply" if d.get("kind") == "reply" else "sent"
+            per[(e["person"], local(cfg, e["ts"]).strftime("%a"), tag)] += 1
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    snap = k.snapshot()
+    print("Each cell: texts Jimmy started (+ answers to texts the person sent first)")
+    print(f"{'':32}" + "".join(f"{d:>8}" for d in days))
+    for p in snap.team + snap.vendors:
+        cells = []
+        for d in days:
+            a, b = per.get((p.name, d, "sent"), 0), per.get((p.name, d, "reply"), 0)
+            cells.append(f"{a}" + (f"+{b}" if b else ""))
+        if any(c != "0" for c in cells):
+            print(f"{p.name + (' (vendor)' if p.kind == 'vendor' else ''):32}" + "".join(f"{c:>8}" for c in cells))

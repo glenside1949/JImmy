@@ -9,9 +9,10 @@ import httpx
 from html import escape
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import photos as P
+from . import todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -129,6 +130,75 @@ def photo_file(car_id: str, photo_id: int, sig: str = "") -> Response:
     if not row:
         raise HTTPException(404)
     return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+
+# ---- personal to-do pages -----------------------------------------------------------
+def _me(key: str, sig: str):
+    name = todo.check(jimmy.cfg, key, sig, jimmy.db)
+    if not name:
+        raise HTTPException(403)
+    snap = jimmy.k.snapshot()
+    p = snap.person(name)
+    if p is None or p.contact_status == "Inactive":
+        raise HTTPException(404)
+    return snap, p
+
+
+@app.get("/me/{key}", response_class=HTMLResponse)
+def my_page(key: str, sig: str = "", msg: str = "") -> str:
+    snap, p = _me(key, sig)
+    return todo.render(jimmy, snap, p, key, sig, msg)
+
+
+MAX_UPLOAD = 15 * 1024 * 1024
+
+
+@app.post("/me/{key}/act")
+async def my_action(key: str, req: Request, sig: str = "") -> Response:
+    _, p = _me(key, sig)
+    form = await req.form()
+    fields, files_by = {}, {}
+    for k, v in form.multi_items():
+        if hasattr(v, "read"):
+            data = await v.read()
+            if data and len(data) <= MAX_UPLOAD:
+                files_by.setdefault(k, []).append((data, v.content_type or "application/octet-stream"))
+        else:
+            fields[k] = str(v)
+    msg = todo.act(jimmy, p, fields.get("task", ""), fields.get("action", ""), fields, files_by)
+    from urllib.parse import quote
+    return RedirectResponse(f"/me/{key}?sig={sig}&msg={quote(msg[:300])}", status_code=303)
+
+
+@app.get("/me/{key}/photo/{photo_id}")
+def my_photo(key: str, photo_id: int, sig: str = "") -> Response:
+    snap, p = _me(key, sig)
+    row = next((x for x in jimmy.db.photos() if x["id"] == photo_id), None)
+    found = snap.step(row["step_id"]) if row else None
+    if not row or (p.kind == "vendor" and (not found or found[1].vendor != p.name)):
+        raise HTTPException(404)
+    return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+
+@app.get("/me/{key}/file/est:{est_id}")
+def my_estimate_file(key: str, est_id: int, sig: str = "") -> Response:
+    _, p = _me(key, sig)
+    est = next(iter(jimmy.db.estimates(id=[est_id])), None)
+    if not est or not est["file_key"] or (p.kind == "vendor" and est["vendor"] != p.name):
+        raise HTTPException(404)
+    ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
+    return Response(jimmy.photo_store.get(est["file_key"]), media_type=ctype)
+
+
+@app.post("/admin/rotate-link")
+async def admin_rotate_link(req: Request) -> dict:
+    """If someone's page link leaks: gives them a new one; the old one stops working."""
+    _admin(req)
+    name = (await req.json()).get("name", "")
+    if not jimmy.k.snapshot().person(name):
+        raise HTTPException(404)
+    todo.rotate(jimmy.db, name)
+    return {"name": name, "link": todo.page_link(jimmy.cfg, name, jimmy.db)}
 
 
 @app.post("/admin/run")

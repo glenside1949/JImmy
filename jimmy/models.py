@@ -59,6 +59,11 @@ class Person:
     on_site: bool = False  # vendors who work at Glenside's building: no transport needed
     turnaround_days: dict[str, int] = field(default_factory=dict)  # vendors: step type -> days
     standard_price: dict[str, float] = field(default_factory=dict)
+    # team texting preferences (Team tab); blank = Jimmy's defaults
+    digest_times: str = ""
+    approval_times: str = ""
+    text_mode: str = "Normal"  # Normal, Quiet (morning digest only), Email (digests by email)
+    daily_text_limit: int = 0
 
 
 @dataclass

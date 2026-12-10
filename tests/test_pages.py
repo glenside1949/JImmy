@@ -1,0 +1,161 @@
+"""Personal to-do pages and the few-texts-a-day rules."""
+from collections import Counter
+
+from jimmy import todo
+from jimmy.teamtexts import parse_hours
+
+
+def texts_to(j, number_suffix):
+    return [b for to, b in j.sms.sent if to.endswith(number_suffix)]
+
+
+def test_parse_hours():
+    assert parse_hours("8, 1pm, 3:30 pm, end, junk") == [8, 13, 15, "end"]
+    assert parse_hours("10, 1, 4") == [10, 13, 16]
+
+
+def test_links_are_private(make):
+    j = make(team_batching=True)
+    link = todo.page_link(j.cfg, "Sam Manager")
+    key, sig = link.split("/me/")[1].split("?sig=")
+    assert todo.check(j.cfg, key, sig) == "Sam Manager"
+    assert todo.check(j.cfg, key, "0" * 32) is None
+    assert todo.check(j.cfg, todo.person_key("Ben Catanese"), sig) is None
+
+
+def test_estimate_waits_for_round_then_page_approval(make, clock):
+    j = make(team_batching=True)
+    clock.set(2026, 12, 14, 9)
+    j.handle_inbound("sms", "+17175550101", "4821", media=[
+        (b"ESTIMATE stock 4821 TOTAL $640.00 work: rear bumper", "image/jpeg"), (b"<before>", "image/jpeg")])
+    assert texts_to(j, "0203") == []  # Sam isn't texted at 9
+    clock.set(2026, 12, 14, 10)
+    j.run()
+    sam = texts_to(j, "0203")
+    assert len(sam) == 1 and "/me/" in sam[0] and "1 estimate to approve" in sam[0]
+    snap = j.k.snapshot()
+    p = snap.person("Sam Manager")
+    tasks = [t for t in todo.team_tasks(j, snap, p) if t.group == "Approve"]
+    assert len(tasks) == 1 and tasks[0].photos and tasks[0].files
+    html = todo.render(j, snap, p, "k", "s")
+    assert "Approve" in html and "$640" in html
+    msg = todo.act(j, p, tasks[0].id, "y", {}, {})
+    assert "approved" in msg.lower()
+    snap = j.k.snapshot()
+    assert not [t for t in todo.team_tasks(j, snap, p) if t.group == "Approve"]
+    assert len(texts_to(j, "0203")) == 1  # the page answer wasn't texted
+
+
+def test_reply_codes_for_several_estimates(make, clock):
+    from jimmy import approvals as A
+    assert A.multi_decisions("12Y 13n") == [("y", "12"), ("n", "13")]
+    assert A.multi_decisions("Y12, N13.") == [("y", "12"), ("n", "13")]
+    assert A.multi_decisions("yes please") == []
+
+
+def test_team_texts_per_day_stay_low(make, clock):
+    j = make(team_batching=True)
+    for day in (14, 15, 16, 17, 18):
+        for h in range(8, 18):
+            clock.set(2026, 12, day, h, 5)
+            j.run()
+    per = Counter()
+    for m in j.db.messages("out"):
+        if m["channel"] == "sms":
+            per[(m["person"], m["ts"].date())] += 1
+    team = {p.name for p in j.k.snapshot().team}
+    worst = max((n for (who, _), n in per.items() if who in team), default=0)
+    assert worst <= j.cfg.team_daily_limit, per
+
+
+def test_vendor_page_estimate_upload(make, clock):
+    j = make(team_batching=True)
+    clock.set(2026, 12, 14, 8, 5)
+    j.run()
+    snap = j.k.snapshot()
+    v = snap.person("Sample Body Shop")
+    tasks = todo.vendor_tasks(j, snap, v)
+    est = [t for t in tasks if t.group == "Send estimate"]
+    assert est, [t.title for t in tasks]
+    msg = todo.act(j, v, est[0].id, "estimate", {"amount": "$640", "note": "bumper"},
+                   {"estimate_file": [(b"%PDF estimate", "application/pdf")],
+                    "files": [(b"<before 1>", "image/jpeg"), (b"<before 2>", "image/jpeg")]})
+    assert "2 before photo" in msg
+    snap = j.k.snapshot()
+    sid = est[0].id.split(":", 1)[1]
+    _, s = snap.step(sid)
+    assert s.before_photos == 2 and s.estimate_status in ("Pending approval", "Second quote requested", "Approved")
+    assert j.db.estimates(step_id=sid)[0]["file_key"].endswith(".pdf")
+    # morning vendor text is just the link
+    assert all("/me/" in b or "late" in b.lower() for b in texts_to(j, "0101"))
+
+
+def test_parts_ordered_from_page(make, clock):
+    j = make(team_batching=True)
+    snap = j.k.snapshot()
+    joey = snap.person("Joey Parts")
+    tasks = [t for t in todo.team_tasks(j, snap, joey) if t.group == "Parts"]
+    if not tasks:
+        return
+    order = next((t for t in tasks if t.actions[0][0] == "ordered"), None)
+    if order:
+        out = todo.act(j, joey, order.id, "ordered", {"date": "2026-12-16"}, {})
+        assert "ordered" in out
+        snap = j.k.snapshot()
+        assert not any(t.id == order.id and t.actions[0][0] == "ordered"
+                       for t in todo.team_tasks(j, snap, joey))
+
+
+def test_link_is_stable_until_rotated(make, clock):
+    j = make(team_batching=True)
+    a = todo.page_link(j.cfg, "Sam Manager", j.db)
+    clock.set(2026, 12, 18, 10)
+    assert todo.page_link(j.cfg, "Sam Manager", j.db) == a  # same link every day
+    todo.rotate(j.db, "Sam Manager")
+    b = todo.page_link(j.cfg, "Sam Manager", j.db)
+    assert b != a
+    key, sig = a.split("/me/")[1].split("?sig=")
+    assert todo.check(j.cfg, key, sig, j.db) is None
+    key, sig = b.split("/me/")[1].split("?sig=")
+    assert todo.check(j.cfg, key, sig, j.db) == "Sam Manager"
+
+
+def test_page_routes(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/p.db")
+    monkeypatch.setenv("JIMMY_ADMIN_TOKEN", "secret")
+    monkeypatch.setenv("PHOTO_LOCAL_DIR", str(tmp_path / "ph"))
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    c = TestClient(appmod.app)
+    link = todo.page_link(appmod.jimmy.cfg, "Sample Body Shop", appmod.jimmy.db)
+    path = link.split("8000", 1)[1] if "8000" in link else "/" + link.split("/", 3)[3]
+    r = c.get(path)
+    assert r.status_code == 200 and "today's list" in r.text
+    assert c.get(path[:-4] + "0000").status_code == 403
+    r = c.post("/admin/rotate-link", json={"name": "Sample Body Shop"}, headers={"x-admin-token": "secret"})
+    assert r.status_code == 200
+    assert c.get(path).status_code == 403
+
+
+def test_analysis_tables_follow_kintone(make, clock):
+    from sqlalchemy import select
+    from jimmy import mirror
+    j = make()
+    j.run()
+    with j.db.engine.connect() as c:
+        cars = c.execute(select(mirror.cars_current)).mappings().all()
+        steps = c.execute(select(mirror.steps_current)).mappings().all()
+        people = c.execute(select(mirror.people_current)).mappings().all()
+    snap = j.k.snapshot()
+    assert len(cars) == len(snap.cars) and len(steps) == sum(len(x.steps) for x in snap.cars) and people
+    mirror.sync(j.db, snap, j.now())  # picks up what this run wrote to Kintone
+    first = mirror.sync(j.db, snap, j.now())
+    assert first == {"cars_current": 0, "steps_current": 0, "people_current": 0}  # nothing changed
+    gone = snap.cars.pop()
+    assert mirror.sync(j.db, snap, j.now())["cars_current"] == 1
+    with j.db.engine.connect() as c:
+        r = c.execute(select(mirror.cars_current).where(mirror.cars_current.c.car_id == gone.id)).mappings().one()
+    assert r["in_open_list"] is False and r["stock"] == gone.stock

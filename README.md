@@ -65,6 +65,23 @@ Set `JIMMY_SHEET_ID` (the long id in the sheet's link) and `GOOGLE_SERVICE_ACCOU
 
 Every read is checked: rows with a bad phone, duplicate name or unknown role are skipped, a missing tab means Jimmy keeps the last good copy, problems are texted to Marc once per version, and every new version is saved in the event log (`lists_version`). Header names are matched without regard to case or order, and the setup doc's names (Vendor Name, Standard Price, Default Days, Bill Approval Limit and so on) work too. Rows with Active = No are ignored. The Settings tab can change rule numbers (manager approval limit, second quote over, reminder days and so on); texting hours and the sale cutoff stay in Jimmy's own settings. Jimmy writes contact fixes (new mobile or email, opt-outs) back to the sheet and rewrites the Vendor Stats tab when the numbers change.
 
+## Few texts, one to-do page each
+
+Team members and vendors each have a private to-do page at a permanent link (`/me/...`), so they can bookmark it or add it to their home screen. The page is rebuilt from Kintone every time it opens. Items include estimates to approve (with photos and the estimate file), parts to order, detail jobs due, driver moves, estimates and photos to upload, and new dates. Tapping an item does the work through Jimmy, and the item disappears. Only Jimmy's API token writes to Kintone, so nobody needs a login or a seat. If a link leaks, `POST /admin/rotate-link {"name": ...}` issues a new one.
+
+Texts (`jimmy/teamtexts.py`):
+- **Daily link:** one text a day with the page link, plus a later one only when new items arrive. Default times are 8 AM and one hour before texting ends; drivers get 8, 11 and 2. Vendors get 8 and 1.
+- **Approval rounds:** at 10 AM, 1 PM and one hour before texting ends, one text lists every estimate. People can approve on the page or reply "12Y 13N".
+- **One-off texts:** sent only for off-track items: a late vendor or no reply, work started without approval, a car missing at auction, and a car slipping on cutoff day.
+- **Daily limit:** at most 5 texts per person per day, not counting answers to a text the person sent first.
+- **Team tab overrides:** each person can change these with the Digest Times, Approval Times, Text Mode (Normal, Quiet or Email) and Daily Text Limit columns.
+
+The demo (`python -m jimmy.cli demo`) prints a texts-per-person-per-day table for a simulated week.
+
+## Reporting
+
+Every run copies Kintone's current state into `cars_current`, `steps_current` and `people_current` in Jimmy's Postgres. For a read-only reporting login, see `docs/analytics.md`.
+
 ## Not built yet
 
 Pre-approval at book price (needs owner sign-off), estimates are kept in Jimmy's database, parts order tracking fields, vendor digest and one-tap car pages, check-in and final check, dashboards, goals and the Monday scorecard, Version 2 purchase and sale verification.

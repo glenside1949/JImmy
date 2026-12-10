@@ -24,6 +24,7 @@ from . import templates as T
 from . import transport
 from . import photos as P
 from . import approvals as A
+from . import teamtexts as TT
 from .brain import Brain, Reading
 from .channels import Outbox, SendCapReached
 from .config import Config
@@ -58,6 +59,7 @@ class Jimmy:
         self.cfg, self.db, self.k, self.out, self.brain, self._now = cfg, db, kintone, outbox, brain, now
         self.photo_store = photo_store or P.LocalPhotoStore(cfg)
         self.writes = 0
+        self._in_reply_to: str | None = None
         outbox.clock = now
         db.clock = now
 
@@ -112,6 +114,10 @@ class Jimmy:
             return False
         car_ids = sorted({c.id for c in cars})
         step_ids = [s.id for s in steps]
+        if TT.gate(self, p, body, kind=kind, car_ids=car_ids, step_ids=step_ids, ask=ask) == "held":
+            return True
+        if p.kind in ("team", "vendor"):
+            body = TT.with_link(self, p, body)
         if not self.open_hours() and queue_if_closed:
             self.db.queue_message(channel=channel, person=p.name, intended_to=to, subject=subject, body=body,
                                   car_ids=car_ids, step_ids=step_ids, provider_id=kind)
@@ -165,6 +171,11 @@ class Jimmy:
                     self.alert(alerts.pop(0))
             self.db.log("kintone_read", cars=len(snap.cars), steps=sum(len(c.steps) for c in snap.cars),
                         vendors=len(snap.vendors), team=len(snap.team))
+            try:
+                from . import mirror
+                self.db.log("mirror_sync", **mirror.sync(self.db, snap, self.now()))
+            except Exception as e:  # noqa: BLE001  (reports must never stop the chasing)
+                self.db.log("mirror_failed", error=repr(e))
             self.bookkeeping(snap)
             if self.open_hours():
                 self.flush_queue(snap)
@@ -172,6 +183,7 @@ class Jimmy:
                 transport.plan(self, snap)
                 self.morning_lists(snap)
                 self.no_response(snap)
+                TT.flush(self, snap)
             if hasattr(self.k, "write_vendor_stats"):
                 self.k.write_vendor_stats(snap, self.today(), self.now())
         except SendCapReached as e:
@@ -600,8 +612,16 @@ class Jimmy:
         return out[:60]
 
     def handle_inbound(self, channel: str, from_addr: str, body: str,
-                       media: list[tuple[bytes, str]] | None = None) -> list[str]:
-        """Handle one text or email. Returns the bodies of replies sent back (for tests/logging)."""
+                       media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None) -> list[str]:
+        """Handle one text or email (or, with channel "web", a tap on someone's
+        to-do page). Returns the bodies of replies (for tests/logging)."""
+        try:
+            return self._handle_inbound(channel, from_addr, body, media, as_person)
+        finally:
+            self._in_reply_to = None
+
+    def _handle_inbound(self, channel: str, from_addr: str, body: str,
+                        media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None) -> list[str]:
         body = (body or "").strip()
         media = media or []
         now = self.now()
@@ -628,13 +648,16 @@ class Jimmy:
             else:
                 acting_as = self.db.get("test_last_recipient")
                 dm = A.DECISION_RE.match(body) or A.YALL_RE.match(body)
+                multi = A.multi_decisions(body)
                 pend = self.db.estimates(status="pending")
-                if dm and pend:  # an approval answer: read it as from the person it was sent to
-                    code = dm.group(2) if dm.re is A.DECISION_RE else None
+                if (dm or multi) and pend:  # an approval answer: read it as from the person it was sent to
+                    code = (dm.group(2) if dm and dm.re is A.DECISION_RE else None) or (multi[0][1] if multi else None)
                     hit = [e for e in pend if code and e["id"] == int(code)] or pend[-1:]
                     acting_as = hit[0]["approver"]
             word = body.lower().strip(" .!")
         p = snap.person(acting_as) if acting_as else snap.person_by_contact(from_addr)
+        if as_person is not None:
+            p = snap.person(as_person.name)
 
         if channel == "sms" and word in STOP_WORDS:
             who = p.name if p else from_addr
@@ -658,6 +681,7 @@ class Jimmy:
             self.alert(f"message from unknown sender {from_addr}: {body[:200]}")
             return []
 
+        self._in_reply_to = p.name
         self.db.set_contact(p.name, first_unanswered_ts=None, other_channel_ts=None, last_reply_ts=now,
                             status="Active")
         if p.contact_status == "No Response":
@@ -723,7 +747,10 @@ class Jimmy:
 
     def _reply_raw(self, channel: str, to: str, name: str, body: str, p: Person | None = None) -> list[str]:
         """Direct answer to someone who just wrote in. Sent right away, even
-        after hours, because they are mid-conversation."""
+        after hours, because they are mid-conversation. A tap on the to-do
+        page gets its answer on the page, not by text."""
+        if channel == "web":
+            return [body]
         try:
             self.out.send(person=name, channel=channel, to=to, body=body, kind="reply", count_toward_cap=False)
         except Exception as e:  # noqa: BLE001

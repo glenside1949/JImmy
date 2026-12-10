@@ -1,0 +1,416 @@
+"""Each person's daily to-do page (Marc, Dec 10): "each persons working page
+almost like a daily to do list that gets checked off and disappears".
+
+Every team member and vendor has a private link (/me/<key>?sig=...). The page
+is built fresh from Kintone and Jimmy's database each time it opens, so a task
+disappears as soon as it is done, whether it was done on the page, by text or
+in Kintone. Nobody logs in and nobody needs a Kintone seat: the page posts to
+Jimmy, and only Jimmy's API token writes to Kintone. Every tap is logged.
+
+Team tasks: estimates to approve (with photos and the estimate file), parts to
+order or receive, detail jobs due, driver moves, late steps they manage, and
+notices Jimmy would otherwise have texted.
+Vendor tasks: estimate + before photos to send, jobs due (done or new date),
+completed photos still needed. Texts still work for vendors who never open it.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+from dataclasses import dataclass, field
+from datetime import date
+from html import escape
+from typing import TYPE_CHECKING, Any
+
+from . import approvals as A
+from . import photos as P
+from . import transport
+from .models import AT_VENDOR, DONE, EST_APPROVED, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
+from .util import fmt_date
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+
+# held team notices that the page already shows as tasks
+COVERED_KINDS = {"morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
+
+
+# ---- links -------------------------------------------------------------------
+def person_key(name: str) -> str:
+    return base64.urlsafe_b64encode(name.encode()).decode().rstrip("=")
+
+
+def name_from_key(key: str) -> str:
+    try:
+        return base64.urlsafe_b64decode(key + "=" * (-len(key) % 4)).decode()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+# A person's link never changes (bookmark it, or add it to the home screen),
+# unless an admin rotates it because it leaked: POST /admin/rotate-link.
+
+
+def link_version(db: Any, name: str) -> int:
+    if db is None:
+        return 0
+    return int(db.get(f"link_version:{name.lower()}") or 0)
+
+
+def rotate(db: Any, name: str) -> int:
+    v = link_version(db, name) + 1
+    db.put(f"link_version:{name.lower()}", str(v))
+    db.log("link_rotated", person=name, version=v)
+    return v
+
+
+def sign(cfg: Any, name: str, db: Any = None) -> str:
+    v = link_version(db, name)
+    msg = f"me:{name.lower()}" + (f":{v}" if v else "")
+    return hmac.new(cfg.link_secret.encode(), msg.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def check(cfg: Any, key: str, sig: str, db: Any = None) -> str | None:
+    name = name_from_key(key)
+    return name if name and hmac.compare_digest(sign(cfg, name, db), sig or "") else None
+
+
+def page_link(cfg: Any, name: str, db: Any = None) -> str:
+    return f"{cfg.public_base_url.rstrip('/')}/me/{person_key(name)}?sig={sign(cfg, name, db)}"
+
+
+# ---- tasks -------------------------------------------------------------------------
+@dataclass
+class Task:
+    id: str
+    group: str
+    title: str
+    detail: str = ""
+    actions: list[tuple[str, str]] = field(default_factory=list)  # (action, button label)
+    form: str = ""  # extra inputs: "estimate", "photos", "date", "order"
+    photos: list[dict] = field(default_factory=list)
+    files: list[tuple[str, str]] = field(default_factory=list)  # (label, url)
+    urgent: bool = False
+
+
+def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
+    return j.db.already_sent(f"seen:{p.name}:{tid}:{j.today()}")
+
+
+def tasks_for(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
+    return vendor_tasks(j, snap, p) if p.kind == "vendor" else team_tasks(j, snap, p)
+
+
+def _m(x: Any) -> str:
+    return f"${float(x):,.0f}"
+
+
+def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
+    today = j.today()
+    out: list[Task] = []
+    # estimates to approve
+    for root, g in A._groups(A.pending_for(j, p.name)).items():
+        found = snap.step(g[0]["step_id"])
+        if not found:
+            continue
+        car, s = found
+        v = snap.person(g[0]["vendor"])
+        book = v.standard_price.get(s.type) if v else None
+        if len(g) == 1:
+            e = g[0]
+            sup = e["kind"] == "supplement"
+            title = f"{'Extra work' if sup else 'Estimate'}: {e['vendor']} {_m(e['amount'])}"
+            acts = [("y", "Approve"), ("n", "Decline"), ("q", "Get 2nd quote"), ("call", "I'll call")]
+        else:
+            title = f"Two quotes: A {g[0]['vendor']} {_m(g[0]['amount'])} / B {g[1]['vendor']} {_m(g[1]['amount'])}"
+            acts = [("a", "Approve A"), ("b", "Approve B"), ("n", "Decline both"), ("call", "I'll call")]
+        detail = " ".join(filter(None, [
+            f"{car.label}, {s.type}.", (g[0]["description"].rstrip(".") + ".") if g[0]["description"] else "",
+            f"Book {_m(book)}." if book else "",
+            f"Car recon so far {_m(sum(x.approved_estimate or 0 for x in car.steps))}."]))
+        files = [(f"Estimate file {chr(65 + i) if len(g) > 1 else ''}".strip(), f"est:{e['id']}")
+                 for i, e in enumerate(g) if e["file_key"]]
+        out.append(Task(f"appr:{root}", "Approve", title, detail, acts, photos=j.db.photos(step_id=s.id),
+                        files=files, urgent=True))
+    # departments
+    for dept, mgr in j.cfg.departments.items():
+        if mgr != p.name:
+            continue
+        for car in snap.cars:
+            if car.status == SOLD:
+                continue
+            for s in car.open_steps():
+                if s.type != dept or s.vendor:
+                    continue
+                if dept.lower() == "parts":
+                    if not s.due:
+                        out.append(Task(f"step:{s.id}", "Parts", f"Order parts: {car.label}", s.notes,
+                                        [("ordered", "Ordered")], form="order"))
+                    else:
+                        late = s.due < today
+                        out.append(Task(f"step:{s.id}", "Parts", f"Parts arriving: {car.label}",
+                                        f"Expected {fmt_date(s.due)}{' (late)' if late else ''}. {s.notes}".strip(),
+                                        [("arrived", "Arrived")], urgent=late))
+                else:
+                    due = s.due
+                    if due and (due - today).days > 1:
+                        continue  # shows up when it's due tomorrow
+                    late = bool(due and due < today)
+                    out.append(Task(f"step:{s.id}", dept, f"{dept}: {car.label}",
+                                    f"Due {fmt_date(due)}{' (late)' if late else ''}" if due else "Ready to start",
+                                    [("done", "Done")], urgent=late))
+    # driver moves
+    if p in transport.dispatch_targets(j, snap):
+        for jb in j.db.jobs():
+            c = snap.car(jb["car_id"])
+            if not c:
+                continue
+            due = date.fromisoformat(jb["due"])
+            picked = jb["status"] == "picked_up"
+            out.append(Task(f"job:{jb['id']}", "Moves", f"{c.label}",
+                            f"{jb['from_loc']} to {jb['to_loc']}, by {fmt_date(due)}" + (" (picked up)" if picked else ""),
+                            [("delivered", "Delivered")] if picked else [("picked_up", "Picked up"),
+                                                                         ("delivered", "Delivered")],
+                            urgent=due < today))
+    # steps this person manages that are off track
+    for car in snap.cars:
+        if car.status == SOLD:
+            continue
+        for s in car.open_steps():
+            if s.owner != p.name or j.is_dept(s):
+                continue
+            tid = f"own:{s.id}"
+            if _seen(j, p, tid):
+                continue
+            if s.status == NOT_SCHEDULED or not s.vendor or not s.due:
+                out.append(Task(tid, "Your cars", f"Needs scheduling: {car.label}",
+                                f"{s.type}{'' if s.vendor else ', no vendor yet'}", [("seen", "Got it")]))
+            elif s.due < today:
+                out.append(Task(tid, "Your cars", f"Late: {car.label}",
+                                f"{s.type} at {s.vendor}, due {fmt_date(s.due)} ({(today - s.due).days}d late)",
+                                [("seen", "Got it")], urgent=True))
+            elif s.waiting_on == "Glenside" and s.estimate_status != A.EST_PENDING:
+                out.append(Task(tid, "Your cars", f"Vendor waiting on us: {car.label}", f"{s.type} at {s.vendor}",
+                                [("seen", "Got it")], urgent=True))
+    # notices Jimmy held instead of texting
+    for m in j.db.held():
+        if m["person"] == p.name and m["provider_id"] not in COVERED_KINDS:
+            out.append(Task(f"note:{m['id']}", "Updates", _first_line(m["body"]), _rest(m["body"]),
+                            [("seen", "Got it")]))
+    return out
+
+
+def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
+    today = j.today()
+    out: list[Task] = []
+    for car in snap.cars:
+        if car.status == SOLD:
+            continue
+        for s in car.steps:
+            if s.vendor != p.name:
+                continue
+            tid = f"step:{s.id}"
+            needs_est = A.needs_estimate(j, s)
+            if s.is_open and needs_est and s.estimate_status in (A.EST_AWAITING, A.EST_SECOND, "") \
+                    and s.status in (SCHEDULED, AT_VENDOR):
+                out.append(Task(tid, "Send estimate", f"{car.label}, {s.type}",
+                                "Send the estimate and a few BEFORE photos. No work until Glenside approves.",
+                                [("estimate", "Send estimate")], form="estimate"))
+            elif s.is_open and needs_est and s.estimate_status == A.EST_PENDING:
+                out.append(Task(tid, "Waiting on Glenside", f"{car.label}, {s.type}",
+                                "Estimate received. Please don't start until it's approved."))
+            elif s.is_open and not s.done_reported and (not needs_est or s.estimate_status == EST_APPROVED):
+                late = bool(s.due and s.due < today)
+                detail = f"Due {fmt_date(s.due)}{' (LATE)' if late else ''}" if s.due else "No due date yet"
+                if s.approved_estimate:
+                    detail += f". Approved {_m(s.approved_estimate)}"
+                if j.needs_photos(s) and s.before_photos == 0 and s.status == AT_VENDOR:
+                    detail += ". Before photos still needed"
+                out.append(Task(tid, "Jobs", f"{car.label}, {s.type}", detail,
+                                [("done", "Done (add completed photos)"), ("newdate", "New date")],
+                                form="done", urgent=late))
+            elif s.done_reported and s.status != DONE and j.needs_photos(s) and s.after_photos == 0:
+                out.append(Task(tid, "Completed photos needed", f"{car.label}, {s.type}",
+                                "You marked this done. Add completed photos so it can be paid.",
+                                [("after", "Send photos")], form="photos", urgent=True))
+    return out
+
+
+def _first_line(body: str) -> str:
+    from .teamtexts import _strip
+    return _strip(body).split("\n", 1)[0][:160]
+
+
+def _rest(body: str) -> str:
+    from .teamtexts import _strip
+    b = _strip(body)
+    first = b.split("\n", 1)
+    return (first[1] if len(first) > 1 else b[160:]).strip()
+
+
+# ---- actions --------------------------------------------------------------------------
+def act(j: "Jimmy", p: Person, tid: str, action: str, form: dict[str, str],
+        files_by: dict[str, list[tuple[bytes, str]]] | None = None) -> str:
+    """Do one tap from the page. Returns a short result line."""
+    snap = j.k.snapshot()
+    j.db.log("page_action", person=p.name, task=tid, action=action,
+             fields={k: v for k, v in form.items() if k != "sig"},
+             files={k: len(v) for k, v in (files_by or {}).items()})
+    j._in_reply_to = p.name
+    try:
+        return _act(j, snap, p, tid, action, form, files_by or {})
+    finally:
+        j._in_reply_to = None
+
+
+def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dict[str, str],
+         files_by: dict[str, list[tuple[bytes, str]]]) -> str:
+    kind, _, ref = tid.partition(":")
+    if action == "seen":
+        if kind == "note":
+            j.db.release([int(ref)])
+        j.db.mark_sent(f"seen:{p.name}:{tid}:{j.today()}")
+        return "Cleared."
+    if kind == "appr":
+        out = A.handle_decision(j, snap, p, f"{action}{ref}")
+        return " ".join(out or ["Nothing waiting."])
+    if kind == "job":
+        out = transport.apply_job(j, snap, p, int(ref), "picked_up" if action == "picked_up" else "dropped_off",
+                                  None)
+        return " ".join(out) or "Done."
+    found = snap.step(ref)
+    if not found:
+        return "That job isn't open any more."
+    car, s = found
+    mine = s.vendor == p.name if p.kind == "vendor" else (
+        s.owner == p.name or j.cfg.departments.get(s.type) == p.name)
+    if not mine:
+        return "That job isn't on your list."
+    today = j.today()
+    if action == "ordered":
+        try:
+            eta = date.fromisoformat(form.get("date", ""))
+        except ValueError:
+            return "Pick the date the parts should arrive."
+        j._write_step(car, s, {"status": SCHEDULED, "due": eta, "waiting_on": "Parts",
+                               "notes": (s.notes + " | " if s.notes else "") + (form.get("note") or "ordered")},
+                      p.name, "parts ordered (page)")
+        return f"{car.label}: parts ordered, due {fmt_date(eta)}."
+    if action in ("arrived", "done") and p.kind == "team":
+        return " ".join(j._mark_done(car, s, p.name, today))
+    if p.kind != "vendor":
+        return "Unknown action."
+    pics = [f for f in files_by.get("files", []) if f[1].startswith("image/")]
+    if action == "estimate":
+        lines = []
+        try:
+            amount = float((form.get("amount") or "").replace("$", "").replace(",", ""))
+        except ValueError:
+            return "Please enter the estimate total."
+        key = ""
+        docs = files_by.get("estimate_file") or []
+        if docs:
+            blob, ctype = docs[0]
+            n = len(j.db.estimates(step_id=s.id)) + 1
+            key = f"estimates/{car.stock}/{s.type}-{s.id}/{n:02d}-page.{'pdf' if ctype == 'application/pdf' else 'jpg'}"
+            j.photo_store.put(key, blob, ctype)
+            j.db.log("estimate_file", car_id=car.id, step_id=s.id, key=key, sha256=hashlib.sha256(blob).hexdigest())
+        if pics:
+            lines.append(j._handle_photos(snap, p, f"{car.stock} before", pics).removeprefix("ok:").strip())
+            snap = j.k.snapshot()
+            car, s = snap.step(ref)
+        lines.append(A.receive(j, snap, p, car, s, amount, form.get("note", ""), key))
+        return " ".join(lines)
+    if action in ("done", "after"):
+        if pics:
+            return j._handle_photos(snap, p, f"{car.stock} after", pics).removeprefix("ok:").strip()
+        j._write_step(car, s, {"done_reported": today, "waiting_on": "Vendor"}, p.name, "done reported (page)")
+        return f"{car.label}: marked done. Please add completed photos so it can be paid."
+    if action == "newdate":
+        try:
+            new = date.fromisoformat(form.get("date", ""))
+        except ValueError:
+            return "Pick the new date."
+        reason = form.get("reason") or "Other"
+        out = j.handle_inbound("web", "", f"{car.stock} new date {new.strftime('%m/%d')}, {reason}", as_person=p)
+        return " ".join(out) or f"{car.label}: new date {fmt_date(new)} noted."
+    return "Unknown action."
+
+
+# ---- page -----------------------------------------------------------------------------
+CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}
+header{background:#14365d;color:#fff;padding:14px 16px}header h1{font-size:19px;margin:0}
+header p{margin:4px 0 0;font-size:13px;opacity:.85}main{padding:10px;max-width:640px;margin:auto}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#555;margin:18px 4px 6px}
+.card{background:#fff;border-radius:10px;padding:12px;margin:8px 0;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.card.urgent{border-left:4px solid #c62828}.t{font-weight:600}.d{font-size:14px;color:#444;margin:4px 0 8px;white-space:pre-line}
+button{font-size:15px;padding:9px 12px;margin:3px 4px 3px 0;border-radius:8px;border:1px solid #14365d;background:#fff;color:#14365d}
+button.go{background:#14365d;color:#fff}input,select{font-size:15px;padding:7px;margin:3px 0;width:100%;box-sizing:border-box}
+.pics img{height:84px;margin:2px;border-radius:4px}.flash{background:#e8f5e9;padding:10px;border-radius:8px}
+.empty{text-align:center;color:#666;padding:40px 0}"""
+
+
+def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str = "") -> str:
+    tasks = tasks_for(j, snap, p)
+    q = f"?sig={sig}"
+    html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
+            f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}</style></head><body>"
+            f"<header><h1>{escape(p.name)}: today's list</h1><p>Glenside Auto Sales · {fmt_date(j.today())} · "
+            f"{len(tasks)} item{'s' if len(tasks) != 1 else ''}</p></header><main>"]
+    if flash:
+        html.append(f"<p class=flash>{escape(flash)}</p>")
+    if not tasks:
+        html.append("<p class=empty>All done. Nothing on your list right now.</p>")
+    groups: dict[str, list[Task]] = {}
+    for t in sorted(tasks, key=lambda t: (not t.actions, not t.urgent)):
+        groups.setdefault(t.group, []).append(t)
+    for g, ts in groups.items():
+        html.append(f"<h2>{escape(g)} ({len(ts)})</h2>")
+        for t in ts:
+            html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=t>{escape(t.title)}</div>")
+            if t.detail:
+                html.append(f"<div class=d>{escape(t.detail)}</div>")
+            if t.photos:
+                html.append("<div class=pics>")
+                for ph in t.photos[:8]:
+                    src = j.photo_store.url(ph["storage_key"]) or f"/me/{key}/photo/{ph['id']}{q}"
+                    html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' alt='{ph['phase']}'></a>")
+                html.append("</div>")
+            for label, ref in t.files:
+                html.append(f"<div><a href='/me/{key}/file/{escape(ref)}{q}'>{escape(label)}</a></div>")
+            if t.actions:
+                html.append(f"<form method=post action='/me/{key}/act{q}' enctype='multipart/form-data'>"
+                            f"<input type=hidden name=task value='{escape(t.id)}'>")
+                if t.form == "estimate":
+                    html.append("<input name=amount inputmode=decimal placeholder='Estimate total $' required>"
+                                "<input name=note placeholder='Work to be done'>"
+                                "<label>Estimate (PDF or photo)</label>"
+                                "<input type=file name=estimate_file accept='image/*,application/pdf'>"
+                                "<label>Before photos</label>"
+                                "<input type=file name=files accept='image/*' multiple>")
+                elif t.form in ("done", "photos"):
+                    html.append("<label>Completed photos</label>"
+                                "<input type=file name=files accept='image/*' multiple>")
+                    if t.form == "done":
+                        html.append("<input type=date name=date><select name=reason><option value=''>Reason for new "
+                                    "date</option><option>Parts</option><option>Waiting on Glenside</option>"
+                                    "<option>Backlog</option><option>Other</option></select>")
+                elif t.form == "order":
+                    html.append("<label>Arrives</label><input type=date name=date><input name=note "
+                                "placeholder='Supplier / order # (optional)'>")
+                for i, (a, label) in enumerate(t.actions):
+                    html.append(f"<button name=action value='{a}' class='{'go' if i == 0 else ''}'>{escape(label)}"
+                                f"</button>")
+                html.append("</form>")
+            html.append("</div>")
+    html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
+                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main></body></html>")
+    j.db.log("page_opened", person=p.name, tasks=len(tasks))
+    return "".join(html)
+
+
+def summary(j: "Jimmy", snap: Snapshot, p: Person) -> tuple[int, int]:
+    ts = tasks_for(j, snap, p)
+    return len(ts), sum(1 for t in ts if t.urgent)
