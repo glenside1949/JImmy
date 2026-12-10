@@ -318,28 +318,102 @@ class Jimmy:
             f += timedelta(days=7)
         return f
 
+    def cutoff_for(self, run: date) -> date:
+        """The car must be complete by 6 PM the night before its run date."""
+        return run - timedelta(days=(4 - self.cfg.sale_cutoff_weekday))
+
+    def plan_steps(self, car: Car, snap: Snapshot, run: date) -> dict[str, date]:
+        """Work backward from the cutoff: each open step's latest finish date
+        that still makes the Target Run Date (turnaround + a transport day
+        between steps)."""
+        plan: dict[str, date] = {}
+        end = self.cutoff_for(run)
+        steps = car.open_steps()
+        for i, s in enumerate(reversed(steps)):
+            while end.weekday() >= 5:  # plan to a working day
+                end -= timedelta(days=1)
+            plan[s.id] = end
+            end = end - timedelta(days=self.turnaround(snap, s))
+            if i < len(steps) - 1:
+                end -= timedelta(days=self.cfg.transport_days_between_vendors)
+        return plan
+
     def _friday_target(self, car: Car, snap: Snapshot) -> None:
+        """Marc, Dec 10: every car gets a Target Run Date at check-in (a person
+        enters it in Kintone), all recon is planned backward from it, and any
+        car off track shows on the dashboard. Jimmy never sets or moves the
+        date. A car with no date, or whose sale passed without it, is off
+        track until someone enters one; Jimmy suggests the earliest sale it
+        can still make."""
+        today = self.today()
         ready, cause = self.est_ready(car, snap)
-        target = self.friday_for(ready)
-        old = car.target_sale
+        target = car.target_sale
         ch: dict[str, Any] = {"est_ready_date": ready}
-        if old is None:
-            ch["target_sale"] = target
-        elif target > old:
-            ch["target_sale"] = target
-            ch["friday_slips"] = car.friday_slips + 1
-        elif target < old and old >= self.today():
-            ch["target_sale"] = target  # running ahead
-        self._write_car(car, ch, "jimmy", "friday target")
-        if old and target > old:
-            what = f"{cause.type} at {cause.vendor or 'no vendor'}" if cause else "unknown"
-            self.db.log("friday_slip", car_id=car.id, old=old, new=target, cause=what, slips=car.friday_slips)
-            if cause:
-                self._send(self._owner_of(snap, cause), T.friday_slip(car, old, target, what), kind="friday_slip",
-                           cars=[car], steps=[cause])
-            if car.friday_slips >= 2:
-                self._send(snap.person(self.cfg.escalation_owner), T.friday_second_slip(car, car.open_steps()),
-                           kind="friday_slip_owner", cars=[car])
+        suggest = self.friday_for(max(ready, today))
+        if target is None or (today > self.cutoff_for(target) and car.open_steps()):
+            missed = target is not None
+            why = (f"missed Target Run Date {fmt_date(target)}; enter a new one" if missed
+                   else "no Target Run Date entered at check-in")
+            why += f" (earliest it can make: {fmt_date(suggest)})"
+            ch.update({"off_track": "Yes", "off_track_reason": why,
+                       "days_behind": (today - self.cutoff_for(target)).days if missed else 0})
+            if missed and not self.db.already_sent(f"missed:{car.id}:{target}"):
+                self.db.mark_sent(f"missed:{car.id}:{target}")
+                ch["friday_slips"] = car.friday_slips + 1
+                self.db.log("missed_run", car_id=car.id, old=target, suggested=suggest, slips=car.friday_slips + 1)
+            self._write_car(car, ch, "jimmy", "target run date")
+            k = f"offtrack:{car.id}:{target}"
+            if not self.db.already_sent(k):
+                self.db.mark_sent(k)
+                self.db.log("off_track", car_id=car.id, target=target, reasons=[why])
+                owner = next((self._owner_of(snap, s) for s in car.open_steps()), None) \
+                    or snap.person(self.cfg.escalation_owner)
+                self._send(owner, T.needs_run_date(car, target, suggest), kind="off_track", cars=[car])
+                if missed and car.friday_slips + 1 >= 2:
+                    self._send(snap.person(self.cfg.escalation_owner),
+                               T.friday_second_slip(car, car.open_steps()), kind="friday_slip_owner", cars=[car])
+            return
+        plan = self.plan_steps(car, snap, target)
+        for s in car.open_steps():
+            if plan.get(s.id) and s.planned_due != plan[s.id]:
+                self._write_step(car, s, {"planned_due": plan[s.id]}, "jimmy", "plan to target run date")
+        # off track: a step promised after its planned date, a step past its planned date, or the
+        # projected finish after the cutoff
+        cutoff = self.cutoff_for(target)
+        reasons, worst, cause_step = [], 0, None
+        for s in car.open_steps():
+            pd = plan.get(s.id)
+            if not pd:
+                continue
+            finish = s.due  # the vendor's (or department's) promised date
+            if finish and finish > pd:
+                behind = (finish - pd).days
+                reasons.append(f"{s.type}{' at ' + s.vendor if s.vendor else ''} due {fmt_date(finish)}, "
+                               f"plan {fmt_date(pd)}")
+                if behind > worst:
+                    worst, cause_step = behind, s
+            elif today > pd:
+                behind = (today - pd).days
+                reasons.append(f"{s.type}{' at ' + s.vendor if s.vendor else ''} past plan {fmt_date(pd)}")
+                if behind > worst:
+                    worst, cause_step = behind, s
+        if ready > cutoff:
+            worst = max(worst, (ready - cutoff).days)
+            reasons.insert(0, f"projected ready {fmt_date(ready)}, cutoff {fmt_date(cutoff)} 6 PM")
+            cause_step = cause_step or cause
+        off = "Yes" if reasons else "No"
+        ch.update({"off_track": off, "off_track_reason": "; ".join(reasons)[:500], "days_behind": worst})
+        self._write_car(car, ch, "jimmy", "target run date")
+        if off == "Yes" and car.off_track != "Yes":
+            self.db.log("off_track", car_id=car.id, target=target, reasons=reasons, days_behind=worst)
+            k = f"offtrack:{car.id}:{target}"
+            if not self.db.already_sent(k):
+                self.db.mark_sent(k)
+                who = self._owner_of(snap, cause_step) if cause_step else snap.person(self.cfg.escalation_owner)
+                self._send(who, T.off_track(car, target, cutoff, reasons), kind="off_track", cars=[car],
+                           steps=[cause_step] if cause_step else [])
+        elif off == "No" and car.off_track == "Yes":
+            self.db.log("back_on_track", car_id=car.id, target=target)
 
     # ---- chasing -----------------------------------------------------------
     def chase(self, snap: Snapshot) -> None:

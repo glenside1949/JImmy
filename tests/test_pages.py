@@ -31,7 +31,7 @@ def test_estimate_waits_for_round_then_page_approval(make, clock):
     assert texts_to(j, "0203") == []  # Sam isn't texted at 9
     clock.set(2026, 12, 14, 10)
     j.run()
-    sam = texts_to(j, "0203")
+    sam = [b for b in texts_to(j, "0203") if "OFF TRACK" not in b and "Target Run Date" not in b]
     assert len(sam) == 1 and "/me/" in sam[0] and "1 estimate to approve" in sam[0]
     snap = j.k.snapshot()
     p = snap.person("Sam Manager")
@@ -43,7 +43,7 @@ def test_estimate_waits_for_round_then_page_approval(make, clock):
     assert "approved" in msg.lower()
     snap = j.k.snapshot()
     assert not [t for t in todo.team_tasks(j, snap, p) if t.group == "Approve"]
-    assert len(texts_to(j, "0203")) == 1  # the page answer wasn't texted
+    assert len([b for b in texts_to(j, "0203") if "estimate" in b]) == 1  # the page answer wasn't texted
 
 
 def test_reply_codes_for_several_estimates(make, clock):
@@ -159,3 +159,13 @@ def test_analysis_tables_follow_kintone(make, clock):
     with j.db.engine.connect() as c:
         r = c.execute(select(mirror.cars_current).where(mirror.cars_current.c.car_id == gone.id)).mappings().one()
     assert r["in_open_list"] is False and r["stock"] == gone.stock
+
+
+def test_recon_board(make, clock):
+    from jimmy import board
+    j = make()
+    j.run()
+    html = board.render(j, j.k.snapshot())
+    assert "off track" in html and "4821" in html and "no run date" in html
+    key, sig = board.link(j).split("sig=")[0], board.link(j).split("sig=")[1]
+    assert todo.check(j.cfg, todo.person_key(board.BOARD), sig, j.db) == board.BOARD

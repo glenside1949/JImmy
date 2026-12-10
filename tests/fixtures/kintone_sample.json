@@ -1,63 +1,255 @@
 {
   "vendors": [
-    {"id": "v1", "name": "Sample Body Shop", "mobile": "717-555-0101", "email": "body@example.com",
-     "turnaround_days": {"BodyShop": 5}, "standard_price": {"BodyShop": 800}},
-    {"id": "v2", "name": "Sample Mechanic", "mobile": "717-555-0102", "email": "mech@example.com",
-     "turnaround_days": {"Mechanical": 3}, "standard_price": {"Mechanical": 450}},
-    {"id": "v4", "name": "Second Body Shop", "mobile": "717-555-0104", "email": "body2@example.com",
-     "turnaround_days": {"BodyShop": 6}, "standard_price": {"BodyShop": 900}},
-    {"id": "v3", "name": "Sample Mobile Detail", "mobile": "717-555-0103", "email": "", "on_site": true,
-     "turnaround_days": {"Detail": 1}}
+    {
+      "id": "v1",
+      "name": "Sample Body Shop",
+      "mobile": "717-555-0101",
+      "email": "body@example.com",
+      "turnaround_days": {
+        "BodyShop": 5
+      },
+      "standard_price": {
+        "BodyShop": 800
+      }
+    },
+    {
+      "id": "v2",
+      "name": "Sample Mechanic",
+      "mobile": "717-555-0102",
+      "email": "mech@example.com",
+      "turnaround_days": {
+        "Mechanical": 3
+      },
+      "standard_price": {
+        "Mechanical": 450
+      }
+    },
+    {
+      "id": "v4",
+      "name": "Second Body Shop",
+      "mobile": "717-555-0104",
+      "email": "body2@example.com",
+      "turnaround_days": {
+        "BodyShop": 6
+      },
+      "standard_price": {
+        "BodyShop": 900
+      }
+    },
+    {
+      "id": "v3",
+      "name": "Sample Mobile Detail",
+      "mobile": "717-555-0103",
+      "email": "",
+      "on_site": true,
+      "turnaround_days": {
+        "Detail": 1
+      }
+    }
   ],
   "team": [
-    {"id": "t1", "name": "Ben Catanese", "mobile": "717-555-0201", "email": "ben@example.com", "role": "Owner"},
-    {"id": "t2", "name": "Marc Rubino", "mobile": "717-555-0202", "email": "marc@example.com", "role": "Owner"},
-    {"id": "t3", "name": "Sam Manager", "mobile": "717-555-0203", "email": "sam@example.com", "role": "Manager", "approval_limit": 1000},
-    {"id": "t4", "name": "Joey Parts", "mobile": "717-555-0204", "email": "", "role": "Manager"},
-    {"id": "t5", "name": "Dee Detail", "mobile": "717-555-0205", "email": "", "role": "Manager"},
-    {"id": "t6", "name": "Dan Driver", "mobile": "717-555-0206", "email": "", "role": "Driver"}
+    {
+      "id": "t1",
+      "name": "Ben Catanese",
+      "mobile": "717-555-0201",
+      "email": "ben@example.com",
+      "role": "Owner"
+    },
+    {
+      "id": "t2",
+      "name": "Marc Rubino",
+      "mobile": "717-555-0202",
+      "email": "marc@example.com",
+      "role": "Owner"
+    },
+    {
+      "id": "t3",
+      "name": "Sam Manager",
+      "mobile": "717-555-0203",
+      "email": "sam@example.com",
+      "role": "Manager",
+      "approval_limit": 1000
+    },
+    {
+      "id": "t4",
+      "name": "Joey Parts",
+      "mobile": "717-555-0204",
+      "email": "",
+      "role": "Manager"
+    },
+    {
+      "id": "t5",
+      "name": "Dee Detail",
+      "mobile": "717-555-0205",
+      "email": "",
+      "role": "Manager"
+    },
+    {
+      "id": "t6",
+      "name": "Dan Driver",
+      "mobile": "717-555-0206",
+      "email": "",
+      "role": "Driver"
+    }
   ],
   "cars": [
-    {"id": "c1", "stock": "4821", "vin": "1HGCV1F30KA004821", "year": "2019", "make": "Honda", "model": "Accord",
-     "purchase_date": "2026-12-04",
-     "steps": [
-       {"id": "s1", "type": "BodyShop", "owner": "Sam Manager", "vendor": "Sample Body Shop", "drop_off": "2026-12-12",
-        "due": "2026-12-15", "status": "At vendor", "estimate": 900},
-       {"id": "s2", "type": "Detail", "owner": "Sam Manager", "status": "Not scheduled"}
-     ]},
-    {"id": "c2", "stock": "4790", "vin": "1FMCU0F79JUA04790", "year": "2018", "make": "Ford", "model": "Escape",
-     "purchase_date": "2026-11-27", "current_location": "Sample Mechanic", "location_type": "At vendor",
-     "steps": [
-       {"id": "s3", "type": "Mechanical", "owner": "Sam Manager", "vendor": "Sample Mechanic", "drop_off": "2026-12-03",
-        "due": "2026-12-09", "completed": "2026-12-09", "status": "Done", "estimate": 450}
-     ]},
-    {"id": "c3", "stock": "4800", "vin": "4T1B11HK5LU004800", "year": "2020", "make": "Toyota", "model": "Camry",
-     "purchase_date": "2026-11-20",
-     "steps": [
-       {"id": "s4", "type": "BodyShop", "owner": "Sam Manager", "vendor": "Sample Body Shop", "drop_off": "2026-12-01",
-        "due": "2026-12-08", "status": "At vendor", "estimate": 1200}
-     ]},
-    {"id": "c4", "stock": "4810", "vin": "1G1ZD5ST3HF004810", "year": "2017", "make": "Chevrolet", "model": "Malibu",
-     "purchase_date": "2026-12-11", "current_location": "Glenside lot", "location_type": "Lot",
-     "steps": [
-       {"id": "s5", "type": "Parts", "owner": "Sam Manager", "status": "Not scheduled", "notes": "front bumper cover"},
-       {"id": "s6", "type": "Mechanical", "owner": "Sam Manager", "vendor": "Sample Mechanic", "drop_off": "2026-12-15",
-        "status": "Scheduled"}
-     ]},
-    {"id": "c5", "stock": "4830", "vin": "1N4BL4BV5MN004830", "year": "2021", "make": "Nissan", "model": "Altima",
-     "purchase_date": "2026-12-01", "current_location": "Glenside lot", "location_type": "Lot",
-     "target_sale": "2026-12-18",
-     "steps": [
-       {"id": "s7", "type": "Detail", "owner": "Sam Manager", "status": "Done", "completed": "2026-12-10",
-        "invoice_expected": false}
-     ]},
-    {"id": "c6", "stock": "4840", "vin": "5NPE24AF1FH004840", "year": "2015", "make": "Hyundai", "model": "Sonata",
-     "purchase_date": "2026-12-10",
-     "steps": [
-       {"id": "s8", "type": "Detail", "owner": "Sam Manager", "vendor": "Sample Mobile Detail", "drop_off": "2026-12-14",
-        "due": "2026-12-15", "status": "Scheduled"}
-     ]},
-    {"id": "c7", "stock": "4700", "vin": "JTDKN3DU0A0004700", "year": "2010", "make": "Toyota", "model": "Prius",
-     "status": "SOLD", "purchase_date": "2026-11-01", "sold_date": "2026-11-20", "steps": []}
+    {
+      "id": "c1",
+      "stock": "4821",
+      "vin": "1HGCV1F30KA004821",
+      "year": "2019",
+      "make": "Honda",
+      "model": "Accord",
+      "purchase_date": "2026-12-04",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "BodyShop",
+          "owner": "Sam Manager",
+          "vendor": "Sample Body Shop",
+          "drop_off": "2026-12-12",
+          "due": "2026-12-15",
+          "status": "At vendor",
+          "estimate": 900
+        },
+        {
+          "id": "s2",
+          "type": "Detail",
+          "owner": "Sam Manager",
+          "status": "Not scheduled"
+        }
+      ],
+      "target_sale": "2026-12-18"
+    },
+    {
+      "id": "c2",
+      "stock": "4790",
+      "vin": "1FMCU0F79JUA04790",
+      "year": "2018",
+      "make": "Ford",
+      "model": "Escape",
+      "purchase_date": "2026-11-27",
+      "current_location": "Sample Mechanic",
+      "location_type": "At vendor",
+      "steps": [
+        {
+          "id": "s3",
+          "type": "Mechanical",
+          "owner": "Sam Manager",
+          "vendor": "Sample Mechanic",
+          "drop_off": "2026-12-03",
+          "due": "2026-12-09",
+          "completed": "2026-12-09",
+          "status": "Done",
+          "estimate": 450
+        }
+      ],
+      "target_sale": "2026-12-18"
+    },
+    {
+      "id": "c3",
+      "stock": "4800",
+      "vin": "4T1B11HK5LU004800",
+      "year": "2020",
+      "make": "Toyota",
+      "model": "Camry",
+      "purchase_date": "2026-11-20",
+      "steps": [
+        {
+          "id": "s4",
+          "type": "BodyShop",
+          "owner": "Sam Manager",
+          "vendor": "Sample Body Shop",
+          "drop_off": "2026-12-01",
+          "due": "2026-12-08",
+          "status": "At vendor",
+          "estimate": 1200
+        }
+      ],
+      "target_sale": "2026-12-11"
+    },
+    {
+      "id": "c4",
+      "stock": "4810",
+      "vin": "1G1ZD5ST3HF004810",
+      "year": "2017",
+      "make": "Chevrolet",
+      "model": "Malibu",
+      "purchase_date": "2026-12-11",
+      "current_location": "Glenside lot",
+      "location_type": "Lot",
+      "steps": [
+        {
+          "id": "s5",
+          "type": "Parts",
+          "owner": "Sam Manager",
+          "status": "Not scheduled",
+          "notes": "front bumper cover"
+        },
+        {
+          "id": "s6",
+          "type": "Mechanical",
+          "owner": "Sam Manager",
+          "vendor": "Sample Mechanic",
+          "drop_off": "2026-12-15",
+          "status": "Scheduled"
+        }
+      ]
+    },
+    {
+      "id": "c5",
+      "stock": "4830",
+      "vin": "1N4BL4BV5MN004830",
+      "year": "2021",
+      "make": "Nissan",
+      "model": "Altima",
+      "purchase_date": "2026-12-01",
+      "current_location": "Glenside lot",
+      "location_type": "Lot",
+      "target_sale": "2026-12-18",
+      "steps": [
+        {
+          "id": "s7",
+          "type": "Detail",
+          "owner": "Sam Manager",
+          "status": "Done",
+          "completed": "2026-12-10",
+          "invoice_expected": false
+        }
+      ]
+    },
+    {
+      "id": "c6",
+      "stock": "4840",
+      "vin": "5NPE24AF1FH004840",
+      "year": "2015",
+      "make": "Hyundai",
+      "model": "Sonata",
+      "purchase_date": "2026-12-10",
+      "steps": [
+        {
+          "id": "s8",
+          "type": "Detail",
+          "owner": "Sam Manager",
+          "vendor": "Sample Mobile Detail",
+          "drop_off": "2026-12-14",
+          "due": "2026-12-15",
+          "status": "Scheduled"
+        }
+      ],
+      "target_sale": "2026-12-18"
+    },
+    {
+      "id": "c7",
+      "stock": "4700",
+      "vin": "JTDKN3DU0A0004700",
+      "year": "2010",
+      "make": "Toyota",
+      "model": "Prius",
+      "status": "SOLD",
+      "purchase_date": "2026-11-01",
+      "sold_date": "2026-11-20",
+      "steps": []
+    }
   ]
 }

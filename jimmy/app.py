@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import photos as P
-from . import todo
+from . import board, todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -190,15 +190,35 @@ def my_estimate_file(key: str, est_id: int, sig: str = "") -> Response:
     return Response(jimmy.photo_store.get(est["file_key"]), media_type=ctype)
 
 
+@app.get("/board", response_class=HTMLResponse)
+def recon_board(sig: str = "") -> str:
+    if not todo.check(jimmy.cfg, todo.person_key(board.BOARD), sig, jimmy.db):
+        raise HTTPException(403)
+    return board.render(jimmy, jimmy.k.snapshot())
+
+
 @app.post("/admin/rotate-link")
 async def admin_rotate_link(req: Request) -> dict:
     """If someone's page link leaks: gives them a new one; the old one stops working."""
     _admin(req)
     name = (await req.json()).get("name", "")
+    if name == "board":
+        todo.rotate(jimmy.db, board.BOARD)
+        return {"name": name, "link": board.link(jimmy)}
     if not jimmy.k.snapshot().person(name):
         raise HTTPException(404)
     todo.rotate(jimmy.db, name)
     return {"name": name, "link": todo.page_link(jimmy.cfg, name, jimmy.db)}
+
+
+@app.get("/admin/links")
+def admin_links(req: Request) -> dict:
+    """Everyone's permanent page link, plus the recon board link (admin only)."""
+    _admin(req)
+    snap = jimmy.k.snapshot()
+    out = {p.name: todo.page_link(jimmy.cfg, p.name, jimmy.db) for p in snap.team + snap.vendors}
+    out["(recon board)"] = board.link(jimmy)
+    return out
 
 
 @app.post("/admin/run")

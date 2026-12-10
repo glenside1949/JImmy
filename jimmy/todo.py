@@ -102,6 +102,15 @@ def tasks_for(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     return vendor_tasks(j, snap, p) if p.kind == "vendor" else team_tasks(j, snap, p)
 
 
+def _run(car: Any, s: Any = None) -> str:
+    if not car.target_sale:
+        return "No Target Run Date yet."
+    out = f"Runs {fmt_date(car.target_sale)}"
+    if s is not None and s.planned_due:
+        out += f", this step needed by {fmt_date(s.planned_due)}"
+    return out + "."
+
+
 def _m(x: Any) -> str:
     return f"${float(x):,.0f}"
 
@@ -128,7 +137,8 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
         detail = " ".join(filter(None, [
             f"{car.label}, {s.type}.", (g[0]["description"].rstrip(".") + ".") if g[0]["description"] else "",
             f"Book {_m(book)}." if book else "",
-            f"Car recon so far {_m(sum(x.approved_estimate or 0 for x in car.steps))}."]))
+            f"Car recon so far {_m(sum(x.approved_estimate or 0 for x in car.steps))}.",
+            _run(car, s)]))
         files = [(f"Estimate file {chr(65 + i) if len(g) > 1 else ''}".strip(), f"est:{e['id']}")
                  for i, e in enumerate(g) if e["file_key"]]
         out.append(Task(f"appr:{root}", "Approve", title, detail, acts, photos=j.db.photos(step_id=s.id),
@@ -145,7 +155,8 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                     continue
                 if dept.lower() == "parts":
                     if not s.due:
-                        out.append(Task(f"step:{s.id}", "Parts", f"Order parts: {car.label}", s.notes,
+                        out.append(Task(f"step:{s.id}", "Parts", f"Order parts: {car.label}",
+                                        " ".join(filter(None, [s.notes, _run(car, s)])),
                                         [("ordered", "Ordered")], form="order"))
                     else:
                         late = s.due < today
@@ -158,7 +169,8 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                         continue  # shows up when it's due tomorrow
                     late = bool(due and due < today)
                     out.append(Task(f"step:{s.id}", dept, f"{dept}: {car.label}",
-                                    f"Due {fmt_date(due)}{' (late)' if late else ''}" if due else "Ready to start",
+                                    (f"Due {fmt_date(due)}{' (late)' if late else ''}. " if due else "Ready to start. ")
+                                    + _run(car, s),
                                     [("done", "Done")], urgent=late))
     # driver moves
     if p in transport.dispatch_targets(j, snap):
@@ -188,11 +200,24 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                                 f"{s.type}{'' if s.vendor else ', no vendor yet'}", [("seen", "Got it")]))
             elif s.due < today:
                 out.append(Task(tid, "Your cars", f"Late: {car.label}",
-                                f"{s.type} at {s.vendor}, due {fmt_date(s.due)} ({(today - s.due).days}d late)",
+                                f"{s.type} at {s.vendor}, due {fmt_date(s.due)} ({(today - s.due).days}d late). "
+                                + _run(car, s),
                                 [("seen", "Got it")], urgent=True))
             elif s.waiting_on == "Glenside" and s.estimate_status != A.EST_PENDING:
                 out.append(Task(tid, "Your cars", f"Vendor waiting on us: {car.label}", f"{s.type} at {s.vendor}",
                                 [("seen", "Got it")], urgent=True))
+    # cars off their Target Run Date where this person manages a step
+    for car in snap.cars:
+        if car.status == SOLD or car.off_track != "Yes":
+            continue
+        if not any(s.owner == p.name for s in car.open_steps()) and not (
+                p.name == j.cfg.escalation_owner and not any(s.owner for s in car.open_steps())):
+            continue
+        tid = f"off:{car.id}"
+        if _seen(j, p, tid) or any(t.id == f"own:{s.id}" for s in car.steps for t in out):
+            continue
+        out.append(Task(tid, "Off track", f"{car.label}", car.off_track_reason or "Behind its Target Run Date",
+                        [("seen", "Got it")], urgent=True))
     # notices Jimmy held instead of texting
     for m in j.db.held():
         if m["person"] == p.name and m["provider_id"] not in COVERED_KINDS:
@@ -215,7 +240,8 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
             if s.is_open and needs_est and s.estimate_status in (A.EST_AWAITING, A.EST_SECOND, "") \
                     and s.status in (SCHEDULED, AT_VENDOR):
                 out.append(Task(tid, "Send estimate", f"{car.label}, {s.type}",
-                                "Send the estimate and a few BEFORE photos. No work until Glenside approves.",
+                                "Send the estimate and a few BEFORE photos. No work until Glenside approves. "
+                                + _vneed(s, today),
                                 [("estimate", "Send estimate")], form="estimate"))
             elif s.is_open and needs_est and s.estimate_status == A.EST_PENDING:
                 out.append(Task(tid, "Waiting on Glenside", f"{car.label}, {s.type}",
@@ -225,6 +251,10 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 detail = f"Due {fmt_date(s.due)}{' (LATE)' if late else ''}" if s.due else "No due date yet"
                 if s.approved_estimate:
                     detail += f". Approved {_m(s.approved_estimate)}"
+                if s.planned_due and s.planned_due < today:
+                    detail += ". Behind for its sale date: as soon as you can"
+                elif s.planned_due and (not s.due or s.planned_due < s.due):
+                    detail += f". Glenside needs it by {fmt_date(s.planned_due)}"
                 if j.needs_photos(s) and s.before_photos == 0 and s.status == AT_VENDOR:
                     detail += ". Before photos still needed"
                 out.append(Task(tid, "Jobs", f"{car.label}, {s.type}", detail,
@@ -235,6 +265,14 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                                 "You marked this done. Add completed photos so it can be paid.",
                                 [("after", "Send photos")], form="photos", urgent=True))
     return out
+
+
+def _vneed(s: Any, today: date | None = None) -> str:
+    if not s.planned_due:
+        return ""
+    if today and s.planned_due < today:
+        return "This car is behind for its sale date, so please send it today."
+    return f"Glenside needs it done by {fmt_date(s.planned_due)}."
 
 
 def _first_line(body: str) -> str:
@@ -347,8 +385,11 @@ h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#555;margi
 .card.urgent{border-left:4px solid #c62828}.t{font-weight:600}.d{font-size:14px;color:#444;margin:4px 0 8px;white-space:pre-line}
 button{font-size:15px;padding:9px 12px;margin:3px 4px 3px 0;border-radius:8px;border:1px solid #14365d;background:#fff;color:#14365d}
 button.go{background:#14365d;color:#fff}input,select{font-size:15px;padding:7px;margin:3px 0;width:100%;box-sizing:border-box}
-.pics img{height:84px;margin:2px;border-radius:4px}.flash{background:#e8f5e9;padding:10px;border-radius:8px}
-.empty{text-align:center;color:#666;padding:40px 0}"""
+.pics img{height:64px;margin:2px;border-radius:4px}.flash{background:#e8f5e9;padding:10px;border-radius:8px}
+.empty{text-align:center;color:#666;padding:40px 0}
+summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointer}
+.counts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 4px}.counts span{background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;white-space:nowrap}
+.counts .u{background:#fdecea;color:#c62828}"""
 
 
 def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str = "") -> str:
@@ -361,6 +402,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str
             f"{len(tasks)} item{'s' if len(tasks) != 1 else ''}</p></header><main>"]
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")
+    nu = sum(1 for t in tasks if t.urgent)
+    if tasks:
+        html.append("<div class=counts>" + (f"<span class=u>{nu} need attention</span>" if nu else "")
+                    + "".join(f"<span>{escape(g)}: {n}</span>" for g, n in
+                              __import__('collections').Counter(t.group for t in tasks).items()) + "</div>")
     if not tasks:
         html.append("<p class=empty>All done. Nothing on your list right now.</p>")
     groups: dict[str, list[Task]] = {}
@@ -383,6 +429,10 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str
             if t.actions:
                 html.append(f"<form method=post action='/me/{key}/act{q}' enctype='multipart/form-data'>"
                             f"<input type=hidden name=task value='{escape(t.id)}'>")
+                if t.form:
+                    label = {"estimate": "Send estimate", "done": "Done or new date", "photos": "Add photos",
+                             "order": "Mark ordered"}[t.form]
+                    html.append(f"<details{' open' if len(tasks) <= 3 else ''}><summary>{label}</summary>")
                 if t.form == "estimate":
                     html.append("<input name=amount inputmode=decimal placeholder='Estimate total $' required>"
                                 "<input name=note placeholder='Work to be done'>"
@@ -403,8 +453,15 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str
                 for i, (a, label) in enumerate(t.actions):
                     html.append(f"<button name=action value='{a}' class='{'go' if i == 0 else ''}'>{escape(label)}"
                                 f"</button>")
+                if t.form:
+                    html.append("</details>")
                 html.append("</form>")
             html.append("</div>")
+    if p.kind == "team" and (p.role.lower() in ("owner", "manager")):
+        from . import board
+        offn = sum(1 for c in snap.cars if c.off_track == "Yes" and c.status != SOLD)
+        html.append(f"<p style='text-align:center'><a href='{escape(board.link(j))}'>Recon board: {offn} car"
+                    f"{'s' if offn != 1 else ''} off track</a></p>")
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
                 "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main></body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))

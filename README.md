@@ -78,6 +78,10 @@ Texts (`jimmy/teamtexts.py`):
 
 The demo (`python -m jimmy.cli demo`) prints a texts-per-person-per-day table for a simulated week.
 
+## Target Run Date
+
+A person enters each car's Target Run Date at check-in (Kintone field `target_run_date`): the sale the car is aimed at. The car must be finished by 6 PM the night before. Jimmy plans every open step backward from that cutoff, using turnaround days plus a transport day between steps, and writes each step's `planned_due`. A car is marked off track (`off_track`, `off_track_reason`, `days_behind`) in four cases: a step's due date is after its planned date, a step is still open past its planned date, the projected ready date is after the cutoff, or no run date has been entered. When a car goes off track, its manager gets one text. Jimmy never sets or moves the date himself. If a car misses its sale, he counts a Friday Slip and suggests the earliest sale it can still make. The recon board (`/board`) lists every off-track car. `GET /admin/links` gives everyone's page link plus the board link. `python -m jimmy.mockup DIR` builds sample pages from fictional data.
+
 ## Reporting
 
 Every run copies Kintone's current state into `cars_current`, `steps_current` and `people_current` in Jimmy's Postgres. For a read-only reporting login, see `docs/analytics.md`.

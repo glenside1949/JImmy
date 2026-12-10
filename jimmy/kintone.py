@@ -41,7 +41,10 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "location_since": "location_since",
         "location_source": "location_source",
         "next_destination": "next_destination",
-        "target_sale": "target_sale",
+        "target_sale": "target_run_date",  # Target Run Date (sale the car is aimed at)
+        "off_track": "off_track",
+        "off_track_reason": "off_track_reason",
+        "days_behind": "days_behind",
         "est_ready_date": "est_ready_date",
         "friday_slips": "friday_slips",
         "total_recon_cost": "total_recon_cost",
@@ -79,6 +82,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "done_reported": "done_reported",
         "ready_to_pay": "ready_to_pay",
         "pay_by": "pay_by",
+        "planned_due": "planned_due",
     },
     "vendor": {
         "name": "name",
@@ -213,7 +217,8 @@ def _car_from_fixture(c: dict) -> Car:
     car = Car(**c)
     for i, s in enumerate(steps):
         s = dict(s)
-        for k in ("drop_off", "due", "original_due", "completed", "done_reported", "ready_to_pay", "pay_by"):
+        for k in ("drop_off", "due", "original_due", "completed", "done_reported", "ready_to_pay", "pay_by",
+                  "planned_due"):
             s[k] = _d(s.get(k))
         s["last_contact"] = _dt(s.get("last_contact"))
         s.setdefault("order", i)
@@ -313,6 +318,9 @@ class RealKintone:
                 target_sale=_d(self._v(r, cf["target_sale"], None)),
                 est_ready_date=_d(self._v(r, cf["est_ready_date"], None)),
                 friday_slips=int(self._num(self._v(r, cf["friday_slips"], 0)) or 0),
+                off_track=self._v(r, cf["off_track"]),
+                off_track_reason=self._v(r, cf["off_track_reason"]),
+                days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
             )
             cars[cid] = car
             if not self.cfg.kintone_steps_app:
@@ -369,6 +377,7 @@ class RealKintone:
             done_reported=_d(self._v(rec, sf["done_reported"], None)),
             ready_to_pay=_d(self._v(rec, sf["ready_to_pay"], None)),
             pay_by=_d(self._v(rec, sf["pay_by"], None)),
+            planned_due=_d(self._v(rec, sf["planned_due"], None)),
         )
 
     def _person(self, r: dict, kind: str) -> Person:

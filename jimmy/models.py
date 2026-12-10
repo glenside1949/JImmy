@@ -101,6 +101,7 @@ class Step:
     done_reported: date | None = None  # vendor said done; Done once completed photos arrive
     ready_to_pay: date | None = None  # estimate approved + before + completed photos: Net 15 starts
     pay_by: date | None = None
+    planned_due: date | None = None  # when this step must finish to hit the car's Target Run Date
 
     @property
     def is_open(self) -> bool:
@@ -126,7 +127,10 @@ class Car:
     next_destination: str = ""
     target_sale: Optional[date] = None
     est_ready_date: Optional[date] = None
-    friday_slips: int = 0
+    friday_slips: int = 0  # times the car missed its Target Run Date and was moved to a later sale
+    off_track: str = ""  # Yes / No
+    off_track_reason: str = ""
+    days_behind: int = 0
     total_recon_cost: Optional[float] = None
     unbilled_recon: Optional[float] = None
     steps: list[Step] = field(default_factory=list)

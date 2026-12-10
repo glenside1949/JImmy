@@ -217,17 +217,31 @@ def test_friday_auction_run(make, clock):
     assert car(j, "c5").location_type == LOC_AUCTION
 
 
-def test_friday_target_and_slip(make):
+def test_target_run_date_plan_and_off_track(make):
     j = make()
     j.run()
     c1 = car(j, "c1")
-    # body shop due Tue 12/15 + 1 transport day + Detail (no due, 3 days) = Sat 12/19,
-    # after the Thu 12/17 cutoff -> Friday 12/25
-    assert c1.target_sale == date(2026, 12, 25)
-    j.handle_inbound("sms", BODY, "4821 backlog, 12/28")
+    # Target Run Date Fri 12/18 -> done by Thu 12/17 6 PM. Detail (3 days) must finish 12/17,
+    # so the body shop must finish by 12/13 (3 days + 1 transport day earlier). It's due 12/15.
+    assert c1.target_sale == date(2026, 12, 18)
+    body, detail = c1.steps
+    assert detail.planned_due == date(2026, 12, 17) and body.planned_due == date(2026, 12, 11)
+    assert c1.off_track == "Yes" and "plan Fri 12/11" in c1.off_track_reason
+    assert any("OFF TRACK" in b for b in texts_to(j, SAM))
+    # checked in without a Target Run Date: flagged, Jimmy suggests one but doesn't set it
+    c4 = car(j, "c4")
+    assert c4.target_sale is None and c4.off_track == "Yes" and "no Target Run Date" in c4.off_track_reason
+    # sale passed without the car: counted as a slip, a person enters the new date
+    c3 = car(j, "c3")
+    assert c3.friday_slips == 1 and "missed Target Run Date" in c3.off_track_reason
+    assert j.db.events("missed_run")
     j.run()
-    assert car(j, "c1").friday_slips == 1
-    assert j.db.events("friday_slip")
+    assert car(j, "c3").friday_slips == 1  # counted once
+    # on track once the dates fit
+    j.k.update_step(body.id, {"status": "Done", "completed": date(2026, 12, 14), "after_photos": 2})
+    j.k.update_step(detail.id, {"due": date(2026, 12, 16)})
+    j.run()
+    assert car(j, "c1").off_track == "No"
 
 
 def test_no_response_moves_to_email_then_manager(make, clock):

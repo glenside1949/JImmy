@@ -192,9 +192,23 @@ def friday_slip(car: Car, old, new, cause: str) -> str:
             f"Holding it up: {cause}.")
 
 
+def off_track(car: Car, run, cutoff, reasons: list[str]) -> str:
+    return (f"{SIGN}: OFF TRACK: {car.label} won't make its Target Run Date {fmt_date(run)} "
+            f"(done by {fmt_date(cutoff)} 6 PM) unless something changes. "
+            + "; ".join(reasons[:3]) + ".")
+
+
+def needs_run_date(car: Car, old, suggest) -> str:
+    if old:
+        return (f"{SIGN}: OFF TRACK: {car.label} missed its Target Run Date {fmt_date(old)}. Please enter a new "
+                f"Target Run Date in Kintone. Earliest it can make: {fmt_date(suggest)}.")
+    return (f"{SIGN}: {car.label} was checked in without a Target Run Date. Please enter one in Kintone. "
+            f"Earliest it can make: {fmt_date(suggest)}.")
+
+
 def friday_second_slip(car: Car, open_steps: list[Step]) -> str:
     lines = "\n".join(f"- {s.type} at {s.vendor or 'no vendor'}, due {fmt_date(s.due)}" for s in open_steps)
-    return (f"{SIGN}: {car.label} has missed {car.friday_slips} Fridays. "
+    return (f"{SIGN}: {car.label} has missed {car.friday_slips} run dates. "
             f"Now aimed at {fmt_date(car.target_sale)}. Open steps:\n{lines}")
 
 
