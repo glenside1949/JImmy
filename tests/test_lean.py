@@ -89,3 +89,14 @@ def test_car_page_web_route(tmp_path, monkeypatch):
     assert page.status_code == 200 and "Photos" in page.text and "2019" in page.text
     pid = appmod.jimmy.db.photos(car_id="c1")[0]["id"]
     assert c.get(f"{path}/photo/{pid}").content == b"jpgbytes"
+
+
+def test_pages_have_speech_to_text_on_text_fields_only(make):
+    from jimmy import todo
+    from jimmy.util import SPEECH_JS
+    j = make(lean=True)
+    j.run()
+    snap = j.k.snapshot()
+    html = todo.render(j, snap, snap.person("Sample Body Shop"), "/t/x")
+    assert SPEECH_JS in html
+    assert "querySelectorAll('input,textarea')" in SPEECH_JS and "select" not in SPEECH_JS.split("scan()")[0].split("function add")[1].split("var num")[0]

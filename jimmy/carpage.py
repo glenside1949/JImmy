@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from . import carmap
 from .models import DONE, Car, Snapshot
 from .todo import CSS as TODO_CSS
-from .util import AVATAR, fmt_date, local
+from .util import AVATAR, SPEECH_JS, fmt_date, local
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -304,5 +304,5 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str) -> str:
     else:
         h.append("Nothing yet.")
     h.append("</div><p style='text-align:center;color:#888;font-size:12px'>Jimmy · Glenside Auto Sales · "
-             f"{fmt_date(today)}</p></main></body></html>")
+             f"{fmt_date(today)}</p></main>{SPEECH_JS}</body></html>")
     return "".join(h)
