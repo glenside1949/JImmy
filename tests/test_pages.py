@@ -186,10 +186,25 @@ def test_gps_on_tap_and_map(make, clock):
     assert jobs
     html = todo.render(j, snap, dan, "k", "s")
     assert "data-gps=1" in html and "geolocation" in html
-    todo.act(j, dan, jobs[0].id, "picked_up", {"lat": "40.1402", "lng": "-75.129", "acc": "12"}, {})
-    car_id = j.db.events("gps")[-1]["car_id"]
+    job = next(t for t in jobs if "Sample Mechanic to" in t.detail)
+    # staff taps (here Dee marking a detail done from the main shop) log GPS but never move a car
+    dee = snap.person("Dee Detail")
+    det = next(t for t in todo.team_tasks(j, snap, dee) if t.id.startswith("step:"))
+    todo.act(j, dee, det.id, "done", {"lat": "40.10", "lng": "-75.15", "acc": "5"}, {})
+    ev = j.db.events("gps")[-1]
+    assert ev["data"]["moves_car"] is False and j.k.snapshot().car(ev["car_id"]).gps_lat is None
+    # driver taps Picked up from the main lot, miles from the mechanic: not saved, flagged
+    msg = todo.act(j, dan, job.id, "picked_up", {"lat": "40.10", "lng": "-75.15", "acc": "10"}, {})
+    assert msg.startswith("Not saved") and j.db.events("move_flagged")
+    car_id = j.db.events("move_flagged")[-1]["car_id"]
+    assert j.k.snapshot().car(car_id).gps_lat is None
+    snap = j.k.snapshot()
+    check = next(t for t in todo.team_tasks(j, snap, dan) if t.id == job.id)
+    assert check.title.startswith("Check:") and ("confirm_move", "I'm at the car") in check.actions
+    # at the mechanic: saved
+    msg = todo.act(j, dan, job.id, "picked_up", {"lat": "40.1702", "lng": "-75.1003", "acc": "12"}, {})
     c = j.k.snapshot().car(car_id)
-    assert c.gps_lat == 40.1402 and "Dan Driver" in c.gps_by
+    assert c.gps_lat == 40.1702 and "Dan Driver" in c.gps_by and "picked up" in msg
     d = carmap.data(j, j.k.snapshot())
     assert any(x["stock"] == c.stock for x in d["gps"])  # on the road: placed by phone GPS
     empty = next(p for p in d["places"] if p["name"] == "Empty Glass Shop")

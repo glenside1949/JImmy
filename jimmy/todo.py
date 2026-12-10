@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import hmac
 from dataclasses import dataclass, field
 from datetime import date
@@ -180,6 +181,13 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 continue
             due = date.fromisoformat(jb["due"])
             picked = jb["status"] == "picked_up"
+            flagged = json.loads(j.db.get(f"move_flag:{jb['id']}") or "{}")
+            if flagged:
+                out.append(Task(f"job:{jb['id']}", "Moves", f"Check: {c.label}",
+                                f"Move not saved: {flagged.get('why', '')}. Tap again at the car, or confirm.",
+                                [(flagged.get("action", "delivered"), "Try again"), ("confirm_move", "I'm at the car")],
+                                urgent=True))
+                continue
             out.append(Task(f"job:{jb['id']}", "Moves", f"{c.label}",
                             f"{jb['from_loc']} to {jb['to_loc']}, by {fmt_date(due)}" + (" (picked up)" if picked else ""),
                             [("delivered", "Delivered")] if picked else [("picked_up", "Picked up"),
@@ -305,7 +313,9 @@ def act(j: "Jimmy", p: Person, tid: str, action: str, form: dict[str, str],
 def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dict[str, str],
          files_by: dict[str, list[tuple[bytes, str]]]) -> str:
     kind, _, ref = tid.partition(":")
-    _record_gps(j, snap, p, tid, action, form)
+    verdict = _record_gps(j, snap, p, tid, action, form)
+    if verdict:
+        return verdict  # a move whose GPS doesn't match: not applied, flagged for review
     if action == "seen":
         if kind == "note":
             j.db.release([int(ref)])
@@ -315,8 +325,15 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
         out = A.handle_decision(j, snap, p, f"{action}{ref}")
         return " ".join(out or ["Nothing waiting."])
     if kind == "job":
+        if action == "confirm_move":  # driver says GPS is wrong and they really are at the car
+            pending = json.loads(j.db.get(f"move_flag:{ref}") or "{}")
+            action = pending.get("action", "delivered")
+            j.db.log("move_override", job_id=int(ref), person=p.name, flagged=pending)
+            j._send(snap.person(j.cfg.escalation_owner), f"Jimmy: {p.name} confirmed a move the phone's GPS "
+                    f"didn't match ({pending.get('why', '')}). Please check it.", kind="move_review")
         out = transport.apply_job(j, snap, p, int(ref), "picked_up" if action == "picked_up" else "dropped_off",
                                   None)
+        j.db.put(f"move_flag:{ref}", "{}")
         return " ".join(out) or "Done."
     found = snap.step(ref)
     if not found:
@@ -377,7 +394,9 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     return "Unknown action."
 
 
-GPS_ACTIONS = {"picked_up", "delivered", "done", "after", "estimate", "arrived"}
+GPS_ACTIONS = {"picked_up", "delivered", "confirm_move", "done", "after", "estimate", "arrived"}
+MOVE_ACTIONS = {"picked_up", "delivered"}  # the only taps that can change where a car is
+MATCH_METERS = 300
 
 
 def _car_for(j: "Jimmy", snap: Snapshot, tid: str):
@@ -391,26 +410,58 @@ def _car_for(j: "Jimmy", snap: Snapshot, tid: str):
     return None
 
 
-def _record_gps(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dict[str, str]) -> None:
-    """The phone's location at the moment of a Picked up / Delivered / Done tap
-    (the browser asks the person once). Saved on the car and in the log."""
+def meters(a: tuple[float, float], b: tuple[float, float]) -> float:
+    import math
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371000 * 2 * math.asin(math.sqrt(h))
+
+
+def _record_gps(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dict[str, str]) -> str:
+    """Marc, Dec 10: a manager tapping a car from the main shop must never move
+    it there. So:
+    * only a driver's Picked up / Delivered can move a car;
+    * that move's GPS must be within 300 m of where the car should be (the
+      pickup place, or the drop-off place). If not, the move isn't applied and
+      is flagged; the driver can retry at the car, or confirm and the owner
+      is told;
+    * every other tap (approvals, done, estimates) logs the person's GPS with
+      the event only; it never touches the car's location.
+    Returns a message when the move is held back, else ""."""
     if action not in GPS_ACTIONS:
-        return
+        return ""
     car = _car_for(j, snap, tid)
     if car is None:
-        return
+        return ""
     try:
-        lat, lng = float(form.get("lat", "")), float(form.get("lng", ""))
+        here = (float(form.get("lat", "")), float(form.get("lng", "")))
         acc = float(form.get("acc") or 0)
+        if not (-90 <= here[0] <= 90 and -180 <= here[1] <= 180):
+            raise ValueError
     except ValueError:
         j.db.log("gps_missing", car_id=car.id, person=p.name, action=action)
-        return
-    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
-        return
-    now = j.now()
-    j.db.log("gps", car_id=car.id, person=p.name, action=action, lat=lat, lng=lng, accuracy_m=acc)
-    j._write_car(car, {"gps_lat": round(lat, 6), "gps_lng": round(lng, 6), "gps_at": now,
+        return ""
+    is_move = tid.startswith("job:") and action in MOVE_ACTIONS
+    j.db.log("gps", car_id=car.id, person=p.name, action=action, lat=here[0], lng=here[1], accuracy_m=acc,
+             moves_car=is_move)
+    if not is_move:
+        return ""
+    from .carmap import _match, locations
+    jb = next(x for x in j.db.jobs() if x["id"] == int(tid.split(":")[1]))
+    place_name = jb["from_loc"] if action == "picked_up" else jb["to_loc"]
+    place = _match([x for x in locations(j) if x.get("lat") is not None], place_name)
+    if place is not None:
+        d = meters(here, (place["lat"], place["lng"]))
+        if d > MATCH_METERS + min(acc, 200):
+            why = f"phone was {d / 1609:.1f} mi from {place['name']}"
+            j.db.put(f"move_flag:{jb['id']}", json.dumps({"action": action, "why": why, "lat": here[0],
+                                                          "lng": here[1]}))
+            j.db.log("move_flagged", car_id=car.id, job_id=jb["id"], person=p.name, action=action, why=why)
+            return (f"Not saved: your phone is {d / 1609:.1f} miles from {place['name']}. Tap again when you're "
+                    f"at the car. If you are at the car, tap \"I'm at the car\" and a manager will check it.")
+    j._write_car(car, {"gps_lat": round(here[0], 6), "gps_lng": round(here[1], 6), "gps_at": j.now(),
                        "gps_by": f"{p.name} ({action.replace('_', ' ')})"}, p.name, "gps")
+    return ""
 
 
 GPS_JS = """<script>
@@ -460,6 +511,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str
                               __import__('collections').Counter(t.group for t in tasks).items()) + "</div>")
     if not tasks:
         html.append("<p class=empty>All done. Nothing on your list right now.</p>")
+    if any(t.id.startswith("job:") for t in tasks):
+        html.append("<p class=flash style='background:#fff4e5'>Tap <b>Picked up</b> or <b>Delivered</b> only when "
+                    "you're at the car. Your phone's location is checked against the pickup or drop-off spot.</p>")
     groups: dict[str, list[Task]] = {}
     for t in sorted(tasks, key=lambda t: (not t.actions, not t.urgent)):
         groups.setdefault(t.group, []).append(t)
