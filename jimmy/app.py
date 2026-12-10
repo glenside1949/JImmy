@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import photos as P
-from . import board, todo
+from . import board, carmap, todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -197,6 +197,13 @@ def recon_board(sig: str = "") -> str:
     return board.render(jimmy, jimmy.k.snapshot())
 
 
+@app.get("/map", response_class=HTMLResponse)
+def inventory_map(sig: str = "") -> str:
+    if not todo.check(jimmy.cfg, todo.person_key(board.BOARD), sig, jimmy.db):
+        raise HTTPException(403)
+    return carmap.render(jimmy, jimmy.k.snapshot())
+
+
 @app.post("/admin/rotate-link")
 async def admin_rotate_link(req: Request) -> dict:
     """If someone's page link leaks: gives them a new one; the old one stops working."""
@@ -218,6 +225,7 @@ def admin_links(req: Request) -> dict:
     snap = jimmy.k.snapshot()
     out = {p.name: todo.page_link(jimmy.cfg, p.name, jimmy.db) for p in snap.team + snap.vendors}
     out["(recon board)"] = board.link(jimmy)
+    out["(inventory map)"] = carmap.link(jimmy)
     return out
 
 

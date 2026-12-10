@@ -47,7 +47,9 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     j.db.log("board_opened")
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header><h1>Recon vs Target Run "
-            f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())}</div></header><main>"
+            f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
+            f"<a style='color:#fff' href='{escape(j.cfg.public_base_url.rstrip('/'))}/map?sig="
+            f"{todo.sign(j.cfg, BOARD, j.db)}'>inventory map</a></div></header><main>"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
             f"</div><h3>Off track</h3>"

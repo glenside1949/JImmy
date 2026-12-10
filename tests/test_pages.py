@@ -169,3 +169,30 @@ def test_recon_board(make, clock):
     assert "off track" in html and "4821" in html and "no run date" in html
     key, sig = board.link(j).split("sig=")[0], board.link(j).split("sig=")[1]
     assert todo.check(j.cfg, todo.person_key(board.BOARD), sig, j.db) == board.BOARD
+
+
+def test_gps_on_tap_and_map(make, clock):
+    from jimmy import carmap
+    j = make(team_batching=True)
+    j.k.locations = [
+        {"name": "Glenside lot", "type": "Lot", "lat": 40.10, "lng": -75.15},
+        {"name": "Sample Mechanic", "type": "Vendor", "vendor": "Sample Mechanic", "lat": 40.17, "lng": -75.10},
+        {"name": "Empty Glass Shop", "type": "Vendor", "vendor": "Empty Glass Shop", "lat": 40.08, "lng": -75.09},
+    ]
+    j.run()
+    snap = j.k.snapshot()
+    dan = snap.person("Dan Driver")
+    jobs = [t for t in todo.team_tasks(j, snap, dan) if t.id.startswith("job:")]
+    assert jobs
+    html = todo.render(j, snap, dan, "k", "s")
+    assert "data-gps=1" in html and "geolocation" in html
+    todo.act(j, dan, jobs[0].id, "picked_up", {"lat": "40.1402", "lng": "-75.129", "acc": "12"}, {})
+    car_id = j.db.events("gps")[-1]["car_id"]
+    c = j.k.snapshot().car(car_id)
+    assert c.gps_lat == 40.1402 and "Dan Driver" in c.gps_by
+    d = carmap.data(j, j.k.snapshot())
+    assert any(x["stock"] == c.stock for x in d["gps"])  # on the road: placed by phone GPS
+    empty = next(p for p in d["places"] if p["name"] == "Empty Glass Shop")
+    assert empty["vendor"] and empty["cars"] == []  # vendors show even with no cars
+    page = carmap.render(j, j.k.snapshot())
+    assert "Inventory map" in page and "Empty Glass Shop" in page

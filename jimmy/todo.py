@@ -305,6 +305,7 @@ def act(j: "Jimmy", p: Person, tid: str, action: str, form: dict[str, str],
 def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dict[str, str],
          files_by: dict[str, list[tuple[bytes, str]]]) -> str:
     kind, _, ref = tid.partition(":")
+    _record_gps(j, snap, p, tid, action, form)
     if action == "seen":
         if kind == "note":
             j.db.release([int(ref)])
@@ -376,6 +377,56 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     return "Unknown action."
 
 
+GPS_ACTIONS = {"picked_up", "delivered", "done", "after", "estimate", "arrived"}
+
+
+def _car_for(j: "Jimmy", snap: Snapshot, tid: str):
+    kind, _, ref = tid.partition(":")
+    if kind == "job":
+        jb = next((x for x in j.db.jobs() if x["id"] == int(ref)), None) if ref.isdigit() else None
+        return snap.car(jb["car_id"]) if jb else None
+    if kind == "step":
+        found = snap.step(ref)
+        return found[0] if found else None
+    return None
+
+
+def _record_gps(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dict[str, str]) -> None:
+    """The phone's location at the moment of a Picked up / Delivered / Done tap
+    (the browser asks the person once). Saved on the car and in the log."""
+    if action not in GPS_ACTIONS:
+        return
+    car = _car_for(j, snap, tid)
+    if car is None:
+        return
+    try:
+        lat, lng = float(form.get("lat", "")), float(form.get("lng", ""))
+        acc = float(form.get("acc") or 0)
+    except ValueError:
+        j.db.log("gps_missing", car_id=car.id, person=p.name, action=action)
+        return
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return
+    now = j.now()
+    j.db.log("gps", car_id=car.id, person=p.name, action=action, lat=lat, lng=lng, accuracy_m=acc)
+    j._write_car(car, {"gps_lat": round(lat, 6), "gps_lng": round(lng, 6), "gps_at": now,
+                       "gps_by": f"{p.name} ({action.replace('_', ' ')})"}, p.name, "gps")
+
+
+GPS_JS = """<script>
+document.querySelectorAll('form[data-gps]').forEach(function(f){
+  f.addEventListener('submit',function(e){
+    if(f.dataset.done||!navigator.geolocation)return;
+    e.preventDefault();var b=e.submitter;
+    function go(){f.dataset.done=1;if(b){var h=document.createElement('input');h.type='hidden';h.name=b.name;h.value=b.value;f.appendChild(h);}f.submit();}
+    navigator.geolocation.getCurrentPosition(function(p){
+      f.lat.value=p.coords.latitude;f.lng.value=p.coords.longitude;f.acc.value=p.coords.accuracy;go();
+    },go,{enableHighAccuracy:true,timeout:6000,maximumAge:60000});
+  });
+});
+</script>"""
+
+
 # ---- page -----------------------------------------------------------------------------
 CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}
 header{background:#14365d;color:#fff;padding:14px 16px}header h1{font-size:19px;margin:0}
@@ -427,8 +478,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str
             for label, ref in t.files:
                 html.append(f"<div><a href='/me/{key}/file/{escape(ref)}{q}'>{escape(label)}</a></div>")
             if t.actions:
-                html.append(f"<form method=post action='/me/{key}/act{q}' enctype='multipart/form-data'>"
-                            f"<input type=hidden name=task value='{escape(t.id)}'>")
+                gps = any(a in GPS_ACTIONS for a, _ in t.actions) and t.id.split(":")[0] in ("job", "step")
+                html.append(f"<form method=post action='/me/{key}/act{q}' enctype='multipart/form-data'"
+                            f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"
+                            + ("<input type=hidden name=lat><input type=hidden name=lng><input type=hidden name=acc>"
+                               if gps else ""))
                 if t.form:
                     label = {"estimate": "Send estimate", "done": "Done or new date", "photos": "Add photos",
                              "order": "Mark ordered"}[t.form]
@@ -463,7 +517,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, key: str, sig: str, flash: str
         html.append(f"<p style='text-align:center'><a href='{escape(board.link(j))}'>Recon board: {offn} car"
                     f"{'s' if offn != 1 else ''} off track</a></p>")
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
-                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main></body></html>")
+                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + GPS_JS + "</body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))
     return "".join(html)
 

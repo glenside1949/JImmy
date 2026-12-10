@@ -164,8 +164,9 @@ def test_setup_doc_headers_accepted():
                     ["Ace Body", "Al", "(717) 555-0111", "ace@example.com", "Body", "Yes", "12/1/26", "NET15", "Yes", "No"],
                     ["Old Shop", "", "717-555-0112", "", "Body", "Yes", "", "NET15", "No", "No"]],
         "Price Book": [["Vendor Name", "Step Type", "Standard Price", "Default Days"], ["Ace Body", "Body", "$900", "7"]],
-        "Locations": [["Location Name", "Location Type", "Address", "Contact", "Vendor Name"],
-                      ["Glenside lot", "Lot", "", "", ""], ["Manheim auction", "Sale auction", "", "", ""]],
+        "Locations": [["Location Name", "Location Type", "Address", "Contact", "Vendor Name", "Coordinates"],
+                      ["Glenside lot", "Lot", "", "", "", "40.1023, -75.1521"],
+                      ["Manheim auction", "Sale auction", "", "", "", "40.0400, -75.0500"]],
         "Team": [["Name", "Mobile", "Email", "Role", "Bill Approval Limit", "Text Opt-in", "Active", "Department"],
                  ["Joey Parts", "717-555-0301", "", "Staff", "", "Yes", "Yes", "Parts"],
                  ["Sam Manager", "717-555-0302", "", "Manager", "1000", "Yes", "Yes", ""]],
@@ -180,6 +181,7 @@ def test_setup_doc_headers_accepted():
     v = L.vendors[0]
     assert v.mobile == "+17175550111" and v.standard_price == {"Body": 900} and v.turnaround_days == {"Body": 7}
     assert L.team[1].approval_limit == 1000
+    assert L.locations[0]["lat"] == 40.1023 and L.locations[1]["lng"] == -75.05
     from jimmy.config import Config
     from jimmy.sheets import apply_settings
     cfg = Config()

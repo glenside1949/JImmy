@@ -186,6 +186,7 @@ ALIASES = {
     "location type": "type", "standard price": "book price", "default days": "turnaround days",
     "bill approval limit": "approval limit", "alert who": "alert", "takes effect": "effective date",
     "text opt in": "text opt-in", "on site": "works on site",
+    "lat": "latitude", "lng": "longitude", "long": "longitude", "gps": "coordinates", "map pin": "coordinates",
 }
 
 
@@ -201,6 +202,18 @@ def _records(rows: list[list[str]], tab: str = "") -> tuple[list[str], list[tupl
             continue
         out.append((i, {head[j]: str(r[j]).strip() if j < len(r) else "" for j in range(len(head))}))
     return head, out
+
+
+def coords(r: dict) -> tuple[float, float] | None:
+    """'Coordinates' (pasted from Google Maps: '40.1157, -75.1546') or Latitude + Longitude columns."""
+    txt = r.get("coordinates") or ""
+    if not txt and r.get("latitude") and r.get("longitude"):
+        txt = f"{r['latitude']}, {r['longitude']}"
+    m = re.fullmatch(r"\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*", txt)
+    if not m:
+        return None
+    lat, lng = float(m.group(1)), float(m.group(2))
+    return (lat, lng) if -90 <= lat <= 90 and -180 <= lng <= 180 else None
 
 
 def _money(v: str) -> float | None:
@@ -330,7 +343,20 @@ def parse(raw: dict[str, list[list[str]]]) -> tuple[Lists, list[str], list[str]]
 
     for i, r in recs.get("Locations", []):
         if r.get("name"):
-            L.locations.append({"name": r["name"], "type": r.get("type", ""), "address": r.get("address", "")})
+            ll = coords(r)
+            if not ll:
+                probs.append(f"Locations row {i + 1} ({r['name']}): add Coordinates (right-click the spot in "
+                             f"Google Maps and copy the numbers) so it shows on the map")
+            L.locations.append({"name": r["name"], "type": r.get("type", ""), "address": r.get("address", ""),
+                                "vendor": r.get("vendor", ""), "lat": ll[0] if ll else None,
+                                "lng": ll[1] if ll else None})
+    # a vendor with its own Address/Coordinates on the Vendors tab is a map pin too
+    for i, r in recs.get("Vendors", []):
+        ll = coords(r)
+        if r.get("name") and ll and not any(x["name"].lower() == r["name"].lower() or
+                                            x["vendor"].lower() == r["name"].lower() for x in L.locations):
+            L.locations.append({"name": r["name"], "type": "Vendor", "address": r.get("address", ""),
+                                "vendor": r["name"], "lat": ll[0], "lng": ll[1]})
     for i, r in recs.get("Step Templates", []):
         if r.get("template") and r.get("step type"):
             L.templates.setdefault(r["template"], []).append(

@@ -47,6 +47,15 @@ def _car(n, ymm, run, steps, bought="2026-12-08"):
     return out
 
 
+LOCATIONS = [  # fictional coordinates around Glenside, PA
+    {"name": "Glenside lot", "type": "Lot", "address": "Main lot", "lat": 40.1023, "lng": -75.1521},
+    {"name": "Overflow lot", "type": "Lot", "address": "Overflow", "lat": 40.0951, "lng": -75.1385},
+    {"name": "Manheim auction", "type": "Sale auction", "address": "Auction", "lat": 40.1704, "lng": -75.0402},
+    {"name": V_BODY, "type": "Vendor", "vendor": V_BODY, "lat": 40.1289, "lng": -75.1180},
+    {"name": V_BODY2, "type": "Vendor", "vendor": V_BODY2, "lat": 40.1617, "lng": -75.1873},
+    {"name": V_MECH, "type": "Vendor", "vendor": V_MECH, "lat": 40.1751, "lng": -75.1063},
+    {"name": "Bucks Glass Co", "type": "Vendor", "vendor": "Bucks Glass Co", "lat": 40.0789, "lng": -75.0912},
+]
 APPROVED = {"estimate_status": "Approved", "before_photos": 3}
 CARS = [
     _car(4901, "2019 Honda Accord", "2026-12-18", [
@@ -99,7 +108,7 @@ def build(out_dir: str) -> list[pathlib.Path]:
     cfg.public_base_url = "https://jimmy.glensideauto.com"
     db = DB(cfg.database_url)
     db.create_all()
-    k = FakeKintone({"vendors": VENDORS, "team": TEAM, "cars": CARS})
+    k = FakeKintone({"vendors": VENDORS, "team": TEAM, "cars": CARS, "locations": LOCATIONS})
     clock = {"t": None}
     j = Jimmy(cfg, db, k, Outbox(cfg, db, FakeSms(), FakeEmail(), k), FakeBrain(), now=lambda: clock["t"])
 
@@ -127,6 +136,14 @@ def build(out_dir: str) -> list[pathlib.Path]:
             (img(f"before {stock}: 1", 0), "image/jpeg"), (img(f"before {stock}: 2", 1), "image/jpeg")])
     at(14, 10, 5)
     j.run()
+    # a driver has 4910 on the road (phone GPS from the Picked up tap)
+    snap = k.snapshot()
+    c = snap.car("c4910")
+    k.update_car(c.id, {"current_location": "In transit to Hatboro Auto Repair", "location_type": "In transit",
+                        "location_since": j.now(), "gps_lat": 40.1402, "gps_lng": -75.1290, "gps_at": j.now(),
+                        "gps_by": "Dan Driver (picked up)"})
+    for cid, loc in (("c4911", "Overflow lot"), ("c4912", "Glenside lot"), ("c4914", "Glenside lot")):
+        k.update_car(cid, {"current_location": loc, "location_type": "Lot"})
     snap = k.snapshot()
     pics = {ph["id"]: "data:image/jpeg;base64," + base64.b64encode(j.photo_store.get(ph["storage_key"])).decode()
             for ph in db.photos()}
@@ -142,6 +159,10 @@ def build(out_dir: str) -> list[pathlib.Path]:
         f = out / f"{fname}.html"
         f.write_text(html)
         files.append(f)
+    from . import carmap
+    f = out / "inventory-map.html"
+    f.write_text(carmap.render(j, snap))
+    files.append(f)
     f = out / "recon-board.html"
     f.write_text(board.render(j, snap))
     files.append(f)

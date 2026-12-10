@@ -42,6 +42,10 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "location_source": "location_source",
         "next_destination": "next_destination",
         "target_sale": "target_run_date",  # Target Run Date (sale the car is aimed at)
+        "gps_lat": "gps_lat",
+        "gps_lng": "gps_lng",
+        "gps_at": "gps_at",
+        "gps_by": "gps_by",
         "off_track": "off_track",
         "off_track_reason": "off_track_reason",
         "days_behind": "days_behind",
@@ -139,6 +143,7 @@ class FakeKintone:
         self.cars: list[Car] = [_car_from_fixture(c) for c in data.get("cars", [])]
         self.vendors = [Person(kind="vendor", **v) for v in data.get("vendors", [])]
         self.team = [Person(kind="team", **t) for t in data.get("team", [])]
+        self.locations: list[dict] = data.get("locations", [])  # stands in for the sheet's Locations tab
         self.message_log: list[dict] = []
         self.date_change_log: list[dict] = []
         self.attachments: dict[str, list[str]] = {}
@@ -214,6 +219,8 @@ def _car_from_fixture(c: dict) -> Car:
     steps = c.pop("steps", [])
     for k in ("purchase_date", "sold_date", "target_sale", "est_ready_date"):
         c[k] = _d(c.get(k))
+    for k in ("location_since", "gps_at"):
+        c[k] = _dt(c.get(k))
     car = Car(**c)
     for i, s in enumerate(steps):
         s = dict(s)
@@ -318,6 +325,10 @@ class RealKintone:
                 target_sale=_d(self._v(r, cf["target_sale"], None)),
                 est_ready_date=_d(self._v(r, cf["est_ready_date"], None)),
                 friday_slips=int(self._num(self._v(r, cf["friday_slips"], 0)) or 0),
+                gps_lat=self._num(self._v(r, cf["gps_lat"], None)),
+                gps_lng=self._num(self._v(r, cf["gps_lng"], None)),
+                gps_at=_dt(self._v(r, cf["gps_at"], None)),
+                gps_by=self._v(r, cf["gps_by"]),
                 off_track=self._v(r, cf["off_track"]),
                 off_track_reason=self._v(r, cf["off_track_reason"]),
                 days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),

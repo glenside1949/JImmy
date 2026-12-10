@@ -128,6 +128,10 @@ class Car:
     target_sale: Optional[date] = None
     est_ready_date: Optional[date] = None
     friday_slips: int = 0  # times the car missed its Target Run Date and was moved to a later sale
+    gps_lat: Optional[float] = None  # last phone GPS fix from a driver/vendor tap
+    gps_lng: Optional[float] = None
+    gps_at: Optional[datetime] = None
+    gps_by: str = ""
     off_track: str = ""  # Yes / No
     off_track_reason: str = ""
     days_behind: int = 0
