@@ -130,6 +130,31 @@ photos = Table(
     Column("from_person", String(200)),
 )
 
+estimates = Table(
+    "estimates",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),  # also the reply code (Y12)
+    Column("ts", DateTime(timezone=True), nullable=False),
+    Column("car_id", String(64), index=True),
+    Column("step_id", String(64), index=True),
+    Column("vendor", String(200)),
+    Column("amount", JSON),  # number
+    Column("description", Text),
+    Column("kind", String(16)),  # original / supplement / second_quote
+    Column("second_quote_of", Integer),
+    Column("file_key", String(400)),
+    Column("book", JSON),
+    Column("status", String(24), index=True),  # received, second_quote, pending, approved, declined, call, superseded, no_answer
+    Column("tier", String(16)),
+    Column("approver", String(200)),
+    Column("asked_ts", DateTime(timezone=True)),
+    Column("nudged_ts", DateTime(timezone=True)),
+    Column("escalations", Integer, default=0),
+    Column("decided_by", String(200)),
+    Column("decided_ts", DateTime(timezone=True)),
+    Column("reason_log", JSON),
+)
+
 kv = Table(
     "kv",
     metadata,
@@ -183,6 +208,7 @@ class DB:
         elif url.startswith("postgresql://"):
             url = "postgresql+psycopg://" + url[len("postgresql://"):]
         self.engine: Engine = create_engine(url, future=True, pool_pre_ping=True)
+        self.clock = utcnow  # Jimmy replaces this with his own clock
         if self.engine.dialect.name == "sqlite":
             @event.listens_for(self.engine, "connect")
             def _fk(dbapi_conn, _):  # noqa: ANN001
@@ -214,7 +240,7 @@ class DB:
         with self.engine.begin() as c:
             c.execute(
                 insert(events).values(
-                    ts=ts or utcnow(),
+                    ts=ts or self.clock(),
                     kind=kind,
                     car_id=car_id,
                     step_id=step_id,
@@ -243,7 +269,7 @@ class DB:
 
     # ---- messages ---------------------------------------------------------
     def add_message(self, **vals: Any) -> int:
-        vals.setdefault("ts", utcnow())
+        vals.setdefault("ts", self.clock())
         for k in ("car_ids", "step_ids"):
             if k in vals:
                 vals[k] = _clean(vals[k])
@@ -266,7 +292,7 @@ class DB:
         if self.already_sent(key):
             return
         with self.engine.begin() as c:
-            c.execute(insert(sent_keys).values(key=key, ts=utcnow()))
+            c.execute(insert(sent_keys).values(key=key, ts=self.clock()))
 
     # ---- asks -------------------------------------------------------------
     def open_ask(self, person: str, kind: str, car_id: str | None, step_id: str | None, question: str,
@@ -274,7 +300,7 @@ class DB:
         with self.engine.begin() as c:
             c.execute(
                 insert(asks).values(
-                    ts=ts or utcnow(), person=person, kind=kind, car_id=car_id, step_id=step_id,
+                    ts=ts or self.clock(), person=person, kind=kind, car_id=car_id, step_id=step_id,
                     question=question, status="open",
                 )
             )
@@ -291,7 +317,7 @@ class DB:
         if step_id:
             q = q.where(asks.c.step_id == step_id)
         with self.engine.begin() as c:
-            c.execute(q.values(status=status, closed_ts=utcnow()))
+            c.execute(q.values(status=status, closed_ts=self.clock()))
 
     # ---- contact state ----------------------------------------------------
     def contact(self, person: str) -> dict:
@@ -346,7 +372,7 @@ class DB:
 
     # ---- photos -------------------------------------------------------------
     def add_photo(self, **vals: Any) -> int:
-        vals.setdefault("ts", utcnow())
+        vals.setdefault("ts", self.clock())
         with self.engine.begin() as c:
             return c.execute(insert(photos).values(**vals)).inserted_primary_key[0]
 
@@ -359,9 +385,28 @@ class DB:
         with self.engine.connect() as c:
             return [_row(r) for r in c.execute(q)]
 
+    # ---- estimates ----------------------------------------------------------
+    def add_estimate(self, **vals: Any) -> int:
+        vals.setdefault("ts", self.clock())
+        vals.setdefault("escalations", 0)
+        with self.engine.begin() as c:
+            return c.execute(insert(estimates).values(**vals)).inserted_primary_key[0]
+
+    def estimates(self, **where: Any) -> list[dict]:
+        q = select(estimates).order_by(estimates.c.id)
+        for k, v in where.items():
+            col = getattr(estimates.c, k)
+            q = q.where(col.in_(v) if isinstance(v, (list, tuple)) else col == v)
+        with self.engine.connect() as c:
+            return [_row(r) for r in c.execute(q)]
+
+    def update_estimate(self, est_id: int, **vals: Any) -> None:
+        with self.engine.begin() as c:
+            c.execute(update(estimates).where(estimates.c.id == est_id).values(**vals))
+
     # ---- transport jobs ----------------------------------------------------
     def add_job(self, **vals: Any) -> int:
-        vals.setdefault("ts", utcnow())
+        vals.setdefault("ts", self.clock())
         vals.setdefault("status", "open")
         with self.engine.begin() as c:
             return c.execute(insert(transport_jobs).values(**vals)).inserted_primary_key[0]

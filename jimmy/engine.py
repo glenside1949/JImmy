@@ -23,6 +23,7 @@ from typing import Any, Callable
 from . import templates as T
 from . import transport
 from . import photos as P
+from . import approvals as A
 from .brain import Brain, Reading
 from .channels import Outbox, SendCapReached
 from .config import Config
@@ -31,7 +32,7 @@ from .kintone import KintoneStore
 from .models import (
     AT_VENDOR, BILL_APPROVED, BILL_AWAITING, BILL_NONE, BILL_RECEIVED, DONE, IN_STOCK, LOC_LOT,
     LOC_SOLD, LOC_TRANSIT, LOC_UNKNOWN, LOC_VENDOR, NOT_SCHEDULED, PROBLEM, SCHEDULED, SOLD,
-    Car, Person, Snapshot, Step,
+    EST_APPROVED, Car, Person, Snapshot, Step,
 )
 from .util import (
     business_days_between, business_hours_between, fmt_date, in_business_hours, local, norm_phone, utcnow,
@@ -58,6 +59,7 @@ class Jimmy:
         self.photo_store = photo_store or P.LocalPhotoStore(cfg)
         self.writes = 0
         outbox.clock = now
+        db.clock = now
 
     # ======================================================================
     # helpers
@@ -209,10 +211,12 @@ class Jimmy:
                     ch["status"] = AT_VENDOR  # on-site vendor: no move needed
                 if s.type in self.cfg.inhouse_no_invoice and s.invoice_expected and s.bill_status in (BILL_NONE, "", None):
                     ch["invoice_expected"] = False
-                if (ch.get("status", s.status) == DONE and ch.get("invoice_expected", s.invoice_expected) and not s.has_invoice_file
+                if (self.cfg.chase_invoices and ch.get("status", s.status) == DONE
+                        and ch.get("invoice_expected", s.invoice_expected) and not s.has_invoice_file
                         and s.invoice_amount is None and s.bill_status in (BILL_NONE, "", None)):
                     ch["bill_status"] = BILL_AWAITING
-                if s.due is None and s.vendor and s.drop_off and s.status != DONE:
+                awaiting_ok = A.needs_estimate(self, s) and s.estimate_status not in ("", EST_APPROVED)
+                if s.due is None and s.vendor and s.drop_off and s.status != DONE and not awaiting_ok:
                     v = snap.person(s.vendor)
                     days = self.turnaround(snap, s)
                     if days:
@@ -223,14 +227,21 @@ class Jimmy:
                     if v and s.type in v.standard_price:
                         ch["estimate"] = v.standard_price[s.type]
                 self._write_step(car, s, ch, "jimmy", "bookkeeping")
+                A.ready_to_pay(self, car, s)
             self._recon_totals(car)
             self._location(car, snap)
             if car.status == IN_STOCK:
                 self._friday_target(car, snap)
 
     def _recon_totals(self, car: Car) -> None:
-        total = sum(s.invoice_amount or 0 for s in car.steps if s.bill_status == BILL_APPROVED)
-        unbilled = sum(s.estimate or 0 for s in car.steps if s.status == DONE and s.bill_status != BILL_APPROVED)
+        # Approved estimates are the cost (Marc: no full invoices). Total = finished
+        # work; Unbilled = approved work still in progress.
+        def cost(s: Step) -> float:
+            if s.approved_estimate is not None:
+                return s.approved_estimate
+            return (s.invoice_amount or 0) if s.bill_status == BILL_APPROVED else 0
+        total = sum(cost(s) for s in car.steps if s.status == DONE)
+        unbilled = sum(cost(s) for s in car.steps if s.status != DONE)
         self._write_car(car, {"total_recon_cost": round(total, 2), "unbilled_recon": round(unbilled, 2)},
                         "jimmy", "recon totals")
 
@@ -321,6 +332,8 @@ class Jimmy:
         owner_esc: dict[tuple[str, str], list] = defaultdict(list)
         invoice: dict[str, list] = defaultdict(list)
         before: dict[str, list] = defaultdict(list)
+        completed: dict[str, list] = defaultdict(list)
+        estimate_asks = A.chase(self, snap)
         invoice_mgr: dict[tuple[str, str], list] = defaultdict(list)
         keys: list[str] = []
         open_ask_steps = {a["step_id"]: a for a in self.db.open_asks()}
@@ -332,7 +345,8 @@ class Jimmy:
                 v = s.vendor
                 if self.is_dept(s):
                     continue  # in-house: the department manager's daily list covers it
-                if s.is_open and v and s.due and s.status in (SCHEDULED, AT_VENDOR):
+                unapproved = A.needs_estimate(self, s) and s.estimate_status not in ("", EST_APPROVED)
+                if s.is_open and v and s.due and s.status in (SCHEDULED, AT_VENDOR) and not unapproved:
                     if s.waiting_on == "Glenside":
                         continue  # chased on the manager's morning list instead
                     left = (s.due - today).days
@@ -360,17 +374,22 @@ class Jimmy:
                             if not self.db.already_sent(k2):
                                 owner_esc[(v, s.owner)].append((car, s, days_late)); keys.append(k2)
                 recent = s.drop_off is None or (today - s.drop_off).days <= 2  # don't ask mid-job
-                if s.status == AT_VENDOR and self.needs_photos(s) and s.before_photos == 0 and recent:
+                if (s.status == AT_VENDOR and self.needs_photos(s) and s.before_photos == 0 and recent
+                        and not A.needs_estimate(self, s)):
                     k = f"before:{s.id}"
                     if not self.db.already_sent(k):
                         before[v].append((car, s)); keys.append(k)
-                need_inv = s.status == DONE and s.bill_status == BILL_AWAITING and bool(v)
-                need_after = s.status == DONE and self.needs_photos(s) and s.after_photos == 0
-                if need_inv or need_after:
-                    k = f"inv:{s.id}" if need_inv else f"after:{s.id}"
+                if s.done_reported and s.status != DONE and self.needs_photos(s) and s.after_photos == 0:
+                    k = f"completed:{s.id}:{today}"  # daily until the completed photos come in
+                    if not self.db.already_sent(k) and s.done_reported < today:
+                        completed[v].append((car, s)); keys.append(k)
+                need_inv = (self.cfg.chase_invoices and s.status == DONE and s.bill_status == BILL_AWAITING
+                            and bool(v))
+                if need_inv:
+                    k = f"inv:{s.id}"
                     if not self.db.already_sent(k):
-                        invoice[v].append((car, s, need_inv, need_after)); keys.append(k)
-                if s.status == DONE and s.bill_status == BILL_AWAITING and v:
+                        invoice[v].append((car, s, True, False)); keys.append(k)
+                if self.cfg.chase_invoices and s.status == DONE and s.bill_status == BILL_AWAITING and v:
                     if s.completed and business_days_between(self.cfg, s.completed, today) >= self.cfg.invoice_wait_days:
                         k2 = f"invmgr:{s.id}"
                         if not self.db.already_sent(k2):
@@ -390,7 +409,9 @@ class Jimmy:
             ("late", late, lambda it: T.vendor_late(sorted(it, key=lambda x: -x[2]))),
             ("checkin", checkin, T.vendor_checkin),
             ("nudge", nudge, T.vendor_nudge),
+            ("estimate", estimate_asks, T.vendor_estimate_request),
             ("before_photos", before, T.vendor_before_photos),
+            ("completed_photos", completed, T.vendor_completed_photos),
             ("invoice", invoice, T.vendor_closeout),
         ):
             for v, items in groups.items():
@@ -432,9 +453,6 @@ class Jimmy:
                     lists[o]["Past due"].append(f"{car.label}: {s.type} at {s.vendor}, {(today - s.due).days}d late")
                 if s.status == PROBLEM:
                     lists[o]["Problems"].append(f"{car.label}: {s.type} at {s.vendor or '?'}")
-                if (s.status == DONE and self.needs_photos(s) and s.after_photos == 0 and s.completed
-                        and business_days_between(self.cfg, s.completed, today) >= 1):
-                    lists[o]["Missing after photos"].append(f"{car.label}: {s.type} at {s.vendor}")
                 if s.waiting_on == "Glenside" and s.is_open:
                     lists[o]["Vendor waiting on us"].append(f"{car.label}: {s.type} at {s.vendor}")
                 if (s.bill_status == BILL_AWAITING and s.completed
@@ -442,6 +460,17 @@ class Jimmy:
                     lists[o]["Missing invoices"].append(f"{car.label}: {s.type} at {s.vendor}, done {fmt_date(s.completed)}")
         for name, moves in transport.morning_moves(self, snap).items():
             lists[name]["Car moves"].extend(moves)
+        for name, lines_ in A.morning_lines(self, snap).items():
+            lists[name]["Estimates waiting for your answer (reply Y/N + number)"].extend(lines_)
+        for car in snap.cars:
+            for s in car.steps:
+                if (A.needs_estimate(self, s) and s.estimate_status == A.EST_AWAITING and s.drop_off
+                        and business_days_between(self.cfg, s.drop_off, today) >= 1):
+                    lists[s.owner or self.cfg.escalation_owner]["No estimate yet"].append(
+                        f"{car.label}: {s.type} at {s.vendor}")
+                if s.done_reported and s.status != DONE and s.done_reported < today:
+                    lists[s.owner or self.cfg.escalation_owner]["Done, waiting for completed photos"].append(
+                        f"{car.label}: {s.type} at {s.vendor}")
         for name, sections in lists.items():
             if not any(sections.values()):
                 continue
@@ -548,13 +577,17 @@ class Jimmy:
         out = []
         for car in snap.cars:
             for s in car.steps:
-                mine = (s.vendor == p.name) if p.kind == "vendor" else (
+                quoting = p.kind == "vendor" and any(
+                    a["kind"] == "quote" and a["step_id"] == s.id for a in self.db.open_asks(p.name))
+                mine = (s.vendor == p.name or quoting) if p.kind == "vendor" else (
                     s.owner == p.name or (self.is_dept(s) and self.cfg.departments.get(s.type) == p.name))
-                relevant = s.is_open or s.bill_status == BILL_AWAITING
+                relevant = s.is_open or s.bill_status == BILL_AWAITING or (s.done_reported and s.status != DONE)
                 if mine and relevant and car.status != SOLD:
                     out.append({"step_id": s.id, "car": car.label, "stock": car.stock, "vin_last6": car.vin[-6:],
                                 "step": s.type, "vendor": s.vendor, "status": s.status, "due": s.due,
-                                "bill_status": s.bill_status})
+                                "bill_status": s.bill_status, "estimate_status": s.estimate_status,
+                                "approved_estimate": s.approved_estimate,
+                                "quote_request": s.vendor != p.name and p.kind == "vendor"})
         if p.kind == "team" and (p.role.lower() == "driver" or p.name == self.cfg.dispatcher):
             out = transport.items_for_driver(self, snap) + out
         return out[:60]
@@ -587,6 +620,12 @@ class Jimmy:
                 acting_as, body = m.group(1), m.group(2).strip()
             else:
                 acting_as = self.db.get("test_last_recipient")
+                dm = A.DECISION_RE.match(body) or A.YALL_RE.match(body)
+                pend = self.db.estimates(status="pending")
+                if dm and pend:  # an approval answer: read it as from the person it was sent to
+                    code = dm.group(2) if dm.re is A.DECISION_RE else None
+                    hit = [e for e in pend if code and e["id"] == int(code)] or pend[-1:]
+                    acting_as = hit[0]["approver"]
             word = body.lower().strip(" .!")
         p = snap.person(acting_as) if acting_as else snap.person_by_contact(from_addr)
 
@@ -621,6 +660,12 @@ class Jimmy:
         done_lines: list[str] = []
         needs_human: list[str] = []
 
+        if not media and p.kind == "team":
+            decided = A.handle_decision(self, snap, p, body)
+            if decided is not None:
+                self.db.close_asks(p.name, None)
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + "\n".join(decided), p)
+
         car_photos: list[tuple[bytes, str]] = []
         for blob, ctype in media:
             kind = self.brain.classify_image(blob, ctype) if p.kind == "vendor" else "other"
@@ -629,6 +674,10 @@ class Jimmy:
                 continue
             if kind == "other" and p.kind != "vendor":
                 needs_human.append(f"an image from {p.name}")
+                continue
+            if kind == "estimate":
+                line = self._handle_estimate_doc(snap, p, items, blob, ctype, body)
+                (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
                 continue
             line = self._handle_invoice(snap, p, items, blob, ctype)
             (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
@@ -639,8 +688,11 @@ class Jimmy:
             else:  # ask the vendor which car; nothing else to do with this message
                 return self._reply_raw(channel, from_addr, p.name, T.photo_which_car(), p)
 
-        if body and not (media and (len(body) < 4 or re.fullmatch(
-                r"\s*(before|after)?\s*(photos?|pics?|pictures?)?\s*(for|of)?\s*#?\w*\s*", body.lower()))):
+        caption_words = {"before", "after", "photo", "photos", "pic", "pics", "picture", "pictures", "for", "of",
+                         "completed", "complete", "done", "finished", "estimate", "stock", "the", "and", "here"}
+        just_caption = bool(media) and all(w in caption_words or w.isdigit()
+                                           for w in re.findall(r"[a-z0-9]+", body.lower()))
+        if body and not just_caption:
             reading = self.brain.read_reply(p.name, p.kind, body, items, self.today())
             self.db.log("reply_read", person=p.name, summary=reading.summary, needs_human=reading.needs_human,
                         actions=[a.__dict__ for a in reading.actions])
@@ -714,17 +766,22 @@ class Jimmy:
                 if s.vendor and not first_date:
                     self.date_watch(snap, s.vendor)
             elif a.action == "done":
-                ch = {"status": DONE, "completed": today, "waiting_on": "", "last_contact": self.now()}
-                if s.invoice_expected and not s.has_invoice_file and s.bill_status in (BILL_NONE, "", None):
-                    ch["bill_status"] = BILL_AWAITING
-                self._write_step(car, s, ch, actor, "vendor reported done")
-                self.db.log("step_event", car_id=car.id, step_id=s.id, event="done", by=p.name)
-                lines.append(f"{car.label}: {s.type} marked done")
+                if A.needs_estimate(self, s) and s.estimate_status not in ("", EST_APPROVED):
+                    # work done without an approved estimate: goes to Ben, never the manager
+                    self.db.log("work_without_approval", car_id=car.id, step_id=s.id, vendor=s.vendor,
+                                estimate_status=s.estimate_status)
+                    self._send(snap.person(self.cfg.escalation_owner),
+                               f"{T.SIGN}: {s.vendor} says {car.label} ({s.type}) is done, but no estimate was "
+                               f"approved ({s.estimate_status or 'none'}).", kind="work_without_approval",
+                               cars=[car], steps=[s])
                 if self.needs_photos(s) and s.after_photos == 0:
-                    lines.append(f"please text after photos of stock {car.stock}"
-                                 + (" and the invoice" if s.bill_status == BILL_AWAITING else ""))
-                self.db.log("ready_for_pickup", car_id=car.id, step_id=s.id, at=s.vendor,
-                            next=car.next_destination)
+                    self._write_step(car, s, {"done_reported": today, "waiting_on": "Vendor",
+                                              "last_contact": self.now()}, actor, "done reported, awaiting photos")
+                    self.db.log("step_event", car_id=car.id, step_id=s.id, event="done_reported", by=p.name)
+                    lines.append(f"{car.label}: please text COMPLETED photos of the work; the job closes "
+                                 f"once we have them")
+                else:
+                    lines += self._mark_done(car, s, actor, today)
             elif a.action == "problem":
                 self._write_step(car, s, {"status": PROBLEM, "last_contact": self.now()}, actor, "problem reported")
                 self.db.log("step_event", car_id=car.id, step_id=s.id, event="problem", by=p.name, note=a.note)
@@ -741,6 +798,8 @@ class Jimmy:
                 lines.append(f"{car.label}: noted you're waiting on us; I've told the manager")
             elif a.action in ("picked_up", "dropped_off", "location"):
                 lines += self._apply_location(car, s, p, a)
+            elif a.action == "estimate":
+                lines.append(A.receive(self, snap, p, car, s, a.amount, a.note))
             elif a.action == "invoice_info" and a.amount:
                 self._write_step(car, s, {"invoice_amount": a.amount, "bill_status": BILL_RECEIVED}, actor,
                                  "invoice amount in reply")
@@ -835,10 +894,14 @@ class Jimmy:
         car, s = cands[0]
         if "before" in t:
             phase = "before"
-        elif "after" in t or "done" in t or "finished" in t:
+        elif any(w in t for w in ("after", "done", "finished", "complete")):
             phase = "after"
+        elif s.status == DONE or s.done_reported:
+            phase = "after"
+        elif s.before_photos == 0 or s.estimate_status in (A.EST_AWAITING, A.EST_PENDING, A.EST_SECOND):
+            phase = "before"
         else:
-            phase = "after" if s.status == DONE else "before"
+            phase = "after"
         n0 = len([x for x in self.db.photos(step_id=s.id) if x["phase"] == phase])
         for i, (blob, ctype) in enumerate(pics):
             key = P.key_for(car.stock, s.type, s.id, phase, n0 + i + 1, ctype)
@@ -850,9 +913,47 @@ class Jimmy:
         self._write_step(car, s, {field_: getattr(s, field_) + len(pics),
                                   "photos_link": P.page_link(self.cfg, car.id)}, p.name, f"{phase} photos")
         msg = f"ok: {car.label}: {len(pics)} {phase} photo(s) saved"
+        if phase == "after" and s.status != DONE:
+            when = s.done_reported or self.today()
+            self._mark_done(car, s, p.name, when)
+            msg += f"; {s.type} closed out"
+        A.ready_to_pay(self, car, s)
         if phase == "after" and s.bill_status == BILL_RECEIVED:
             self.db.log("invoice_released_photos_in", car_id=car.id, step_id=s.id)
         return msg
+
+    def _mark_done(self, car: Car, s: Step, actor: str, when: date) -> list[str]:
+        ch: dict[str, Any] = {"status": DONE, "completed": when, "waiting_on": "", "last_contact": self.now()}
+        if (self.cfg.chase_invoices and s.invoice_expected and not s.has_invoice_file
+                and s.bill_status in (BILL_NONE, "", None)):
+            ch["bill_status"] = BILL_AWAITING
+        self._write_step(car, s, ch, actor, "step done")
+        self.db.log("step_event", car_id=car.id, step_id=s.id, event="done", by=actor)
+        self.db.log("ready_for_pickup", car_id=car.id, step_id=s.id, at=s.vendor, next=car.next_destination)
+        return [f"{car.label}: {s.type} marked done"]
+
+    def _handle_estimate_doc(self, snap: Snapshot, p: Person, items: list[dict], blob: bytes, ctype: str,
+                             body: str) -> str:
+        """An estimate photo or PDF: read it, store the original, start approval."""
+        rd = self.brain.read_invoice(blob, ctype, items)
+        t = (body or "").lower()
+        match = [i for i in items if (rd.stock and str(i["stock"]) == str(rd.stock))
+                 or (rd.vin_last6 and i["vin_last6"].upper() == rd.vin_last6.upper())
+                 or re.search(rf"\b{re.escape(str(i['stock']))}\b", t)]
+        if not match:
+            waiting = [i for i in items if i.get("estimate_status") in (A.EST_AWAITING, A.EST_SECOND, "")
+                       and i["status"] in (AT_VENDOR, SCHEDULED)]
+            match = waiting if len(waiting) == 1 else []
+        if len(match) != 1:
+            return f"estimate from {p.name} (${rd.amount}) couldn't be matched to one car"
+        car, s = snap.step(match[0]["step_id"])
+        n = len(self.db.estimates(step_id=s.id)) + 1
+        ext = {"application/pdf": "pdf", "image/png": "png"}.get(ctype, "jpg")
+        key = f"estimates/{car.stock}/{s.type}-{s.id}/{n:02d}-{re.sub(r'[^A-Za-z0-9]', '_', p.name)}.{ext}"
+        self.photo_store.put(key, blob, ctype)
+        import hashlib
+        self.db.log("estimate_file", car_id=car.id, step_id=s.id, key=key, sha256=hashlib.sha256(blob).hexdigest())
+        return "ok: " + A.receive(self, snap, p, car, s, rd.amount, rd.description, key)
 
     # ---- date-change watch --------------------------------------------------------------
     def date_watch(self, snap: Snapshot, vendor: str) -> None:

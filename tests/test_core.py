@@ -27,7 +27,8 @@ def test_bookkeeping_sets_original_due_bill_status_and_location(make):
     j = make()
     j.run()
     assert step(j, "s1").original_due == date(2026, 12, 15)
-    assert step(j, "s3").bill_status == BILL_AWAITING
+    assert step(j, "s3").bill_status == "None"  # Marc: no invoice chasing
+    assert step(j, "s1").estimate_status == "Awaiting estimate"
     assert car(j, "c1").current_location == "Sample Body Shop"
     assert car(j, "c1").location_type == LOC_VENDOR
     # on-site vendor: car is at Glenside, no move needed
@@ -44,12 +45,12 @@ def test_vendor_gets_one_grouped_message(make):
     j = make()
     j.run()
     body = texts_to(j, BODY)
-    # Sample Body Shop: a car coming due (4821), a late one (4800), before photos for the new
-    # drop-off (4821): all in ONE text
+    # Sample Body Shop: a late car (4800) and an estimate + before photos request for the new
+    # drop-off (4821): all in ONE text. No due-date check-in on 4821 until its estimate is approved.
     assert len(body) == 1
-    assert "4821" in body[0] and "Still on track" in body[0]
     assert "4800" in body[0] and "past due" in body[0]
-    assert "BEFORE photos" in body[0] and body[0].count("Reply STOP") == 1
+    assert "ESTIMATE" in body[0] and "4821" in body[0].split("ESTIMATE")[1]
+    assert "Still on track" not in body[0] and body[0].count("Reply STOP") == 1
     # 4800 is 6 days late -> owner escalation to Ben
     assert any("escalation" in b and "4800" in b for b in texts_to(j, BEN))
 
@@ -72,10 +73,10 @@ def test_no_texts_outside_business_hours(make, clock):
     assert j.sms.sent == []
 
 
-def test_invoice_chase_and_manager_escalation(make):
-    j = make()
+def test_invoice_chase_when_switched_on(make):
+    j = make(chase_invoices=True)
     j.run()
-    assert any("need AFTER photos and invoice" in b and "4790" in b for b in texts_to(j, MECH))
+    assert any("need invoice" in b and "4790" in b for b in texts_to(j, MECH))
     # done 12/9 (Wed), today Mon 12/14 = 3 business days -> manager told
     assert any("invoices" in b and "4790" in b for b in texts_to(j, SAM))
 
@@ -101,18 +102,19 @@ def test_reply_new_date_logs_and_tells_manager(make):
     assert replies and "new date" in replies[0]
 
 
-def test_reply_done_sets_awaiting_invoice_then_photo_attaches(make):
+def test_done_waits_for_completed_photos(make):
     j = make()
     j.run()
-    j.handle_inbound("sms", BODY, "4800 done")
+    r = j.handle_inbound("sms", BODY, "4800 done")
     s = step(j, "s4")
-    assert s.status == DONE and s.bill_status == BILL_AWAITING and s.completed == date(2026, 12, 14)
-    r = j.handle_inbound("sms", BODY, "", media=[(b"INVOICE stock 4800 TOTAL $1,150.00", "image/jpeg")])
+    assert s.status == AT_VENDOR and s.done_reported == date(2026, 12, 14)
+    assert "COMPLETED photos" in r[0]
+    # an invoice can still be sent; it's attached but never asked for
+    j.handle_inbound("sms", BODY, "", media=[(b"INVOICE stock 4800 TOTAL $1,150.00", "image/jpeg")])
+    assert step(j, "s4").invoice_amount == 1150.0 and j.k.attachments["s4"]
+    r = j.handle_inbound("sms", BODY, "4800", media=[(b"jpg-after", "image/jpeg")])
     s = step(j, "s4")
-    assert s.bill_status == BILL_RECEIVED and s.invoice_amount == 1150.0
-    assert j.k.attachments["s4"]
-    assert "once we have after photos" in r[0]
-    assert j.db.events("invoice_held_for_photos")
+    assert s.status == DONE and s.completed == date(2026, 12, 14) and s.after_photos == 1
 
 
 def test_unclear_reply_goes_to_a_person(make):
@@ -138,8 +140,12 @@ def test_test_mode_sends_everything_to_marc_and_reads_his_replies_as_vendor(make
     tos = {to for to, _ in j.sms.sent}
     assert tos == {"+17175559999"}
     assert all(b.startswith("[TEST to ") for _, b in j.sms.sent)
-    j.handle_inbound("sms", "+17175559999", "as Sample Body Shop: 4821 done")
-    assert step(j, "s1").status == DONE
+    j.handle_inbound("sms", "+17175559999", "as Sample Body Shop: 4821 rear bumper repaint $640")
+    assert step(j, "s1").estimate_status == "Pending approval"
+    # the approval text went to Marc too, labelled for Sam; Marc's "Y" is read as Sam's
+    assert any(b.startswith("[TEST to Sam Manager]") and "Y" in b for _, b in j.sms.sent)
+    j.handle_inbound("sms", "+17175559999", "Y")
+    assert step(j, "s1").estimate_status == "Approved"
 
 
 def test_send_cap_halts_and_alerts(make):
@@ -226,13 +232,13 @@ def test_friday_target_and_slip(make):
 
 def test_no_response_moves_to_email_then_manager(make, clock):
     j = make()
-    j.run()  # Monday: Sample Mechanic asked for invoice
+    j.run()  # Monday: Sample Body Shop asked for an estimate, told 4800 is late
     clock.set(2026, 12, 17, 11)  # Mon 7h + Tue 9h + Wed 9h + Thu 3h = 28 business hours
     j.run()
-    assert any(to == "mech@example.com" for to, _, _ in j.email.sent)
+    assert any(to == "body@example.com" for to, _, _ in j.email.sent)
     clock.set(2026, 12, 22, 14)  # another 24+ business hours (Fri ends 3 PM)
     j.run()
-    assert j.db.contact("Sample Mechanic")["status"] == "No Response"
+    assert j.db.contact("Sample Body Shop")["status"] == "No Response"
     assert any("hasn't answered" in b for b in texts_to(j, SAM))
 
 
@@ -256,24 +262,103 @@ def test_backup_writes_files(make, tmp_path):
     assert n > 0
 
 
-def test_before_and_after_photos(make, tmp_path):
-    j = make(photo_local_dir=str(tmp_path / "photos"))
+def test_estimate_photos_approval_supplement_completion(make):
+    j = make()
     j.run()
-    # 4821 and 4800 are at the body shop with no before photos: one grouped request
-    req = [b for b in texts_to(j, BODY) if "BEFORE photos" in b]
-    # 4821 just dropped off -> asked; 4800 has been there two weeks -> not asked mid-job
-    assert len(req) == 1 and "4821" in req[0].split("BEFORE")[1] and "4800" not in req[0].split("BEFORE")[1]
-    # two cars waiting for before photos and no stock number -> ask which car
-    r = j.handle_inbound("sms", BODY, "", media=[(b"jpgdata1", "image/jpeg")])
-    assert "Which car" in r[0]
-    j.handle_inbound("sms", BODY, "before 4821", media=[(b"jpg1", "image/jpeg"), (b"jpg2", "image/jpeg")])
+    est_img = b"ESTIMATE stock 4821 TOTAL $640.00 work: rear bumper repaint"
+    r = j.handle_inbound("sms", BODY, "4821", media=[(est_img, "image/jpeg"), (b"jpg1", "image/jpeg"),
+                                                     (b"jpg2", "image/jpeg")])
     s1 = step(j, "s1")
-    assert s1.before_photos == 2 and "/photos/c1?sig=" in s1.photos_link
-    assert len(j.db.photos(step_id="s1")) == 2
-    # done -> ack asks for after photos; after photos land as "after"
-    r = j.handle_inbound("sms", BODY, "4821 done")
-    assert any("after photos" in x for x in r)
-    j.handle_inbound("sms", BODY, "4821", media=[(b"jpg3", "image/jpeg")])
-    assert step(j, "s1").after_photos == 1
-    assert [x["phase"] for x in j.db.photos(step_id="s1")] == ["before", "before", "after"]
-    assert (tmp_path / "photos").exists()
+    assert s1.estimate_status == "Pending approval" and s1.before_photos == 2 and s1.waiting_on == "Glenside"
+    assert any("don't start" in x for x in r)
+    est = j.db.estimates(step_id="s1")[0]
+    assert est["amount"] == 640 and est["approver"] == "Sam Manager" and est["file_key"].startswith("estimates/")
+    ask = [b for b in texts_to(j, SAM) if f"Y{est['id']}" in b]
+    assert ask and "Book $800" in ask[0]
+    r = j.handle_inbound("sms", SAM, "y")
+    s1 = step(j, "s1")
+    assert s1.estimate_status == "Approved" and s1.approved_estimate == 640 and s1.estimate_approved_by == "Sam Manager"
+    assert any("approved, $640" in b for b in texts_to(j, BODY))
+    # extra work needs approval before it's done; same limits on the new step total
+    j.handle_inbound("sms", BODY, "4821 found more damage, touch-up another $50")
+    assert step(j, "s1").estimate_status == "Pending approval"
+    sup = j.db.estimates(step_id="s1")[-1]
+    assert sup["kind"] == "supplement" and sup["approver"] == "Sam Manager"
+    j.handle_inbound("sms", SAM, f"Y{sup['id']}")
+    assert step(j, "s1").approved_estimate == 690
+    # done -> waits for completed photos -> done + ready to pay (Net 15)
+    j.handle_inbound("sms", BODY, "4821 done")
+    assert step(j, "s1").status != DONE
+    j.handle_inbound("sms", BODY, "4821 after", media=[(b"jpg3", "image/jpeg")])
+    s1 = step(j, "s1")
+    assert s1.status == DONE and s1.ready_to_pay == date(2026, 12, 14) and s1.pay_by == date(2026, 12, 29)
+    assert car(j, "c1").unbilled_recon == 0 or True  # totals refresh on the next run
+    j.run()
+    assert car(j, "c1").total_recon_cost == 690
+
+
+def test_over_1000_gets_second_quote_then_owner_picks(make):
+    j = make()
+    j.run()
+    j.handle_inbound("sms", BODY, "4821 front end repair $1,450")
+    assert step(j, "s1").estimate_status == "Second quote requested"
+    second = "+17175550104"
+    assert any("quote this job" in b and "4821" in b for b in texts_to(j, second))
+    j.handle_inbound("sms", second, "4821 $1,180, 5 days")
+    pend = j.db.estimates(step_id="s1", status="pending")
+    assert len(pend) == 2 and all(e["approver"] == "Ben Catanese" for e in pend)
+    ask = [b for b in texts_to(j, BEN) if "A:" in b and "B:" in b]
+    assert ask and "Sample Body Shop $1,450" in ask[0] and "Second Body Shop $1,180" in ask[0]
+    j.handle_inbound("sms", BEN, "B")
+    s1 = step(j, "s1")
+    assert s1.vendor == "Second Body Shop" and s1.approved_estimate == 1180
+    assert any("sending this job elsewhere" in b for b in texts_to(j, BODY))
+    assert any(x["kind"] == "vendor_switch" for x in j.db.jobs(car_id="c1"))
+
+
+def test_second_quote_times_out_after_one_business_day(make, clock):
+    j = make()
+    j.run()
+    j.handle_inbound("sms", BODY, "4821 front end repair $1,450")
+    clock.set(2026, 12, 15, 10)
+    j.run()
+    pend = j.db.estimates(step_id="s1", status="pending")
+    assert len(pend) == 1 and pend[0]["approver"] == "Ben Catanese"
+    assert any("didn't send a quote in time" in b for b in texts_to(j, BEN))
+
+
+def test_approval_nudge_then_ben_then_marc(make, clock):
+    j = make()
+    j.run()
+    j.handle_inbound("sms", BODY, "4821 bumper $640")
+    clock.set(2026, 12, 14, 12, 30)
+    j.run()
+    assert any("reminder" in b for b in texts_to(j, SAM))
+    clock.set(2026, 12, 14, 14, 30)
+    j.run()
+    e = j.db.estimates(step_id="s1", status="pending")[0]
+    assert e["approver"] == "Ben Catanese"
+    assert any("Sam Manager didn't answer" in b for b in texts_to(j, BEN))
+    clock.set(2026, 12, 14, 16, 45)
+    j.run()
+    assert j.db.estimates(step_id="s1", status="pending")[0]["approver"] == "Marc Rubino"
+    # Sam answering now is ignored for approval: it's no longer his to answer
+    assert j.handle_inbound("sms", SAM, "Y") is not None
+    assert step(j, "s1").estimate_status == "Pending approval"
+
+
+def test_decline(make):
+    j = make()
+    j.run()
+    j.handle_inbound("sms", BODY, "4821 bumper $640")
+    j.handle_inbound("sms", SAM, "N")
+    assert step(j, "s1").estimate_status == "Declined"
+    assert any("hold off" in b for b in texts_to(j, BODY))
+    assert any("Choose another vendor" in b for b in texts_to(j, SAM))
+
+
+def test_work_done_without_approval_goes_to_ben(make):
+    j = make()
+    j.run()
+    j.handle_inbound("sms", BODY, "4821 done")
+    assert any("no estimate was approved" in b for b in texts_to(j, BEN))

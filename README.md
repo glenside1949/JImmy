@@ -16,14 +16,19 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He works by text an
 
 - **Hourly run** (`python -m jimmy.cli run`): reads Kintone, fills the fields Jimmy owns (Original Due, Bill Status, Total Recon Cost, Unbilled Recon, Current Location, Next Destination, Estimated Ready Date, Target Sale Friday, Friday Slips), then sends:
   - vendor check-ins 2 days before due, one nudge, manager call on the due date, daily late reminders with a sharper tone, owner escalation at 5 days late;
-  - invoice requests when a step is done, manager follow-up after 3 business days;
+  - **estimate first**: when a car reaches a vendor, the vendor is asked for an ESTIMATE and BEFORE photos. No due-date chasing until it's approved. Steps of types in `JIMMY_NO_ESTIMATE_TYPES` (default Detail, Parts, Transport) skip this;
+  - **approval by text** (see `jimmy/approvals.py`): the step's manager up to their limit ($1,000 default, or the Team row's own), otherwise Ben, with Marc as backup. Also Ben when the estimate is more than 10% over the vendor's standard price, the car's approved recon would pass $2,500 (guess), or the vendor is Flagged. Replies: `Y12`, `N12`, `CALL12`, `Q12` (second quote), `A12`/`B12` between two quotes, `Y ALL`. Nudge after 2 business hours, Ben after 4, Marc after 2 more. Only answers from the approver's own phone count;
+  - **second quote** when a step's estimate is over $1,000: another vendor for that step type gets the photos link; after 1 business day the quote(s) go to Ben side by side. If Ben picks the other vendor, the first is told not to start and a driver move is set up;
+  - **changes need approval**: extra work on an approved estimate goes through the same approval on the new step total before it's done;
+  - **completed photos close the job**: "done" from the vendor records Done Reported and asks for COMPLETED photos; the step is marked Done when they arrive. Then **Ready to Pay** and **Pay By** (Net 15) are stamped, once the approved estimate, before photos and completed photos are all in;
+  - invoices are not chased (`JIMMY_CHASE_INVOICES=true` turns the old invoice chase back on); an invoice that is sent is still read and attached;
   - morning lists for step managers, the Parts department (cars needing parts ordered, on order, late) and in-house Detail (ready to start, coming next, due, late);
   - driver moves: pickup when a car is finished at an off-site vendor, delivery to the next off-site vendor, and Thursday's auction run for every finished car aimed at Friday. Vendors marked "works on site" need no move;
   - Friday slip notices (to the step manager; to Ben after a second slip);
   - date-change watch flags to Ben and Marc;
   - unresponsive contacts: after 24 business hours, the other channel; after another 24, the manager is asked to call.
 - **Replies** (`/twilio/sms`, `/email/inbound`): Claude reads each reply against that person's open items and returns structured actions (on track, new date with reason, done, problem, waiting on Glenside, picked up, dropped off, location, invoice amount, new contact details). Anything unclear goes to a person. Invoice photos/PDFs are read, matched to the car and attached to the step.
-- **Proof-of-repair photos**: vendors are asked for BEFORE photos when a car is dropped off and AFTER photos when they report it done (folded into that vendor's one text). Photos sent by text or email are sorted from invoices, matched to the car (stock number in the message, or the only car waiting), saved to B2 under `photos/<stock>/<step>/before|after/`, counted on the step in Kintone (Before Photos, After Photos) with a private link to Jimmy's photo page for the car. An invoice that arrives before the after photos is recorded but held back from approval until they come in; missing after photos show on the manager's morning list. Set `JIMMY_PHOTO_STEP_TYPES` to limit which step types need photos (default: every vendor step).
+- **Photos and estimate files**: images sent by text or email are sorted into estimates, invoices and vehicle photos, matched to the car (stock number in the message, or the only car waiting), and saved to B2 (`photos/<stock>/<step>/before|after/`, `estimates/<stock>/<step>/`, with a SHA-256 in the log). The step in Kintone gets Before Photos and After Photos counts and a private link to the car's photo page. Set `JIMMY_PHOTO_STEP_TYPES` to limit which step types need photos (default: every vendor step).
 - **Everything logged**: every message, field change (old and new value, who caused it), date change, location change, move, decision and run goes into the append-only `events` table. The database refuses updates and deletes on it.
 - **One text per vendor per run**: late cars, check-ins, nudges, photo requests and invoice requests for the same vendor go out as one message.
 - **Nightly backup** (`python -m jimmy.cli backup`): all Kintone apps, new events, messages and moves as gzip JSON, to Backblaze B2 (turn on 90-day Object Lock on the bucket).
@@ -50,6 +55,8 @@ Field codes default to the ones suggested in the field spec (`jimmy/kintone.py`,
 
 Settings that need names from the Team list: `JIMMY_DEPARTMENTS` (e.g. `Parts=Joey ...;Detail=...`), `JIMMY_DISPATCHER` (optional; otherwise every Team member with role Driver gets moves), `JIMMY_ESCALATION_OWNER` (default Ben Catanese), `JIMMY_ESCALATION_BACKUP` (Marc Rubino).
 
-## Not built yet (by plan)
+New Kintone step fields used by the approval flow: Estimate Status, Approved Estimate, Approval Tier, Estimate Approved By, Estimate Approved At, Done Reported, Ready To Pay, Pay By, Before Photos, After Photos, Photos Link.
 
-Bill approval texts (managers up to $1,000, then owners; second quote over $1,000 except parts), vendor digest and one-tap car pages, check-in and final check, dashboards, goals and the Monday scorecard, Version 2 purchase and sale verification.
+## Not built yet
+
+The price-book app and pre-approval at book price (needs owner sign-off), the Estimates and Price Book Kintone apps (estimates are kept in Jimmy's database for now), parts order tracking fields, vendor digest and one-tap car pages, check-in and final check, dashboards, goals and the Monday scorecard, Version 2 purchase and sale verification.

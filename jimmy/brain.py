@@ -24,6 +24,7 @@ ACTIONS = [
     "location",        # says where the car is
     "waiting_on_glenside",  # vendor is waiting on us (approval, part, pickup)
     "invoice_info",    # mentions invoice / amount
+    "estimate",        # vendor quotes a price for the work (amount + what the work is)
     "contact_update",  # a manager sends a new phone/email for someone
     "other",
 ]
@@ -59,6 +60,7 @@ class InvoiceReading:
     vin_last6: str | None = None
     invoice_date: date | None = None
     confidence: str = "low"
+    description: str = ""
 
 
 class Brain(Protocol):
@@ -79,6 +81,7 @@ Rules:
 - Dates: resolve relative dates ("Thursday", "tomorrow", "end of next week") against today's date, always to a future or today's date, and give them as YYYY-MM-DD.
 - A new date needs a reason. Map it to one of: Parts, Glenside approval, Backlog, Other. Use null if none was given.
 - "waiting on you/your approval/the part you're sending/your pickup" means waiting_on_glenside.
+- A price quote for work ("bumper repaint $640", "needs 2 more panels, another $300") is action estimate with amount and a short note describing the work. Extra work found after a job started is also an estimate.
 - Anything angry, about money disputes, damage, injury, or that asks for a person: action problem and needs_human true.
 - summary: one short plain-English line saying what you understood.
 """
@@ -113,7 +116,7 @@ READING_SCHEMA = {
 }
 CLASSIFY_SCHEMA = {
     "type": "object",
-    "properties": {"kind": {"type": "string", "enum": ["invoice", "vehicle", "other"]}},
+    "properties": {"kind": {"type": "string", "enum": ["estimate", "invoice", "vehicle", "other"]}},
     "required": ["kind"],
     "additionalProperties": False,
 }
@@ -125,9 +128,10 @@ INVOICE_SCHEMA = {
         "stock": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "vin_last6": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "invoice_date": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "description": {"type": "string"},
         "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
     },
-    "required": ["vendor", "amount", "stock", "vin_last6", "invoice_date", "confidence"],
+    "required": ["vendor", "amount", "stock", "vin_last6", "invoice_date", "description", "confidence"],
     "additionalProperties": False,
 }
 
@@ -185,11 +189,10 @@ class ClaudeBrain:
         return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
 
     def classify_image(self, image: bytes, media_type: str) -> str:
-        if media_type == "application/pdf":
-            return "invoice"
         data = self._call([self._media_block(image, media_type),
-                           {"type": "text", "text": "Is this a vendor invoice or bill (invoice), a photo of a "
-                                                    "vehicle or vehicle part (vehicle), or something else (other)?"}],
+                           {"type": "text", "text": "Is this a repair estimate or quote (estimate), a final invoice "
+                                                    "or bill (invoice), a photo of a vehicle or vehicle part "
+                                                    "(vehicle), or something else (other)?"}],
                           CLASSIFY_SCHEMA, "You sort images sent to a car dealer's recon team.")
         return data["kind"]
 
@@ -205,8 +208,9 @@ class ClaudeBrain:
 
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         block = self._media_block(image, media_type)
-        prompt = ("Read this vendor invoice for a car repair or recon job. Give the vendor name, the total "
-                  "amount due, the car's stock number and last 6 of the VIN if shown, and the invoice date. "
+        prompt = ("Read this vendor estimate or invoice for a car repair or recon job. Give the vendor name, the "
+                  "total amount, the car's stock number and last 6 of the VIN if shown, the date, and a short "
+                  "description of the work. "
                   "Use null for anything not shown. Cars this vendor has open:\n"
                   + json.dumps(items, default=str))
         data = self._call([block, {"type": "text", "text": prompt}], INVOICE_SCHEMA,
@@ -214,6 +218,7 @@ class ClaudeBrain:
         return InvoiceReading(
             vendor=data["vendor"], amount=data["amount"], stock=data["stock"], vin_last6=data["vin_last6"],
             invoice_date=_date(data["invoice_date"]), confidence=data["confidence"],
+            description=data.get("description", ""),
         )
 
 
@@ -234,8 +239,12 @@ class FakeBrain:
         reason = ("Parts" if "part" in t else "Backlog" if "backlog" in t or "busy" in t
                   else "Glenside approval" if "approv" in t else "Other" if d else None)
         acts = []
+        money = re.search(r"\$\s*([\d,]+(?:\.\d\d)?)", t)
         for i in target:
-            if "done" in t or "finished" in t or "ready" in t or "arrived" in t:
+            if money:
+                acts.append(Action("estimate", i["step_id"], amount=float(money.group(1).replace(",", "")),
+                                   note=re.sub(r"\$\s*[\d,.]+", "", text).strip()))
+            elif "done" in t or "finished" in t or "ready" in t or "arrived" in t:
                 acts.append(Action("done", i["step_id"]))
             elif "waiting on you" in t or "your approval" in t:
                 acts.append(Action("waiting_on_glenside", i["step_id"]))
@@ -254,14 +263,17 @@ class FakeBrain:
         return Reading(actions=acts, summary=f"{len(acts)} update(s)")
 
     def classify_image(self, image: bytes, media_type: str) -> str:
-        return "invoice" if b"INVOICE" in image.upper() or media_type == "application/pdf" else "vehicle"
+        up = image.upper()
+        return "estimate" if b"ESTIMATE" in up else "invoice" if b"INVOICE" in up else "vehicle"
 
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         txt = image.decode(errors="ignore")
         m = re.search(r"total\D*([\d,]+\.?\d*)", txt, re.I)
         s = re.search(r"stock\D*(\w+)", txt, re.I)
+        d = re.search(r"work:\s*([^\n]+)", txt, re.I)
         return InvoiceReading(amount=float(m.group(1).replace(",", "")) if m else None,
-                              stock=s.group(1) if s else None, confidence="high" if m and s else "low")
+                              stock=s.group(1) if s else None, confidence="high" if m and s else "low",
+                              description=d.group(1).strip() if d else "")
 
 
 def _parse_date(t: str, today: date) -> date | None:

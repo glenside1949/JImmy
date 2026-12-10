@@ -71,6 +71,14 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "before_photos": "before_photos",
         "after_photos": "after_photos",
         "photos_link": "photos_link",
+        "estimate_status": "estimate_status",
+        "approved_estimate": "approved_estimate",
+        "approval_tier": "approval_tier",
+        "estimate_approved_by": "estimate_approved_by",
+        "estimate_approved_at": "estimate_approved_at",
+        "done_reported": "done_reported",
+        "ready_to_pay": "ready_to_pay",
+        "pay_by": "pay_by",
     },
     "vendor": {
         "name": "name",
@@ -205,7 +213,7 @@ def _car_from_fixture(c: dict) -> Car:
     car = Car(**c)
     for i, s in enumerate(steps):
         s = dict(s)
-        for k in ("drop_off", "due", "original_due", "completed"):
+        for k in ("drop_off", "due", "original_due", "completed", "done_reported", "ready_to_pay", "pay_by"):
             s[k] = _d(s.get(k))
         s["last_contact"] = _dt(s.get("last_contact"))
         s.setdefault("order", i)
@@ -353,6 +361,14 @@ class RealKintone:
             before_photos=int(self._num(self._v(rec, sf["before_photos"], 0)) or 0),
             after_photos=int(self._num(self._v(rec, sf["after_photos"], 0)) or 0),
             photos_link=self._v(rec, sf["photos_link"]),
+            estimate_status=self._v(rec, sf["estimate_status"]),
+            approved_estimate=self._num(self._v(rec, sf["approved_estimate"], None)),
+            approval_tier=self._v(rec, sf["approval_tier"]),
+            estimate_approved_by=self._v(rec, sf["estimate_approved_by"]),
+            estimate_approved_at=_dt(self._v(rec, sf["estimate_approved_at"], None)),
+            done_reported=_d(self._v(rec, sf["done_reported"], None)),
+            ready_to_pay=_d(self._v(rec, sf["ready_to_pay"], None)),
+            pay_by=_d(self._v(rec, sf["pay_by"], None)),
         )
 
     def _person(self, r: dict, kind: str) -> Person:

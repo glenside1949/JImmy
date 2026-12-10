@@ -21,6 +21,13 @@ BILL_RECEIVED = "Received"
 BILL_APPROVED = "Approved"
 BILL_HELD = "Held"
 
+# Estimate status
+EST_AWAITING = "Awaiting estimate"
+EST_SECOND = "Second quote requested"
+EST_PENDING = "Pending approval"
+EST_APPROVED = "Approved"
+EST_DECLINED = "Declined"
+
 # Car status
 IN_STOCK = "IN STOCK"
 PENDING = "PENDING"
@@ -80,6 +87,15 @@ class Step:
     before_photos: int = 0  # count of proof-of-repair photos received
     after_photos: int = 0
     photos_link: str = ""
+    # estimate approval (estimate approval flow doc)
+    estimate_status: str = ""  # Awaiting estimate, Second quote requested, Pending approval, Approved, Declined
+    approved_estimate: float | None = None
+    approval_tier: str = ""  # Manager, Owner
+    estimate_approved_by: str = ""
+    estimate_approved_at: datetime | None = None
+    done_reported: date | None = None  # vendor said done; Done once completed photos arrive
+    ready_to_pay: date | None = None  # estimate approved + before + completed photos: Net 15 starts
+    pay_by: date | None = None
 
     @property
     def is_open(self) -> bool:

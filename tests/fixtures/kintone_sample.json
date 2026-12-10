@@ -4,6 +4,8 @@
      "turnaround_days": {"BodyShop": 5}, "standard_price": {"BodyShop": 800}},
     {"id": "v2", "name": "Sample Mechanic", "mobile": "717-555-0102", "email": "mech@example.com",
      "turnaround_days": {"Mechanical": 3}, "standard_price": {"Mechanical": 450}},
+    {"id": "v4", "name": "Second Body Shop", "mobile": "717-555-0104", "email": "body2@example.com",
+     "turnaround_days": {"BodyShop": 6}, "standard_price": {"BodyShop": 900}},
     {"id": "v3", "name": "Sample Mobile Detail", "mobile": "717-555-0103", "email": "", "on_site": true,
      "turnaround_days": {"Detail": 1}}
   ],

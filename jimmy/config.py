@@ -106,6 +106,21 @@ class Config:
     # Secret used to sign the private photo-page links put in Kintone.
     link_secret: str = field(default_factory=lambda: _env("JIMMY_LINK_SECRET", "dev-only"))
 
+    # Estimates (estimate approval flow): vendor steps need an approved
+    # estimate before work. Types listed here skip it (in-house detail).
+    no_estimate_types: list[str] = field(default_factory=lambda: [
+        x.strip() for x in _env("JIMMY_NO_ESTIMATE_TYPES", "Detail,Parts,Transport").split(",") if x.strip()])
+    default_manager_limit: float = 1000.0  # Marc, Dec 10; a Team row's own limit wins
+    car_total_owner_limit: float = field(default_factory=lambda: float(_env("JIMMY_CAR_TOTAL_OWNER_LIMIT", "2500")))  # guess
+    over_book_pct_owner: float = 10.0  # more than this over the vendor's standard price -> owner
+    manager_nudge_hours: float = 2.0
+    manager_escalate_hours: float = 4.0
+    owner_escalate_hours: float = 2.0
+    second_quote_wait_business_days: int = 1
+    approval_expiry_days: int = 14
+    payment_terms_days: int = 15  # Net 15, starting at Ready to Pay
+    chase_invoices: bool = field(default_factory=lambda: _bool("JIMMY_CHASE_INVOICES", False))  # Marc: estimates, not invoices
+
     # Who hears escalations: names that must exist in the Team list.
     escalation_owner: str = field(default_factory=lambda: _env("JIMMY_ESCALATION_OWNER", "Ben Catanese"))
     escalation_backup: str = field(default_factory=lambda: _env("JIMMY_ESCALATION_BACKUP", "Marc Rubino"))

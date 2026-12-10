@@ -91,6 +91,72 @@ def combine(bodies: list[str]) -> str:
     return "\n\n".join(parts) + f"\n{STOP}"
 
 
+def vendor_estimate_request(items: list[tuple[Car, Step]]) -> str:
+    lines = "\n".join(_line(c, s) for c, s in items)
+    return (f"{SIGN}: before starting, please send your ESTIMATE and a few BEFORE photos for:\n{lines}\n"
+            f"Text a photo of the estimate (or the amount and the work), with the stock number. "
+            f"No work until we text the approval. {STOP}")
+
+
+def vendor_completed_photos(items: list[tuple[Car, Step]]) -> str:
+    lines = "\n".join(_line(c, s) for c, s in items)
+    return (f"{SIGN}: please text COMPLETED photos of the finished work for:\n{lines}\n"
+            f"The job is closed out and your payment terms start once we have them. {STOP}")
+
+
+def second_quote_request(car: Car, step: Step, description: str, photos_link: str) -> str:
+    return (f"{SIGN}: can you quote this job? {car.label}, {step.type}: {description or 'see photos'}. "
+            f"Photos: {photos_link}\nReply with your price and how many days it would take. {STOP}")
+
+
+def approval_request(car: Car, step: Step, ests: list[dict], book, recon_so_far: float, reasons: list[str],
+                     note: str, already_approved: float, photos_link: str) -> str:
+    def m(x):
+        return f"${float(x):,.0f}"
+    head = f"{SIGN}: "
+    if note:
+        head += f"({note}) "
+    if reasons:
+        head += "Owner approval needed (" + "; ".join(reasons) + "). "
+    else:
+        head += "Estimate to approve. "
+    if len(ests) == 1:
+        e = ests[0]
+        sup = e["kind"] == "supplement"
+        what = "Extra work on approved job" if sup else "Estimate"
+        total = float(e["amount"]) + (already_approved if sup else 0)
+        extra = f" Step total would be {m(total)} ({m(already_approved)} already approved)." if sup else ""
+        diff = ""
+        if book:
+            d = total - book
+            diff = f" Book {m(book)} ({'+' if d >= 0 else '-'}{m(abs(d))}, {abs(d) / book * 100:.0f}% {'over' if d >= 0 else 'under'})."
+        return (head + f"{car.label}, {step.type}. {what}: {e['vendor']} {m(e['amount'])}"
+                f"{' for ' + e['description'] if e['description'] else ''}.{extra}{diff} "
+                f"Car recon so far {m(recon_so_far)}. Photos: {photos_link}\nReply Y{e['id']} to approve, "
+                f"N{e['id']} to decline, CALL{e['id']} to talk, Q{e['id']} for a second quote.")
+    a, b = ests[0], ests[1]
+    return (head + f"{car.label}, {step.type}. A: {a['vendor']} {m(a['amount'])}. B: {b['vendor']} {m(b['amount'])}."
+            f"{' Book ' + m(book) + '.' if book else ''} Car recon so far {m(recon_so_far)}. Photos: {photos_link}\n"
+            f"Reply A{a['id']} or B{a['id']}, N{a['id']} to decline both, CALL{a['id']} to talk.")
+
+
+def vendor_approved(car: Car, step: Step, amount: float, kind: str, due) -> str:
+    what = "the extra work" if kind == "supplement" else step.type
+    return (f"{SIGN}: approved, ${amount:,.0f} for {what} on {car.label}. Please start. "
+            f"Due {fmt_date(due)}. When finished, text COMPLETED photos. Any change to the work needs "
+            f"approval first. {STOP}")
+
+
+def vendor_hold(car: Car, step: Step) -> str:
+    return (f"{SIGN}: please hold off on {car.label} ({step.type}). Not approved yet; our manager will "
+            f"call you today. {STOP}")
+
+
+def vendor_not_chosen(car: Car, step: Step) -> str:
+    return (f"{SIGN}: thanks for the estimate on {car.label} ({step.type}). We're sending this job elsewhere; "
+            f"please don't start. Our driver will pick the car up. {STOP}")
+
+
 def manager_call_vendor(vendor: str, phone: str, items: list[tuple[Car, Step]]) -> str:
     lines = "\n".join(_line(c, s, f"due {fmt_date(s.due)}") for c, s in items)
     return (f"{SIGN}: {vendor} hasn't answered about cars due today. Please call them"
