@@ -109,6 +109,7 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, 
 1. **Comments and @-tagged asks on car pages.** Leave a note on a car, tag a teammate with a request and a due date, and it lands on their to-do page.
 2. **Covering for a manager.** Hand someone's role and tasks to another person for a few days (vacation, sick day) or permanently.
 3. **V2: Money and title (target Jan 15).** A mockup is ready. It tracks each car's title, sends it to NextGear if the car is floored, collects payment once it's sold, and confirms NextGear is paid off. Marc still needs to answer the open questions in the mockup.
+   - **New for V2: paying for cash cars.** If a car was bought with cash (not floored) and wasn't paid for at purchase, Jimmy tracks when the payment is due and gives the payment task to a person. It shows on that person's to-do page, and Jimmy flags it if the due date gets close or is missed.
 
 ### Setup to go live
 4. **Keys in Render:** Twilio (texting) and Anthropic (Claude) keys.
