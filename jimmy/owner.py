@@ -524,65 +524,125 @@ SIGNIN_KINDS = {"dash_signin", "dash_signout", "dash_signout_all", "dash_code_se
                 "dash_denied", "dash_code_limited", "dash_code_failed"}
 
 
-def activity(j: "Jimmy", snap: Snapshot, show: str = "all", who: str = "", days: int = 7) -> str:
+NOISE = {"dash_view", "run_start", "run_end", "kintone_read", "mirror_sync", "link_opened", "page_opened",
+         "board_opened", "map_opened", "car_page_opened", "cover_page_opened", "auction_list_opened",
+         "vendor_scorecard_opened", "owner_home_opened", "history_search", "activity_search", "car_search",
+         "lists_version", "backup_done", "estimate_file"}
+OLD_SHOW = {"texts": "text", "edits": "change", "signins": "signin", "all": ""}
+
+
+def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: int = 7, hq: str = "",
+             start: str = "", end: str = "", actor: str = "") -> str:
+    """The whole history log, searchable (Marc, Dec 11). hq is plain English
+    (see logsearch); start/end are YYYY-MM-DD and win over days."""
+    from datetime import timezone
+
+    from . import logsearch
     from .dashboard import _what, page
     from .util import local
-    days = days if days in (1, 7, 30, 90) else 7
-    since = j.now() - timedelta(days=days)
-    rows: list[tuple[datetime, str, str, str, str]] = []  # ts, kind label, who, what, car
-    w = who.strip().lower()
-    if show in ("all", "texts"):
-        for m in j.db.messages():
-            ts = m["ts"]
-            if ts.tzinfo is None:
-                from datetime import timezone
-                ts = ts.replace(tzinfo=timezone.utc)
-            if ts < since or (w and w not in (m.get("person") or "").lower()):
-                continue
-            if m["direction"] in ("queued",):
-                continue
-            arrow = {"out": "Jimmy to", "in": "From", "held": "Held for"}.get(m["direction"], m["direction"])
-            if m["direction"] == "held":  # rolled into the person's next digest instead of its own text
-                m = dict(m, status="")
-            rows.append((ts, "Text" if m["channel"] == "sms" else "Email", f"{arrow} {m.get('person') or m.get('from_addr') or '?'}",
-                         (m.get("body") or "")[:300] + ("" if m.get("status") in (None, "sent", "received") else f" [{m['status']}]"),
-                         ",".join(m.get("car_ids") or [])))
-    if show in ("all", "edits", "signins"):
-        kinds = (EDIT_KINDS if show == "edits" else SIGNIN_KINDS if show == "signins" else EDIT_KINDS | SIGNIN_KINDS)
-        for e in j.db.events(since=since):
-            if e["kind"] not in kinds:
-                continue
-            actor = e.get("actor") if e.get("actor") not in (None, "", "jimmy", "dashboard") else \
-                (e.get("person") or (e.get("data") or {}).get("email") or "Jimmy")
-            if w and w not in f"{actor} {e.get('person') or ''}".lower():
-                continue
-            d = e.get("data") or {}
-            if e["kind"] in SIGNIN_KINDS or e["kind"].startswith("dash_"):
-                what = _what(e)
-            elif e["kind"] == "field_change":
-                what = f"{d.get('field', '')}: {d.get('old', d.get('before', ''))} → {d.get('new', d.get('after', ''))}"
-            elif e["kind"] == "page_action":
-                what = f"{d.get('page', '')} page: {d.get('action', '')}"
-            else:
-                bits = ", ".join(f"{k}={v}" for k, v in d.items() if k not in ("fields", "ua", "ip") and v not in (None, "", []))
-                what = f"{e['kind'].replace('_', ' ')}" + (f": {bits}" if bits else "")
-            rows.append((e["ts"] if e["ts"].tzinfo else e["ts"].replace(tzinfo=j.now().tzinfo), "Sign-in" if e["kind"] in SIGNIN_KINDS else "Edit",
-                         str(actor), what[:300], e.get("car_id") or ""))
-    rows.sort(key=lambda r: r[0], reverse=True)
-    rows = rows[:400]
-    stock = {c.id: c.stock for c in snap.cars}
-    tr = "".join(f"<tr><td style='white-space:nowrap'><small>{local(j.cfg, ts).strftime('%a %-m/%-d %-I:%M %p')}</small></td><td><span class=tag>{k}</span></td>"
-                 f"<td>{escape(who_)}</td><td>{escape(what)}</td><td>{escape(', '.join(stock.get(c, c) for c in car.split(',') if c))}</td></tr>"
-                 for ts, k, who_, what, car in rows)
-    opt = "".join(f"<option value={v}{' selected' if v == show else ''}>{t}</option>" for v, t in
-                  (("all", "Everything"), ("texts", "Texts and emails"), ("edits", "Edits"), ("signins", "Sign-ins")))
-    dopt = "".join(f"<option value={v}{' selected' if v == days else ''}>Last {v} day{'s' if v > 1 else ''}</option>" for v in (1, 7, 30, 90))
-    form = (f"<form method=get class=card style='display:flex;gap:8px;flex-wrap:wrap;align-items:center'>"
-            f"<select name=show>{opt}</select><select name=days>{dopt}</select>"
-            f"<input type=text name=who value='{escape(who)}' placeholder='Person or vendor' style='font-size:15px;padding:8px;max-width:220px'>"
-            f"<button style='padding:8px 14px;font-size:14px'>Show</button></form>")
-    body = (f"{form}<p class=muted>{len(rows)} entries, newest first. Every text and email Jimmy sent or got, every edit "
-            f"(who changed what), and every dashboard sign-in. The full history stays in Jimmy's database.</p>"
-            f"<div class=tw><table><tr><th>When</th><th></th><th>Who</th><th>What</th><th>Car</th></tr>"
-            f"{tr or '<tr><td colspan=5>Nothing in this period.</td></tr>'}</table></div>")
-    return page("Activity and audit log", "Glenside Auto Sales · owners only", body)
+    kind = OLD_SHOW.get(show, show)
+    pq = logsearch.parse(hq, j.today(), kind)
+    days = days if days in (1, 7, 30, 90, 365) else 7
+
+    def _date(x: str) -> date | None:
+        try:
+            return date.fromisoformat(x) if x else None
+        except ValueError:
+            return None
+    d0, d1 = _date(start), _date(end)
+    if pq.start:  # a date in the words wins
+        d0, d1 = pq.start, pq.end
+    lo = d0 or (j.today() - timedelta(days=days))
+    since = datetime.combine(lo, datetime.min.time(), j.cfg.tz)
+    w = (who or actor).strip().lower()
+    cars = {c.id: c for c in snap.cars}
+
+    def car_txt(ids: str) -> str:
+        out = []
+        for cid in [x for x in ids.split(",") if x]:
+            c = cars.get(cid)
+            out.append(f"{c.stock} {c.vin} {c.year} {c.make} {c.model}" if c else cid)
+        return " ".join(out)
+
+    def utc(ts: datetime) -> datetime:
+        return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+    rows: list[tuple[datetime, str, str, str, str]] = []  # ts, category, who, what, car ids
+    for m in j.db.messages():
+        ts = utc(m["ts"])
+        if ts < since or m["direction"] == "queued":
+            continue
+        arrow = {"out": "Jimmy to", "in": "From", "held": "Held for"}.get(m["direction"], m["direction"])
+        status = "" if m["direction"] == "held" or m.get("status") in (None, "sent", "received") else f" [{m['status']}]"
+        rows.append((ts, "text", f"{arrow} {m.get('person') or m.get('from_addr') or '?'}",
+                     (m.get("body") or "")[:400] + status, ",".join(m.get("car_ids") or [])))
+    for e in j.db.events(since=since):
+        k = e["kind"]
+        if k in NOISE:
+            continue
+        actor_ = e.get("actor") if e.get("actor") not in (None, "", "jimmy", "dashboard") else \
+            (e.get("person") or (e.get("data") or {}).get("email") or "Jimmy")
+        d = e.get("data") or {}
+        if k.startswith("dash_"):
+            what = _what(e)
+        elif k == "field_change":
+            what = f"{d.get('field', '')}: {d.get('old', d.get('before', ''))} → {d.get('new', d.get('after', ''))}"
+        elif k == "page_action":
+            what = f"{d.get('page', '')} page: {d.get('action', '')}"
+        else:
+            bits = ", ".join(f"{a}={b}" for a, b in d.items() if a not in ("fields", "ua", "ip", "body") and b not in (None, "", []))
+            what = k.replace("_", " ") + (f": {bits}" if bits else "")
+            if d.get("body") and not k.startswith("message"):
+                what += f": {d['body']}"
+        if k.startswith("message_") and k != "message_blocked":
+            continue  # already listed from the messages table
+        person = e.get("person") or ""
+        rows.append((utc(e["ts"]), logsearch.category(k), str(actor_) + (f" → {person}" if person and person != actor_ else ""),
+                     what[:400], e.get("car_id") or ""))
+    total = len(rows)
+    keep = []
+    for r in rows:
+        day = local(j.cfg, r[0]).date()
+        if d1 and day > d1:
+            continue
+        if w and w not in r[2].lower():
+            continue
+        if not logsearch.matches(pq, day, r[1], f"{r[2]} {r[3]} {car_txt(r[4])}"):
+            continue
+        keep.append(r)
+    keep.sort(key=lambda r: r[0], reverse=True)
+    if not pq.empty or w or start or end:
+        j.db.log("activity_search", q=hq, kind=pq.kind, who=w, start=str(d0 or ""), end=str(d1 or ""), found=len(keep))
+    shown = keep[:500]
+
+    def car_cell(ids: str) -> str:
+        from . import carpage
+        out = []
+        for cid in [x for x in ids.split(",") if x]:
+            c = cars.get(cid)
+            out.append(f"<a href='{escape(carpage.path(j.cfg, c))}#history'>{escape(c.stock)}</a>" if c else escape(cid))
+        return ", ".join(out)
+    tr = "".join(f"<tr><td style='white-space:nowrap'><small>{local(j.cfg, ts).strftime('%a %-m/%-d %-I:%M %p')}</small></td>"
+                 f"<td><span class=tag>{escape(logsearch.TYPE_LABEL.get(cat, cat).split(',')[0].split(' and ')[0])}</span></td>"
+                 f"<td>{escape(who_)}</td><td>{escape(what)}</td><td>{car_cell(car)}</td></tr>"
+                 for ts, cat, who_, what, car in shown)
+    dopt = "".join(f"<option value={v}{' selected' if v == days else ''}>Last {v} day{'s' if v > 1 else ''}</option>"
+                   for v in (1, 7, 30, 90, 365))
+    extra = (f"<select name=days aria-label='Period'>{dopt}</select>"
+             f"<label class=muted style='font-size:13px'>from <input type=date name=start value='{escape(start)}'></label>"
+             f"<label class=muted style='font-size:13px'>to <input type=date name=end value='{escape(end)}'></label>"
+             f"<input type=text name=who value='{escape(who)}' placeholder='Person or vendor' "
+             f"style='font-size:14px;padding:8px;border:1px solid #ccd;border-radius:8px;max-width:180px'>")
+    head = (f"<div class=card><style>{logsearch.CSS}</style>"
+            + logsearch.box("/dashboard/activity", hq, pq.kind, extra=extra,
+                            hint="Search: keystone estimate last week, texts to Joey yesterday, 4904…")
+            + "<p class=lnote style='margin:0'>Type or tap the mic and say it. Dates like yesterday, last Tuesday, "
+              "this week or 12/7 narrow the days; words like texts, estimates, moves, notes, edits or sign-ins pick "
+              "the kind; every other word must appear (person, vendor, stock, VIN, what happened).</p></div>")
+    note = logsearch.note(pq, len(keep), total, "/dashboard/activity") if not pq.empty else (
+        f"<p class=lnote>{len(keep)} entries, newest first.</p>")
+    from .util import SPEECH_JS
+    body = (f"{head}{note}<div class=tw><table><tr><th>When</th><th></th><th>Who</th><th>What</th><th>Car</th></tr>"
+            f"{tr or '<tr><td colspan=5>Nothing matches. Try fewer words or a longer period.</td></tr>'}</table></div>"
+            + (f"<p class=muted>Showing the newest 500 of {len(keep)}. Narrow the search to see older ones.</p>" if len(keep) > 500 else "")
+            + SPEECH_JS)
+    return page("History log", "Glenside Auto Sales · every text, change, move, estimate and sign-in", body)
