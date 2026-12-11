@@ -93,7 +93,7 @@ class Config:
     # set) gets every new job and the Friday auction run list.
     dispatcher: str = field(default_factory=lambda: _env("JIMMY_DISPATCHER"))
     home_location: str = field(default_factory=lambda: _env("JIMMY_HOME_LOCATION", "Glenside lot"))
-    auction_location: str = field(default_factory=lambda: _env("JIMMY_AUCTION_LOCATION", "Manheim auction"))
+    auction_location: str = field(default_factory=lambda: _env("JIMMY_AUCTION_LOCATION", "Manheim Auto Auction"))
     # Auction-run moves are created on this weekday for finished cars aimed at
     # Friday (Thursday, the cutoff day), as each car finishes.
     auction_run_list_weekday: int = 3

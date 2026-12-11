@@ -237,6 +237,22 @@ def my_page(c: str, msg: str = "") -> str:
     return todo.render(jimmy, snap, snap.person(name), f"/t/{c}", msg)
 
 
+@app.get("/t/{c}/auction", response_class=HTMLResponse)
+def auction_list(c: str, sale: str = "") -> str:
+    """Printable list of cars going to the auction (any team member or the board link)."""
+    from datetime import date as _date
+    from . import auction
+    snap, name = _who(c)
+    p = snap.person(name)
+    if name != board.BOARD and (p is None or p.kind != "team"):
+        raise HTTPException(404)
+    try:
+        day = _date.fromisoformat(sale) if sale else None
+    except ValueError:
+        day = None
+    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "")
+
+
 @app.get("/t/{c}/map", response_class=HTMLResponse)
 def inventory_map(c: str) -> str:
     snap, name = _who(c)

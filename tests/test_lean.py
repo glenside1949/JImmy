@@ -67,7 +67,7 @@ def test_car_page_needs_the_signed_code(make):
     assert carpage.find(j.cfg, snap, "guessed", vin) is None
     assert carpage.find(j.cfg, snap, c, snap.car("c2").vin) is None  # code only opens its own car
     html = carpage.render(j, snap, car, path)
-    for part in ("Where it is", "Recon steps", "History", car.stock, car.vin):
+    for part in ("Where it is", "Recon steps", "History", "Since 1949!", car.stock, car.vin):
         assert part in html
 
 
