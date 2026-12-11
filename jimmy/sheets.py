@@ -15,7 +15,7 @@ doesn't matter, header case doesn't matter):
   Settings       Setting | Value
   Goals          Goal | Target | Warning Level | Alert | Effective Date
   Vendor Stats   written by Jimmy: Vendor | Open Cars | Late Now | Date Changes 30d |
-                 Avg Slip Days | Flag | Updated
+                 Avg Slip Days | Flag | (scorecard: Type ... Score | Trend | Recommendation) | Updated
 
 Turnaround Days is either one number for every step type, or per type:
 "BodyShop=7, Mechanical=5". Role is Staff, Manager, Owner or Driver.
@@ -55,6 +55,7 @@ REQUIRED = {
 }
 ROLES = {"staff", "manager", "owner", "driver", "buyer", "inspector"}
 STATS_HEADER = ["Vendor", "Open Cars", "Late Now", "Date Changes 30d", "Avg Slip Days", "Flag", "Updated"]
+# Vendor scorecard columns (scorecard.py) go between Flag and Updated.
 
 # Settings tab: label (or the attribute name itself) -> Config attribute
 SETTING_KEYS = {
@@ -72,6 +73,8 @@ SETTING_KEYS = {
     "owner escalate hours": "owner_escalate_hours",
     "second quote wait business days": "second_quote_wait_business_days",
     "payment terms days": "payment_terms_days",
+    "cost per car per day": "daily_car_cost",
+    "days lost when a car misses its sale": "missed_sale_days",
     "flag changes per car": "flag_changes_per_car",
     "flag changes per 30 days": "flag_changes_per_30d",
     "flag average slip days": "flag_avg_slip_days",
@@ -571,7 +574,13 @@ class SheetBackedStore:
     def write_vendor_stats(self, snap: Snapshot, today: date, now: datetime) -> None:
         since = now - timedelta(days=30)
         changes = self.db.events("date_change", since=since)
-        rows: list[list[Any]] = [STATS_HEADER]
+        from . import scorecard
+        try:
+            cards = scorecard.cards(self.cfg, self.db, snap, today)
+        except Exception as e:  # noqa: BLE001  (the basic stats still go out)
+            cards = {}
+            self.db.log("scorecard_failed", error=repr(e))
+        rows: list[list[Any]] = [STATS_HEADER[:-1] + scorecard.STATS_COLUMNS + STATS_HEADER[-1:]]
         for v in snap.vendors:
             steps = [s for c in snap.cars for s in c.steps if s.vendor == v.name and s.status in OPEN_STATUSES]
             late = [s for s in steps if s.due and s.due < today]
@@ -580,7 +589,7 @@ class SheetBackedStore:
                      for d in mine if d.get("old") and d.get("new")]
             avg = f"{sum(slips) / len(slips):.1f}" if slips else ""
             rows.append([v.name, len({s.car_id for s in steps}), len(late), len(mine), avg, v.flag,
-                         now.strftime("%Y-%m-%d %H:%M")])
+                         *scorecard.stats_cells(cards.get(v.name)), now.strftime("%Y-%m-%d %H:%M")])
         h = digest([r[:-1] for r in rows])
         if self.db.get("sheet:stats") == h:
             return

@@ -64,8 +64,15 @@ def record(j: "Jimmy", snap: Snapshot, v: Person, today: date) -> dict[str, Any]
 def suggest(j: "Jimmy", snap: Snapshot, s: Step, limit: int = 3) -> list[dict[str, Any]]:
     """Vendors who do this kind of work, best first. Lower score is better:
     turnaround days + 1 per open car + 2 per late car + 1 per date change in
-    30 days + up to 3 for a poor on-time record. Flagged vendors go last."""
+    30 days + up to 3 for a poor on-time record + up to 5 for a weak vendor
+    scorecard (scorecard.py, last 90 days, once they have 3+ finished jobs).
+    Flagged vendors go last."""
+    from . import scorecard
     today = j.today()
+    try:
+        cards = scorecard.cached(j, snap)
+    except Exception:  # noqa: BLE001  (suggestions still work without history)
+        cards = {}
     out = []
     for v in snap.vendors:
         if v.contact_status == "Inactive" or not does(v, s.type):
@@ -74,6 +81,9 @@ def suggest(j: "Jimmy", snap: Snapshot, s: Step, limit: int = 3) -> list[dict[st
         days = v.turnaround_days.get(s.type, j.cfg.default_turnaround.get(s.type, j.cfg.fallback_turnaround_days))
         late_rate = 1 - (r["on_time_pct"] / 100) if r["on_time_pct"] is not None else 0.25
         score = days + r["open_cars"] + 2 * r["late_now"] + r["date_changes_30d"] + 3 * late_rate
+        card = cards.get(v.name)
+        if card and not card.early:
+            score += (100 - card.score) / 20
         if v.flag == "Flagged":
             score += 100
         elif v.flag == "Watch":
@@ -85,6 +95,10 @@ def suggest(j: "Jimmy", snap: Snapshot, s: Step, limit: int = 3) -> list[dict[st
             why.append(f"{r['late_now']} late now")
         if v.flag in ("Watch", "Flagged"):
             why.append(v.flag.lower())
+        if card and not card.early:
+            why.append(f"score {card.score}" + (" (top pick)" if card.top_pick else ""))
+        if card and card.held_over_days:
+            why.append(f"{card.held_over_days} days past target now")
         price = v.standard_price.get(s.type)
         if price:
             why.append(f"book ${price:,.0f}")

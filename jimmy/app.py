@@ -283,6 +283,19 @@ def auction_list(c: str, sale: str = "") -> str:
     return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "")
 
 
+@app.get("/t/{c}/vendors", response_class=HTMLResponse)
+def vendor_scorecard(c: str, days: int = 90) -> str:
+    """Vendor scorecard: board link (partners) or a manager's/owner's own link."""
+    from . import scorecard, search
+    snap, name = _who(c)
+    if name == board.BOARD:
+        return scorecard.render(jimmy, snap, days, f"/t/{c}/vendors")
+    p = snap.person(name)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    return scorecard.render(jimmy, snap, days, f"/t/{c}/vendors", me=c)
+
+
 @app.get("/t/{c}/map", response_class=HTMLResponse)
 def inventory_map(c: str) -> str:
     snap, name = _who(c)
