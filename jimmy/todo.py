@@ -88,6 +88,7 @@ class Task:
     photos: list[dict] = field(default_factory=list)
     files: list[tuple[str, str]] = field(default_factory=list)  # (label, url)
     urgent: bool = False
+    for_name: str = ""  # set when it is someone else's item, shown to the person covering for them
 
 
 def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
@@ -95,7 +96,22 @@ def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
 
 
 def tasks_for(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
-    return vendor_tasks(j, snap, p) if p.kind == "vendor" else team_tasks(j, snap, p)
+    if p.kind == "vendor":
+        return vendor_tasks(j, snap, p)
+    out = team_tasks(j, snap, p)
+    from . import cover
+    have = {t.id for t in out}
+    for name in cover.covering(j, p.name):  # someone out: their items, labeled
+        other = snap.person(name)
+        if other is None:
+            continue
+        for t in team_tasks(j, snap, other):
+            if t.id in have:
+                continue
+            have.add(t.id)
+            t.group, t.for_name = f"Covering for {name}", name
+            out.append(t)
+    return out
 
 
 def _run(car: Any, s: Any = None) -> str:
@@ -115,7 +131,7 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     today = j.today()
     out: list[Task] = []
     # estimates to approve
-    for root, g in A._groups(A.pending_for(j, p.name)).items():
+    for root, g in A._groups(A.pending_for(j, p.name, covered=False)).items():
         found = snap.step(g[0]["step_id"])
         if not found:
             continue
@@ -336,10 +352,15 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     verdict = _record_gps(j, snap, p, tid, action, form)
     if verdict:
         return verdict  # a move whose GPS doesn't match: not applied, flagged for review
+    from . import cover
+    names = {p.name} | set(cover.covering(j, p.name)) if p.kind == "team" else {p.name}
     if action == "seen":
         if kind == "note":
             j.db.release([int(ref)])
-        j.db.mark_sent(f"seen:{p.name}:{tid}:{j.today()}")
+        who = form.get("for") if form.get("for") in names else p.name
+        j.db.mark_sent(f"seen:{who}:{tid}:{j.today()}")
+        if who != p.name:
+            j.db.log("covered_task_cleared", person=p.name, for_person=who, task=tid)
         return "Cleared."
     if kind == "appr":
         out = A.handle_decision(j, snap, p, f"{action}{ref}")
@@ -360,7 +381,7 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
         return "That job isn't open any more."
     car, s = found
     mine = s.vendor == p.name if p.kind == "vendor" else (
-        s.owner == p.name or j.cfg.departments.get(s.type) == p.name)
+        s.owner in names or j.cfg.departments.get(s.type) in names)
     if not mine:
         return "That job isn't on your list."
     today = j.today()
@@ -530,6 +551,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         html.append(f"<style>{search.BOX_CSS}</style>" + search.box(f"{base}/search"))
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")
+    if p.kind == "team":
+        from . import cover
+        html.append(cover.banner(j, p))
     nu = sum(1 for t in tasks if t.urgent)
     if tasks:
         html.append("<div class=counts>" + (f"<span class=u>{nu} need attention</span>" if nu else "")
@@ -541,7 +565,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         html.append("<p class=flash style='background:#fff4e5'>Tap <b>Picked up</b> or <b>Delivered</b> only when "
                     "you're at the car. Your phone's location is checked against the pickup or drop-off spot.</p>")
     groups: dict[str, list[Task]] = {}
-    for t in sorted(tasks, key=lambda t: (not t.actions, not t.urgent)):
+    for t in sorted(tasks, key=lambda t: (bool(t.for_name), not t.actions, not t.urgent)):
         groups.setdefault(t.group, []).append(t)
     for g, ts in groups.items():
         html.append(f"<h2>{escape(g)} ({len(ts)})</h2>")
@@ -566,6 +590,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                 gps = any(a in GPS_ACTIONS for a, _ in t.actions) and t.id.split(":")[0] in ("job", "step")
                 html.append(f"<form method=post action='{base}/act' enctype='multipart/form-data'"
                             f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"
+                            + (f"<input type=hidden name=for value='{escape(t.for_name)}'>" if t.for_name else "")
                             + ("<input type=hidden name=lat><input type=hidden name=lng><input type=hidden name=acc>"
                                if gps else ""))
                 if t.form:
@@ -596,11 +621,15 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                     html.append("</details>")
                 html.append("</form>")
             html.append("</div>")
-    if p.kind == "team" and (p.role.lower() in ("owner", "manager")):
-        from . import board
+    from . import assign
+    if assign.can_manage(j, p):
         offn = sum(1 for c in snap.cars if c.off_track == "Yes" and c.status != SOLD)
         html.append(f"<p style='text-align:center'><a href='{base}/board'>Recon board: {offn} car"
                     f"{'s' if offn != 1 else ''} off track</a></p>")
+        from . import cover
+        nout = len(cover.active(j))
+        html.append(f"<p style='text-align:center'><a href='{base}/cover'>Who's covering"
+                    f"{f': {nout} out today' if nout else ''}</a> (sick day, vacation, new role)</p>")
     if p.kind == "team":
         html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
                     f"{fmt_date(j.friday_for(j.today()))}</a></p>")

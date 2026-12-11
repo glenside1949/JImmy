@@ -267,6 +267,29 @@ def my_board(c: str) -> str:
     return board.render(jimmy, snap, me=c)
 
 
+@app.get("/t/{c}/cover", response_class=HTMLResponse)
+def cover_page(c: str, msg: str = "") -> str:
+    """Who's covering: managers and owners set up a cover (sick day, vacation)
+    or a permanent handoff, and end one early."""
+    from . import cover
+    snap, p = _me(c)
+    if not cover.can_set(jimmy, p):
+        raise HTTPException(404)
+    return cover.render(jimmy, snap, p, f"/t/{c}", msg)
+
+
+@app.post("/t/{c}/cover")
+async def cover_action(c: str, req: Request) -> Response:
+    from urllib.parse import quote
+    from . import cover
+    _, p = _me(c)
+    if not cover.can_set(jimmy, p):
+        raise HTTPException(404)
+    form = {k: str(v) for k, v in (await req.form()).items()}
+    msg = cover.act(jimmy, p, form)
+    return RedirectResponse(f"/t/{c}/cover?msg={quote(msg[:400])}", status_code=303)
+
+
 @app.get("/t/{c}/auction", response_class=HTMLResponse)
 def auction_list(c: str, sale: str = "") -> str:
     """Printable list of cars going to the auction (any team member or the board link)."""
