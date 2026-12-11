@@ -35,6 +35,8 @@ envVarGroups:
         value: https://jimmy.glensideauto.com   # custom domain on the web service (CNAME from glensideauto.com DNS)
       - key: JIMMY_OWNER_EMAILS
         sync: false            # dashboard bootstrap: these emails sign in as Owner before the Team tab is filled
+      - key: JIMMY_OWNER_PHONES
+        sync: false            # Ask Jimmy by text before the Team tab is filled: "Marc Rubino=717-..., Ben Catanese=717-..."
       - key: JIMMY_ADMIN_TOKEN
         generateValue: true
       - key: JIMMY_INBOUND_EMAIL_SECRET

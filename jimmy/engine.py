@@ -706,6 +706,11 @@ class Jimmy:
             out = transport.items_for_driver(self, snap) + out
         return out[:60]
 
+    @staticmethod
+    def _is_ask(body: str) -> bool:
+        from . import askjimmy
+        return askjimmy.is_ask(body)
+
     def handle_inbound(self, channel: str, from_addr: str, body: str,
                        media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None) -> list[str]:
         """Handle one text or email (or, with channel "web", a tap on someone's
@@ -740,6 +745,8 @@ class Jimmy:
             m = re.match(r"\s*as\s+(.+?):\s*(.*)$", body, re.S | re.I)
             if m:
                 acting_as, body = m.group(1), m.group(2).strip()
+            elif self._is_ask(body):  # Marc asking Jimmy himself, not answering as someone else
+                acting_as = None
             else:
                 acting_as = self.db.get("test_last_recipient")
                 dm = A.DECISION_RE.match(body) or A.YALL_RE.match(body)
@@ -771,6 +778,13 @@ class Jimmy:
         if word in HELP_WORDS:
             return self._reply_raw(channel, from_addr, p.name if p else from_addr, T.help_text(self.cfg.support_line))
 
+        if p is None and not media:
+            from . import askjimmy  # an owner from JIMMY_OWNER_PHONES / JIMMY_OWNER_EMAILS asking before the Team tab is filled
+            boot = askjimmy.bootstrap_owner(self, from_addr)
+            if boot is not None and askjimmy.is_ask(body):
+                handled = askjimmy.handle_message(self, boot, channel, from_addr, body)
+                if handled is not None:
+                    return handled
         if p is None:
             self.db.log("unknown_sender", from_addr=from_addr, body=body)
             self.alert(f"message from unknown sender {from_addr}: {body[:200]}")

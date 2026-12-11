@@ -849,9 +849,56 @@ def handle_message(j: "Jimmy", p: "Person", channel: str, from_addr: str, body: 
     return []
 
 
+def bootstrap_owner(j: "Jimmy", from_addr: str) -> "Person | None":
+    """An owner listed in JIMMY_OWNER_PHONES or JIMMY_OWNER_EMAILS (Render), for asking
+    by text or email before the Team tab has their mobile or email."""
+    from .models import Person
+    from .util import norm_phone
+    ph = norm_phone(from_addr)
+    if ph:
+        for num, name in j.cfg.owner_phones.items():
+            if norm_phone(num) == ph:
+                return Person(id=f"owner:{ph}", name=name, kind="team", mobile=ph, role="Owner")
+    cfg = j.cfg
+    if ph and ph in {norm_phone(cfg.alert_phone), norm_phone(cfg.test_phone)} - {""}:
+        return Person(id=f"owner:{ph}", name=cfg.escalation_backup or "Marc", kind="team", mobile=ph, role="Owner")
+    e = (from_addr or "").strip().lower()
+    if e and (e in cfg.owner_emails or e in {cfg.alert_email.lower(), cfg.test_email.lower()} - {""}):
+        name = e.split("@")[0].replace(".", " ").replace("_", " ").title()
+        return Person(id=f"owner:{e}", name=name, kind="team", email=e, role="Owner")
+    return None
+
+
+def live_outbox(j: "Jimmy") -> Any:
+    """Ask Jimmy answers go back to the person who asked even while Jimmy runs on sample
+    data (JIMMY_FAKE=1), the same way dashboard sign-in codes do, when Twilio and
+    Postmark are set up. Everything else stays on the fake senders until go-live."""
+    from .channels import FakeSms, Outbox, PostmarkEmail, TwilioSms
+    if not isinstance(j.out.sms, FakeSms):
+        return j.out
+    ob = getattr(j, "_ask_outbox", None)
+    if ob is None:
+        cfg = j.cfg
+        sms = TwilioSms(cfg) if cfg.twilio_account_sid and cfg.twilio_auth_token and (
+            cfg.twilio_messaging_service_sid or cfg.twilio_from_number) else None
+        email = PostmarkEmail(cfg) if cfg.postmark_token and cfg.email_from else None
+        ob = Outbox(cfg, j.db, sms or j.out.sms, email or j.out.email, None) if (sms or email) else j.out
+        if ob is not j.out:
+            ob.clock = j.out.clock
+        j._ask_outbox = ob
+    return ob
+
+
+def sample_note(j: "Jimmy") -> str:
+    from .channels import FakeSms
+    return "(sample data until Jimmy goes live) " if isinstance(j.out.sms, FakeSms) and live_outbox(j) is not j.out else ""
+
+
 def _reply(j: "Jimmy", p: "Person", channel: str, to: str, body: str, subject: str) -> None:
+    if body.startswith("Jimmy: ") and channel == "sms":
+        body = "Jimmy: " + sample_note(j) + body[len("Jimmy: "):]
     try:
-        j.out.send(person=p.name, channel=channel, to=to, body=body, subject=subject, kind="ask_jimmy",
+        live_outbox(j).send(person=p.name, channel=channel, to=to, body=body, subject=subject, kind="ask_jimmy",
                    count_toward_cap=False)
     except Exception as e:  # noqa: BLE001
         j.db.log("askjimmy_send_failed", person=p.name, channel=channel, error=repr(e)[:300])

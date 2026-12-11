@@ -240,3 +240,71 @@ def test_manager_needs_permission_and_owner_grants_on_people_page(j, site):
     # Sam can't open Ben's answers
     ben_run = A.ask(j, person(j, "Ben Catanese"), "aging cars").run_id
     assert c.get(f"/dashboard/ask/run/{ben_run}").status_code == 404
+
+
+# ---- texting Jimmy before go-live (Marc, Dec 11: "I texted and no response") ----------
+class _Twilio:
+    sent: list = []
+
+    def __init__(self, cfg, client=None):
+        pass
+
+    def send(self, to, body):
+        _Twilio.sent.append((to, body))
+        return "SMlive"
+
+
+def test_owner_phone_bootstrap_and_live_reply_on_sample_data(j, monkeypatch):
+    import jimmy.channels as ch
+    monkeypatch.setattr(ch, "TwilioSms", _Twilio)
+    _Twilio.sent = []
+    j.cfg.twilio_account_sid, j.cfg.twilio_auth_token, j.cfg.twilio_messaging_service_sid = "AC1", "tok", "MG1"
+    j.cfg.owner_phones = {"717-555-7777": "Marc Rubino"}
+    j.handle_inbound("sms", "+17175557777", "Ask which cars are aging?")
+    assert _Twilio.sent and _Twilio.sent[-1][0] == "+17175557777"
+    assert _Twilio.sent[-1][1].startswith("Jimmy: (sample data until Jimmy goes live)")
+    assert not [b for to, b in j.sms.sent if to == "+17175557777"]  # not swallowed by the fake sender
+    # a stranger still gets nothing
+    j.handle_inbound("sms", "+17175558888", "Ask anything")
+    assert not [x for x in _Twilio.sent if x[0] == "+17175558888"]
+
+
+def test_marc_asks_in_test_mode_after_a_vendor_text(make, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    j = make(test_mode=True)
+    j.ask_sync = True
+    j.db.put("test_last_recipient", "Sample Body Shop")  # Jimmy last texted a vendor
+    j.handle_inbound("sms", "+17175559999", "Ask how many cars are aging")
+    assert A.runs(j)[0]["person"] == "Marc Rubino"
+    assert [b for to, b in j.sms.sent if to == "+17175559999" and "Jimmy:" in b]
+
+
+def test_twilio_signature_on_render_address(tmp_path, monkeypatch):
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    from jimmy.channels import twilio_signature_ok  # noqa: F401
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/s.db")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "tok")
+    monkeypatch.setenv("JIMMY_PUBLIC_URL", "https://jimmy.glensideauto.com")
+    import base64
+    import hashlib
+    import hmac as _h
+
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    params = {"From": "+17175550101", "Body": "hi", "NumMedia": "0"}
+
+    def sign(url):
+        s = url + "".join(k + params[k] for k in sorted(params))
+        return base64.b64encode(_h.new(b"tok", s.encode(), hashlib.sha1).digest()).decode()
+    c = TestClient(appmod.app, base_url="https://jimmy-web.onrender.com")
+    r = c.post("/twilio/sms", data=params, headers={"x-twilio-signature": sign("https://jimmy-web.onrender.com/twilio/sms")})
+    assert r.status_code == 200
+    r = c.post("/twilio/sms", data=params, headers={"x-twilio-signature": "bad"})
+    assert r.status_code == 403
+    assert appmod.jimmy.db.events("twilio_bad_signature")
+    monkeypatch.delenv("TWILIO_AUTH_TOKEN")
+    importlib.reload(appmod)
