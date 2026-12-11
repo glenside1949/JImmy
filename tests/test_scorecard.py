@@ -68,7 +68,8 @@ def test_recommendations_are_plain(make):
 
 def test_holding_cost_comes_from_settings(make):
     j = setup(make)
-    j.cfg.daily_car_cost = 30
+    assert scorecard.day_cost(j.cfg) == 27  # $20 overhead + $7 interest
+    j.cfg.daily_overhead_cost = 23
     c = scorecard.cards(j.cfg, j.db, j.k.snapshot(), TODAY, 90)["Sample Body Shop"]
     assert c.cost_over_now == c.held_over_days * 30
 

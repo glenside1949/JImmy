@@ -18,7 +18,8 @@ Where the numbers come from
   otherwise the default (Mechanical 5, Body 7).
 * On time: finished on or before the step's original due date (or within the
   target when there was no due date).
-* Holding cost: Settings "cost per car per day" ($27). "Past target" cost is
+* Holding cost: Settings "overhead per car per day" ($20) + "interest per car
+  per day" ($7) = $27 for every car, calendar days (Marc, Dec 11). "Past target" cost is
   only the days a car sat beyond its target, which is the cost the vendor added.
 
 Score (0-100): speed 40 (full marks at or under target, 0 at twice the
@@ -51,6 +52,11 @@ MIN_JOBS = 3  # fewer finished jobs than this: too early to judge
 TYPE_ORDER = ["Mechanical", "Body", "Detail", "Glass", "Paint", "Transport"]
 ALIASES = {"bodyshop": "Body", "body shop": "Body", "body": "Body", "mech": "Mechanical", "mechanical": "Mechanical",
            "detail": "Detail", "transport": "Transport", "glass": "Glass"}
+
+
+def day_cost(cfg: "Config") -> float:
+    """What one car costs us per day sitting: overhead + interest on the money in the car, ours or the bank's (every car)."""
+    return float(cfg.daily_overhead_cost) + float(cfg.daily_interest_cost)
 
 
 def group_name(step_type: str) -> str:
@@ -190,7 +196,7 @@ def cards(cfg: "Config", db: Any, snap: Snapshot, today: date, days: int = DEFAU
     """Scorecards for every active vendor, by vendor name."""
     days = days if days > 0 else DEFAULT_DAYS
     start, prev_start = today - timedelta(days=days), today - timedelta(days=2 * days)
-    cost = float(getattr(cfg, "daily_car_cost", 27.0) or 27.0)
+    cost = day_cost(cfg)
     steps = history(db, snap)
     by_vendor: dict[str, list[Step]] = {}
     for s in steps:
@@ -395,7 +401,7 @@ def render(j: "Jimmy", snap: Snapshot, days: int = DEFAULT_DAYS, base: str = "",
     over_cars = sum(1 for c in cs.values() for h in c.held if h["over"])
     over_now = sum(c.cost_over_now for c in cs.values())
     over_period = sum(c.cost_over_period for c in cs.values())
-    cost = cs and next(iter(cs.values())).cost_per_day or float(getattr(j.cfg, "daily_car_cost", 27.0) or 27.0)
+    cost = day_cost(j.cfg)
     per = "".join(f"<a class='{'on' if d == days else ''}' href='{escape(base)}?days={d}'>{d} days</a>" for d in PERIODS)
     secs = []
     for g in order:
@@ -422,7 +428,8 @@ def render(j: "Jimmy", snap: Snapshot, days: int = DEFAULT_DAYS, base: str = "",
             + "".join(secs)
             + f"<p class=mut>Spend = approved estimates (Transport and in-house: invoice or book price). Turnaround = "
             f"drop-off to finished, calendar days, against each vendor's own target (default Mechanical 5, Body 7). "
-            f"Holding cost = {_money(cost)} per car per day (Settings tab: cost per car per day). Score out of 100: "
+            f"Holding cost = {_money(cost)} per car per day: {_money(j.cfg.daily_overhead_cost)} overhead + "
+            f"{_money(j.cfg.daily_interest_cost)} interest (Settings tab). Score out of 100: "
             f"speed 40, on time 40, cars held past target 20. Under {MIN_JOBS} finished jobs is marked early. "
             f"Trend compares with the {days} days before.</p></main>{FOOTER}</body></html>")
 
