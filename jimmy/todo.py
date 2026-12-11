@@ -88,6 +88,12 @@ class Task:
     photos: list[dict] = field(default_factory=list)
     files: list[tuple[str, str]] = field(default_factory=list)  # (label, url)
     urgent: bool = False
+    # automatic prioritization (jimmy/priority.py): set by priority.rank
+    score: float = 0.0  # dollars it costs if this waits
+    why: str = ""
+    rank: int = 0
+    minutes: int = 0
+    when: str = ""  # the why line without dollars, for vendors
 
 
 def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
@@ -514,12 +520,16 @@ button.go{background:#14365d;color:#fff}input,select{font-size:15px;padding:7px;
 .empty{text-align:center;color:#666;padding:40px 0}
 summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointer}
 .counts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 4px}.counts span{background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;white-space:nowrap}
-.counts .u{background:#fdecea;color:#c62828}"""
+.counts .u{background:#fdecea;color:#c62828}
+.tag{font-size:12px;color:#666;margin-bottom:2px}.tag b{color:#14365d;font-size:13px}
+.why{font-size:13px;font-weight:600;color:#1b5e20;background:#e8f5e9;border-radius:6px;padding:3px 7px;margin:5px 0 2px;display:inline-block}
+.why.z{color:#666;background:#eee;font-weight:400}.how{font-size:12px;color:#666;margin:0 4px 6px}"""
 
 
 def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") -> str:
     """base is the page's own path, /t/<code>."""
-    tasks = tasks_for(j, snap, p)
+    from . import priority
+    tasks = priority.rank(j, snap, tasks_for(j, snap, p))  # most money first (automatic prioritization)
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
             f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}</style></head><body>"
@@ -540,13 +550,25 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     if any(t.id.startswith("job:") for t in tasks):
         html.append("<p class=flash style='background:#fff4e5'>Tap <b>Picked up</b> or <b>Delivered</b> only when "
                     "you're at the car. Your phone's location is checked against the pickup or drop-off spot.</p>")
-    groups: dict[str, list[Task]] = {}
-    for t in sorted(tasks, key=lambda t: (not t.actions, not t.urgent)):
-        groups.setdefault(t.group, []).append(t)
+    # one list in Jimmy's order: what costs the most if it waits, per minute of your time, comes first
+    # (items with nothing to tap stay at the bottom)
+    from .priority import minutes_text
+    groups = {"Do these in order": [t for t in tasks if t.actions], "For your info": [t for t in tasks if not t.actions]}
     for g, ts in groups.items():
+        if not ts:
+            continue
         html.append(f"<h2>{escape(g)} ({len(ts)})</h2>")
+        if g == "Do these in order" and p.kind == "team":
+            html.append("<p class=how>Jimmy ranks your list by what it costs us if it waits (every day a car sits is "
+                        f"{_m(j.cfg.daily_car_cost)}, a missed sale is a week) for the time it takes you.</p>")
         for t in ts:
-            html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=t>{escape(t.title)}</div>")
+            html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=tag>"
+                        f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
+                        f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
+                        f"<div class=t>{escape(t.title)}</div>")
+            why = t.why if p.kind == "team" else t.when  # vendors never see Glenside's dollars
+            if why:
+                html.append(f"<div class='why{' z' if not t.score else ''}'>{escape(why)}</div>")
             if t.detail:
                 html.append(f"<div class=d>{escape(t.detail)}</div>")
             if t.photos:

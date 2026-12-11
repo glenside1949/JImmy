@@ -72,6 +72,8 @@ SETTING_KEYS = {
     "owner escalate hours": "owner_escalate_hours",
     "second quote wait business days": "second_quote_wait_business_days",
     "payment terms days": "payment_terms_days",
+    "cost per car per day": "daily_car_cost",
+    "days lost when a car misses its sale": "missed_sale_days",
     "flag changes per car": "flag_changes_per_car",
     "flag changes per 30 days": "flag_changes_per_30d",
     "flag average slip days": "flag_avg_slip_days",

@@ -1,0 +1,82 @@
+"""Automatic prioritization (Marc, Dec 11): rank by what it costs if it waits."""
+from datetime import date
+
+from jimmy import board, priority, todo
+from jimmy.sheets import Lists, apply_settings
+from jimmy.todo import Task
+
+
+def _setup(j):
+    snap = j.k.snapshot()
+    small = snap.step("s2")[1]  # car 4821 runs Fri Dec 18: a $30 fix needed today to make it
+    small.estimate, small.planned_due = 30, date(2026, 12, 14)
+    car6, big = snap.step("s8")  # car 4840: a $1,500 job for NEXT Friday's sale
+    car6.target_sale, big.estimate, big.planned_due = date(2026, 12, 25), 1500, date(2026, 12, 22)
+    return snap
+
+
+def test_marcs_example_30_dollar_fix_for_todays_sale_beats_1500_job_for_next_week(make):
+    j = make()
+    snap = _setup(j)
+    small = Task("step:s2", "Detail", "Detail: 4821", actions=[("done", "Done")])
+    big = Task("step:s8", "Detail", "Detail: 4840", actions=[("done", "Done")])
+    ranked = priority.rank(j, snap, [big, small])
+    assert [t.id for t in ranked] == ["step:s2", "step:s8"]
+    # $27 a day + 90% chance of a missed sale x 7 days x $27
+    assert small.score == round(27 + 0.9 * 7 * 27) and big.score < 60
+    assert "Saves $197" in small.why and "needed today" in small.why and "$189" in small.why
+    assert "$1,500 job" in big.why and small.rank == 1 and big.rank == 2
+
+
+def test_quick_tap_beats_long_job_worth_the_same(make):
+    j = make()
+    snap = _setup(j)
+    detail = Task("step:s2", "Detail", "Detail job", actions=[("done", "Done")])  # ~2 hours
+    pick = Task("own:s2", "Pick a vendor", "Pick a vendor", actions=[("seen", "Later")])  # ~3 minutes, same car, same deadline
+    priority.rank(j, snap, [detail, pick])
+    assert pick.rank == 1 and pick.score == detail.score
+
+
+def test_no_car_or_finished_work_costs_nothing(make):
+    j = make()
+    snap = _setup(j)
+    note = Task("note:1", "Updates", "FYI", actions=[("seen", "Got it")])
+    sold = Task("off:c7", "Off track", "sold car")
+    photos = Task("step:s1", "Completed photos needed", "photos")
+    for t in priority.rank(j, snap, [note, sold, photos]):
+        assert t.score == 0 and "Doesn't hold up a car" in t.why
+
+
+def test_no_run_date_is_still_money(make):
+    j = make()
+    snap = j.k.snapshot()
+    t = priority.rank(j, snap, [Task("step:s5", "Parts", "Order parts")])[0]  # car 4810 has no run date
+    assert t.score == round(27 + 0.5 * 7 * 27) and "no Target Run Date" in t.why
+
+
+def test_cost_per_day_is_a_setting(make):
+    j = make()
+    apply_settings(j.cfg, Lists(settings={"Cost per car per day": "$30", "Days lost when a car misses its sale": "7"}))
+    assert j.cfg.daily_car_cost == 30.0
+    snap = _setup(j)
+    t = priority.rank(j, snap, [Task("step:s2", "Detail", "x")])[0]
+    assert t.score == round(30 + 0.9 * 210) and "$210" in t.why
+
+
+def test_working_days():
+    assert priority.bdays(date(2026, 12, 18), date(2026, 12, 21)) == 1  # Fri -> Mon
+    assert priority.bdays(date(2026, 12, 14), date(2026, 12, 14)) == 0
+    assert priority.bdays(date(2026, 12, 15), date(2026, 12, 14)) == -1
+
+
+def test_pages_and_board_show_the_order_and_why(make):
+    j = make()
+    j.run()
+    snap = j.k.snapshot()
+    sam = snap.person("Sam Manager")
+    html = todo.render(j, snap, sam, "/t/x")
+    assert "Do these in order" in html and "<b>#1</b>" in html and "class='why" in html and "Saves $" in html
+    vend = todo.render(j, snap, snap.person("Sample Body Shop"), "/t/v")
+    assert "Saves $" not in vend and "costs us" not in vend  # vendors never see Glenside's dollars
+    b = board.render(j, snap)
+    assert "Top priorities right now" in b and "If it waits" in b
