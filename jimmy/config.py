@@ -155,6 +155,11 @@ class Config:
     owner_emails: list[str] = field(
         default_factory=lambda: [x.strip().lower() for x in _env("JIMMY_OWNER_EMAILS").split(",") if x.strip()]
     )
+    # Ask Jimmy by text before the Team tab is filled in: these mobiles are owners.
+    # "Marc Rubino=717-555-0202, Ben Catanese=717-555-0201" (a bare number works too).
+    owner_phones: dict[str, str] = field(default_factory=lambda: {
+        (x.split("=", 1)[1] if "=" in x else x).strip(): (x.split("=", 1)[0].strip() if "=" in x else "Owner")
+        for x in _env("JIMMY_OWNER_PHONES").split(",") if x.strip()})
 
     kintone_domain: str = field(default_factory=lambda: _env("KINTONE_DOMAIN"))  # e.g. glenside.kintone.com
     kintone_token: str = field(default_factory=lambda: _env("KINTONE_API_TOKEN"))  # comma-separated if several apps

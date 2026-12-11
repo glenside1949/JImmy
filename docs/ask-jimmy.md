@@ -41,6 +41,17 @@ Screenshots with fictional data and sample answers: `python -m jimmy.ask_mock /t
 - **Logged.** Every question, answer (with cost and the SQL), permission change, cap change, saved/changed/stopped
   report and delivery is in the History log (kind *Ask Jimmy*), and every run is kept in `ask_runs`.
 
+## Texting Jimmy before go-live
+- While Jimmy runs on sample data (`JIMMY_FAKE=1`) he sends no texts at all, except Ask Jimmy answers: those go back
+  to the person who asked through the real Twilio number (like dashboard sign-in codes), starting with
+  "(sample data until Jimmy goes live)".
+- Jimmy has to recognize the phone. Until the Team tab has your mobile, list it in `JIMMY_OWNER_PHONES`
+  ("Marc Rubino=717-..., Ben Catanese=717-..."). `JIMMY_ALERT_PHONE` / `JIMMY_TEST_PHONE` and
+  `JIMMY_OWNER_EMAILS` also count as owners.
+- Twilio's "A message comes in" webhook must be `https://<Jimmy's Render address>/twilio/sms` (HTTP POST). Jimmy checks
+  Twilio's signature against that address or `JIMMY_PUBLIC_URL`; a rejected one shows in the History log as
+  "twilio bad signature". `/health` shows `sample_data` and `ask_jimmy_replies_live`.
+
 ## Render
 - `ANTHROPIC_API_KEY` (already set). Without it, Ask Jimmy shows sample answers.
 - New cron job **jimmy-reports** every 15 minutes (`python -m jimmy.cli reports`), in render.yaml. The hourly run also

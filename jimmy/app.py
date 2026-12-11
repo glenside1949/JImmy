@@ -55,7 +55,19 @@ def health() -> dict:
             jimmy.db.mark_sent(k)
             jimmy.alert("no hourly run has finished in the last 90 minutes")
     return {"ok": True, "last_run": last.isoformat() if last else None, "stale": stale,
-            "halted": jimmy.db.get("halted") == "1", "test_mode": jimmy.cfg.test_mode}
+            "halted": jimmy.db.get("halted") == "1", "test_mode": jimmy.cfg.test_mode,
+            "sample_data": _fake(), "texts_sent_for_real": not _fake(),
+            "ask_jimmy_replies_live": _ask_live()}
+
+
+def _fake() -> bool:
+    from .channels import FakeSms
+    return isinstance(jimmy.out.sms, FakeSms)
+
+
+def _ask_live() -> bool:
+    from . import askjimmy
+    return not _fake() or askjimmy.live_outbox(jimmy) is not jimmy.out
 
 
 @app.post("/twilio/sms")
@@ -63,8 +75,15 @@ async def twilio_sms(req: Request) -> Response:
     form = dict((await req.form()).items())
     params = {k: str(v) for k, v in form.items()}
     if jimmy.cfg.twilio_auth_token:
-        url = jimmy.cfg.public_base_url.rstrip("/") + "/twilio/sms"
-        if not twilio_signature_ok(jimmy.cfg.twilio_auth_token, url, params, req.headers.get("x-twilio-signature", "")):
+        # Twilio signs the exact URL it called: JIMMY_PUBLIC_URL, or the Render address
+        # (https://...onrender.com) before the custom domain's DNS is in.
+        sig = req.headers.get("x-twilio-signature", "")
+        proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
+        host = req.headers.get("x-forwarded-host") or req.headers.get("host") or req.url.netloc
+        called = f"{proto}://{host}{req.url.path}" + (f"?{req.url.query}" if req.url.query else "")
+        urls = [jimmy.cfg.public_base_url.rstrip("/") + "/twilio/sms", called]
+        if not any(twilio_signature_ok(jimmy.cfg.twilio_auth_token, u, params, sig) for u in urls):
+            jimmy.db.log("twilio_bad_signature", urls=urls, from_addr=params.get("From", ""))
             raise HTTPException(403, "bad signature")
     media = []
     n = int(params.get("NumMedia", "0") or 0)
