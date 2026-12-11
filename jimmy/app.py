@@ -178,7 +178,18 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     action = form.get("action", "")
     jimmy.db.log("page_action", person=p.name, page="car", car_id=car.id, step_id=s.id if s else None,
                  action=action, fields={k: v for k, v in form.items() if k != "me"})
-    if s is None:
+    from . import search, teamasks
+    if action == "comment":
+        msg = teamasks.post(jimmy, snap, p, car, form.get("body", ""), form.get("due", ""))
+    elif action == "answer_ask":
+        try:
+            ask_id = int(form.get("ask", ""))
+        except ValueError:
+            ask_id = 0
+        msg = teamasks.answer(jimmy, snap, p, ask_id, form.get("answer", ""), done=form.get("done") == "1")
+    elif action == "edit_car":
+        msg = search.edit_car(jimmy, snap, p, car, form)
+    elif s is None:
         msg = "That step isn't on this car any more."
     elif action in ("up", "down"):
         msg = assign.move(jimmy, snap, p, car, s, action)
@@ -188,9 +199,12 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
             msg = assign.assign(jimmy, snap, p, car, s, form.get("vendor", ""), form.get("why", ""))
         finally:
             jimmy._in_reply_to = None
+    elif action == "edit_step":
+        msg = search.edit_step(jimmy, snap, p, car, s, form)
     else:
         msg = "Unknown action."
-    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}", status_code=303)
+    anchor = "#notes" if action in ("comment", "answer_ask") else ""
+    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}{anchor}", status_code=303)
 
 
 @app.get("/car/{c}/{vin}/photo/{photo_id}")
@@ -235,6 +249,113 @@ def my_page(c: str, msg: str = "") -> str:
     if name == board.BOARD:
         return board.render(jimmy, snap)
     return todo.render(jimmy, snap, snap.person(name), f"/t/{c}", msg)
+
+
+@app.get("/t/{c}/search", response_class=HTMLResponse)
+def car_search(c: str, q: str = "") -> str:
+    """Find any car. Team members only (vendors: 404). Managers and owners get
+    links to edit; other staff see where each car is and its step, view only."""
+    from . import search
+    snap, name = _who(c)
+    if name == board.BOARD:
+        return search.render(jimmy, snap, None, q, f"/t/{c}/search", f"/t/{c}")
+    p = snap.person(name)
+    if not search.can_search(p):
+        raise HTTPException(404)
+    return search.render(jimmy, snap, p, q, f"/t/{c}/search", f"/t/{c}", me=c)
+
+
+@app.get("/t/{c}/board", response_class=HTMLResponse)
+def my_board(c: str) -> str:
+    """The recon board opened from a manager's own list: its search box opens
+    car pages they can edit, with their name on every change."""
+    from . import search
+    snap, p = _me(c)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    return board.render(jimmy, snap, me=c)
+
+
+@app.get("/t/{c}/cover", response_class=HTMLResponse)
+def cover_page(c: str, msg: str = "") -> str:
+    """Who's covering: managers and owners set up a cover (sick day, vacation)
+    or a permanent handoff, and end one early."""
+    from . import cover
+    snap, p = _me(c)
+    if not cover.can_set(jimmy, p):
+        raise HTTPException(404)
+    return cover.render(jimmy, snap, p, f"/t/{c}", msg)
+
+
+@app.post("/t/{c}/cover")
+async def cover_action(c: str, req: Request) -> Response:
+    from urllib.parse import quote
+    from . import cover
+    _, p = _me(c)
+    if not cover.can_set(jimmy, p):
+        raise HTTPException(404)
+    form = {k: str(v) for k, v in (await req.form()).items()}
+    msg = cover.act(jimmy, p, form)
+    return RedirectResponse(f"/t/{c}/cover?msg={quote(msg[:400])}", status_code=303)
+
+
+@app.get("/t/{c}/people", response_class=HTMLResponse)
+def people_page(c: str, msg: str = "") -> str:
+    """People and their role profiles (Marc, Dec 11). The board link views;
+    a manager's or owner's own code edits."""
+    from . import people, search
+    snap, name = _who(c)
+    if name == board.BOARD:
+        return people.render(jimmy, snap, None, f"/t/{c}")
+    p = snap.person(name)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    return people.render(jimmy, snap, p, f"/t/{c}", msg)
+
+
+@app.post("/t/{c}/people")
+async def people_save(c: str, req: Request) -> Response:
+    from urllib.parse import quote
+    from . import people, search
+    snap, p = _me(c)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    form = await req.form()
+    who = snap.person(str(form.get("who", "")))
+    if who is None or who.kind != "team":
+        raise HTTPException(404)
+    msg = people.save(jimmy, who, p, str(form.get("title", "")), [str(x) for x in form.getlist("focus")],
+                      str(form.get("notes", "")))
+    return RedirectResponse(f"/t/{c}/people?msg={quote(msg)}", status_code=303)
+
+
+@app.get("/t/{c}/auction", response_class=HTMLResponse)
+def auction_list(c: str, sale: str = "") -> str:
+    """Printable list of cars going to the auction (any team member or the board link)."""
+    from datetime import date as _date
+    from . import auction
+    snap, name = _who(c)
+    p = snap.person(name)
+    if name != board.BOARD and (p is None or p.kind != "team"):
+        raise HTTPException(404)
+    try:
+        day = _date.fromisoformat(sale) if sale else None
+    except ValueError:
+        day = None
+    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "")
+
+
+@app.get("/t/{c}/vendors", response_class=HTMLResponse)
+def vendor_scorecard(c: str, days: int = 90) -> str:
+    """Vendor scorecard: board link (partners) or a manager's/owner's own link."""
+    from . import scorecard, search
+    snap, name = _who(c)
+    if name == board.BOARD:
+        return scorecard.render(jimmy, snap, days, f"/t/{c}/vendors")
+    p = snap.person(name)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    return scorecard.render(jimmy, snap, days, f"/t/{c}/vendors", me=c)
 
 
 @app.get("/t/{c}/map", response_class=HTMLResponse)

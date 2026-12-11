@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import board, todo
 from .models import PENDING, IN_STOCK, Snapshot
-from .util import AVATAR, fmt_date
+from .util import AVATAR, FOOTER, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -65,7 +65,7 @@ def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
         item = {"stock": c.stock, "car": f"{c.year} {c.make} {c.model}", "status": c.status,
                 "off": c.off_track == "Yes", "run": fmt_date(c.target_sale) if c.target_sale else "none",
                 "loc": c.current_location or "Unknown", "ltype": c.location_type or "",
-                "step": f"{step.type}{' at ' + step.vendor if step and step.vendor else ''}" if step else "Ready",
+                "step": f"{step.type}{' at ' + step.vendor if step and step.vendor else ''}" if step else f"Ready, next: {j.cfg.auction_location}",
                 "why": c.off_track_reason if c.off_track == "Yes" else ""}
         fresh_gps = c.gps_lat is not None and c.gps_at and (not c.location_since or c.gps_at > c.location_since)
         place = _match(locs, c.current_location)
@@ -155,4 +155,4 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
         "<span class=legend><span class='pin lot'>Lot</span><span class='pin vendor'>Vendor</span>"
         "<span class='pin auction'>Auction</span><span class='pin gpsdot'>Phone GPS</span></span></div>"
         "<div id=map></div><div id=side></div>"
-        f"<script>{JS.replace('__DATA__', json.dumps(d).replace('</', '<\\\\/'))}</script></body></html>")
+        f"<script>{JS.replace('__DATA__', json.dumps(d).replace('</', '<\\\\/'))}</script>{FOOTER}</body></html>")

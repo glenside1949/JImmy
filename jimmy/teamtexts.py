@@ -35,7 +35,8 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 APPROVAL_KINDS = {"approval", "approval_nudge"}
-URGENT_KINDS = {"off_track", "friday_slip_owner", "work_without_approval", "auction_missing", "problem", "needs_human", "alert"}
+URGENT_KINDS = {"off_track", "friday_slip_owner", "work_without_approval", "auction_missing", "auction_list", "problem", "needs_human", "alert",
+               "team_ask_overdue"}
 CUTOFF_DAY_URGENT = {"friday_slip", "friday_slip_owner"}
 VENDOR_OFF_TRACK = {"late", "nudge", "call"}
 
@@ -177,9 +178,12 @@ def flush(j: "Jimmy", snap: Snapshot) -> None:
     held: dict[str, list[dict]] = {}
     for m in j.db.held():
         held.setdefault(m["person"], []).append(m)
+    from . import cover
     for p in snap.team + snap.vendors:
         if p.kind == "vendor" and not j.cfg.vendor_pages:
             continue
+        if p.kind == "team" and cover.stand_in(j, p.name) != p.name:
+            continue  # out today: their items are on the cover's list and in the cover's texts
         items = held.get(p.name, [])
         if p.kind == "team":
             appr = [m for m in items if m["provider_id"] in APPROVAL_KINDS]

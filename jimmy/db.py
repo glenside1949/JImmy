@@ -215,7 +215,7 @@ class DB:
                 dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     def create_all(self) -> None:
-        from . import mirror  # noqa: F401  (registers the analysis tables)
+        from . import mirror, teamasks  # noqa: F401  (registers the analysis and team-ask tables)
         metadata.create_all(self.engine)
         with self.engine.begin() as c:
             if self.engine.dialect.name == "postgresql":

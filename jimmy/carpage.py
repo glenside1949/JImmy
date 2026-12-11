@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from . import carmap
 from .models import DONE, Car, Snapshot
 from .todo import CSS as TODO_CSS
-from .util import AVATAR, SPEECH_JS, fmt_date, local
+from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date, local
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -88,7 +88,7 @@ SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "l
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status"}
 MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
-SKIP_EVENTS = {"estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+SKIP_EVENTS = {"comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
 
 
 def _fmt_val(v: Any) -> str:
@@ -156,7 +156,13 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
     form = (f"<form method=post action='{base}/act' style='margin-top:8px'>"
             f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=step value='{escape(s.id)}'>")
     out = [form + "<button name=action value=up title='Move up'>▲ Earlier</button>"
-           "<button name=action value=down title='Move down'>▼ Later</button></form>"]
+           "<button name=action value=down title='Move down'>▼ Later</button></form>",
+           "<details><summary>Edit due date or notes</summary>"
+           + form.replace("style='margin-top:8px'>", "style='margin-top:4px'>")
+           + f"<label>Due</label><input type=date name=due value='{s.due.isoformat() if s.due else ''}'>"
+           f"<label>Notes</label><textarea name=notes rows=2 style='width:100%;box-sizing:border-box;font-size:15px'>"
+           f"{escape(s.notes or '')}</textarea>"
+           "<button class=go name=action value=edit_step>Save</button></form></details>"]
     if j.is_dept(s) and not any(assign.does(v, s.type) for v in snap.vendors):
         return "".join(out)  # in-house work (Parts, Detail): order only
     picks = assign.suggest(j, snap, s, limit=0)
@@ -184,6 +190,33 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
     return "".join(out)
 
 
+def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
+    """Managers and owners who opened the car from their own Jimmy list (or
+    found it with the search box) can fix the Target Run Date and where the
+    car is. Every change is logged with their name."""
+    from . import search
+    if not search.can_edit(j, viewer):
+        return ""
+    names = [x["name"] for x in carmap.locations(j) if x.get("name")]
+    if j.cfg.auction_location not in names:
+        names.append(j.cfg.auction_location)
+    cur = car.current_location or ""
+    opts = "".join(f"<option{' selected' if n == cur else ''}>{escape(n)}</option>" for n in names)
+    if cur and cur not in names:
+        opts = f"<option selected>{escape(cur)}</option>" + opts
+    return (f"<details style='margin-top:10px'><summary>Edit this car</summary>"
+            f"<form method=post action='{base}/act'><input type=hidden name=me value='{escape(me)}'>"
+            f"<label>Target Run Date (a Friday)</label><input type=date name=target_sale "
+            f"value='{car.target_sale.isoformat() if car.target_sale else ''}'>"
+            f"<label>Where it is</label><select name=location>{opts}</select>"
+            "<input name=location_other placeholder='Somewhere else (type or say it)'>"
+            "<button class=go name=action value=edit_car>Save</button>"
+            f"<div class=d style='font-size:12px'>Saved with your name ({escape(viewer.name)}) and the time, "
+            "in the history below.</div></form></details>")
+
+
+from .teamasks import CSS as TEAMASK_CSS  # noqa: E402
+
 CSS = TODO_CSS + """
 main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
 .kv b{color:#555;font-weight:600}.badge{display:inline-block;border-radius:12px;padding:3px 10px;font-size:13px;font-weight:600}
@@ -192,7 +225,7 @@ main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12p
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px 5px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
 th{color:#555;font-weight:600}.step{border-left:4px solid #14365d}.step.done{border-left-color:#2e7d32;opacity:.75}
 .step.late{border-left-color:#c62828}.hist li{margin:4px 0;font-size:13px}.hist small{color:#777;margin-right:6px}
-.pics img{height:90px}"""
+.pics img{height:90px}""" + TEAMASK_CSS
 
 
 def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, me: str = "",
@@ -229,7 +262,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     total = sum((s.approved_estimate or 0) for s in car.steps)
     if total:
         h.append(f"<b>Approved recon</b><span>{_m(total)}</span>")
-    h.append("</div></div>")
+    h.append("</div>")
+    h.append(edit_box(j, car, base, viewer, me))
+    h.append("</div>")
 
     # ---- location
     pos = position(j, car)
@@ -263,8 +298,13 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("</table>")
     h.append("</div>")
 
+    h.append("<a id=notes></a>")
     if flash:
         h.append(f"<p class=flash>{escape(flash)}</p>")
+
+    # ---- team notes and asks (Marc, Dec 11)
+    from . import teamasks
+    h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
 
     # ---- recon steps
     h.append(f"<h2>Recon steps ({len([s for s in car.steps if s.status != DONE])} open)</h2>")
@@ -311,7 +351,20 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                  + controls(j, snap, car, s, base, viewer, me) + "</div>")
     if car.steps and viewer is None:
         h.append("<p style='font-size:12px;color:#777;margin:4px'>Managers: open this car from your Jimmy list "
-                 "to change a vendor or the step order.</p>")
+                 "(or find it with the search box there) to edit it, change a vendor or the step order.</p>")
+
+    # ---- last stop: every car ends at the auction (Marc, Dec 10)
+    from .transport import last_stop
+    ls = last_stop(j, car)
+    done = ls["state"] == "At the auction"
+    rows = [("Status", escape(ls["state"]))]
+    if ls["by"]:
+        rows.append(("Drive by", f"{fmt_date(ls['by'])} (sale {fmt_date(ls['sale'])})"))
+    else:
+        rows.append(("Drive by", "set once the Target Run Date is entered"))
+    h.append(f"<div class='card step{' done' if done else ''}' style='border-left-color:#2e7d32'><div class=t>"
+             f"Last stop: {escape(ls['to'])}</div><div class=kv style='margin-top:6px'>"
+             + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div></div>")
 
     # ---- estimates
     ests = j.db.estimates(car_id=car.id)
@@ -354,6 +407,5 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                  + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t in hist) + "</ul>")
     else:
         h.append("Nothing yet.")
-    h.append("</div><p style='text-align:center;color:#888;font-size:12px'>Jimmy · Glenside Auto Sales · "
-             f"{fmt_date(today)}</p></main>{SPEECH_JS}</body></html>")
+    h.append(f"</div></main>{FOOTER}{SPEECH_JS}</body></html>")
     return "".join(h)

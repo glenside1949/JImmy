@@ -34,6 +34,31 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He works by text an
 - **Nightly backup** (`python -m jimmy.cli backup`): all Kintone apps, new events, messages and moves as gzip JSON, to Backblaze B2 (turn on 90-day Object Lock on the bucket).
 - **Health**: `/health` alerts Marc if no hourly run finished in 90 minutes during texting hours; a failed run texts Marc.
 
+## Find any car
+
+A search box sits on the recon board and on every team member's daily page (`jimmy/search.py`). It finds a car by stock number, last 6 of the VIN, year, make, Model & Trim, vendor or location ("silverado 4471", "camry keystone", "overflow"); every word has to match. The box has the mic, and spoken numbers ("four four seven one") work.
+
+Plain language works too: "blue Chevy truck I bought at JL Freed last Tuesday". Jimmy pulls out the color, body (truck, SUV, van, sedan; taken from the model name when Kintone has no body style), make, where it was bought and when (yesterday, last Tuesday, last week, 12/8, Dec 8), and filters the inventory, sold cars included. A detail Kintone doesn't have for a car never rules it out. If that finds nothing, Claude reads the description against the inventory list and shows up to 5 best guesses, each with a one-line reason; it can only name cars that are in the list. Both kinds of search are logged (`car_search`, `car_search_ai`). Color, body style, source and buyer are read from the Inventory app fields `color`, `body_style`, `source` and `buyer` (guessed codes: fix them in `JIMMY_FIELDMAP` once the real export arrives). Jimmy never writes them.
+
+- **Managers and owners** (Team role Manager or Owner) get every car with a link to its car page, where "Edit this car" changes the Target Run Date and where the car is, and each open step's due date and notes. The board opened from their own list (`/t/<code>/board`) works the same way.
+- **Other staff** (drivers, detail, parts) see every car view only: where it is, the step it's on, the next stop and its auction run. No prices. They still check off only their own tasks.
+- **Vendors** have no search; they see only their own cars.
+- The shared recon board link searches like a manager, but its car pages open view only, because the link isn't one person.
+
+Every edit is a `field_change` event with the person's name, old and new value and the time, and shows in the car's history. Every search is logged too (`car_search`). The Target Run Date is written straight to Kintone, never to Jimmy's lean copy.
+
+## Team notes and asks
+
+Every car page has a **Team notes** thread (`jimmy/teamasks.py`). Any team member who opened the car from their own Jimmy list can post; vendors never see it.
+
+- **@name makes it an ask.** "@Joey is the tint film in stock?" with a due date (blank = next business day) goes to the top of Joey's daily page under **Someone needs you**. Tap a name button under the box to add it; first names work, or the full name with no spaces when two people share one. Several @names = one ask each.
+- **Answers come back.** Joey types an answer (or taps Done) on his page or on the car page. It posts on the car's thread and lands on the asker's page as an update.
+- **Asks not about a car** go from the "Ask someone on the team" box at the bottom of your own page. A stock number there puts it on that car. Your open asks show under "Waiting on others".
+- **Overdue:** an ask still open after its due date gets one text to the person. It counts toward their daily text limit (over the limit it waits for the next list text), and it shows under "Team asks overdue" on the recon board until answered.
+- New asks and answers don't text anyone on their own: they ride on the person's normal list texts.
+
+Everything is logged (`comment_posted`, `team_ask_created`, `team_ask_answered`, `team_ask_overdue_text`). Notes live in Jimmy's database (`comments`, `team_asks`), not Kintone. Mock screenshots: `screenshots/team-asks/`.
+
 ## Running locally
 
 ```
@@ -60,6 +85,19 @@ Field codes default to the ones suggested in the field spec (`jimmy/kintone.py`,
 Settings that need names from the Team list: `JIMMY_DEPARTMENTS` (e.g. `Parts=Joey ...;Detail=...`), `JIMMY_DISPATCHER` (optional; otherwise every Team member with role Driver gets moves), `JIMMY_ESCALATION_OWNER` (default Ben Catanese), `JIMMY_ESCALATION_BACKUP` (Marc Rubino).
 
 New Kintone step fields used by the approval flow: Estimate Status, Approved Estimate, Approval Tier, Estimate Approved By, Estimate Approved At, Done Reported, Ready To Pay, Pay By, Before Photos, After Photos, Photos Link.
+
+## Someone out, or a role handed over
+
+Managers and owners open **Who's covering** from their list (or the recon board): pick who is out, who covers, and
+either the first and last day out (sick day, vacation) or **Permanent** (new role, someone leaving, new hire).
+
+- While someone is out, the cover's list shows their items under "Covering for <name>", their texts and approval
+  rounds go to the cover marked "[For <name>]", and the cover approves with the absent person's limit. Kintone isn't
+  changed, so it all goes back by itself the morning after the last day. "Back early" ends it sooner.
+- Permanent: open steps and waiting estimates move to the new person now; done steps and past decisions keep the
+  original name; anything still naming the old person (a department, dispatcher) keeps going to the new one.
+- A new hire must be on the Team tab first. Everything is logged (`cover_set`, `cover_ended`, `handoff*`,
+  `message_rerouted`). Code: `jimmy/cover.py`. Mock pages: `screenshots/cover/`.
 
 ## Jimmy Lists (Google Sheet)
 

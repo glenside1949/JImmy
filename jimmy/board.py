@@ -7,9 +7,9 @@ from collections import Counter
 from html import escape
 from typing import TYPE_CHECKING
 
-from . import carpage, todo
+from . import carpage, priority, todo
 from .models import IN_STOCK, Snapshot
-from .util import AVATAR, fmt_date
+from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -21,7 +21,12 @@ def link(j: "Jimmy") -> str:
     return todo.page_link(j.cfg, BOARD, j.db)
 
 
-def render(j: "Jimmy", snap: Snapshot) -> str:
+def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
+    """me = a manager's own list code when they open the board from their list:
+    the search box and car links then open car pages they can edit."""
+    from . import search, teamasks
+    base = f"/t/{me}" if me else link(j)
+    q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
     off = sorted([c for c in cars if c.off_track == "Yes"], key=lambda c: (-c.days_behind, c.stock))
     no_date = [c for c in cars if not c.target_sale]
@@ -31,27 +36,49 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     for c in off:
         late_steps = [s for s in c.open_steps() if s.planned_due and (s.due or s.planned_due) >= s.planned_due]
         owner = next((s.owner for s in c.open_steps() if s.owner), "")
-        rows.append(f"<tr><td><a href='{escape(carpage.path(j.cfg, c))}'><b>{escape(c.stock)}</b></a><br><small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>"
+        rows.append(f"<tr><td><a href='{escape(carpage.path(j.cfg, c))}{q}'><b>{escape(c.stock)}</b></a><br><small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>"
                     f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td>"
                     f"<td>{fmt_date(c.est_ready_date)}</td><td>{c.days_behind or ''}</td>"
                     f"<td>{escape(c.off_track_reason)}</td><td>{escape(owner)}</td></tr>")
-    runs = "".join(f"<li>{fmt_date(d)}: {n} car{'s' if n != 1 else ''}</li>" for d, n in sorted(by_run.items())
-                   if d >= j.today())
+    runs = "".join(f"<li>{fmt_date(d)}: {n} car{'s' if n != 1 else ''}, driven to {escape(j.cfg.auction_location)} "
+                   f"by {fmt_date(j.cutoff_for(d))}</li>" for d, n in sorted(by_run.items()) if d >= j.today())
     css = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7}"
            "header{background:#14365d;color:#fff;padding:14px 16px}h1{margin:0;font-size:20px}"
            "main{padding:12px;max-width:1100px;margin:auto}.k{display:flex;gap:10px;flex-wrap:wrap}"
            ".k div{background:#fff;border-radius:10px;padding:12px 16px;min-width:130px}"
            ".k b{display:block;font-size:26px}.bad b{color:#c62828}table{border-collapse:collapse;width:100%;"
            "background:#fff;border-radius:10px;overflow:hidden;margin-top:12px;font-size:14px}"
-           "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}")
+           + priority.BOARD_CSS + "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}"
+           + search.BOX_CSS)
     j.db.log("board_opened")
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header>{AVATAR}<h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
-            f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a></div></header><main>"
+            f"<a style='color:#fff' href='{escape(base)}/vendors'>vendor scorecard</a> · "
+            f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a> · "
+            f"<a style='color:#fff' href='{escape(link(j))}/auction'>auction list</a> · "
+            f"<a style='color:#fff' href='{escape(base)}/people'>people and roles</a></div></header><main>{search.box(base + '/search')}"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
-            f"</div><h3>Off track</h3>"
+            f"</div>{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else "<p>Every car is on track.</p>")
-            + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main></body></html>")
+            + teamasks.board_html(j, snap, q)
+            + _out_today(j, me)
+            + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}{SPEECH_JS}</body></html>")
+
+
+def _out_today(j: "Jimmy", me: str) -> str:
+    """Who is out and who covers them (managers set it up from their list)."""
+    from . import cover
+    rows = cover.active(j)
+    if not rows and not me:
+        return ""
+    items = "".join(f"<li>{escape(r['absent'])}: covered by <b>{escape(r['cover'])}</b> {cover.until_text(r)}</li>"
+                    for r in rows if not r["permanent"])
+    perm = [r for r in rows if r["permanent"]]
+    if perm:
+        items += "".join(f"<li>{escape(r['absent'])}: handed to <b>{escape(r['cover'])}</b> for good</li>"
+                         for r in perm[-3:])
+    link = f" <a href='/t/{escape(me)}/cover'>Set up or change</a>" if me else ""
+    return f"<h3>Who's covering</h3><ul>{items or '<li>Nobody is out today.</li>'}</ul>{link}"

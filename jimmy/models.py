@@ -119,6 +119,11 @@ class Car:
     status: str = IN_STOCK
     purchase_date: Optional[date] = None
     sold_date: Optional[date] = None
+    # read from Kintone, used by the car search ("blue Chevy truck from JL Freed")
+    color: str = ""
+    body: str = ""  # body style: Truck, SUV, Sedan, Van...
+    source: str = ""  # where it was bought (auction or seller), e.g. JL Freed
+    buyer: str = ""
     # Jimmy-written fields
     current_location: str = ""
     location_type: str = ""

@@ -93,7 +93,7 @@ class Config:
     # set) gets every new job and the Friday auction run list.
     dispatcher: str = field(default_factory=lambda: _env("JIMMY_DISPATCHER"))
     home_location: str = field(default_factory=lambda: _env("JIMMY_HOME_LOCATION", "Glenside lot"))
-    auction_location: str = field(default_factory=lambda: _env("JIMMY_AUCTION_LOCATION", "Manheim auction"))
+    auction_location: str = field(default_factory=lambda: _env("JIMMY_AUCTION_LOCATION", "Manheim Auto Auction"))
     # Auction-run moves are created on this weekday for finished cars aimed at
     # Friday (Thursday, the cutoff day), as each car finishes.
     auction_run_list_weekday: int = 3
@@ -119,6 +119,11 @@ class Config:
     second_quote_wait_business_days: int = 1
     approval_expiry_days: int = 14
     payment_terms_days: int = 15  # Net 15, starting at Ready to Pay
+    # Automatic prioritization (Marc, Dec 11): every day a car sits costs this,
+    # and a car that misses its Friday sale waits this many more days.
+    daily_overhead_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_OVERHEAD_COST", "20")))
+    daily_interest_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_INTEREST_COST", "7")))
+    missed_sale_days: int = 7
     chase_invoices: bool = field(default_factory=lambda: _bool("JIMMY_CHASE_INVOICES", False))  # Marc: estimates, not invoices
 
     # Who hears escalations: names that must exist in the Team list.

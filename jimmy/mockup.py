@@ -22,6 +22,7 @@ V_BODY, V_BODY2, V_MECH, V_DET = "Keystone Collision", "Route 309 Body Works", "
 TEAM = [
     {"id": "t1", "name": "Ben Catanese", "mobile": "717-555-0201", "role": "Owner"},
     {"id": "t2", "name": "Marc Rubino", "mobile": "717-555-0202", "role": "Owner"},
+    {"id": "t7", "name": "Rob Florig", "mobile": "717-555-0207", "role": "Owner"},
     {"id": "t3", "name": "Joey", "mobile": "717-555-0203", "role": "Manager", "approval_limit": 1000},
     {"id": "t5", "name": "Dee Detail", "mobile": "717-555-0205", "role": "Manager"},
     {"id": "t6", "name": "Dan Driver", "mobile": "717-555-0206", "role": "Driver"},
@@ -49,7 +50,7 @@ def _car(n, ymm, run, steps, bought="2026-12-08"):
 LOCATIONS = [  # fictional spots around Manheim, PA
     {"name": "Glenside lot", "type": "Lot", "address": "Main lot", "lat": 40.1634, "lng": -76.3950},
     {"name": "Overflow lot", "type": "Lot", "address": "Overflow", "lat": 40.1571, "lng": -76.3822},
-    {"name": "Manheim auction", "type": "Sale auction", "address": "Auction", "lat": 40.1487, "lng": -76.3655},
+    {"name": "Manheim Auto Auction", "type": "Sale auction", "address": "1190 Lancaster Rd, Manheim, PA", "lat": 40.1487, "lng": -76.3655},
     {"name": V_BODY, "type": "Vendor", "vendor": V_BODY, "lat": 40.1898, "lng": -76.4104},
     {"name": V_BODY2, "type": "Vendor", "vendor": V_BODY2, "lat": 40.1352, "lng": -76.4431},
     {"name": V_MECH, "type": "Vendor", "vendor": V_MECH, "lat": 40.1795, "lng": -76.3507},
@@ -123,8 +124,32 @@ def build(out_dir: str) -> list[pathlib.Path]:
         im.save(b, "JPEG")
         return b.getvalue()
 
+    # team notes and asks (Marc, Dec 11), posted Friday and Monday morning
+    from . import teamasks
+    snap = k.snapshot()
+    who = snap.person
+    at(11, 15, 10)
+    teamasks.post(j, snap, who("Dan Driver"), snap.car("c4901"), "Front left tire was low, aired it up on the way back.")
+    teamasks.post(j, snap, who("Ben Catanese"), snap.car("c4904"),
+                  "@Joey did the bumper cover get ordered? Keystone says they're waiting on it.", "2026-12-11")
+    at(14, 7, 40)
+    teamasks.post(j, snap, who("Marc Rubino"), None, "@Rob please sign the Manheim dealer form, it's on my desk.",
+                  "2026-12-16")
+    teamasks.post(j, snap, who("Ben Catanese"), snap.car("c4911"),
+                  "@Dan can you take this one to Manheim Thursday morning with the others?", "2026-12-17")
     at(14, 8, 5)
     j.run()
+    at(14, 9, 0)
+    snap = k.snapshot()
+    teamasks.post(j, snap, who("Joey"), snap.car("c4901"),
+                  "@Ben Keystone says the rear parking sensor is cracked too, about $140 extra. OK to add it?",
+                  "2026-12-14")
+    at(14, 9, 20)
+    a = teamasks.asks(j, to="Ben Catanese", status="open")[0]
+    teamasks.answer(j, snap, who("Ben Catanese"), a["id"], "Yes, add it. Keep the car under $1,000 total.")
+    at(14, 9, 35)
+    teamasks.post(j, snap, who("Marc Rubino"), snap.car("c4901"),
+                  "Customer wants the window tint kept. @Dee please don't strip it during detail.", "2026-12-15")
     at(14, 9)
     for phone, stock, amt, work in (("+17175550101", "4902", "780.00", "rear bumper and quarter panel"),
                                      ("+17175550102", "4907", "395.00", "front brakes and rotors"),
@@ -163,6 +188,17 @@ def build(out_dir: str) -> list[pathlib.Path]:
         f = out / f"{fname}.html"
         f.write_text(finish(html))
         files.append(f)
+    # automatic prioritization: the detail department's page too
+    f = out / "detail-page.html"
+    f.write_text(finish(todo.render(j, snap, snap.person("Dee Detail"), f"/t/{todo.code(cfg, 'Dee Detail', db)}")))
+    files.append(f)
+    # people and roles (Marc, Dec 11): the People page, as an owner sees it, one edit form open
+    from . import people
+    owner = next(p for p in snap.team if p.role.lower() == "owner")
+    html = people.render(j, snap, owner, f"/t/{todo.code(cfg, owner.name, db)}")
+    f = out / "people-page.html"
+    f.write_text(finish(html.replace("<details>", "<details open>", 1)))
+    files.append(f)
     from . import carmap
     f = out / "inventory-map.html"
     f.write_text(finish(carmap.render(j, snap)))
@@ -170,7 +206,18 @@ def build(out_dir: str) -> list[pathlib.Path]:
     f = out / "recon-board.html"
     f.write_text(finish(board.render(j, snap)))
     files.append(f)
-    from . import carpage
+    from . import auction, carpage
+    # sample auction-run moves so the list shows each state (real ones start Thursday)
+    for cid, st in (("c4911", "picked_up"), ("c4912", "open")):
+        for s in snap.car(cid).steps:
+            k.update_step(s.id, {"status": "Done", "completed": j.today()})
+        jid = db.add_job(car_id=cid, kind="auction_run", step_id=None, from_loc="Glenside lot",
+                         to_loc=cfg.auction_location, due="2026-12-17", status="open")
+        if st == "picked_up":
+            db.update_job(jid, status="picked_up", driver="Dan Driver", picked_up_ts=j.now())
+    f = out / "auction-list.html"
+    f.write_text(finish(auction.render(j, k.snapshot(), base="/t/sample")))
+    files.append(f)
     joey = snap.person("Joey")
     for cid, fname, viewer in (("c4902", "car-page", None), ("c4904", "car-page-off-track", None),
                                ("c4910", "car-page-manager", joey)):
@@ -178,6 +225,80 @@ def build(out_dir: str) -> list[pathlib.Path]:
         base = carpage.path(cfg, car)
         html = carpage.render(j, snap, car, base, viewer, "code" if viewer else "")
         html = re.sub(rf"{re.escape(base)}/photo/(\d+)", lambda m: pics[int(m.group(1))], html)
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
+    # find any car (Marc, Dec 11): manager results, driver (view only) results, manager board
+    from . import search
+    from .kintone import _car_from_fixture
+    for cid, color, src in (("c4901", "Gray", "Manheim"), ("c4902", "White", "JL Freed"), ("c4904", "Blue", "JL Freed"),
+                            ("c4910", "Black", "ADESA"), ("c4914", "Silver", "JL Freed")):
+        k.update_car(cid, {"color": color, "source": src})
+    for n, model, color, src, bought, loc in (
+            ("4915", "Silverado 1500 LT", "Blue", "JL Freed", "2026-12-08", "Overflow lot"),
+            ("4916", "Colorado Z71", "Red", "JL Freed", "2026-12-08", "Glenside lot"),
+            ("4917", "Silverado 1500 RST", "Blue", "Manheim", "2026-11-24", "Glenside lot")):
+        k.cars.append(_car_from_fixture({
+            "id": f"c{n}", "stock": n, "vin": f"1GCUYDED0LZ0{n}", "year": "2020", "make": "Chevrolet", "model": model,
+            "color": color, "source": src, "purchase_date": bought, "target_sale": "2026-12-18", "status": "IN STOCK",
+            "current_location": loc, "location_type": "Lot",
+            "steps": [{"id": f"s{n}_0", "type": "Detail", "owner": "Dee Detail", "status": "Scheduled", "due": "2026-12-16"}]}))
+    snap = k.snapshot()
+    j.brain.find_cars = lambda q, cars, today: [
+        {"stock": "4904", "why": "Blue Malibu from JL Freed, the only blue car at Keystone Collision"},
+        {"stock": "4915", "why": "Blue car at the Overflow lot, but it's a truck"}]
+    for name, q, fname in (("Joey", "blue Chevy truck I bought at JL Freed last Tuesday", "search-plain-language"),
+                           ("Joey", "the blue chevy thats at the body shop for the dent", "search-ai-guess")):
+        c = todo.code(cfg, name, db)
+        html = search.render(j, snap, snap.person(name), q, f"/t/{c}/search", f"/t/{c}", me=c)
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
+    for name, q, fname in (("Joey", "body", "search-manager"), ("Dan Driver", "accord", "search-driver"),
+                           ("Joey", "", "search-empty")):
+        c = todo.code(cfg, name, db)
+        html = search.render(j, snap, snap.person(name), q, f"/t/{c}/search", f"/t/{c}", me=c)
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
+    # team notes and asks (Marc, Dec 11)
+    snap = k.snapshot()
+    car = snap.car("c4901")
+    base = carpage.path(cfg, car)
+    f = out / "team-asks-car-page.html"
+    f.write_text(finish(carpage.render(j, snap, car, base, snap.person("Marc Rubino"), "code")))
+    files.append(f)
+    for name, fname in (("Joey", "team-asks-joey-page"), ("Dee Detail", "team-asks-dee-page"),
+                        ("Marc Rubino", "team-asks-marc-page")):
+        html = todo.render(j, snap, snap.person(name), f"/t/{todo.code(cfg, name, db)}")
+        if name == "Marc Rubino":
+            html = html.replace("<details class=card><summary>Ask someone", "<details class=card open><summary>Ask someone")
+            html = html.replace("<details class=card><summary>Waiting on", "<details class=card open><summary>Waiting on")
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
+    f = out / "team-asks-board.html"
+    f.write_text(finish(board.render(j, snap)))
+    files.append(f)
+    f = out / "recon-board-manager.html"
+    f.write_text(finish(board.render(j, snap, me=todo.code(cfg, "Joey", db))))
+    files.append(f)
+    # someone is out (Marc, Dec 11): Joey on vacation, Dee covers; Marc off next week, Ben covers
+    from datetime import date
+    from . import cover
+    snap = k.snapshot()
+    ben = snap.person("Ben Catanese")
+    cover.set_cover(j, snap, ben, "Joey", "Dee Detail", date(2026, 12, 14), date(2026, 12, 18), False,
+                    "Vacation. Call his cell only for emergencies.")
+    cover.set_cover(j, snap, ben, "Marc Rubino", "Ben Catanese", date(2026, 12, 21), date(2026, 12, 23), False)
+    snap = k.snapshot()
+    bc = f"/t/{todo.code(cfg, 'Ben Catanese', db)}"
+    for fname, html in (
+            ("cover-page", cover.render(j, snap, ben, bc, "Dee Detail is covering for Joey Mon 12/14 through Fri 12/18.")),
+            ("covering-dee-page", todo.render(j, snap, snap.person("Dee Detail"),
+                                              f"/t/{todo.code(cfg, 'Dee Detail', db)}")),
+            ("recon-board-covering", board.render(j, snap, me=todo.code(cfg, "Ben Catanese", db)))):
+        html = re.sub(r"/t/\w+/photo/(\d+)", lambda m: pics[int(m.group(1))], html)
         f = out / f"{fname}.html"
         f.write_text(finish(html))
         files.append(f)

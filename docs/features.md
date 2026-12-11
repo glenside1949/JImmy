@@ -1,0 +1,135 @@
+# Jimmy: Features and Roadmap
+
+*As of December 11, 2026*
+
+Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, departments and drivers by text and email, keeps Kintone up to date, and gives everyone a simple daily to-do page. He never approves a bill, prices or sells a car, stops a purchase or picks a vendor on his own.
+
+---
+
+## Part 1: What's built
+
+### Safety first
+- **Test mode is on until we say go.** Every text and email goes only to Marc, labeled with who it was meant for. Marc can reply as that person to try it out.
+- **Pilot list.** When test mode is off, Jimmy only texts the people on an approved list.
+- **Runaway stop.** If one run tries to send too many messages, Jimmy pauses all texting and alerts Marc. Marc texts RESUME to restart.
+- **Texting hours.** 8 AM to 5 PM Mon to Wed, 6 PM Thu, 3 PM Fri. No weekends. Anything outside those hours waits.
+- **STOP, START and HELP** work as the law requires. Anyone who opts out of texts gets email instead.
+
+### Every hour, Jimmy checks every car
+- Reads each car and its recon steps from Kintone.
+- Fills in the fields people use (current location, next stop, estimated ready date, total recon cost and so on).
+- Sends only what's needed: check-ins before a due date, a nudge, a call to the manager on the due date, firmer reminders when late, and Ben when a car is 5 days late.
+- **One text per vendor per run.** If a vendor has three cars to talk about, they get one message, not three.
+
+### Estimate first, then work
+- When a car reaches a vendor, Jimmy asks for an **estimate and before photos**. No work starts until it's approved.
+- Detail, Parts and Transport skip the estimate.
+- Any change or extra work on an approved estimate needs approval before it's done.
+
+### Approval by text (or one tap)
+- The step's manager approves up to **$1,000**. Above that, it goes to Ben, with Marc as backup.
+- Ben also gets it if the estimate is more than 10% over the vendor's normal price, the car's total recon passes $2,500, or the vendor is flagged.
+- People reply with short codes like **Y12** (yes), **N12** (no), **CALL12** or **Q12** (get a second quote), or approve on their page.
+- If nobody answers, Jimmy nudges after 2 business hours, then moves it up the line.
+- Only replies from the approver's own phone count.
+
+### Second quotes over $1,000
+- Jimmy sends the photos to another vendor who does that kind of work.
+- After 1 business day, Ben gets both quotes side by side and picks one.
+- If Ben picks the other vendor, the first is told not to start and a driver move is set up.
+
+### Photos close the job, and the pay clock
+- When a vendor says "done," Jimmy asks for **completed photos**.
+- When the approved estimate, before photos and completed photos are all in, Jimmy stamps the step **Ready to Pay** and sets **Pay By** 15 days later (NET15).
+- Jimmy no longer chases vendors for invoices.
+
+### Jimmy reads replies and photos
+- Claude (the AI) reads every text and email reply and understands things like "done," "need two more days because of parts," "picked it up," or a new contact number.
+- Anything unclear goes to a person instead of being guessed.
+- Photos and files are sorted (estimate, invoice or car photo), matched to the right car, and saved safely. The step in Kintone shows the photo counts and a private link.
+
+### Few texts, one to-do page each
+- Every team member and vendor has a **personal to-do page** at a permanent link they can bookmark.
+- Items include estimates to approve (with photos), parts to order, detail jobs due, driver moves, and photos to upload. **Tap an item and it disappears.**
+- **One morning text** with the link, plus a later one only if something new comes up. Drivers get 8, 11 and 2.
+- **Approval rounds** at 10 AM, 1 PM and end of day: one text listing every estimate waiting. Reply "12Y 13N" or tap on the page.
+- **One-off texts only when something is off track,** like a late vendor, work started without approval, or a car missing at auction.
+- **No more than 5 texts a person a day.** Each person's times and limits can be changed in the Jimmy Lists sheet.
+- Nobody needs a Kintone login. Only Jimmy writes to Kintone, so we keep seats to a minimum.
+
+### Departments and drivers
+- **Parts (Joey):** a morning list of cars needing parts ordered, on order, or late. Joey orders without approval.
+- **Detail:** a list of cars ready to start, coming next, due and late.
+- **Drivers:** pickup when a car is done at an off-site vendor, drop-off at the next one, and Thursday's auction run. Vendors who work on-site need no move.
+
+### Target Run Date and off-track cars
+- A person enters each car's **Target Run Date** (the Friday sale it's aimed at) at check-in.
+- The car must be done by **6 PM the night before**. Jimmy plans every step backward from that.
+- A car is flagged **off track** if a step runs late, the projected ready date misses the cutoff, or no run date was entered. Its manager gets one text.
+- Jimmy never sets or moves the date himself. If a car misses its sale, he counts a "Friday Slip" and suggests the next sale it can make.
+- **Recon board:** one page listing every off-track car.
+
+### Car locations and the map
+- When a driver or vendor taps Picked up, Delivered or Done, their phone shares its GPS location with the tap.
+- **Only a driver's tap can move a car,** and only if they're actually at the pickup or drop-off spot. A manager updating a car from the office never moves it.
+- **Inventory map** of the Manheim area: every lot, vendor and the auction as a pin with its car count. Tap a pin to see its cars. Filter by off track, status and so on.
+
+### Each car's Jimmy page
+- Every car has its own page with its steps, vendors, photos, dates, location and full history. Kintone links to it.
+- We keep Kintone lean. Only the fields people act on go there. Everything else lives on the car page.
+- **Managers can** move steps earlier or later and change a step's vendor. The old vendor is told to stop, the new one is told the car is theirs, and a driver move is set up if needed.
+- **Vendor suggestions:** for a step with no vendor, Jimmy ranks the best vendors (speed, workload, on-time record) and the manager confirms with one tap.
+- **Mic button** on every text box for speech-to-text.
+
+### Jimmy Lists (Google Sheet)
+- Vendors, Team, Price Book, Locations, Step Templates, Settings and Goals live in one Google Sheet instead of extra Kintone apps.
+- Jimmy checks every change. Bad rows are skipped and Marc gets a text about them.
+- Jimmy writes back contact fixes and keeps a **Vendor Stats** tab up to date.
+
+### Everything logged and backed up
+- **Every** message, field change, date change, location change, move and decision is saved with who did it and when. The log can't be edited or deleted.
+- **Nightly backup** of everything to Backblaze, a separate offsite copy.
+- **Reporting tables** updated every hour, so we can answer questions later without digging through Kintone.
+- If Jimmy misses a run or something fails, Marc gets a text.
+
+### Built, in the combined update waiting to be merged
+- **"Since 1949!" footer** on every page.
+- **Last stop is always Manheim Auto Auction.** Each car page shows its auction drive date.
+- **Thursday auction list:** a printable page, plus texts with the link to drivers, managers and owners at noon (preview) and 5 PM (final).
+- **Find a car search** on the recon board and team pages. Search by stock number, last 6 of the VIN, year, make, model, vendor or location.
+  - **Managers and owners** can edit the Target Run Date, where the car is, and each step's due date and notes. Every edit is logged with their name.
+  - **Other staff** can view only (where it is and what step it's on, no prices).
+  - **Vendors** don't get search and see only their own cars.
+- **Automatic Prioritization.** Every person's page is sorted by what it costs Glenside if each item waits ($27 a day per car; a missed Friday sale is a week, about $189). Each item shows a short "why" and the page opens with "Do this next." People and roles page lets managers set each role's watch-fors.
+- **Plain-English search.** "Blue Chevy truck I bought at JL Freed last Tuesday" works; if nothing matches, AI suggests the closest cars.
+- **Team notes and @asks on car pages.** Tag a teammate with a request and a due date; it sits at #1 on their page with its dollar score, the answer posts back on the car, and one text goes out only if it's overdue.
+- **Who's covering.** Hand someone's role and tasks to another person for a few days (vacation, sick day) or for good.
+- **Vendor scorecard.** Spend, turnaround vs target, cars held, holding cost, a score and advice for each vendor type.
+
+---
+
+## Part 2: What we're working on next
+
+### In progress now
+1. **V2: Money and title (target Jan 15).** A mockup is ready. It tracks each car's title, sends it to NextGear if the car is floored, collects payment once it's sold, and confirms NextGear is paid off. Marc's answers so far: the Title Clerk follows up on titles and gets them to the sale or NextGear; a weekly NextGear audit (Grok bot) catches cars not paid off from the sale; cash cars get no default payment due date.
+   - **New for V2: paying for cash cars.** If a car was bought with cash (not floored) and wasn't paid for at purchase, Jimmy tracks when the payment is due and gives the payment task to a person. It shows on that person's to-do page, and Jimmy flags it if the due date gets close or is missed.
+
+### Setup to go live
+2. **Keys in Render:** Twilio (texting) and Anthropic (Claude) keys.
+3. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
+4. **jimmy.glensideauto.com:** the web person adds the DNS record that points it to Render.
+5. **Kintone fields:** add Jimmy's fields to the Inventory app.
+6. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
+
+### Later builds
+7. **Bill.com matching.** Jimmy reads vendor bills in Bill.com, matches each one to the car and approved estimate, flags anything over the estimate, missing photos or duplicates, and marks bills clear to pay. People still approve and pay in Bill.com.
+8. **Pre-approval at price-book rates** (needs owner sign-off).
+9. **Check-in and final check inspections.**
+10. **Goals and the Monday partner scorecard.**
+11. **V2: purchase and sale verification** (target Jan 15).
+
+### Timeline
+- **Now to Dec 18:** finish the build with all texts going only to Marc.
+- **Week of Dec 21:** pilot with a few vendors and staff.
+- **Jan 4:** all vendors.
+- **Jan 15:** V2.

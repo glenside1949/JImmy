@@ -28,13 +28,13 @@ from . import approvals as A
 from . import photos as P
 from . import transport
 from .models import AT_VENDOR, DONE, EST_APPROVED, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
-from .util import AVATAR, SPEECH_JS, fmt_date
+from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
 
 # held team notices that the page already shows as tasks
-COVERED_KINDS = {"morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
+COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
 
 
 # ---- links -------------------------------------------------------------------
@@ -88,6 +88,13 @@ class Task:
     photos: list[dict] = field(default_factory=list)
     files: list[tuple[str, str]] = field(default_factory=list)  # (label, url)
     urgent: bool = False
+    for_name: str = ""  # set when it is someone else's item, shown to the person covering for them
+    # automatic prioritization (jimmy/priority.py): set by priority.rank
+    score: float = 0.0  # dollars it costs if this waits
+    why: str = ""
+    rank: int = 0
+    minutes: int = 0
+    when: str = ""  # the why line without dollars, for vendors
 
 
 def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
@@ -95,7 +102,22 @@ def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
 
 
 def tasks_for(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
-    return vendor_tasks(j, snap, p) if p.kind == "vendor" else team_tasks(j, snap, p)
+    if p.kind == "vendor":
+        return vendor_tasks(j, snap, p)
+    out = team_tasks(j, snap, p)
+    from . import cover
+    have = {t.id for t in out}
+    for name in cover.covering(j, p.name):  # someone out: their items, labeled
+        other = snap.person(name)
+        if other is None:
+            continue
+        for t in team_tasks(j, snap, other):
+            if t.id in have:
+                continue
+            have.add(t.id)
+            t.group, t.for_name = f"Covering for {name}", name
+            out.append(t)
+    return out
 
 
 def _run(car: Any, s: Any = None) -> str:
@@ -114,8 +136,19 @@ def _m(x: Any) -> str:
 def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     today = j.today()
     out: list[Task] = []
+    # asks from teammates: always first on the page (Marc, Dec 11)
+    from . import teamasks
+    for a in sorted(teamasks.asks(j, to=p.name, status="open"), key=lambda a: (a["due"] or "", a["id"])):
+        car = snap.car(a["car_id"]) if a["car_id"] else None
+        due = a["due_date"]
+        when = (f"Due {fmt_date(due)}" + (f" ({(today - due).days}d overdue)" if due < today else
+                                          " (today)" if due == today else "")) if due else ""
+        out.append(Task(f"ask:{a['id']}", teamasks.GROUP, f"{a['from_person']} needs you",
+                        "\n".join(filter(None, [a["text"], (car.label if car else ""), when])),
+                        [("answer", "Send answer"), ("done", "Done")], form="answer",
+                        urgent=bool(due and due <= today)))
     # estimates to approve
-    for root, g in A._groups(A.pending_for(j, p.name)).items():
+    for root, g in A._groups(A.pending_for(j, p.name, covered=False)).items():
         found = snap.step(g[0]["step_id"])
         if not found:
             continue
@@ -300,6 +333,10 @@ def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
         return found[0] if found else None
     if kind == "off":
         return snap.car(ref)
+    if kind == "ask":
+        from . import teamasks
+        a = next(iter(teamasks.asks(j, ids=[int(ref)])), None) if ref.isdigit() else None
+        return snap.car(a["car_id"]) if a and a["car_id"] else None
     return _car_for(j, snap, t.id)
 
 
@@ -336,11 +373,31 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     verdict = _record_gps(j, snap, p, tid, action, form)
     if verdict:
         return verdict  # a move whose GPS doesn't match: not applied, flagged for review
+    from . import cover
+    names = {p.name} | set(cover.covering(j, p.name)) if p.kind == "team" else {p.name}
     if action == "seen":
         if kind == "note":
             j.db.release([int(ref)])
-        j.db.mark_sent(f"seen:{p.name}:{tid}:{j.today()}")
+        who = form.get("for") if form.get("for") in names else p.name
+        j.db.mark_sent(f"seen:{who}:{tid}:{j.today()}")
+        if who != p.name:
+            j.db.log("covered_task_cleared", person=p.name, for_person=who, task=tid)
         return "Cleared."
+    if kind in ("ask", "newask") and p.kind == "team":
+        from . import teamasks
+        if kind == "ask":
+            return teamasks.answer(j, snap, p, int(ref) if ref.isdigit() else 0, form.get("answer", ""),
+                                   done=action == "done")
+        to = snap.person(form.get("to", ""))
+        if to is None or to.kind != "team":
+            return "Pick who you need."
+        car = None
+        stock = (form.get("stock") or "").strip().lstrip("#")
+        if stock:
+            car = next((c for c in snap.cars if c.stock == stock), None)
+            if car is None:
+                return f"No car with stock {stock}. Nothing sent."
+        return teamasks.post(j, snap, p, car, form.get("body", ""), form.get("due", ""), to=[to])
     if kind == "appr":
         out = A.handle_decision(j, snap, p, f"{action}{ref}")
         return " ".join(out or ["Nothing waiting."])
@@ -360,7 +417,7 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
         return "That job isn't open any more."
     car, s = found
     mine = s.vendor == p.name if p.kind == "vendor" else (
-        s.owner == p.name or j.cfg.departments.get(s.type) == p.name)
+        s.owner in names or j.cfg.departments.get(s.type) in names)
     if not mine:
         return "That job isn't on your list."
     today = j.today()
@@ -502,6 +559,8 @@ document.querySelectorAll('form[data-gps]').forEach(function(f){
 
 
 # ---- page -----------------------------------------------------------------------------
+from .teamasks import CSS as TEAMASK_CSS, GROUP as ASK_GROUP  # noqa: E402
+
 CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}
 header{background:#14365d;color:#fff;padding:14px 16px}header h1{font-size:19px;margin:0}
 header p{margin:4px 0 0;font-size:13px;opacity:.85}main{padding:10px;max-width:640px;margin:auto}
@@ -514,19 +573,29 @@ button.go{background:#14365d;color:#fff}input,select{font-size:15px;padding:7px;
 .empty{text-align:center;color:#666;padding:40px 0}
 summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointer}
 .counts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 4px}.counts span{background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;white-space:nowrap}
-.counts .u{background:#fdecea;color:#c62828}"""
+.counts .u{background:#fdecea;color:#c62828}
+.tag{font-size:12px;color:#666;margin-bottom:2px}.tag b{color:#14365d;font-size:13px}
+.why{font-size:13px;font-weight:600;color:#1b5e20;background:#e8f5e9;border-radius:6px;padding:3px 7px;margin:5px 0 2px;display:inline-block}
+.why.z{color:#666;background:#eee;font-weight:400}.how{font-size:12px;color:#666;margin:0 4px 6px}"""
 
 
 def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") -> str:
     """base is the page's own path, /t/<code>."""
-    tasks = tasks_for(j, snap, p)
+    from . import priority
+    tasks = priority.rank(j, snap, tasks_for(j, snap, p), p)  # most money first (automatic prioritization)
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
-            f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}</style></head><body>"
+            f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}{TEAMASK_CSS}</style></head><body>"
             f"<header>{AVATAR}<h1>{escape(p.name)}: today's list</h1><p>Glenside Auto Sales · {fmt_date(j.today())} · "
             f"{len(tasks)} item{'s' if len(tasks) != 1 else ''}</p></header><main>"]
+    if p.kind == "team":  # find any car (vendors only ever see their own cars)
+        from . import search
+        html.append(f"<style>{search.BOX_CSS}</style>" + search.box(f"{base}/search"))
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")
+    if p.kind == "team":
+        from . import cover
+        html.append(cover.banner(j, p))
     nu = sum(1 for t in tasks if t.urgent)
     if tasks:
         html.append("<div class=counts>" + (f"<span class=u>{nu} need attention</span>" if nu else "")
@@ -534,16 +603,36 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                               __import__('collections').Counter(t.group for t in tasks).items()) + "</div>")
     if not tasks:
         html.append("<p class=empty>All done. Nothing on your list right now.</p>")
+    html.append(f"<style>{priority.NEXT_CSS}</style>" + priority.next_html(j, p, tasks))
+    if p.kind == "team":  # their role profile (People page)
+        from . import people
+        ft = people.focus_text(j, p)
+        html.append(f"<p class=how>Your role: <b>{escape(people.profile(j, p)['title'])}</b>"
+                    + (f". You watch for {escape(ft)}, so those move up your list." if ft else ".") + "</p>")  # "Do this next" for their role
     if any(t.id.startswith("job:") for t in tasks):
         html.append("<p class=flash style='background:#fff4e5'>Tap <b>Picked up</b> or <b>Delivered</b> only when "
                     "you're at the car. Your phone's location is checked against the pickup or drop-off spot.</p>")
-    groups: dict[str, list[Task]] = {}
-    for t in sorted(tasks, key=lambda t: (not t.actions, not t.urgent)):
-        groups.setdefault(t.group, []).append(t)
+    # one list in Jimmy's order: what costs the most if it waits, per minute of your time, comes first
+    # (items with nothing to tap stay at the bottom)
+    from .priority import minutes_text
+    groups = {"Do these in order, top first": [t for t in tasks if t.actions], "For your info": [t for t in tasks if not t.actions]}
     for g, ts in groups.items():
+        if not ts:
+            continue
         html.append(f"<h2>{escape(g)} ({len(ts)})</h2>")
+        if g == "Do these in order, top first":
+            html.append("<p class=how><b>Your most important task is always #1 at the top.</b> Jimmy re-sorts this "
+                        "list every time you open it" + (" by what it costs us if it waits (every day a car sits is "
+                        f"{_m(priority.day_cost(j.cfg))}, a missed sale is a week) for the time it takes you." if p.kind == "team"
+                        else " by what Glenside needs first.") + "</p>")
         for t in ts:
-            html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=t>{escape(t.title)}</div>")
+            html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=tag>"
+                        f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
+                        f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
+                        f"<div class=t>{escape(t.title)}</div>")
+            why = t.why if p.kind == "team" else t.when  # vendors never see Glenside's dollars
+            if why:
+                html.append(f"<div class='why{' z' if not t.score else ''}'>{escape(why)}</div>")
             if t.detail:
                 html.append(f"<div class=d>{escape(t.detail)}</div>")
             if t.photos:
@@ -563,9 +652,13 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                 gps = any(a in GPS_ACTIONS for a, _ in t.actions) and t.id.split(":")[0] in ("job", "step")
                 html.append(f"<form method=post action='{base}/act' enctype='multipart/form-data'"
                             f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"
+                            + (f"<input type=hidden name=for value='{escape(t.for_name)}'>" if t.for_name else "")
                             + ("<input type=hidden name=lat><input type=hidden name=lng><input type=hidden name=acc>"
                                if gps else ""))
-                if t.form:
+                if t.form == "answer":
+                    html.append("<textarea name=answer placeholder='Your answer (goes back to them"
+                                + (" and on the car" if car is not None else "") + ")'></textarea>")
+                elif t.form:
                     label = {"estimate": "Send estimate", "done": "Done or new date", "photos": "Add photos",
                              "order": "Mark ordered"}[t.form]
                     html.append(f"<details{' open' if len(tasks) <= 3 else ''}><summary>{label}</summary>")
@@ -589,17 +682,27 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                 for i, (a, label) in enumerate(t.actions):
                     html.append(f"<button name=action value='{escape(a)}' class='{'go' if i == 0 else ''}'>{escape(label)}"
                                 f"</button>")
-                if t.form:
+                if t.form and t.form != "answer":
                     html.append("</details>")
                 html.append("</form>")
             html.append("</div>")
-    if p.kind == "team" and (p.role.lower() in ("owner", "manager")):
-        from . import board
+    if p.kind == "team":  # asks between teammates (vendors never see these)
+        from . import teamasks
+        html.append(teamasks.waiting_html(j, snap, p) + teamasks.ask_form(j, snap, p, base))
+    from . import assign
+    if assign.can_manage(j, p):
         offn = sum(1 for c in snap.cars if c.off_track == "Yes" and c.status != SOLD)
-        html.append(f"<p style='text-align:center'><a href='{escape(board.link(j))}'>Recon board: {offn} car"
+        html.append(f"<p style='text-align:center'><a href='{base}/board'>Recon board: {offn} car"
                     f"{'s' if offn != 1 else ''} off track</a></p>")
+        from . import cover
+        nout = len(cover.active(j))
+        html.append(f"<p style='text-align:center'><a href='{base}/cover'>Who's covering"
+                    f"{f': {nout} out today' if nout else ''}</a> (sick day, vacation, new role)</p>")
+    if p.kind == "team":
+        html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
+                    f"{fmt_date(j.friday_for(j.today()))}</a></p>")
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
-                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + GPS_JS + SPEECH_JS + "</body></html>")
+                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + "</body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))
     return "".join(html)
 
