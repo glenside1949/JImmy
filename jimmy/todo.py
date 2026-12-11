@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 # held team notices that the page already shows as tasks
-COVERED_KINDS = {"morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
+COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
 
 
 # ---- links -------------------------------------------------------------------
@@ -114,6 +114,17 @@ def _m(x: Any) -> str:
 def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     today = j.today()
     out: list[Task] = []
+    # asks from teammates: always first on the page (Marc, Dec 11)
+    from . import teamasks
+    for a in sorted(teamasks.asks(j, to=p.name, status="open"), key=lambda a: (a["due"] or "", a["id"])):
+        car = snap.car(a["car_id"]) if a["car_id"] else None
+        due = a["due_date"]
+        when = (f"Due {fmt_date(due)}" + (f" ({(today - due).days}d overdue)" if due < today else
+                                          " (today)" if due == today else "")) if due else ""
+        out.append(Task(f"ask:{a['id']}", teamasks.GROUP, f"{a['from_person']} needs you",
+                        "\n".join(filter(None, [a["text"], (car.label if car else ""), when])),
+                        [("answer", "Send answer"), ("done", "Done")], form="answer",
+                        urgent=bool(due and due <= today)))
     # estimates to approve
     for root, g in A._groups(A.pending_for(j, p.name)).items():
         found = snap.step(g[0]["step_id"])
@@ -300,6 +311,10 @@ def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
         return found[0] if found else None
     if kind == "off":
         return snap.car(ref)
+    if kind == "ask":
+        from . import teamasks
+        a = next(iter(teamasks.asks(j, ids=[int(ref)])), None) if ref.isdigit() else None
+        return snap.car(a["car_id"]) if a and a["car_id"] else None
     return _car_for(j, snap, t.id)
 
 
@@ -341,6 +356,21 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
             j.db.release([int(ref)])
         j.db.mark_sent(f"seen:{p.name}:{tid}:{j.today()}")
         return "Cleared."
+    if kind in ("ask", "newask") and p.kind == "team":
+        from . import teamasks
+        if kind == "ask":
+            return teamasks.answer(j, snap, p, int(ref) if ref.isdigit() else 0, form.get("answer", ""),
+                                   done=action == "done")
+        to = snap.person(form.get("to", ""))
+        if to is None or to.kind != "team":
+            return "Pick who you need."
+        car = None
+        stock = (form.get("stock") or "").strip().lstrip("#")
+        if stock:
+            car = next((c for c in snap.cars if c.stock == stock), None)
+            if car is None:
+                return f"No car with stock {stock}. Nothing sent."
+        return teamasks.post(j, snap, p, car, form.get("body", ""), form.get("due", ""), to=[to])
     if kind == "appr":
         out = A.handle_decision(j, snap, p, f"{action}{ref}")
         return " ".join(out or ["Nothing waiting."])
@@ -502,6 +532,8 @@ document.querySelectorAll('form[data-gps]').forEach(function(f){
 
 
 # ---- page -----------------------------------------------------------------------------
+from .teamasks import CSS as TEAMASK_CSS, GROUP as ASK_GROUP  # noqa: E402
+
 CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}
 header{background:#14365d;color:#fff;padding:14px 16px}header h1{font-size:19px;margin:0}
 header p{margin:4px 0 0;font-size:13px;opacity:.85}main{padding:10px;max-width:640px;margin:auto}
@@ -522,7 +554,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     tasks = tasks_for(j, snap, p)
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
-            f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}</style></head><body>"
+            f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}{TEAMASK_CSS}</style></head><body>"
             f"<header>{AVATAR}<h1>{escape(p.name)}: today's list</h1><p>Glenside Auto Sales · {fmt_date(j.today())} · "
             f"{len(tasks)} item{'s' if len(tasks) != 1 else ''}</p></header><main>"]
     if p.kind == "team":  # find any car (vendors only ever see their own cars)
@@ -541,7 +573,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         html.append("<p class=flash style='background:#fff4e5'>Tap <b>Picked up</b> or <b>Delivered</b> only when "
                     "you're at the car. Your phone's location is checked against the pickup or drop-off spot.</p>")
     groups: dict[str, list[Task]] = {}
-    for t in sorted(tasks, key=lambda t: (not t.actions, not t.urgent)):
+    for t in sorted(tasks, key=lambda t: (t.group != ASK_GROUP, not t.actions, not t.urgent)):
         groups.setdefault(t.group, []).append(t)
     for g, ts in groups.items():
         html.append(f"<h2>{escape(g)} ({len(ts)})</h2>")
@@ -568,7 +600,10 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                             f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"
                             + ("<input type=hidden name=lat><input type=hidden name=lng><input type=hidden name=acc>"
                                if gps else ""))
-                if t.form:
+                if t.form == "answer":
+                    html.append("<textarea name=answer placeholder='Your answer (goes back to them"
+                                + (" and on the car" if car is not None else "") + ")'></textarea>")
+                elif t.form:
                     label = {"estimate": "Send estimate", "done": "Done or new date", "photos": "Add photos",
                              "order": "Mark ordered"}[t.form]
                     html.append(f"<details{' open' if len(tasks) <= 3 else ''}><summary>{label}</summary>")
@@ -592,10 +627,13 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                 for i, (a, label) in enumerate(t.actions):
                     html.append(f"<button name=action value='{escape(a)}' class='{'go' if i == 0 else ''}'>{escape(label)}"
                                 f"</button>")
-                if t.form:
+                if t.form and t.form != "answer":
                     html.append("</details>")
                 html.append("</form>")
             html.append("</div>")
+    if p.kind == "team":  # asks between teammates (vendors never see these)
+        from . import teamasks
+        html.append(teamasks.waiting_html(j, snap, p) + teamasks.ask_form(j, snap, p, base))
     if p.kind == "team" and (p.role.lower() in ("owner", "manager")):
         from . import board
         offn = sum(1 for c in snap.cars if c.off_track == "Yes" and c.status != SOLD)

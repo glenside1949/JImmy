@@ -47,6 +47,18 @@ Plain language works too: "blue Chevy truck I bought at JL Freed last Tuesday". 
 
 Every edit is a `field_change` event with the person's name, old and new value and the time, and shows in the car's history. Every search is logged too (`car_search`). The Target Run Date is written straight to Kintone, never to Jimmy's lean copy.
 
+## Team notes and asks
+
+Every car page has a **Team notes** thread (`jimmy/teamasks.py`). Any team member who opened the car from their own Jimmy list can post; vendors never see it.
+
+- **@name makes it an ask.** "@Joey is the tint film in stock?" with a due date (blank = next business day) goes to the top of Joey's daily page under **Someone needs you**. Tap a name button under the box to add it; first names work, or the full name with no spaces when two people share one. Several @names = one ask each.
+- **Answers come back.** Joey types an answer (or taps Done) on his page or on the car page. It posts on the car's thread and lands on the asker's page as an update.
+- **Asks not about a car** go from the "Ask someone on the team" box at the bottom of your own page. A stock number there puts it on that car. Your open asks show under "Waiting on others".
+- **Overdue:** an ask still open after its due date gets one text to the person. It counts toward their daily text limit (over the limit it waits for the next list text), and it shows under "Team asks overdue" on the recon board until answered.
+- New asks and answers don't text anyone on their own: they ride on the person's normal list texts.
+
+Everything is logged (`comment_posted`, `team_ask_created`, `team_ask_answered`, `team_ask_overdue_text`). Notes live in Jimmy's database (`comments`, `team_asks`), not Kintone. Mock screenshots: `screenshots/team-asks/`.
+
 ## Running locally
 
 ```

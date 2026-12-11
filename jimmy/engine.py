@@ -189,6 +189,8 @@ class Jimmy:
                     self.db.log("auction_list_failed", error=repr(e))
                 self.morning_lists(snap)
                 self.no_response(snap)
+                from . import teamasks
+                teamasks.overdue_texts(self, snap)
                 TT.flush(self, snap)
             if hasattr(self.k, "write_vendor_stats"):
                 self.k.write_vendor_stats(snap, self.today(), self.now())

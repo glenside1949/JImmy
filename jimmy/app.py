@@ -178,8 +178,16 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     action = form.get("action", "")
     jimmy.db.log("page_action", person=p.name, page="car", car_id=car.id, step_id=s.id if s else None,
                  action=action, fields={k: v for k, v in form.items() if k != "me"})
-    from . import search
-    if action == "edit_car":
+    from . import search, teamasks
+    if action == "comment":
+        msg = teamasks.post(jimmy, snap, p, car, form.get("body", ""), form.get("due", ""))
+    elif action == "answer_ask":
+        try:
+            ask_id = int(form.get("ask", ""))
+        except ValueError:
+            ask_id = 0
+        msg = teamasks.answer(jimmy, snap, p, ask_id, form.get("answer", ""), done=form.get("done") == "1")
+    elif action == "edit_car":
         msg = search.edit_car(jimmy, snap, p, car, form)
     elif s is None:
         msg = "That step isn't on this car any more."
@@ -195,7 +203,8 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
         msg = search.edit_step(jimmy, snap, p, car, s, form)
     else:
         msg = "Unknown action."
-    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}", status_code=303)
+    anchor = "#notes" if action in ("comment", "answer_ask") else ""
+    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}{anchor}", status_code=303)
 
 
 @app.get("/car/{c}/{vin}/photo/{photo_id}")
