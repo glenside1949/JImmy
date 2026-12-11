@@ -192,6 +192,18 @@ def build(out_dir: str) -> list[pathlib.Path]:
         f = out / f"{fname}.html"
         f.write_text(finish(html))
         files.append(f)
+    # find any car (Marc, Dec 11): manager results, driver (view only) results, manager board
+    from . import search
+    for name, q, fname in (("Joey", "body", "search-manager"), ("Dan Driver", "accord", "search-driver"),
+                           ("Joey", "", "search-empty")):
+        c = todo.code(cfg, name, db)
+        html = search.render(j, snap, snap.person(name), q, f"/t/{c}/search", f"/t/{c}", me=c)
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
+    f = out / "recon-board-manager.html"
+    f.write_text(finish(board.render(j, snap, me=todo.code(cfg, "Joey", db))))
+    files.append(f)
     return files
 
 

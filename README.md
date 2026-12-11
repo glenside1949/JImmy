@@ -34,6 +34,17 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He works by text an
 - **Nightly backup** (`python -m jimmy.cli backup`): all Kintone apps, new events, messages and moves as gzip JSON, to Backblaze B2 (turn on 90-day Object Lock on the bucket).
 - **Health**: `/health` alerts Marc if no hourly run finished in 90 minutes during texting hours; a failed run texts Marc.
 
+## Find any car
+
+A search box sits on the recon board and on every team member's daily page (`jimmy/search.py`). It finds a car by stock number, last 6 of the VIN, year, make, Model & Trim, vendor or location ("silverado 4471", "camry keystone", "overflow"); every word has to match. The box has the mic, and spoken numbers ("four four seven one") work.
+
+- **Managers and owners** (Team role Manager or Owner) get every car with a link to its car page, where "Edit this car" changes the Target Run Date and where the car is, and each open step's due date and notes. The board opened from their own list (`/t/<code>/board`) works the same way.
+- **Other staff** (drivers, detail, parts) see every car view only: where it is, the step it's on, the next stop and its auction run. No prices. They still check off only their own tasks.
+- **Vendors** have no search; they see only their own cars.
+- The shared recon board link searches like a manager, but its car pages open view only, because the link isn't one person.
+
+Every edit is a `field_change` event with the person's name, old and new value and the time, and shows in the car's history. Every search is logged too (`car_search`). The Target Run Date is written straight to Kintone, never to Jimmy's lean copy.
+
 ## Running locally
 
 ```

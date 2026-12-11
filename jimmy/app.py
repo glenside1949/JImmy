@@ -178,7 +178,10 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     action = form.get("action", "")
     jimmy.db.log("page_action", person=p.name, page="car", car_id=car.id, step_id=s.id if s else None,
                  action=action, fields={k: v for k, v in form.items() if k != "me"})
-    if s is None:
+    from . import search
+    if action == "edit_car":
+        msg = search.edit_car(jimmy, snap, p, car, form)
+    elif s is None:
         msg = "That step isn't on this car any more."
     elif action in ("up", "down"):
         msg = assign.move(jimmy, snap, p, car, s, action)
@@ -188,6 +191,8 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
             msg = assign.assign(jimmy, snap, p, car, s, form.get("vendor", ""), form.get("why", ""))
         finally:
             jimmy._in_reply_to = None
+    elif action == "edit_step":
+        msg = search.edit_step(jimmy, snap, p, car, s, form)
     else:
         msg = "Unknown action."
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}", status_code=303)
@@ -235,6 +240,31 @@ def my_page(c: str, msg: str = "") -> str:
     if name == board.BOARD:
         return board.render(jimmy, snap)
     return todo.render(jimmy, snap, snap.person(name), f"/t/{c}", msg)
+
+
+@app.get("/t/{c}/search", response_class=HTMLResponse)
+def car_search(c: str, q: str = "") -> str:
+    """Find any car. Team members only (vendors: 404). Managers and owners get
+    links to edit; other staff see where each car is and its step, view only."""
+    from . import search
+    snap, name = _who(c)
+    if name == board.BOARD:
+        return search.render(jimmy, snap, None, q, f"/t/{c}/search", f"/t/{c}")
+    p = snap.person(name)
+    if not search.can_search(p):
+        raise HTTPException(404)
+    return search.render(jimmy, snap, p, q, f"/t/{c}/search", f"/t/{c}", me=c)
+
+
+@app.get("/t/{c}/board", response_class=HTMLResponse)
+def my_board(c: str) -> str:
+    """The recon board opened from a manager's own list: its search box opens
+    car pages they can edit, with their name on every change."""
+    from . import search
+    snap, p = _me(c)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    return board.render(jimmy, snap, me=c)
 
 
 @app.get("/t/{c}/auction", response_class=HTMLResponse)

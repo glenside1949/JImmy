@@ -156,7 +156,13 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
     form = (f"<form method=post action='{base}/act' style='margin-top:8px'>"
             f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=step value='{escape(s.id)}'>")
     out = [form + "<button name=action value=up title='Move up'>▲ Earlier</button>"
-           "<button name=action value=down title='Move down'>▼ Later</button></form>"]
+           "<button name=action value=down title='Move down'>▼ Later</button></form>",
+           "<details><summary>Edit due date or notes</summary>"
+           + form.replace("style='margin-top:8px'>", "style='margin-top:4px'>")
+           + f"<label>Due</label><input type=date name=due value='{s.due.isoformat() if s.due else ''}'>"
+           f"<label>Notes</label><textarea name=notes rows=2 style='width:100%;box-sizing:border-box;font-size:15px'>"
+           f"{escape(s.notes or '')}</textarea>"
+           "<button class=go name=action value=edit_step>Save</button></form></details>"]
     if j.is_dept(s) and not any(assign.does(v, s.type) for v in snap.vendors):
         return "".join(out)  # in-house work (Parts, Detail): order only
     picks = assign.suggest(j, snap, s, limit=0)
@@ -182,6 +188,31 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
                f"<button class=go name=action value=assign>{'Reassign' if s.vendor else 'Assign'}</button>"
                "</form></details>")
     return "".join(out)
+
+
+def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
+    """Managers and owners who opened the car from their own Jimmy list (or
+    found it with the search box) can fix the Target Run Date and where the
+    car is. Every change is logged with their name."""
+    from . import search
+    if not search.can_edit(j, viewer):
+        return ""
+    names = [x["name"] for x in carmap.locations(j) if x.get("name")]
+    if j.cfg.auction_location not in names:
+        names.append(j.cfg.auction_location)
+    cur = car.current_location or ""
+    opts = "".join(f"<option{' selected' if n == cur else ''}>{escape(n)}</option>" for n in names)
+    if cur and cur not in names:
+        opts = f"<option selected>{escape(cur)}</option>" + opts
+    return (f"<details style='margin-top:10px'><summary>Edit this car</summary>"
+            f"<form method=post action='{base}/act'><input type=hidden name=me value='{escape(me)}'>"
+            f"<label>Target Run Date (a Friday)</label><input type=date name=target_sale "
+            f"value='{car.target_sale.isoformat() if car.target_sale else ''}'>"
+            f"<label>Where it is</label><select name=location>{opts}</select>"
+            "<input name=location_other placeholder='Somewhere else (type or say it)'>"
+            "<button class=go name=action value=edit_car>Save</button>"
+            f"<div class=d style='font-size:12px'>Saved with your name ({escape(viewer.name)}) and the time, "
+            "in the history below.</div></form></details>")
 
 
 CSS = TODO_CSS + """
@@ -229,7 +260,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     total = sum((s.approved_estimate or 0) for s in car.steps)
     if total:
         h.append(f"<b>Approved recon</b><span>{_m(total)}</span>")
-    h.append("</div></div>")
+    h.append("</div>")
+    h.append(edit_box(j, car, base, viewer, me))
+    h.append("</div>")
 
     # ---- location
     pos = position(j, car)
@@ -311,7 +344,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                  + controls(j, snap, car, s, base, viewer, me) + "</div>")
     if car.steps and viewer is None:
         h.append("<p style='font-size:12px;color:#777;margin:4px'>Managers: open this car from your Jimmy list "
-                 "to change a vendor or the step order.</p>")
+                 "(or find it with the search box there) to edit it, change a vendor or the step order.</p>")
 
     # ---- last stop: every car ends at the auction (Marc, Dec 10)
     from .transport import last_stop
