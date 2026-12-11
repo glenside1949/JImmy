@@ -54,6 +54,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header>{AVATAR}<h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
+            f"<a style='color:#fff' href='{escape(base)}/vendors'>vendor scorecard</a> · "
             f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a> · "
             f"<a style='color:#fff' href='{escape(link(j))}/auction'>auction list</a> · "
             f"<a style='color:#fff' href='{escape(base)}/people'>people and roles</a></div></header><main>{search.box(base + '/search')}"
