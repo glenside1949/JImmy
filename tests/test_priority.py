@@ -102,3 +102,64 @@ def test_do_this_next_speaks_each_role(make):
     html = priority.next_html(j, v, priority.rank(j, snap, [job]))
     assert "Start here" in html and "Work on the 2019 Honda Accord, stock 4821" in html and "$" not in html
     assert priority.next_html(j, sam, []) == ""
+
+
+def test_role_focus_moves_items_up_for_that_person_only(make):
+    from jimmy import people
+    j = make()
+    snap = _setup(j)
+    sam, ben = snap.person("Sam Manager"), snap.person("Ben Catanese")
+    # same car, same deadline, same effort: by default the approval and the parts item tie on money
+    parts = Task("step:s2", "Parts", "Order parts: x", actions=[("ordered", "Ordered")])
+    late = Task("own:s2", "Your cars", "Late: x", actions=[("seen", "Got it")])
+    people.save(j, sam, ben, "Recon manager", ["parts"], "")
+    ranked = priority.rank(j, snap, [late, parts], sam)
+    assert ranked[0] is parts and "Your focus: parts" in parts.why and "Your focus" not in late.why
+    assert parts.score == late.score  # the dollars shown don't change, only the order
+    people.save(j, sam, ben, "Recon manager", ["late_vendors"], "")
+    ranked = priority.rank(j, snap, [Task("step:s2", "Parts", "Order parts: x", actions=[("o", "O")]),
+                                     Task("own:s2", "Your cars", "Late: x", actions=[("s", "S")])], sam)
+    assert ranked[0].group == "Your cars" and "Your focus: late vendors" in ranked[0].why
+    ev = j.db.events("profile_edit")
+    assert len(ev) == 2 and ev[-1]["actor"] == "Ben Catanese" and ev[-1]["data"]["after"]["focus"] == ["late_vendors"]
+
+
+def test_role_defaults_and_people_page(make):
+    from jimmy import people
+    j = make()
+    j.run()
+    snap = j.k.snapshot()
+    assert people.profile(j, snap.person("Joey Parts"))["focus"][0] == "parts"
+    assert people.profile(j, snap.person("Dan Driver"))["focus"][0] == "moves"
+    assert people.profile(j, snap.person("Dee Detail"))["focus"][0] == "detail"
+    view = people.render(j, snap, None, "/t/b")
+    assert "get every car to the sale as fast" in view and "Joey Parts" in view and "<form" not in view
+    edit = people.render(j, snap, snap.person("Ben Catanese"), "/t/m")
+    assert "Edit Joey's role" in edit and "name=focus value='parts' checked" in edit
+    page = todo.render(j, snap, snap.person("Joey Parts"), "/t/x")
+    assert "Your role: <b>Parts" in page and "board" in board.render(j, snap) and "people and roles" in board.render(j, snap)
+
+
+def test_people_endpoints(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/p.db")
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    c = TestClient(appmod.app)
+    j = appmod.jimmy
+    snap = j.k.snapshot()
+    staff = next((p for p in snap.team if p.role.lower() not in ("manager", "owner")), None)
+    mgr = next(p for p in snap.team if p.role.lower() in ("manager", "owner"))
+    mc = todo.code(j.cfg, mgr.name, j.db)
+    assert c.get(f"/t/{board.link(j).split('/t/')[1]}/people").status_code == 200
+    if staff:
+        assert c.get(f"/t/{todo.code(j.cfg, staff.name, j.db)}/people").status_code == 404
+    target = snap.team[0].name
+    r = c.post(f"/t/{mc}/people", data={"who": target, "title": "Buyer", "focus": ["no_date", "bogus"], "notes": "n"},
+               follow_redirects=False)
+    assert r.status_code == 303
+    from jimmy import people
+    pr = people.profile(j, j.k.snapshot().person(target))
+    assert pr["title"] == "Buyer" and pr["focus"] == ["no_date"]

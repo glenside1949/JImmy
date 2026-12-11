@@ -68,6 +68,8 @@ class Score:
     minutes: int = EFFORT_DEFAULT
     why: str = ""
     when: str = ""  # the why line without dollars (what vendors see)
+    miss: float = 0.0  # chance the car misses its sale if this waits
+    no_date: bool = False  # the car has no (live) Target Run Date
     need_by: date | None = None
 
 
@@ -168,6 +170,7 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
     else:
         slack = None
     p = miss_chance(slack)
+    sc.miss, sc.no_date = p, cutoff is None
     sc.dollars = round(per_day + p * lost)
     sc.need_by = need if cutoff else None
     sc.per_hour = sc.dollars * 60.0 / mins
@@ -186,14 +189,19 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
     return sc
 
 
-def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"]) -> list["Task"]:
+def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list["Task"]:
     """Score every item and sort the list, most money first. Sets t.score,
-    t.why and t.rank on each item."""
+    t.why and t.rank on each item. p = whose list it is: items matching their
+    role's watch-fors (People page) move up and say "Your focus: ..."."""
+    from . import people
     for t in tasks:
         s = score(j, snap, t)
+        lift, focus = people.boost(j, p, t, s)
+        if focus and s.dollars:
+            s.why += f". Your focus: {focus.lower()}"
         t.score, t.why, t.minutes, t.when = s.dollars, s.why, s.minutes, s.when
         # items with nothing to tap ("waiting on Glenside", FYIs) go last and get no number
-        t._key = (not t.actions, -s.per_hour, -s.dollars, -s.size, s.need_by or date.max, t.id)
+        t._key = (not t.actions, -s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
     tasks.sort(key=lambda t: t._key)
     for i, t in enumerate([t for t in tasks if t.actions], 1):
         t.rank = i
@@ -206,7 +214,7 @@ def everyone(j: "Jimmy", snap: Snapshot, limit: int = 15) -> list[tuple[str, "Ta
     rows: list[tuple[str, Task]] = []
     seen: set[str] = set()
     for p in snap.team + snap.vendors:
-        for t in rank(j, snap, todo.tasks_for(j, snap, p)):
+        for t in rank(j, snap, todo.tasks_for(j, snap, p), p):
             if t.id in seen and not t.id.startswith(("appr:", "own:", "off:")):
                 continue
             seen.add(t.id)

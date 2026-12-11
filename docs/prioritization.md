@@ -39,3 +39,17 @@ waiting only for completed photos) score $0 and sit lower. Items with nothing to
 | Days lost when a car misses its sale | 7 |
 
 The chance table and the minutes each kind of item takes are first guesses in `jimmy/priority.py`.
+
+## People and roles (Marc, Dec 11)
+
+Recon board → **people and roles** (`/t/<code>/people`). The top line is everyone's shared job: get every car to the
+sale as fast, as efficiently and as cheaply as we can. Under it, each team member has a role profile: a job title,
+what they watch for (checkboxes Jimmy can act on) and notes. Defaults come from their role or department
+(Parts: parts and cars about to miss their sale; Detail: detail before the sale; Driver: moves and the auction run;
+Manager: approvals, late vendors, new cars; Owner: big repair bills, cars with no run date, off-track cars).
+
+Items on a person's list that match what they watch for move up THEIR list (1.5x in the ranking) and the why line
+ends "Your focus: ...". The dollars shown don't change. Their page shows "Your role: ... You watch for ...".
+
+Managers and owners edit profiles from the board link on their own list; the plain board link is view only.
+Profiles are kept in Jimmy's database; every edit is logged (`profile_edit` event: who, before, after).

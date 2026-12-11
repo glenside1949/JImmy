@@ -1,0 +1,165 @@
+"""People and their roles (Marc, Dec 11): "Everyone's role is to get cars to the
+sale ... as fast and efficiently and as cheaply as possible, but some people
+have very specific roles what they need to look out for, and we should have
+that role listed on their profile so that the system knows and factors that
+into their prioritization of vehicles."
+
+Each team member has a role profile: a job title, the things they watch for
+(picked from a fixed list, so Jimmy can act on them) and free notes. Items on
+their list that match one of their watch-fors rank higher on THEIR list
+(x FOCUS_BOOST) and the why line says so. The dollars shown stay the same.
+
+Profiles live in Jimmy's database (not Kintone, not the sheet), start from a
+default for the person's role or department, and are edited on the People page
+from the recon board by managers and owners. Every edit is logged with who
+made it, before and after.
+"""
+from __future__ import annotations
+
+import json
+from html import escape
+from typing import TYPE_CHECKING, Any, Callable
+
+from .util import AVATAR, FOOTER, SPEECH_JS
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+    from .models import Person, Snapshot
+    from .priority import Score
+    from .todo import Task
+
+GOAL = "Everyone's job: get every car to the sale as fast, as efficiently and as cheaply as we can."
+FOCUS_BOOST = 1.5
+
+# key -> (label, does this list item match?)
+FOCUS: dict[str, tuple[str, Callable[["Jimmy", "Task", "Score"], bool]]] = {
+    "sale_risk": ("Cars about to miss their sale", lambda j, t, s: s.miss >= 0.6),
+    "approvals": ("Estimates waiting on approval", lambda j, t, s: t.group == "Approve"),
+    "parts": ("Parts: orders, back-orders and late parts", lambda j, t, s: t.group == "Parts"),
+    "late_vendors": ("Late vendors", lambda j, t, s: t.title.startswith("Late") or (t.group == "Jobs" and t.urgent)),
+    "new_cars": ("New cars: getting them scheduled", lambda j, t, s: t.group == "Pick a vendor"
+                 or t.title.startswith("Needs scheduling")),
+    "moves": ("Driver moves and the auction run", lambda j, t, s: t.group == "Moves"),
+    "detail": ("Detail before the sale", lambda j, t, s: t.group.lower() == "detail"),
+    "no_date": ("Cars with no Target Run Date", lambda j, t, s: s.no_date),
+    "big_jobs": ("Big repair bills (cost control)", lambda j, t, s: s.size >= j.cfg.second_quote_over),
+    "off_track": ("Off-track cars", lambda j, t, s: t.group == "Off track"),
+}
+
+
+def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
+    role = (p.role or "Staff").strip()
+    dept = next((d for d, m in j.cfg.departments.items() if m == p.name), "")
+    if dept.lower() == "parts":
+        return {"title": f"Parts{' and ' + role.lower() if role.lower() in ('manager', 'owner') else ''}",
+                "focus": ["parts", "sale_risk"], "notes": "Order parts the day a car needs them; chase back-orders."}
+    if dept.lower() == "detail":
+        return {"title": "Detail", "focus": ["detail", "sale_risk"],
+                "notes": "Detail cars in sale order so every finished car is ready by Thursday 6 PM."}
+    if role.lower() == "driver" or p.name == j.cfg.dispatcher:
+        return {"title": "Driver", "focus": ["moves", "sale_risk"],
+                "notes": "Move cars the day a vendor finishes; every ready car to the auction by Thursday."}
+    if role.lower() == "owner":
+        return {"title": "Owner", "focus": ["big_jobs", "no_date", "off_track"],
+                "notes": "Watch spend per car and cars that keep missing sales."}
+    if role.lower() == "manager":
+        return {"title": "Recon manager", "focus": ["approvals", "late_vendors", "new_cars", "sale_risk"],
+                "notes": "Keep vendors moving and approvals same-day."}
+    return {"title": role, "focus": ["sale_risk"], "notes": ""}
+
+
+def profile(j: "Jimmy", p: "Person") -> dict[str, Any]:
+    raw = j.db.get(f"profile:{p.name.lower()}")
+    if raw:
+        try:
+            got = json.loads(raw)
+            got["focus"] = [k for k in got.get("focus", []) if k in FOCUS]
+            return {**default(j, p), **got, "custom": True}
+        except ValueError:
+            pass
+    return {**default(j, p), "custom": False}
+
+
+def save(j: "Jimmy", p: "Person", editor: "Person", title: str, focus: list[str], notes: str) -> str:
+    before = profile(j, p)
+    after = {"title": title.strip()[:60] or before["title"], "focus": [k for k in focus if k in FOCUS],
+             "notes": notes.strip()[:500]}
+    j.db.put(f"profile:{p.name.lower()}", json.dumps(after))
+    j.db.log("profile_edit", person=p.name, actor=editor.name,
+             before={k: before[k] for k in ("title", "focus", "notes")}, after=after)
+    return f"Saved {p.name}'s role. Their list re-ranks the next time it opens."
+
+
+def boost(j: "Jimmy", p: "Person | None", t: "Task", s: "Score") -> tuple[float, str]:
+    """How much this person's focus lifts this item, and the label that matched."""
+    if p is None or p.kind != "team":
+        return 1.0, ""
+    for k in profile(j, p)["focus"]:
+        label, match = FOCUS[k]
+        try:
+            if match(j, t, s):
+                return FOCUS_BOOST, label
+        except Exception:  # a bad match never breaks a page
+            continue
+    return 1.0, ""
+
+
+def focus_text(j: "Jimmy", p: "Person") -> str:
+    pr = profile(j, p)
+    return ", ".join(FOCUS[k][0].lower() for k in pr["focus"])
+
+
+CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}"
+       "header{background:#14365d;color:#fff;padding:14px 16px}h1{margin:0;font-size:20px}"
+       "main{padding:12px;max-width:900px;margin:auto}.goal{background:#e8f5e9;color:#1b5e20;font-weight:600;"
+       "border-radius:10px;padding:12px;margin:8px 0}.p{background:#fff;border-radius:10px;padding:12px;margin:10px 0;"
+       "box-shadow:0 1px 2px rgba(0,0,0,.08)}.n{font-weight:700;font-size:17px}.ti{color:#14365d;font-weight:600}"
+       ".chips span{display:inline-block;background:#eef1f5;border-radius:12px;padding:3px 9px;margin:3px 4px 0 0;"
+       "font-size:13px}.notes{font-size:14px;color:#444;margin-top:6px}.sm{font-size:12px;color:#777}"
+       "label.cb{display:inline-block;width:48%;font-size:14px;margin:3px 0}input[type=text],textarea{width:100%;font-family:inherit;"
+       "font-size:15px;padding:7px;box-sizing:border-box;margin:4px 0}button{font-size:15px;padding:8px 14px;"
+       "border-radius:8px;border:1px solid #14365d;background:#14365d;color:#fff}.flash{background:#e8f5e9;"
+       "padding:10px;border-radius:8px}details summary{color:#14365d;font-weight:600;cursor:pointer;margin-top:6px}")
+
+
+def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, flash: str = "") -> str:
+    """The People page. editor = a manager or owner (can edit) or None (view only, the board link)."""
+    from . import todo
+    out = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+           f"<title>Jimmy: people and roles</title><style>{CSS}</style></head><body><header>{AVATAR}"
+           f"<h1>People and roles</h1><div>Glenside Auto Sales · <a style='color:#fff' href='{escape(base)}"
+           f"{'/board' if editor else ''}'>back to the recon board</a></div></header><main>"]
+    if flash:
+        out.append(f"<p class=flash>{escape(flash)}</p>")
+    out.append(f"<div class=goal>{escape(GOAL)}</div><p class=sm>On top of that, each person watches for the things "
+               f"checked below. Jimmy moves those items up on that person's list and says so (\"Your focus: ...\"). "
+               + ("Edit anyone's role below; every change is logged with your name." if editor else
+                  "Managers and owners edit these from the board link on their own list.") + "</p>")
+    for p in snap.team:
+        if p.contact_status == "Inactive":
+            continue
+        pr = profile(j, p)
+        n, nu = len(todo.tasks_for(j, snap, p)), 0
+        out.append(f"<div class=p><div class=n>{escape(p.name)} <span class=ti>· {escape(pr['title'])}</span></div>"
+                   f"<div class=sm>{escape(p.role or 'Staff')}{' · ' + str(n) + ' on their list' if n else ''}"
+                   f"{'' if pr['custom'] else ' · default for their role'}</div><div class=chips>"
+                   + "".join(f"<span>{escape(FOCUS[k][0])}</span>" for k in pr["focus"]) + "</div>"
+                   + (f"<div class=notes>{escape(pr['notes'])}</div>" if pr["notes"] else ""))
+        if editor:
+            out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s role</summary>"
+                       f"<form method=post action='{escape(base)}/people'><input type=hidden name=who "
+                       f"value='{escape(p.name)}'><input type=text name=title value='{escape(pr['title'])}' "
+                       f"placeholder='Job title'><div>"
+                       + "".join(f"<label class=cb><input type=checkbox name=focus value='{k}'"
+                                 f"{' checked' if k in pr['focus'] else ''}> {escape(lbl)}</label>"
+                                 for k, (lbl, _) in FOCUS.items())
+                       + f"</div><textarea name=notes rows=2 placeholder='What else they look out for'>"
+                         f"{escape(pr['notes'])}</textarea><button>Save</button></form></details>")
+        out.append("</div>")
+    hist = [e for e in j.db.events("profile_edit")][-8:]
+    if hist:
+        out.append("<h3>Recent changes</h3><ul class=sm>" + "".join(
+            f"<li>{escape(str(e['ts'])[:16])}: {escape(e['actor'])} changed {escape(e['person'] or '')}</li>"
+            for e in reversed(hist)) + "</ul>")
+    out.append(f"</main>{FOOTER}{SPEECH_JS}</body></html>")
+    return "".join(out)
