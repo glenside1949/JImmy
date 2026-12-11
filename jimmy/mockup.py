@@ -272,6 +272,25 @@ def build(out_dir: str) -> list[pathlib.Path]:
     f = out / "recon-board-manager.html"
     f.write_text(finish(board.render(j, snap, me=todo.code(cfg, "Joey", db))))
     files.append(f)
+    # someone is out (Marc, Dec 11): Joey on vacation, Dee covers; Marc off next week, Ben covers
+    from datetime import date
+    from . import cover
+    snap = k.snapshot()
+    ben = snap.person("Ben Catanese")
+    cover.set_cover(j, snap, ben, "Joey", "Dee Detail", date(2026, 12, 14), date(2026, 12, 18), False,
+                    "Vacation. Call his cell only for emergencies.")
+    cover.set_cover(j, snap, ben, "Marc Rubino", "Ben Catanese", date(2026, 12, 21), date(2026, 12, 23), False)
+    snap = k.snapshot()
+    bc = f"/t/{todo.code(cfg, 'Ben Catanese', db)}"
+    for fname, html in (
+            ("cover-page", cover.render(j, snap, ben, bc, "Dee Detail is covering for Joey Mon 12/14 through Fri 12/18.")),
+            ("covering-dee-page", todo.render(j, snap, snap.person("Dee Detail"),
+                                              f"/t/{todo.code(cfg, 'Dee Detail', db)}")),
+            ("recon-board-covering", board.render(j, snap, me=todo.code(cfg, "Ben Catanese", db)))):
+        html = re.sub(r"/t/\w+/photo/(\d+)", lambda m: pics[int(m.group(1))], html)
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
     return files
 
 

@@ -178,9 +178,12 @@ def flush(j: "Jimmy", snap: Snapshot) -> None:
     held: dict[str, list[dict]] = {}
     for m in j.db.held():
         held.setdefault(m["person"], []).append(m)
+    from . import cover
     for p in snap.team + snap.vendors:
         if p.kind == "vendor" and not j.cfg.vendor_pages:
             continue
+        if p.kind == "team" and cover.stand_in(j, p.name) != p.name:
+            continue  # out today: their items are on the cover's list and in the cover's texts
         items = held.get(p.name, [])
         if p.kind == "team":
             appr = [m for m in items if m["provider_id"] in APPROVAL_KINDS]

@@ -62,4 +62,21 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else "<p>Every car is on track.</p>")
             + teamasks.board_html(j, snap, q)
+            + _out_today(j, me)
             + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}{SPEECH_JS}</body></html>")
+
+
+def _out_today(j: "Jimmy", me: str) -> str:
+    """Who is out and who covers them (managers set it up from their list)."""
+    from . import cover
+    rows = cover.active(j)
+    if not rows and not me:
+        return ""
+    items = "".join(f"<li>{escape(r['absent'])}: covered by <b>{escape(r['cover'])}</b> {cover.until_text(r)}</li>"
+                    for r in rows if not r["permanent"])
+    perm = [r for r in rows if r["permanent"]]
+    if perm:
+        items += "".join(f"<li>{escape(r['absent'])}: handed to <b>{escape(r['cover'])}</b> for good</li>"
+                         for r in perm[-3:])
+    link = f" <a href='/t/{escape(me)}/cover'>Set up or change</a>" if me else ""
+    return f"<h3>Who's covering</h3><ul>{items or '<li>Nobody is out today.</li>'}</ul>{link}"

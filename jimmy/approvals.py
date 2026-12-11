@@ -182,8 +182,15 @@ def send_for_approval(j: "Jimmy", snap: Snapshot, car: Car, s: Step, est_ids: li
 
 
 # ---------------------------------------------------------------------------
-def pending_for(j: "Jimmy", name: str) -> list[dict]:
-    return j.db.estimates(status="pending", approver=name)
+def pending_for(j: "Jimmy", name: str, covered: bool = True) -> list[dict]:
+    """Estimates waiting on name, plus (covered=True) those waiting on anyone
+    name is covering for today."""
+    out = j.db.estimates(status="pending", approver=name)
+    if covered:
+        from . import cover
+        for other in cover.covering(j, name):
+            out += j.db.estimates(status="pending", approver=other)
+    return out
 
 
 def handle_decision(j: "Jimmy", snap: Snapshot, p: Person, text: str) -> list[str] | None:

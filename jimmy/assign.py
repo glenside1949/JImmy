@@ -39,6 +39,10 @@ def can_manage(j: "Jimmy", p: Person | None, s: Step | None = None) -> bool:
         return False
     if p.role.lower() in ("manager", "owner"):
         return True
+    from . import cover  # covering for a manager or owner: their role too
+    if any(x.role.lower() in ("manager", "owner") for x in j.k.snapshot().team
+           if x.name in cover.covering(j, p.name)):
+        return True
     return s is not None and s.owner == p.name
 
 

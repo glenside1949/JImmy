@@ -86,6 +86,19 @@ Settings that need names from the Team list: `JIMMY_DEPARTMENTS` (e.g. `Parts=Jo
 
 New Kintone step fields used by the approval flow: Estimate Status, Approved Estimate, Approval Tier, Estimate Approved By, Estimate Approved At, Done Reported, Ready To Pay, Pay By, Before Photos, After Photos, Photos Link.
 
+## Someone out, or a role handed over
+
+Managers and owners open **Who's covering** from their list (or the recon board): pick who is out, who covers, and
+either the first and last day out (sick day, vacation) or **Permanent** (new role, someone leaving, new hire).
+
+- While someone is out, the cover's list shows their items under "Covering for <name>", their texts and approval
+  rounds go to the cover marked "[For <name>]", and the cover approves with the absent person's limit. Kintone isn't
+  changed, so it all goes back by itself the morning after the last day. "Back early" ends it sooner.
+- Permanent: open steps and waiting estimates move to the new person now; done steps and past decisions keep the
+  original name; anything still naming the old person (a department, dispatcher) keeps going to the new one.
+- A new hire must be on the Team tab first. Everything is logged (`cover_set`, `cover_ended`, `handoff*`,
+  `message_rerouted`). Code: `jimmy/cover.py`. Mock pages: `screenshots/cover/`.
+
 ## Jimmy Lists (Google Sheet)
 
 Vendors, Team, Price Book, Locations, Step Templates, Settings and Goals live in one Google Sheet instead of extra Kintone apps (`jimmy/sheets.py`). Kintone holds only the Inventory app: cars plus the Recon Steps table, with plain text fields that Jimmy fills with the exact names from the sheet. The message log and date-change history stay in Jimmy's database.

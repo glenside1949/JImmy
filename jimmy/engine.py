@@ -107,6 +107,10 @@ class Jimmy:
         if p is None:
             self.db.log("message_blocked", reason="unknown recipient", body=body, kind=kind)
             return False
+        from . import cover
+        p, body = cover.reroute(self, p, body, kind)  # someone out: their cover gets it
+        if p is None:
+            return True
         texts_ok = p.mobile and p.opted_in and not self.db.contact(p.name).get("opted_out")
         channel = "sms" if (prefer == "sms" and texts_ok) else ("email" if p.email else "sms")
         to = norm_phone(p.mobile) if channel == "sms" else p.email
@@ -191,6 +195,8 @@ class Jimmy:
                 self.no_response(snap)
                 from . import teamasks
                 teamasks.overdue_texts(self, snap)
+                from . import cover
+                cover.tick(self, snap)
                 TT.flush(self, snap)
             if hasattr(self.k, "write_vendor_stats"):
                 self.k.write_vendor_stats(snap, self.today(), self.now())
@@ -677,12 +683,14 @@ class Jimmy:
     # replies
     def _items_for(self, snap: Snapshot, p: Person) -> list[dict]:
         out = []
+        from . import cover
+        names = {p.name} | set(cover.covering(self, p.name)) if p.kind == "team" else {p.name}
         for car in snap.cars:
             for s in car.steps:
                 quoting = p.kind == "vendor" and any(
                     a["kind"] == "quote" and a["step_id"] == s.id for a in self.db.open_asks(p.name))
                 mine = (s.vendor == p.name or quoting) if p.kind == "vendor" else (
-                    s.owner == p.name or (self.is_dept(s) and self.cfg.departments.get(s.type) == p.name))
+                    s.owner in names or (self.is_dept(s) and self.cfg.departments.get(s.type) in names))
                 relevant = s.is_open or s.bill_status == BILL_AWAITING or (s.done_reported and s.status != DONE)
                 if mine and relevant and car.status != SOLD:
                     out.append({"step_id": s.id, "car": car.label, "stock": car.stock, "vin_last6": car.vin[-6:],
