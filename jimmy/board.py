@@ -24,7 +24,7 @@ def link(j: "Jimmy") -> str:
 def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
     """me = a manager's own list code when they open the board from their list:
     the search box and car links then open car pages they can edit."""
-    from . import search
+    from . import search, teamasks
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
@@ -61,4 +61,5 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
             f"</div><h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else "<p>Every car is on track.</p>")
+            + teamasks.board_html(j, snap, q)
             + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}{SPEECH_JS}</body></html>")

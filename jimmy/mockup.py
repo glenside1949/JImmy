@@ -22,6 +22,7 @@ V_BODY, V_BODY2, V_MECH, V_DET = "Keystone Collision", "Route 309 Body Works", "
 TEAM = [
     {"id": "t1", "name": "Ben Catanese", "mobile": "717-555-0201", "role": "Owner"},
     {"id": "t2", "name": "Marc Rubino", "mobile": "717-555-0202", "role": "Owner"},
+    {"id": "t7", "name": "Rob Florig", "mobile": "717-555-0207", "role": "Owner"},
     {"id": "t3", "name": "Joey", "mobile": "717-555-0203", "role": "Manager", "approval_limit": 1000},
     {"id": "t5", "name": "Dee Detail", "mobile": "717-555-0205", "role": "Manager"},
     {"id": "t6", "name": "Dan Driver", "mobile": "717-555-0206", "role": "Driver"},
@@ -123,8 +124,32 @@ def build(out_dir: str) -> list[pathlib.Path]:
         im.save(b, "JPEG")
         return b.getvalue()
 
+    # team notes and asks (Marc, Dec 11), posted Friday and Monday morning
+    from . import teamasks
+    snap = k.snapshot()
+    who = snap.person
+    at(11, 15, 10)
+    teamasks.post(j, snap, who("Dan Driver"), snap.car("c4901"), "Front left tire was low, aired it up on the way back.")
+    teamasks.post(j, snap, who("Ben Catanese"), snap.car("c4904"),
+                  "@Joey did the bumper cover get ordered? Keystone says they're waiting on it.", "2026-12-11")
+    at(14, 7, 40)
+    teamasks.post(j, snap, who("Marc Rubino"), None, "@Rob please sign the Manheim dealer form, it's on my desk.",
+                  "2026-12-16")
+    teamasks.post(j, snap, who("Ben Catanese"), snap.car("c4911"),
+                  "@Dan can you take this one to Manheim Thursday morning with the others?", "2026-12-17")
     at(14, 8, 5)
     j.run()
+    at(14, 9, 0)
+    snap = k.snapshot()
+    teamasks.post(j, snap, who("Joey"), snap.car("c4901"),
+                  "@Ben Keystone says the rear parking sensor is cracked too, about $140 extra. OK to add it?",
+                  "2026-12-14")
+    at(14, 9, 20)
+    a = teamasks.asks(j, to="Ben Catanese", status="open")[0]
+    teamasks.answer(j, snap, who("Ben Catanese"), a["id"], "Yes, add it. Keep the car under $1,000 total.")
+    at(14, 9, 35)
+    teamasks.post(j, snap, who("Marc Rubino"), snap.car("c4901"),
+                  "Customer wants the window tint kept. @Dee please don't strip it during detail.", "2026-12-15")
     at(14, 9)
     for phone, stock, amt, work in (("+17175550101", "4902", "780.00", "rear bumper and quarter panel"),
                                      ("+17175550102", "4907", "395.00", "front brakes and rotors"),
@@ -201,6 +226,25 @@ def build(out_dir: str) -> list[pathlib.Path]:
         f = out / f"{fname}.html"
         f.write_text(finish(html))
         files.append(f)
+    # team notes and asks (Marc, Dec 11)
+    snap = k.snapshot()
+    car = snap.car("c4901")
+    base = carpage.path(cfg, car)
+    f = out / "team-asks-car-page.html"
+    f.write_text(finish(carpage.render(j, snap, car, base, snap.person("Marc Rubino"), "code")))
+    files.append(f)
+    for name, fname in (("Joey", "team-asks-joey-page"), ("Dee Detail", "team-asks-dee-page"),
+                        ("Marc Rubino", "team-asks-marc-page")):
+        html = todo.render(j, snap, snap.person(name), f"/t/{todo.code(cfg, name, db)}")
+        if name == "Marc Rubino":
+            html = html.replace("<details class=card><summary>Ask someone", "<details class=card open><summary>Ask someone")
+            html = html.replace("<details class=card><summary>Waiting on", "<details class=card open><summary>Waiting on")
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
+    f = out / "team-asks-board.html"
+    f.write_text(finish(board.render(j, snap)))
+    files.append(f)
     f = out / "recon-board-manager.html"
     f.write_text(finish(board.render(j, snap, me=todo.code(cfg, "Joey", db))))
     files.append(f)

@@ -88,7 +88,7 @@ SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "l
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status"}
 MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
-SKIP_EVENTS = {"estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+SKIP_EVENTS = {"comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
 
 
 def _fmt_val(v: Any) -> str:
@@ -215,6 +215,8 @@ def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             "in the history below.</div></form></details>")
 
 
+from .teamasks import CSS as TEAMASK_CSS  # noqa: E402
+
 CSS = TODO_CSS + """
 main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
 .kv b{color:#555;font-weight:600}.badge{display:inline-block;border-radius:12px;padding:3px 10px;font-size:13px;font-weight:600}
@@ -223,7 +225,7 @@ main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12p
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px 5px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
 th{color:#555;font-weight:600}.step{border-left:4px solid #14365d}.step.done{border-left-color:#2e7d32;opacity:.75}
 .step.late{border-left-color:#c62828}.hist li{margin:4px 0;font-size:13px}.hist small{color:#777;margin-right:6px}
-.pics img{height:90px}"""
+.pics img{height:90px}""" + TEAMASK_CSS
 
 
 def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, me: str = "",
@@ -296,8 +298,13 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("</table>")
     h.append("</div>")
 
+    h.append("<a id=notes></a>")
     if flash:
         h.append(f"<p class=flash>{escape(flash)}</p>")
+
+    # ---- team notes and asks (Marc, Dec 11)
+    from . import teamasks
+    h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
 
     # ---- recon steps
     h.append(f"<h2>Recon steps ({len([s for s in car.steps if s.status != DONE])} open)</h2>")
