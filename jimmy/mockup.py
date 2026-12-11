@@ -171,8 +171,16 @@ def build(out_dir: str) -> list[pathlib.Path]:
     f.write_text(finish(board.render(j, snap)))
     files.append(f)
     from . import auction, carpage
+    # sample auction-run moves so the list shows each state (real ones start Thursday)
+    for cid, st in (("c4911", "picked_up"), ("c4912", "open")):
+        for s in snap.car(cid).steps:
+            k.update_step(s.id, {"status": "Done", "completed": j.today()})
+        jid = db.add_job(car_id=cid, kind="auction_run", step_id=None, from_loc="Glenside lot",
+                         to_loc=cfg.auction_location, due="2026-12-17", status="open")
+        if st == "picked_up":
+            db.update_job(jid, status="picked_up", driver="Dan Driver", picked_up_ts=j.now())
     f = out / "auction-list.html"
-    f.write_text(finish(auction.render(j, snap)))
+    f.write_text(finish(auction.render(j, k.snapshot(), base="/t/sample")))
     files.append(f)
     joey = snap.person("Joey")
     for cid, fname, viewer in (("c4902", "car-page", None), ("c4904", "car-page-off-track", None),

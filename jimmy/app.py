@@ -250,7 +250,7 @@ def auction_list(c: str, sale: str = "") -> str:
         day = _date.fromisoformat(sale) if sale else None
     except ValueError:
         day = None
-    return auction.render(jimmy, snap, day)
+    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "")
 
 
 @app.get("/t/{c}/map", response_class=HTMLResponse)

@@ -35,21 +35,44 @@ def ready(c: Car) -> bool:
     return not c.open_steps()
 
 
+def move(j: "Jimmy", c: Car) -> tuple[str, str]:
+    """The car's driver move to the auction, tracked like every other move
+    (Picked up / Delivered taps on the driver's page, GPS checked). Returns
+    (text, css class)."""
+    to = j.cfg.auction_location
+    jobs = [x for x in j.db.jobs(status=None, car_id=c.id) if x["to_loc"] == to and x["status"] != "cancelled"]
+    jb = jobs[-1] if jobs else None
+    if c.location_type == LOC_AUCTION or (jb and jb["status"] == "delivered"):
+        when = f" {local(j.cfg, jb['delivered_ts']):%a %I:%M %p}" if jb and jb["delivered_ts"] else ""
+        return f"Delivered{when}" + (f" by {jb['driver']}" if jb and jb["driver"] else ""), "yes"
+    if jb and jb["status"] == "picked_up":
+        when = f" {local(j.cfg, jb['picked_up_ts']):%I:%M %p}" if jb["picked_up_ts"] else ""
+        return f"Picked up{when} by {jb['driver'] or '?'}, from {jb['from_loc']}", "warn"
+    if jb:
+        return f"Move set up: from {jb['from_loc']}, waiting for pickup", "warn"
+    if not ready(c):
+        return "Move is set up once recon is done", "no"
+    return "Move is set up on the auction-run day", ""
+
+
 CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#fff;color:#111}
 header{background:#14365d;color:#fff;padding:12px 16px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:13px}
 main{padding:12px;max-width:1100px;margin:auto}table{border-collapse:collapse;width:100%;font-size:13px}
 td,th{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}th{background:#eef1f5}
-.no{color:#c62828;font-weight:600}.yes{color:#2e7d32;font-weight:600}.sum{margin:8px 0 12px;font-size:15px}
+.no{color:#c62828;font-weight:600}.warn{color:#a15c00;font-weight:600}.yes{color:#2e7d32;font-weight:600}.sum{margin:8px 0 12px;font-size:15px}
 .print{float:right;font-size:14px;padding:6px 12px;border:1px solid #fff;border-radius:6px;background:none;color:#fff}
-@media print{header{background:none;color:#000;border-bottom:2px solid #000}.print,footer{display:none}
+@media print{header{background:none;color:#000;border-bottom:2px solid #000}.print,footer,.noprint{display:none}
 header img{display:none}body{font-size:11px}td,th{padding:4px}}
 @media (max-width:600px){.wide{display:none}}"""
 
 
-def render(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> str:
+def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "") -> str:
+    """base is the viewer's own list (/t/<code>), where drivers tap Picked up / Delivered."""
     sale = sale or sale_for(j)
     cars = cars_for(snap, sale)
     n_ready = sum(1 for c in cars if ready(c))
+    moves = {c.id: move(j, c) for c in cars}
+    n_there = sum(1 for c in cars if moves[c.id][0].startswith("Delivered"))
     cut = j.cutoff_for(sale)
     rows = []
     for i, c in enumerate(cars, 1):
@@ -60,7 +83,8 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> str:
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
                     f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>"
-                    f"<td>{escape(left)}</td><td class=wide></td></tr>")
+                    f"<td>{escape(left)}</td><td class={moves[c.id][1]}>{escape(moves[c.id][0])}</td>"
+                    f"<td class=wide></td></tr>")
     j.db.log("auction_list_opened", sale=sale.isoformat(), cars=len(cars))
     return ("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Auction list {sale:%m/%d/%Y}</title><style>{CSS}</style></head><body><header>"
@@ -69,9 +93,12 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> str:
             f"<p>Glenside Auto Sales · cars due there by {fmt_date(cut)} 6 PM · "
             f"as of {local(j.cfg, j.now()):%a %m/%d %I:%M %p}</p></header><main>"
             f"<div class=sum><b>{len(cars)}</b> car{'s' if len(cars) != 1 else ''} · "
-            f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready} not ready</span></div>"
+            f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready} not ready</span> · "
+            f"<b>{n_there}</b> at the auction</div>"
+            + (f"<p class=noprint style='font-size:14px'>Drivers: tap <b>Picked up</b> and <b>Delivered</b> on "
+               f"<a href='{escape(base)}'>your Jimmy list</a> at the car, same as every other move.</p>" if base else "")
             + ("<table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
-               "<th>Model &amp; Trim</th><th>Now at</th><th>Ready?</th><th>Still to do</th>"
+               "<th>Model &amp; Trim</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Move to auction</th>"
                f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table>"
                if cars else "<p>No cars have this sale as their Target Run Date.</p>")
             + f"</main>{FOOTER}</body></html>")

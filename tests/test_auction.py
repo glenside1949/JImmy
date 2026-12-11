@@ -67,3 +67,19 @@ def test_auction_route(tmp_path, monkeypatch):
     assert c.get(f"/t/{todo.code(J.cfg, 'Dan Driver', J.db)}/auction").status_code == 200
     assert c.get(f"/t/{todo.code(J.cfg, 'Sample Body Shop', J.db)}/auction").status_code == 404  # vendors can't
     assert c.get("/t/nope/auction").status_code == 404
+
+
+def test_auction_list_tracks_the_driver_move(make, clock):
+    clock.set(2026, 12, 17, 9)  # Thursday: auction run moves are set up
+    j = make()
+    j.run()
+    snap = j.k.snapshot()
+    c5 = snap.car("c5")
+    assert auction.move(j, c5)[0].startswith("Move set up")
+    j.handle_inbound("sms", DAN, "4830 picked up")
+    assert auction.move(j, j.k.snapshot().car("c5"))[0].startswith("Picked up")
+    j.handle_inbound("sms", DAN, "4830 delivered")
+    c5 = j.k.snapshot().car("c5")
+    assert c5.current_location == "Manheim Auto Auction" and auction.move(j, c5)[0].startswith("Delivered")
+    html = auction.render(j, j.k.snapshot(), base="/t/x")
+    assert "1</b> at the auction" in html and "Move to auction" in html and "your Jimmy list" in html
