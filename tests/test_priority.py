@@ -172,6 +172,8 @@ def test_page_shows_top_five_rest_behind_one_button(make, monkeypatch):
     j.run()
     snap = j.k.snapshot()
     sam = snap.person("Sam Manager")
+    assert j.cfg.page_top_tasks == 10  # Marc: "Ok maybe 10"
+    j.cfg.page_top_tasks = 5
     many = [Task(f"note:{i}", "Your cars", f"Task {i}", actions=[("seen", "Got it")]) for i in range(8)]
     many.append(Task("note:99", "Updates", "FYI only"))
     monkeypatch.setattr(todo, "tasks_for", lambda *a: list(many))
