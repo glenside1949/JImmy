@@ -576,7 +576,9 @@ summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointe
 .counts .u{background:#fdecea;color:#c62828}
 .tag{font-size:12px;color:#666;margin-bottom:2px}.tag b{color:#14365d;font-size:13px}
 .why{font-size:13px;font-weight:600;color:#1b5e20;background:#e8f5e9;border-radius:6px;padding:3px 7px;margin:5px 0 2px;display:inline-block}
-.why.z{color:#666;background:#eee;font-weight:400}.how{font-size:12px;color:#666;margin:0 4px 6px}"""
+.why.z{color:#666;background:#eee;font-weight:400}
+details.more{margin-top:14px}summary.morebtn{display:block;text-align:center;background:#fff;border:1px solid #14365d;color:#14365d;border-radius:10px;padding:12px;font-size:16px;list-style:none}
+summary.morebtn::-webkit-details-marker{display:none}details.more[open] summary.morebtn{margin-bottom:6px}.how{font-size:12px;color:#666;margin:0 4px 6px}"""
 
 
 def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") -> str:
@@ -616,16 +618,31 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     # (items with nothing to tap stay at the bottom)
     from .priority import minutes_text
     groups = {"Do these in order, top first": [t for t in tasks if t.actions], "For your info": [t for t in tasks if not t.actions]}
+    # Marc, Dec 11: a long list is daunting. Show the top few; the rest wait at the bottom behind one button
+    # (search still finds any car). Finish one and the next moves up the next time the page opens.
+    top_n = max(int(j.cfg.page_top_tasks or 0), 1)
+    acts = groups["Do these in order, top first"]
+    hidden = len(acts) - top_n if len(acts) > top_n else 0
+    more_open = False
     for g, ts in groups.items():
         if not ts:
             continue
+        if g == "For your info" and hidden and not more_open:
+            more_open = True
+            html.append(_more_summary(hidden, len(ts), p))
         html.append(f"<h2>{escape(g)} ({len(ts)})</h2>")
         if g == "Do these in order, top first":
             html.append("<p class=how><b>Your most important task is always #1 at the top.</b> Jimmy re-sorts this "
                         "list every time you open it" + (" by what it costs us if it waits (every day a car sits is "
                         f"{_m(priority.day_cost(j.cfg))}, a missed sale is a week) for the time it takes you." if p.kind == "team"
                         else " by what Glenside needs first.") + "</p>")
+        if g == "Do these in order, top first" and hidden:
+            html.append(f"<p class=how>Showing your top {top_n}. Finish one and the next moves up. "
+                        f"The other {hidden} are at the bottom.</p>")
         for t in ts:
+            if g == "Do these in order, top first" and t.rank == top_n + 1:
+                more_open = True
+                html.append(_more_summary(hidden, len(groups["For your info"]), p))
             html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=tag>"
                         f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
                         f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
@@ -686,6 +703,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                     html.append("</details>")
                 html.append("</form>")
             html.append("</div>")
+    if more_open:
+        html.append("</details>")
     if p.kind == "team":  # asks between teammates (vendors never see these)
         from . import teamasks
         html.append(teamasks.waiting_html(j, snap, p) + teamasks.ask_form(j, snap, p, base))
@@ -705,6 +724,16 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                 "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + "</body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))
     return "".join(html)
+
+
+def _more_summary(hidden: int, info: int, p: Person) -> str:
+    """The one button that opens the rest of the list (lower priority tasks, then FYIs)."""
+    parts = [f"{hidden} more task{'s' if hidden != 1 else ''}"] if hidden else []
+    if info:
+        parts.append(f"{info} for your info")
+    return ("<details class=more><summary class=morebtn>Show " + " and ".join(parts) + "</summary>"
+            "<p class=how>Lower on Jimmy's list for now." + (" Looking for a certain car? Use Find a car at the top."
+                                                              if p.kind == "team" else "") + "</p>")
 
 
 def summary(j: "Jimmy", snap: Snapshot, p: Person) -> tuple[int, int]:

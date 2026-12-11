@@ -75,6 +75,7 @@ SETTING_KEYS = {
     "payment terms days": "payment_terms_days",
     "overhead per car per day": "daily_overhead_cost",
     "interest per car per day": "daily_interest_cost",
+    "tasks shown at a time": "page_top_tasks",
     "days lost when a car misses its sale": "missed_sale_days",
     "flag changes per car": "flag_changes_per_car",
     "flag changes per 30 days": "flag_changes_per_30d",

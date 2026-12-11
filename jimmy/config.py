@@ -124,6 +124,8 @@ class Config:
     daily_overhead_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_OVERHEAD_COST", "20")))
     daily_interest_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_INTEREST_COST", "7")))
     missed_sale_days: int = 7
+    # Marc, Dec 11: each page shows only the top few tasks; the rest wait behind a "Show more" button
+    page_top_tasks: int = 5
     chase_invoices: bool = field(default_factory=lambda: _bool("JIMMY_CHASE_INVOICES", False))  # Marc: estimates, not invoices
 
     # Who hears escalations: names that must exist in the Team list.

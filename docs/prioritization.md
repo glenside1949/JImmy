@@ -59,3 +59,9 @@ ends "Your focus: ...". The dollars shown don't change. Their page shows "Your r
 
 Managers and owners edit profiles from the board link on their own list; the plain board link is view only.
 Profiles are kept in Jimmy's database; every edit is logged (`profile_edit` event: who, before, after).
+
+## Top 5 at a time (Marc, Dec 11)
+
+A long list is daunting, so each page shows only the person's top 5 tasks. The rest (and any for-your-info items)
+wait at the bottom behind one "Show N more tasks" button; Find a car still finds anything. Finish one and the
+next moves up. Settings tab: "Tasks shown at a time" (default 5).
