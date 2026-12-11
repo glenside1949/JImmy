@@ -333,9 +333,9 @@ def next_html(j: "Jimmy", p: Any, tasks: list["Task"]) -> str:
     if why:
         out.append(f"<div class=w>{escape(why)}</div>")
     if then:
-        out.append("<div style='font-size:13px;opacity:.85'>Then:</div><ol>" + "".join(
+        out.append("<div style='font-size:13px;opacity:.85'>Then:</div><ol start=2>" + "".join(
             f"<li>{escape(action_line(t))}" + (f" ({_m(t.score)})" if p.kind == "team" and t.score else "") + "</li>"
             for t in then) + "</ol>")
     out.append("<div style='font-size:12px;opacity:.75;margin-top:6px'>Details and buttons are below, in the same "
-               "order (#1 first).</div></div>")
+               "order, #1 first.</div></div>")
     return "".join(out)

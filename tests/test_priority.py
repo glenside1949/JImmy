@@ -75,7 +75,7 @@ def test_pages_and_board_show_the_order_and_why(make):
     snap = j.k.snapshot()
     sam = snap.person("Sam Manager")
     html = todo.render(j, snap, sam, "/t/x")
-    assert "Do these in order" in html and "<b>#1</b>" in html and "class='why" in html and "Saves $" in html
+    assert "Do these in order, top first" in html and "always #1 at the top" in html and "<b>#1</b>" in html and "class='why" in html and "Saves $" in html
     vend = todo.render(j, snap, snap.person("Sample Body Shop"), "/t/v")
     assert "Saves $" not in vend and "costs us" not in vend  # vendors never see Glenside's dollars
     b = board.render(j, snap)

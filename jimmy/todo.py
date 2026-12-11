@@ -554,14 +554,16 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     # one list in Jimmy's order: what costs the most if it waits, per minute of your time, comes first
     # (items with nothing to tap stay at the bottom)
     from .priority import minutes_text
-    groups = {"Do these in order": [t for t in tasks if t.actions], "For your info": [t for t in tasks if not t.actions]}
+    groups = {"Do these in order, top first": [t for t in tasks if t.actions], "For your info": [t for t in tasks if not t.actions]}
     for g, ts in groups.items():
         if not ts:
             continue
         html.append(f"<h2>{escape(g)} ({len(ts)})</h2>")
-        if g == "Do these in order" and p.kind == "team":
-            html.append("<p class=how>Jimmy ranks your list by what it costs us if it waits (every day a car sits is "
-                        f"{_m(j.cfg.daily_car_cost)}, a missed sale is a week) for the time it takes you.</p>")
+        if g == "Do these in order, top first":
+            html.append("<p class=how><b>Your most important task is always #1 at the top.</b> Jimmy re-sorts this "
+                        "list every time you open it" + (" by what it costs us if it waits (every day a car sits is "
+                        f"{_m(j.cfg.daily_car_cost)}, a missed sale is a week) for the time it takes you." if p.kind == "team"
+                        else " by what Glenside needs first.") + "</p>")
         for t in ts:
             html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=tag>"
                         f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
