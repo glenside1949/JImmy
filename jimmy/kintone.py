@@ -34,7 +34,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "make": "make",
         "model": "model",
         "status": "status",
-        "purchase_date": "purchase_date",
+        "purchase_date": "in_stock",  # labeled "In Stock" in Kintone (Marc, Dec 10)
         "sold_date": "sold_date",
         "current_location": "current_location",
         "location_type": "location_type",

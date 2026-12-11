@@ -6,7 +6,7 @@ All "who / where / vendor" fields are plain **Text (single line)**. Jimmy writes
 
 ## Inventory app: car record
 
-Fields Jimmy reads that already exist (the codes must match, or the code map gets changed):
+Fields Jimmy reads that already exist (confirmed by Marc, Dec 10):
 
 | Label | Type | Field code |
 |---|---|---|
@@ -14,9 +14,9 @@ Fields Jimmy reads that already exist (the codes must match, or the code map get
 | VIN | Text | vin |
 | Year | Text or Number | year |
 | Make | Text | make |
-| Model | Text | model |
+| Model & Trim | Text | model |
 | Status | Drop-down (IN STOCK, PENDING, SOLD) | status |
-| Purchase Date | Date | purchase_date |
+| In Stock (the date the car came in) | Date | in_stock |
 | Sold Date | Date | sold_date |
 
 **New fields to add (4):**

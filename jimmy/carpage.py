@@ -225,7 +225,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     if car.friday_slips:
         h.append(f"<b>Missed sales</b><span>{car.friday_slips}</span>")
     if car.purchase_date:
-        h.append(f"<b>Bought</b><span>{fmt_date(car.purchase_date)} ({(today - car.purchase_date).days} days ago)</span>")
+        h.append(f"<b>In stock</b><span>{fmt_date(car.purchase_date)} ({(today - car.purchase_date).days} days ago)</span>")
     total = sum((s.approved_estimate or 0) for s in car.steps)
     if total:
         h.append(f"<b>Approved recon</b><span>{_m(total)}</span>")
