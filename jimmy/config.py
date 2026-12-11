@@ -141,6 +141,11 @@ class Config:
     database_url: str = field(default_factory=lambda: _env("DATABASE_URL", "sqlite:///jimmy.db"))
     public_base_url: str = field(default_factory=lambda: _env("JIMMY_PUBLIC_URL", "http://localhost:8000"))
     admin_token: str = field(default_factory=lambda: _env("JIMMY_ADMIN_TOKEN"))
+    # Web dashboard sign-in (jimmy/dashboard.py). These emails can always sign in
+    # as Owner, even before they're on the Team tab (comma separated).
+    owner_emails: list[str] = field(
+        default_factory=lambda: [x.strip().lower() for x in _env("JIMMY_OWNER_EMAILS").split(",") if x.strip()]
+    )
 
     kintone_domain: str = field(default_factory=lambda: _env("KINTONE_DOMAIN"))  # e.g. glenside.kintone.com
     kintone_token: str = field(default_factory=lambda: _env("KINTONE_API_TOKEN"))  # comma-separated if several apps

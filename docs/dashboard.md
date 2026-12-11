@@ -1,0 +1,38 @@
+# Owner and manager dashboard
+
+One address for owners and managers: **https://jimmy.glensideauto.com/dashboard**
+(the bare https://jimmy.glensideauto.com goes there too). Code: `jimmy/dashboard.py`,
+owner pages `jimmy/owner.py`, tests `tests/test_dashboard.py`.
+
+## Signing in
+1. Type your email. Jimmy emails a 6-digit code (and a one-tap link) through Postmark.
+2. Type the code. That device stays signed in for 30 days. No passwords.
+
+Who can sign in: Team tab rows with Role **Owner** or **Manager**, Active, with an
+Email, plus anyone listed in the Render setting `JIMMY_OWNER_EMAILS` (always Owner,
+even before the Team tab is filled in). Access is checked on every page: change
+someone's role to Staff or mark them Inactive and they're locked out on their next click.
+
+Codes work once, for 15 minutes, 5 tries; at most 5 codes per email per hour. The page
+never says whether an email is allowed. Sign-in emails go straight to the person: test
+mode and `JIMMY_FAKE=1` don't redirect them, so Marc can sign in while Jimmy still runs
+on sample data.
+
+## What's in it
+| Page | Who |
+|---|---|
+| Owner home: days purchase to sale vs goal (trend), recon by stage, off track, this Friday's run and slips, holding cost ($20 + $7 per car per day), recon spend per car vs $1,220, estimates waiting, second-quote compliance, vendor highlights, team items by person, Goals tab, weekly partner scorecard, V2 money and title placeholder | Owners |
+| Recon board, Find a car (car pages with manager edit), Map, Vendor scorecard, People, Covering, Auction list, Team asks, My list | Owners and managers |
+| Activity and audit log: every text and email, every edit (who changed what), every sign-in | Owners |
+| Owner settings: who can sign in, everyone's page links with "New link", sign-in log, sign out every device | Owners |
+
+Every sign-in, code request, sign-out, page view and edit is logged in `events`
+(kinds starting `dash_`) with person, email, IP and browser.
+
+## Render settings
+- `JIMMY_OWNER_EMAILS` = comma-separated emails that sign in as Owner (e.g. your own).
+- `POSTMARK_SERVER_TOKEN` and `JIMMY_EMAIL_FROM` (already set for Jimmy's email).
+- `JIMMY_PUBLIC_URL` = https://jimmy.glensideauto.com once the DNS CNAME is in (used for
+  the one-tap link in the email; the typed code works on any address).
+
+Screenshots with fictional data: `python -m jimmy.dashboard_mock /tmp/shots`.

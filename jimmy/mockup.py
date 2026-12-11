@@ -96,7 +96,8 @@ CARS = [
 ]
 
 
-def build(out_dir: str) -> list[pathlib.Path]:
+def build(out_dir: str, keep: dict | None = None) -> list[pathlib.Path]:
+    """keep: filled with the sample Jimmy (j, k, cfg, db, at, pics) for other mockups."""
     from PIL import Image, ImageDraw
 
     cfg = Config()
@@ -302,6 +303,8 @@ def build(out_dir: str) -> list[pathlib.Path]:
         f = out / f"{fname}.html"
         f.write_text(finish(html))
         files.append(f)
+    if keep is not None:
+        keep.update(j=j, k=k, cfg=cfg, db=db, at=at, pics=pics)
     return files
 
 

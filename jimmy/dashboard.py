@@ -1,0 +1,702 @@
+"""Owner and manager web dashboard (Marc, Dec 11): one address to go to and
+sign in, https://<jimmy>/dashboard, instead of only per-person secret links.
+
+Sign in
+* Type your email. If it belongs to an Owner or Manager on the Team tab
+  (Active), or is listed in JIMMY_OWNER_EMAILS (Render), Jimmy emails a
+  6-digit code through Postmark, plus a one-tap sign-in link. No passwords.
+* The code works once, for 15 minutes, 5 tries. At most 5 codes per email
+  per hour. The page says the same thing whether or not the email is allowed,
+  so nobody can fish for who works here.
+* The device stays signed in for 30 days (a signed cookie). Access is checked
+  again on every page, so taking someone off the Team tab (or changing their
+  role to Staff) locks them out at once. Owners can sign everyone out.
+* JIMMY_OWNER_EMAILS is the bootstrap: those emails sign in as Owner even
+  when the Jimmy Lists sheet isn't filled in yet.
+
+What's in it
+One nav bar tying together the pages that already exist: the recon board
+(overview: off track, top priorities, overdue asks, who's covering), find a
+car (car pages open with manager edit controls), the inventory map, the vendor
+scorecard, people and roles, who's covering, the Thursday auction list, team
+asks, and the signed-in person's own list when they're on the Team tab.
+Owners also get Owner settings: who can sign in, everyone's page links (with
+a "new link" button when one leaks), the sign-in and edit log, and "sign out
+every device".
+
+Every sign-in, code, sign-out, page view and edit is logged in the events
+table (kinds starting with dash_), with the person, email, IP and browser.
+
+The pages themselves are the same code as the private links; this module
+signs the person in, renders each page as them, points its links at
+/dashboard/... and adds the nav bar.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import re
+import secrets
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from html import escape
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
+
+from .models import Person, Snapshot
+from .util import AVATAR, FOOTER, fmt_date, local
+
+from fastapi import FastAPI, Request
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+
+COOKIE = "jimmy_dash"
+REMEMBER_DAYS = 30
+CODE_MINUTES = 15
+CODE_TRIES = 5
+CODES_PER_HOUR = 5
+ROLES = ("owner", "manager")
+
+# (path under /dashboard, nav label, owners only)
+NAV = [("/home", "Owner home", True), ("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
+       ("/vendors", "Vendors", False), ("/people", "People", False), ("/cover", "Covering", False),
+       ("/auction", "Auction list", False), ("/asks", "Team asks", False), ("/my", "My list", False),
+       ("/activity", "Activity log", True), ("/owner", "Owner settings", True)]
+
+
+# ---- who may sign in -----------------------------------------------------------------
+@dataclass
+class User:
+    email: str
+    person: Person
+    role: str  # Owner or Manager
+    on_sheet: bool  # has a Team tab row (so has a daily list)
+
+    @property
+    def name(self) -> str:
+        return self.person.name
+
+    @property
+    def owner(self) -> bool:
+        return self.role == "Owner"
+
+
+def _norm(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
+    """The Owner or Manager this email belongs to, or None."""
+    e = _norm(email)
+    if not e or "@" not in e:
+        return None
+    row = next((p for p in snap.team if _norm(p.email) == e and p.contact_status != "Inactive"), None)
+    if row is not None and row.role.lower() in ROLES:
+        return User(e, row, row.role.strip().title(), True)
+    if e in j.cfg.owner_emails:  # bootstrap (Render JIMMY_OWNER_EMAILS)
+        if row is not None:
+            from dataclasses import replace
+            return User(e, replace(row, role="Owner"), "Owner", True)
+        name = e.split("@")[0].replace(".", " ").replace("_", " ").title()
+        return User(e, Person(id=f"owner:{e}", name=name, kind="team", email=e, role="Owner"), "Owner", False)
+    return None
+
+
+def allowed_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
+    """Everyone who can sign in, and Owners/Managers who can't yet (no email)."""
+    out = []
+    for p in sorted(snap.team, key=lambda x: x.name.lower()):
+        if p.role.lower() in ROLES and p.contact_status != "Inactive":
+            out.append({"name": p.name, "role": p.role.title(), "email": p.email,
+                        "how": "Team tab" if p.email else "Team tab, no email yet: can't sign in"})
+    on = {_norm(x["email"]) for x in out}
+    for e in j.cfg.owner_emails:
+        if e not in on:
+            out.append({"name": resolve(j, snap, e).name, "role": "Owner", "email": e, "how": "JIMMY_OWNER_EMAILS"})
+    return out
+
+
+# ---- codes -----------------------------------------------------------------------------
+def _h(j: "Jimmy", s: str) -> str:
+    return hmac.new(j.cfg.link_secret.encode(), s.encode(), hashlib.sha256).hexdigest()
+
+
+def _now(j: "Jimmy") -> datetime:
+    n = j.now()
+    return n if n.tzinfo else n.replace(tzinfo=timezone.utc)
+
+
+def _mailer(j: "Jimmy"):
+    """Sign-in codes go straight to the person (not through test mode, and even
+    while JIMMY_FAKE=1), by Postmark when its token is set."""
+    m = getattr(j, "_dash_mailer", None)
+    if m is None:
+        if j.cfg.postmark_token and j.cfg.email_from:
+            from .channels import PostmarkEmail
+            m = PostmarkEmail(j.cfg)
+        else:
+            m = j.out.email
+        j._dash_mailer = m
+    return m
+
+
+def send_code(j: "Jimmy", email: str, ip: str = "", ua: str = "") -> None:
+    """Email a code if this email may sign in. Says nothing either way."""
+    e = _norm(email)
+    snap = j.k.snapshot()
+    u = resolve(j, snap, e)
+    if u is None:
+        j.db.log("dash_denied", actor="dashboard", email=e[:200], ip=ip, ua=ua[:200])
+        return
+    now = _now(j)
+    recent = [t for t in json.loads(j.db.get(f"dash_sent:{e}", "[]") or "[]")
+              if datetime.fromisoformat(t) > now - timedelta(hours=1)]
+    if len(recent) >= CODES_PER_HOUR:
+        j.db.log("dash_code_limited", person=u.name, actor="dashboard", email=e, ip=ip, ua=ua[:200])
+        return
+    code = f"{secrets.randbelow(10**6):06d}"
+    j.db.put(f"dash_code:{e}", json.dumps({"h": _h(j, f"code:{e}:{code}"), "exp": (now + timedelta(minutes=CODE_MINUTES)).isoformat(),
+                                            "tries": 0}))
+    j.db.put(f"dash_sent:{e}", json.dumps(recent + [now.isoformat()]))
+    link = f"{j.cfg.public_base_url.rstrip('/')}/dashboard/login/verify?e={quote(e)}&c={code}"
+    first = u.name.split()[0]
+    body = (f"Hi {first},\n\nYour code to sign in to Jimmy's dashboard is {code}\n\n"
+            f"Or tap this link on the device you're signing in on:\n{link}\n\n"
+            f"The code works once, for {CODE_MINUTES} minutes. That device stays signed in for {REMEMBER_DAYS} days.\n"
+            f"If you didn't ask for this, ignore this email. Nobody can sign in without the code.\n\n"
+            f"Jimmy\nGlenside Auto Sales · Since 1949!")
+    try:
+        _mailer(j).send(e, f"Jimmy sign-in code: {code}", body)
+        j.db.log("dash_code_sent", person=u.name, actor="dashboard", email=e, ip=ip, ua=ua[:200])
+    except Exception as ex:  # noqa: BLE001
+        j.db.log("dash_code_failed", person=u.name, actor="dashboard", email=e, error=str(ex)[:300], ip=ip)
+
+
+def check_code(j: "Jimmy", email: str, code: str, ip: str = "", ua: str = "") -> User | None:
+    e = _norm(email)
+    code = re.sub(r"\D", "", code or "")
+    raw = j.db.get(f"dash_code:{e}")
+    rec = json.loads(raw) if raw else None
+    now = _now(j)
+    why = ""
+    if not rec or not rec.get("h"):
+        why = "no code"
+    elif datetime.fromisoformat(rec["exp"]) < now:
+        why = "expired"
+    elif rec["tries"] >= CODE_TRIES:
+        why = "too many tries"
+    elif not hmac.compare_digest(rec["h"], _h(j, f"code:{e}:{code}")):
+        rec["tries"] += 1
+        j.db.put(f"dash_code:{e}", json.dumps(rec))
+        why = "wrong code"
+    u = resolve(j, j.k.snapshot(), e) if not why else None
+    if not why and u is None:
+        why = "no longer allowed"
+    if why:
+        j.db.log("dash_code_rejected", actor="dashboard", email=e[:200], reason=why, ip=ip, ua=ua[:200])
+        return None
+    j.db.put(f"dash_code:{e}", json.dumps({"h": "", "exp": now.isoformat(), "tries": 0}))  # one use
+    j.db.log("dash_signin", person=u.name, actor=u.name, email=e, role=u.role, ip=ip, ua=ua[:200])
+    return u
+
+
+# ---- the 30-day device cookie ----------------------------------------------------------
+def _ver(j: "Jimmy", e: str) -> str:
+    return f"{j.db.get('dash_ver_all', '0')}.{j.db.get(f'dash_ver:{e}', '0')}"
+
+
+def cookie_for(j: "Jimmy", email: str) -> str:
+    e = _norm(email)
+    exp = int((_now(j) + timedelta(days=REMEMBER_DAYS)).timestamp())
+    msg = f"{e}|{exp}|{_ver(j, e)}"
+    return base64.urlsafe_b64encode(f"{msg}|{_h(j, 'cookie:' + msg)}".encode()).decode()
+
+
+def user_from_cookie(j: "Jimmy", snap: Snapshot, value: str) -> User | None:
+    try:
+        e, exp, ver, sig = base64.urlsafe_b64decode((value or "").encode()).decode().split("|")
+    except Exception:  # noqa: BLE001
+        return None
+    if not hmac.compare_digest(sig, _h(j, f"cookie:{e}|{exp}|{ver}")):
+        return None
+    if int(exp) < _now(j).timestamp() or ver != _ver(j, e):
+        return None
+    return resolve(j, snap, e)
+
+
+def sign_out(j: "Jimmy", u: User, everywhere: bool = False) -> None:
+    if everywhere:
+        j.db.put("dash_ver_all", str(int(j.db.get("dash_ver_all", "0") or 0) + 1))
+    else:
+        j.db.put(f"dash_ver:{u.email}", str(int(j.db.get(f"dash_ver:{u.email}", "0") or 0) + 1))
+    j.db.log("dash_signout_all" if everywhere else "dash_signout", person=u.name, actor=u.name, email=u.email)
+
+
+# ---- turning a private-link page into a dashboard page ---------------------------------
+CSS = """
+.dnav{position:sticky;top:0;z-index:2000;display:flex;align-items:center;gap:0;background:#111;
+ border-bottom:3px solid #c62828;overflow-x:auto;white-space:nowrap;font-family:-apple-system,system-ui,sans-serif;
+ -webkit-overflow-scrolling:touch;scrollbar-width:none}.dnav::-webkit-scrollbar{display:none}
+.dnav a{color:#e6e6e6;text-decoration:none;padding:12px 9px 10px;font-size:14px;font-weight:600;
+ border-bottom:3px solid transparent;margin-bottom:-3px}
+.dnav a:hover{color:#fff;background:#222}.dnav a.on{color:#fff;border-bottom-color:#fff;background:#c62828}
+.dnav a.own{color:#ffcdd2}.dnav .ra{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
+.dnav .who{color:#bbb;font-size:13px;padding:0 8px 0 12px}
+.dnav form{display:inline;margin:0 8px 0 0}.dnav button{background:none;border:1px solid #555;color:#ddd;
+ border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+@media(min-width:900px){.dnav{padding:0 12px;flex-wrap:wrap;white-space:normal}.dnav a{white-space:nowrap}}
+@media print{.dnav{display:none}}
+"""
+
+
+def nav(u: User, active: str) -> str:
+    items = []
+    for path, label, own in NAV:
+        if own and not u.owner:
+            continue
+        if path == "/my" and not u.on_sheet:
+            continue
+        on = " on" if path == active else ""
+        items.append(f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{label}</a>")
+    return (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'>{''.join(items)}"
+            f"<span class=ra><span class=who title='{u.role}'>{escape(u.name)}</span>"
+            f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></nav>")
+
+
+def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
+    """Point a page's links at the dashboard and add the nav bar under its header."""
+    from . import board, todo
+    me = todo.code(j.cfg, u.name, j.db)
+    bc = todo.code(j.cfg, board.BOARD, j.db)
+    pub = j.cfg.public_base_url.rstrip("/")
+    html = html.replace(pub + "/t/", "/t/").replace(pub + "/car/", "/car/")
+    for c in (me, bc):
+        html = re.sub(rf"\?me={re.escape(c)}(&amp;|&)", "?", html)
+        html = re.sub(rf"(\?|&amp;|&)me={re.escape(c)}(?=['\"#])", "", html)
+    html = html.replace(f"/t/{bc}/", "/dashboard/").replace(f"/t/{bc}", "/dashboard")
+    html = html.replace(f"/t/{me}/board", "/dashboard").replace(f"/t/{me}/", "/dashboard/")
+    html = html.replace(f"/t/{me}", "/dashboard/my")
+    html = re.sub(r"(?<=['\"])/car/", "/dashboard/car/", html)
+    bar = nav(u, active)
+    i = html.find("</header>")
+    if i >= 0:
+        return html[:i + 9] + bar + html[i + 9:]
+    i = html.find("<body>")
+    return html[:i + 6] + bar + html[i + 6:] if i >= 0 else bar + html
+
+
+# ---- pages that are only on the dashboard -----------------------------------------------
+PAGE_CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}
+header{background:#14365d;color:#fff;padding:14px 16px;overflow:hidden}header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;opacity:.85;font-size:13px}main{padding:12px;max-width:1100px;margin:auto}
+.card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}td,th{padding:8px;border-bottom:1px solid #eee;
+text-align:left;vertical-align:top}th{background:#eef1f5}.tw{overflow-x:auto;border-radius:10px}
+.flash{background:#e8f5e9;border-radius:8px;padding:10px 12px}.err{background:#ffebee}
+input[type=email],input[type=text],input[inputmode=numeric]{font-size:18px;padding:12px;border:1px solid #ccd;border-radius:8px;
+width:100%;box-sizing:border-box}button,.btn{background:#c62828;color:#fff;border:0;border-radius:8px;padding:12px 18px;
+font-size:16px;font-weight:600;cursor:pointer}button.sec{background:#fff;color:#14365d;border:1px solid #14365d;
+font-size:13px;padding:6px 10px}small,.muted{color:#666}code{font-size:12px;word-break:break-all}
+.login{max-width:420px;margin:28px auto}.login h2{margin-top:0}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#eef1f5}
+.tag.late{background:#ffebee;color:#c62828}"""
+
+
+def page(title: str, sub: str, body: str) -> str:
+    return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<meta name=apple-mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-title content='Jimmy'>"
+            f"<title>Jimmy: {escape(title)}</title><style>{PAGE_CSS}</style></head><body>"
+            f"<header>{AVATAR}<h1>{escape(title)}</h1><p>{sub}</p></header><main>{body}</main>{FOOTER}</body></html>")
+
+
+def login_page(step: str = "email", email: str = "", flash: str = "", nxt: str = "", err: bool = False) -> str:
+    f = f"<p class='flash{' err' if err else ''}'>{escape(flash)}</p>" if flash else ""
+    n = f"<input type=hidden name=next value='{escape(nxt)}'>"
+    if step == "email":
+        form = ("<h2>Sign in</h2><p class=muted>Owners and managers. Type your work email and Jimmy will email "
+                "you a sign-in code. No password.</p>"
+                f"<form method=post action='/dashboard/login'>{n}<input type=email name=email required autofocus "
+                f"autocomplete=email placeholder='you@glensideauto.com' value='{escape(email)}'>"
+                "<p><button>Email me a code</button></p></form>")
+    else:
+        form = (f"<h2>Check your email</h2><p class=muted>If <b>{escape(email)}</b> belongs to an owner or manager, "
+                f"a 6-digit code is on its way. It works for {CODE_MINUTES} minutes.</p>"
+                f"<form method=post action='/dashboard/login/verify'>{n}<input type=hidden name=email value='{escape(email)}'>"
+                "<input name=code inputmode=numeric autocomplete=one-time-code maxlength=7 required autofocus "
+                "placeholder='123456' style='letter-spacing:6px;text-align:center'>"
+                f"<p><button>Sign in</button></p><p class=muted>This device stays signed in for {REMEMBER_DAYS} days.</p></form>"
+                "<p><a href='/dashboard/login'>Use a different email</a></p>")
+    return page("Jimmy dashboard", "Glenside Auto Sales · owners and managers",
+                f"<div class='card login'>{f}{form}</div>")
+
+
+def asks_page(j: "Jimmy", snap: Snapshot) -> str:
+    from . import carpage, teamasks
+    today = j.today()
+    rows = []
+    for a in sorted(teamasks.asks(j, status="open"), key=lambda a: (a["due_date"] or date.max, a["id"])):
+        car = snap.car(a["car_id"]) if a["car_id"] else None
+        where = (f"<a href='{escape(carpage.path(j.cfg, car))}'><b>{escape(car.stock)}</b></a><br><small>"
+                 f"{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else "<small>not on a car</small>"
+        late = a["due_date"] and a["due_date"] < today
+        due = (f"<span class='tag{' late' if late else ''}'>{fmt_date(a['due_date'])}"
+               f"{' · ' + str((today - a['due_date']).days) + ' days over' if late else ''}</span>") if a["due_date"] else ""
+        rows.append(f"<tr><td>{escape(a['to_person'])}</td><td>{escape(a['from_person'])}</td><td>{where}</td>"
+                    f"<td>{escape(a['text'][:240])}</td><td>{due}</td></tr>")
+    table = (f"<div class=tw><table><tr><th>Waiting on</th><th>Asked by</th><th>Car</th><th>Ask</th><th>Due</th></tr>"
+             f"{''.join(rows)}</table></div>") if rows else "<p>No open asks.</p>"
+    n_late = len(teamasks.overdue(j))
+    return page("Team asks", f"Glenside Auto Sales · {fmt_date(today)} · {len(rows)} open · {n_late} overdue",
+                f"<p class=muted>Every open @ask, soonest due first. People answer from their own list or the car page.</p>{table}")
+
+
+def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
+    from . import board, carmap, todo
+    f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+    who = "".join(f"<tr><td>{escape(r['name'])}</td><td>{escape(r['role'])}</td><td>{escape(r['email'] or '-')}</td>"
+                  f"<td><small>{escape(r['how'])}</small></td></tr>" for r in allowed_list(j, snap))
+    links = [("Recon board (shared)", board.BOARD, board.link(j)), ("Inventory map (shared)", "", carmap.link(j))]
+    links += [(p.name + (f" ({p.role})" if p.role else ""), p.name, todo.page_link(j.cfg, p.name, j.db))
+              for p in sorted(snap.team, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
+    links += [(p.name + " (vendor)", p.name, todo.page_link(j.cfg, p.name, j.db))
+              for p in sorted(snap.vendors, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
+    lrows = "".join(
+        f"<tr><td>{escape(label)}</td><td><code>{escape(url)}</code></td><td>"
+        + (f"<form method=post action='/dashboard/owner'><input type=hidden name=action value=rotate>"
+           f"<input type=hidden name=name value='{escape(name)}'><button class=sec>New link</button></form>" if name else "")
+        + "</td></tr>" for label, name, url in links)
+    evs = [e for e in j.db.events(since=_now(j) - timedelta(days=30)) if e["kind"].startswith("dash_")
+           and e["kind"] != "dash_view"][-150:]
+    erows = "".join(
+        f"<tr><td><small>{local(j.cfg, e['ts']).strftime('%a %-m/%-d %-I:%M %p')}</small></td>"
+        f"<td>{escape(e['person'] or (e['data'] or {}).get('email', ''))}</td><td>{escape(_what(e))}</td></tr>"
+        for e in reversed(evs))
+    body = (f"{f}<h3>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
+            f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role on the Team tab and it applies on their next click.</p>"
+            f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
+            f"<h3>Sign-ins and edits (last 30 days)</h3><div class=tw><table><tr><th>When</th><th>Who</th><th>What</th></tr>"
+            f"{erows or '<tr><td colspan=3>Nothing yet.</td></tr>'}</table></div>"
+            f"<div class=card><b>Lost phone or laptop?</b> Sign out every device. Everyone, you included, signs in again "
+            f"with a new code.<form method=post action='/dashboard/owner' style='margin-top:8px'>"
+            f"<input type=hidden name=action value=signout_all><button class=sec>Sign out every device</button></form></div>"
+            f"<h3>Everyone's private page links</h3><p class=muted>If a link leaks, tap New link: the old one stops working "
+            f"and Jimmy uses the new one in the next morning text.</p>"
+            f"<div class=tw><table><tr><th>Who</th><th>Link</th><th></th></tr>{lrows}</table></div>")
+    return page("Owner settings", "Glenside Auto Sales · owners only", body)
+
+
+def _what(e: dict) -> str:
+    d = e.get("data") or {}
+    k = e["kind"]
+    return {
+        "dash_signin": f"signed in ({d.get('role', '')}) · {d.get('ip', '')}",
+        "dash_code_sent": "asked for a sign-in code",
+        "dash_code_rejected": f"code not accepted ({d.get('reason', '')}) · {d.get('email', '')}",
+        "dash_code_limited": "too many codes asked for this hour",
+        "dash_code_failed": f"code email failed: {d.get('error', '')}",
+        "dash_denied": f"not an owner or manager email: {d.get('email', '')}",
+        "dash_signout": "signed out",
+        "dash_signout_all": "signed out every device",
+        "dash_edit": f"{d.get('page', '')}: {d.get('action', '') or 'saved'}"
+                     + (f" · car {e['car_id']}" if e.get("car_id") else ""),
+        "dash_link_rotated": f"new page link for {d.get('name', '')}",
+    }.get(k, k)
+
+
+# ---- routes --------------------------------------------------------------------------------
+def register(app: "FastAPI", j: "Jimmy") -> None:
+    from fastapi import HTTPException
+    from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+    from . import auction, board, carmap, carpage, cover, people, scorecard, search, todo
+
+    def ip_ua(req: Request) -> tuple[str, str]:
+        ip = (req.headers.get("x-forwarded-for", "").split(",")[0].strip()
+              or (req.client.host if req.client else ""))
+        return ip[:64], req.headers.get("user-agent", "")[:200]
+
+    def current(req: Request):
+        snap = j.k.snapshot()
+        return snap, user_from_cookie(j, snap, req.cookies.get(COOKIE, ""))
+
+    def need(req: Request, owner: bool = False):
+        snap, u = current(req)
+        if u is None:
+            nxt = req.url.path + (f"?{req.url.query}" if req.url.query else "")
+            raise HTTPException(303, headers={"Location": f"/dashboard/login?next={quote(nxt)}"})
+        if owner and not u.owner:
+            raise HTTPException(404)
+        if req.method == "GET":
+            j.db.log("dash_view", person=u.name, actor=u.name, path=req.url.path, email=u.email)
+        return snap, u
+
+    async def form_of(req: Request) -> dict[str, str]:
+        return {k: str(v) for k, v in (await req.form()).items()}
+
+    def edited(u: User, page_: str, form: dict, req: Request, car_id: str | None = None) -> None:
+        ip, ua = ip_ua(req)
+        j.db.log("dash_edit", person=u.name, actor=u.name, car_id=car_id, email=u.email, page=page_,
+                 action=form.get("action", ""), fields={k: v for k, v in form.items() if k != "me"}, ip=ip)
+
+    def me(u: User) -> str:
+        return todo.code(j.cfg, u.name, j.db)
+
+    def safe_next(n: str) -> str:
+        return n if n.startswith("/dashboard") and "//" not in n and "\\" not in n else "/dashboard"
+
+    def go(path: str, msg: str = "") -> RedirectResponse:
+        sep = "&" if "?" in path else "?"
+        return RedirectResponse(path + (f"{sep}msg={quote(msg[:400])}" if msg else ""), status_code=303)
+
+    H = HTMLResponse
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse("/dashboard", status_code=303)
+
+    # -- sign in / out --
+    @app.get("/dashboard/login", response_class=H)
+    def login_form(req: Request, next: str = "", msg: str = "") -> str:
+        _, u = current(req)
+        if u is not None:
+            raise HTTPException(303, headers={"Location": safe_next(next)})
+        return login_page("email", flash=msg, nxt=next)
+
+    @app.post("/dashboard/login", response_class=H)
+    async def login_send(req: Request) -> str:
+        form = await form_of(req)
+        email = _norm(form.get("email", ""))[:200]
+        ip, ua = ip_ua(req)
+        send_code(j, email, ip, ua)
+        return login_page("code", email, nxt=form.get("next", ""))
+
+    @app.get("/dashboard/login/verify", response_class=H)
+    def login_link(e: str = "", c: str = "") -> str:
+        # A button, not an automatic sign-in: email scanners open links too.
+        return page("Jimmy dashboard", "Glenside Auto Sales · owners and managers",
+                    f"<div class='card login'><h2>Sign in as {escape(e)}?</h2>"
+                    f"<form method=post action='/dashboard/login/verify'><input type=hidden name=email value='{escape(e)}'>"
+                    f"<input type=hidden name=code value='{escape(c)}'><button>Sign in on this device</button></form></div>")
+
+    @app.post("/dashboard/login/verify")
+    async def login_verify(req: Request) -> Response:
+        form = await form_of(req)
+        ip, ua = ip_ua(req)
+        u = check_code(j, form.get("email", ""), form.get("code", ""), ip, ua)
+        if u is None:
+            return H(login_page("code", _norm(form.get("email", "")), "That code didn't work. Check the newest email, "
+                                "or start over for a new code.", form.get("next", ""), err=True), status_code=400)
+        dest = safe_next(form.get("next", "")) if form.get("next") else ("/dashboard/home" if u.owner else "/dashboard")
+        r = RedirectResponse(dest, status_code=303)
+        r.set_cookie(COOKIE, cookie_for(j, u.email), max_age=REMEMBER_DAYS * 86400, httponly=True, samesite="lax",
+                     secure=j.cfg.public_base_url.startswith("https"), path="/")
+        return r
+
+    @app.post("/dashboard/logout")
+    def logout(req: Request) -> Response:
+        _, u = current(req)
+        if u is not None:
+            sign_out(j, u)
+        r = RedirectResponse("/dashboard/login?msg=" + quote("Signed out."), status_code=303)
+        r.delete_cookie(COOKIE, path="/")
+        return r
+
+    # -- pages --
+    @app.get("/dashboard", response_class=H)
+    def overview(req: Request) -> str:
+        snap, u = need(req)
+        return adapt(j, board.render(j, snap, me=me(u)), u, "")
+
+    @app.get("/dashboard/home", response_class=H)
+    def owner_home(req: Request) -> str:
+        from . import owner
+        snap, u = need(req, owner=True)
+        return adapt(j, owner.render(j, snap), u, "/home")
+
+    @app.get("/dashboard/activity", response_class=H)
+    def activity(req: Request, show: str = "all", who: str = "", days: int = 7) -> str:
+        from . import owner
+        snap, u = need(req, owner=True)
+        return adapt(j, owner.activity(j, snap, show, who, days), u, "/activity")
+
+    @app.get("/dashboard/board")
+    def overview_alias() -> RedirectResponse:
+        return RedirectResponse("/dashboard", status_code=303)
+
+    @app.get("/dashboard/search", response_class=H)
+    def find(req: Request, q: str = "") -> str:
+        snap, u = need(req)
+        c = me(u)
+        return adapt(j, search.render(j, snap, u.person, q, f"/t/{c}/search", f"/t/{todo.code(j.cfg, board.BOARD, j.db)}",
+                                      me=c), u, "/search")
+
+    def car_of(snap: Snapshot, c: str, vin: str):
+        car = carpage.find(j.cfg, snap, c, vin)
+        if not car:
+            raise HTTPException(404)
+        return car
+
+    @app.get("/dashboard/car/{c}/{vin}", response_class=H)
+    def car(req: Request, c: str, vin: str, msg: str = "") -> str:
+        snap, u = need(req)
+        return adapt(j, carpage.render(j, snap, car_of(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg),
+                     u, "/search")
+
+    @app.post("/dashboard/car/{c}/{vin}/act")
+    async def car_act(req: Request, c: str, vin: str) -> Response:
+        snap, u = need(req)
+        car_ = car_of(snap, c, vin)
+        form = await form_of(req)
+        edited(u, "car", form, req, car_.id)
+        msg, anchor = carpage.act(j, snap, car_, u.person, form)
+        return go(f"/dashboard/car/{c}/{vin}", msg + "​") if False else RedirectResponse(
+            f"/dashboard/car/{c}/{vin}?msg={quote(msg[:300])}{anchor}", status_code=303)
+
+    @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
+    def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:
+        snap, _ = need(req)
+        car_ = car_of(snap, c, vin)
+        row = next((x for x in j.db.photos(car_id=car_.id) if x["id"] == photo_id), None)
+        if not row:
+            raise HTTPException(404)
+        return Response(j.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+    @app.get("/dashboard/car/{c}/{vin}/est/{est_id}")
+    def car_est(req: Request, c: str, vin: str, est_id: int) -> Response:
+        snap, _ = need(req)
+        car_ = car_of(snap, c, vin)
+        est = next(iter(j.db.estimates(id=[est_id])), None)
+        if not est or est["car_id"] != car_.id or not est["file_key"]:
+            raise HTTPException(404)
+        ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
+        return Response(j.photo_store.get(est["file_key"]), media_type=ctype)
+
+    @app.get("/dashboard/map", response_class=H)
+    def inv_map(req: Request) -> str:
+        snap, u = need(req)
+        return adapt(j, carmap.render(j, snap), u, "/map")
+
+    @app.get("/dashboard/vendors", response_class=H)
+    def vendors(req: Request, days: int = 90) -> str:
+        snap, u = need(req)
+        c = me(u)
+        return adapt(j, scorecard.render(j, snap, days, f"/t/{c}/vendors", me=c), u, "/vendors")
+
+    @app.get("/dashboard/people", response_class=H)
+    def people_get(req: Request, msg: str = "") -> str:
+        snap, u = need(req)
+        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg), u, "/people")
+
+    @app.post("/dashboard/people")
+    async def people_post(req: Request) -> Response:
+        snap, u = need(req)
+        data = await req.form()
+        form = {k: str(v) for k, v in data.items()}
+        edited(u, "people", form, req)
+        who = snap.person(form.get("who", ""))
+        if who is None or who.kind != "team":
+            raise HTTPException(404)
+        msg = people.save(j, who, u.person, form.get("title", ""), [str(x) for x in data.getlist("focus")],
+                          form.get("notes", ""))
+        return go("/dashboard/people", msg)
+
+    @app.get("/dashboard/cover", response_class=H)
+    def cover_get(req: Request, msg: str = "") -> str:
+        snap, u = need(req)
+        return adapt(j, cover.render(j, snap, u.person, f"/t/{me(u)}", msg), u, "/cover")
+
+    @app.post("/dashboard/cover")
+    async def cover_post(req: Request) -> Response:
+        _, u = need(req)
+        form = await form_of(req)
+        edited(u, "cover", form, req)
+        return go("/dashboard/cover", cover.act(j, u.person, form))
+
+    @app.get("/dashboard/auction", response_class=H)
+    def auction_get(req: Request, sale: str = "") -> str:
+        snap, u = need(req)
+        try:
+            day = date.fromisoformat(sale) if sale else None
+        except ValueError:
+            day = None
+        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else ""), u, "/auction")
+
+    @app.get("/dashboard/asks", response_class=H)
+    def asks_get(req: Request) -> str:
+        snap, u = need(req)
+        return adapt(j, asks_page(j, snap), u, "/asks")
+
+    @app.get("/dashboard/my", response_class=H)
+    def my_list(req: Request, msg: str = "") -> str:
+        snap, u = need(req)
+        if not u.on_sheet:
+            return adapt(j, page("My list", "Glenside Auto Sales", "<p>You'll get your own daily list once you're on "
+                                 "the Team tab of the Jimmy Lists sheet.</p>"), u, "/my")
+        return adapt(j, todo.render(j, snap, u.person, f"/t/{me(u)}", msg), u, "/my")
+
+    @app.post("/dashboard/act")
+    async def my_act(req: Request) -> Response:
+        snap, u = need(req)
+        if not u.on_sheet:
+            raise HTTPException(404)
+        data = await req.form()
+        fields, files_by = {}, {}
+        for k, v in data.multi_items():
+            if hasattr(v, "read"):
+                b = await v.read()
+                if b and len(b) <= 15 * 1024 * 1024:
+                    files_by.setdefault(k, []).append((b, v.content_type or "application/octet-stream"))
+            else:
+                fields[k] = str(v)
+        edited(u, "my list", fields, req)
+        return go("/dashboard/my", todo.act(j, u.person, fields.get("task", ""), fields.get("action", ""), fields, files_by))
+
+    @app.get("/dashboard/photo/{photo_id}")
+    def my_photo(req: Request, photo_id: int) -> Response:
+        _, _u = need(req)
+        row = next((x for x in j.db.photos() if x["id"] == photo_id), None)
+        if not row:
+            raise HTTPException(404)
+        return Response(j.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+    @app.get("/dashboard/file/est:{est_id}")
+    def my_est(req: Request, est_id: int) -> Response:
+        _, _u = need(req)
+        est = next(iter(j.db.estimates(id=[est_id])), None)
+        if not est or not est["file_key"]:
+            raise HTTPException(404)
+        ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
+        return Response(j.photo_store.get(est["file_key"]), media_type=ctype)
+
+    @app.get("/dashboard/owner", response_class=H)
+    def owner_get(req: Request, msg: str = "") -> str:
+        snap, u = need(req, owner=True)
+        return adapt(j, owner_page(j, snap, msg), u, "/owner")
+
+    @app.post("/dashboard/owner")
+    async def owner_post(req: Request) -> Response:
+        snap, u = need(req, owner=True)
+        form = await form_of(req)
+        edited(u, "owner settings", form, req)
+        if form.get("action") == "signout_all":
+            sign_out(j, u, everywhere=True)
+            r = RedirectResponse("/dashboard/login?msg=" + quote("Every device is signed out. Sign in again."),
+                                 status_code=303)
+            r.delete_cookie(COOKIE, path="/")
+            return r
+        if form.get("action") == "rotate":
+            name = form.get("name", "")
+            if name == board.BOARD:
+                todo.rotate(j.db, board.BOARD)
+                label = "the recon board"
+            elif snap.person(name):
+                todo.rotate(j.db, name)
+                label = name
+            else:
+                raise HTTPException(404)
+            j.db.log("dash_link_rotated", person=u.name, actor=u.name, name=label)
+            return go("/dashboard/owner", f"New link made for {label}. The old one no longer works.")
+        return go("/dashboard/owner")

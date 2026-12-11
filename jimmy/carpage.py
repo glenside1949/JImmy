@@ -409,3 +409,39 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("Nothing yet.")
     h.append(f"</div></main>{FOOTER}{SPEECH_JS}</body></html>")
     return "".join(h)
+
+
+def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> tuple[str, str]:
+    """One button or form on a car page (from someone's list or the dashboard).
+    Logged with who did it. Returns (message to show, page anchor)."""
+    from . import assign
+    s = next((x for x in car.steps if x.id == form.get("step")), None)
+    action = form.get("action", "")
+    j.db.log("page_action", person=p.name, page="car", car_id=car.id, step_id=s.id if s else None,
+             action=action, fields={k: v for k, v in form.items() if k != "me"})
+    from . import search, teamasks
+    if action == "comment":
+        msg = teamasks.post(j, snap, p, car, form.get("body", ""), form.get("due", ""))
+    elif action == "answer_ask":
+        try:
+            ask_id = int(form.get("ask", ""))
+        except ValueError:
+            ask_id = 0
+        msg = teamasks.answer(j, snap, p, ask_id, form.get("answer", ""), done=form.get("done") == "1")
+    elif action == "edit_car":
+        msg = search.edit_car(j, snap, p, car, form)
+    elif s is None:
+        msg = "That step isn't on this car any more."
+    elif action in ("up", "down"):
+        msg = assign.move(j, snap, p, car, s, action)
+    elif action == "assign":
+        j._in_reply_to = p.name
+        try:
+            msg = assign.assign(j, snap, p, car, s, form.get("vendor", ""), form.get("why", ""))
+        finally:
+            j._in_reply_to = None
+    elif action == "edit_step":
+        msg = search.edit_step(j, snap, p, car, s, form)
+    else:
+        msg = "Unknown action."
+    return msg, ("#notes" if action in ("comment", "answer_ask") else "")
