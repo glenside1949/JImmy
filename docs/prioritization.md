@@ -31,6 +31,11 @@ Items are ranked by that cost per minute of the person's time (a 3-minute approv
 worth the same), then by the job's dollars, then by date. Items that don't hold up a car (an FYI, finished work
 waiting only for completed photos) score $0 and sit lower. Items with nothing to tap are listed last.
 
+A teammate's @ask always sits at the top of the person's list (Marc, Dec 11). It is scored like any item on its
+car, using the ask's due date as the need-by date, so several asks are ordered by dollars and the person sees why.
+An ask that isn't about a car scores $0 ("Not about a car"). On the recon board's top priorities, asks compete on
+dollars alone.
+
 ## Settings (Jimmy Lists sheet, Settings tab)
 
 | Setting | Default |

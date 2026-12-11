@@ -92,7 +92,7 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, 
 - **Reporting tables** updated every hour, so we can answer questions later without digging through Kintone.
 - If Jimmy misses a run or something fails, Marc gets a text.
 
-### Built, waiting to be merged
+### Built, in the combined update waiting to be merged
 - **"Since 1949!" footer** on every page.
 - **Last stop is always Manheim Auto Auction.** Each car page shows its auction drive date.
 - **Thursday auction list:** a printable page, plus texts with the link to drivers, managers and owners at noon (preview) and 5 PM (final).
@@ -100,36 +100,33 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, 
   - **Managers and owners** can edit the Target Run Date, where the car is, and each step's due date and notes. Every edit is logged with their name.
   - **Other staff** can view only (where it is and what step it's on, no prices).
   - **Vendors** don't get search and see only their own cars.
+- **Automatic Prioritization.** Every person's page is sorted by what it costs Glenside if each item waits ($27 a day per car; a missed Friday sale is a week, about $189). Each item shows a short "why" and the page opens with "Do this next." People and roles page lets managers set each role's watch-fors.
+- **Plain-English search.** "Blue Chevy truck I bought at JL Freed last Tuesday" works; if nothing matches, AI suggests the closest cars.
+- **Team notes and @asks on car pages.** Tag a teammate with a request and a due date; it sits at #1 on their page with its dollar score, the answer posts back on the car, and one text goes out only if it's overdue.
+- **Who's covering.** Hand someone's role and tasks to another person for a few days (vacation, sick day) or for good.
+- **Vendor scorecard.** Spend, turnaround vs target, cars held, holding cost, a score and advice for each vendor type.
 
 ---
 
 ## Part 2: What we're working on next
 
 ### In progress now
-1. **Automatic Prioritization: Jimmy thinks for each person in their role.** Every person's page is always sorted by what makes Glenside the most money right now, not just by due date. Jimmy keeps re-checking every car and re-ranks everyone's list.
-   - **How he scores a task:** the dollars at stake if it slips. Every day a car sits costs us about **$27**. Missing a Friday sale means waiting a week, about **$210** per car, plus the value of the part or service itself.
-   - **The Friday sale counts most.** Example: a $30 fix that lets a car run in this Friday's sale goes to the top, because skipping it costs $210 in waiting. A $1,500 job that's due for next Friday's sale comes after it.
-   - **Each task shows a short "why,"** like "Do first: keeps the Camry in Friday's sale, saves $210." People don't have to work out what's most important. Jimmy tells them the best use of their time.
-   - Managers, drivers, Parts, Detail and vendors each get their list ranked this way.
-2. **Search in plain English.** Type or say something like "blue Chevy truck I bought at JL Freed last Tuesday." Jimmy searches the inventory by color, make, type, where it was bought and when. If that doesn't find it, AI reads the request and suggests the closest matches.
-3. **Comments and @-tagged asks on car pages.** Leave a note on a car, tag a teammate with a request and a due date, and it lands on their to-do page.
-4. **Covering for a manager.** Hand someone's role and tasks to another person for a few days (vacation, sick day) or permanently.
-5. **V2: Money and title (target Jan 15).** A mockup is ready. It tracks each car's title, sends it to NextGear if the car is floored, collects payment once it's sold, and confirms NextGear is paid off. Marc still needs to answer the open questions in the mockup.
+1. **V2: Money and title (target Jan 15).** A mockup is ready. It tracks each car's title, sends it to NextGear if the car is floored, collects payment once it's sold, and confirms NextGear is paid off. Marc's answers so far: the Title Clerk follows up on titles and gets them to the sale or NextGear; a weekly NextGear audit (Grok bot) catches cars not paid off from the sale; cash cars get no default payment due date.
    - **New for V2: paying for cash cars.** If a car was bought with cash (not floored) and wasn't paid for at purchase, Jimmy tracks when the payment is due and gives the payment task to a person. It shows on that person's to-do page, and Jimmy flags it if the due date gets close or is missed.
 
 ### Setup to go live
-6. **Keys in Render:** Twilio (texting) and Anthropic (Claude) keys.
-7. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
-8. **jimmy.glensideauto.com:** the web person adds the DNS record that points it to Render.
-9. **Kintone fields:** add Jimmy's fields to the Inventory app.
-10. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
+2. **Keys in Render:** Twilio (texting) and Anthropic (Claude) keys.
+3. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
+4. **jimmy.glensideauto.com:** the web person adds the DNS record that points it to Render.
+5. **Kintone fields:** add Jimmy's fields to the Inventory app.
+6. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
 
 ### Later builds
-11. **Bill.com matching.** Jimmy reads vendor bills in Bill.com, matches each one to the car and approved estimate, flags anything over the estimate, missing photos or duplicates, and marks bills clear to pay. People still approve and pay in Bill.com.
-12. **Pre-approval at price-book rates** (needs owner sign-off).
-13. **Check-in and final check inspections.**
-14. **Goals and the Monday partner scorecard.**
-15. **V2: purchase and sale verification** (target Jan 15).
+7. **Bill.com matching.** Jimmy reads vendor bills in Bill.com, matches each one to the car and approved estimate, flags anything over the estimate, missing photos or duplicates, and marks bills clear to pay. People still approve and pay in Bill.com.
+8. **Pre-approval at price-book rates** (needs owner sign-off).
+9. **Check-in and final check inspections.**
+10. **Goals and the Monday partner scorecard.**
+11. **V2: purchase and sale verification** (target Jan 15).
 
 ### Timeline
 - **Now to Dec 18:** finish the build with all texts going only to Marc.
