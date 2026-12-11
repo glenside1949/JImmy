@@ -19,7 +19,8 @@ from html import escape
 
 TYPES = [("", "Everything"), ("text", "Texts and emails"), ("change", "Changes and edits"),
          ("estimate", "Estimates, approvals, bills"), ("location", "Moves and location"),
-         ("note", "Notes and asks"), ("status", "On or off track"), ("signin", "Sign-ins")]
+         ("note", "Notes and asks"), ("status", "On or off track"), ("signin", "Sign-ins"),
+         ("ask", "Ask Jimmy questions and reports")]
 TYPE_LABEL = dict(TYPES)
 
 TYPE_WORDS = {
@@ -30,6 +31,7 @@ TYPE_WORDS = {
     "change": "edit edits edited change changes changed",
     "signin": "signin signins sign-in sign-ins login logins logged",
     "status": "offtrack off-track ontrack",
+    "ask": "askjimmy prompt prompts report reports question questions",
 }
 WORD_TYPE = {w: t for t, ws in TYPE_WORDS.items() for w in ws.split()}
 FILLER = {"show", "me", "the", "a", "an", "all", "any", "what", "when", "who", "did", "does", "do", "was", "were",
@@ -40,6 +42,8 @@ FILLER = {"show", "me", "the", "a", "an", "all", "any", "what", "when", "who", "
 
 def category(kind: str) -> str:
     k = kind or ""
+    if k.startswith("askjimmy"):
+        return "ask"
     if k.startswith("dash_sign") or k.startswith("dash_code") or k in ("dash_denied",):
         return "signin"
     if any(x in k for x in ("estimate", "approval", "approve", "invoice", "second_quote", "ready_to_pay", "bill", "work_without")):

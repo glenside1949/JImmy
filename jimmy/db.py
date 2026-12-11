@@ -215,14 +215,32 @@ class DB:
                 dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     def create_all(self) -> None:
-        from . import mirror, teamasks  # noqa: F401  (registers the analysis and team-ask tables)
+        from . import askjimmy, mirror, teamasks  # noqa: F401  (registers the analysis, team-ask and Ask Jimmy tables)
         metadata.create_all(self.engine)
+        self._add_new_columns()
+        askjimmy.ensure_views(self.engine)
         with self.engine.begin() as c:
             if self.engine.dialect.name == "postgresql":
                 c.exec_driver_sql(_APPEND_ONLY_PG)
             elif self.engine.dialect.name == "sqlite":
                 for s in _APPEND_ONLY_SQLITE:
                     c.exec_driver_sql(s)
+
+    def _add_new_columns(self) -> None:
+        """create_all never changes a table that exists. When a new field is added
+        (say a new column on cars_current), add it here so old databases keep working."""
+        from sqlalchemy import inspect
+        insp = inspect(self.engine)
+        have_tables = set(insp.get_table_names())
+        with self.engine.begin() as c:
+            for t in metadata.sorted_tables:
+                if t.name not in have_tables:
+                    continue
+                have = {col["name"] for col in insp.get_columns(t.name)}
+                for col in t.columns:
+                    if col.name not in have and not col.primary_key:
+                        typ = col.type.compile(dialect=self.engine.dialect)
+                        c.exec_driver_sql(f'ALTER TABLE {t.name} ADD COLUMN "{col.name}" {typ}')
 
     # ---- events (append only) -------------------------------------------
     def log(

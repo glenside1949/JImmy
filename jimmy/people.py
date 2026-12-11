@@ -124,7 +124,9 @@ CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:
        "border-radius:10px;padding:12px;margin:8px 0}.p{background:#fff;border-radius:10px;padding:12px;margin:10px 0;"
        "box-shadow:0 1px 2px rgba(0,0,0,.08)}.n{font-weight:700;font-size:17px}.ti{color:#14365d;font-weight:600}"
        ".chips span{display:inline-block;background:#eef1f5;border-radius:12px;padding:3px 9px;margin:3px 4px 0 0;"
-       "font-size:13px}.chips span.insp{background:#fff4e5;color:#a15c00;font-weight:600}.notes{font-size:14px;color:#444;margin-top:6px}.sm{font-size:12px;color:#777}"
+       "font-size:13px}.chips span.askp{background:#e3f2fd;color:#0d47a1;font-weight:600}"
+       ".pp{margin-top:8px;font-size:14px}.pp button{font-size:13px;padding:4px 10px;margin-left:4px}.pp button.off{background:#fff;color:#14365d}"
+       ".chips span.insp{background:#fff4e5;color:#a15c00;font-weight:600}.notes{font-size:14px;color:#444;margin-top:6px}.sm{font-size:12px;color:#777}"
        "label.cb{display:inline-block;width:48%;font-size:14px;margin:3px 0}input[type=text],textarea{width:100%;font-family:inherit;"
        "font-size:15px;padding:7px;box-sizing:border-box;margin:4px 0}button{font-size:15px;padding:8px 14px;"
        "border-radius:8px;border:1px solid #14365d;background:#14365d;color:#fff}.flash{background:#e8f5e9;"
@@ -133,7 +135,7 @@ CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:
 
 def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, flash: str = "") -> str:
     """The People page. editor = a manager or owner (can edit) or None (view only, the board link)."""
-    from . import todo
+    from . import askjimmy, todo
     out = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
            f"<title>Jimmy: people and roles</title><style>{CSS}</style></head><body><header>{AVATAR}"
            f"<h1>People and roles</h1><div>Glenside Auto Sales · <a style='color:#fff' href='{escape(base)}"
@@ -155,8 +157,16 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                    f"<div class=sm>{escape(p.role or 'Staff')}{' · ' + str(n) + ' on their list' if n else ''}"
                    f"{'' if pr['custom'] else ' · default for their role'}</div><div class=chips>"
                    + "".join(f"<span>{escape(FOCUS[k][0])}</span>" for k in pr["focus"])
-                   + "".join(f"<span class=insp>{escape(d)}</span>" for d in duties) + "</div>"
+                   + "".join(f"<span class=insp>{escape(d)}</span>" for d in duties)
+                   + ("<span class=askp>Ask Jimmy</span>" if askjimmy.has_permission(j, p) else "") + "</div>"
                    + (f"<div class=notes>{escape(pr['notes'])}</div>" if pr["notes"] else ""))
+        if editor and (editor.role or "").strip().lower() == "owner":  # only owners grant Prompt Permission
+            on = askjimmy.has_permission(j, p)
+            out.append(f"<form method=post action='{escape(base)}/people' class=pp><input type=hidden name=who "
+                       f"value='{escape(p.name)}'><input type=hidden name=action value=prompt_perm>"
+                       f"<input type=hidden name=on value='{0 if on else 1}'><b>Prompt Permission</b> "
+                       f"<span class=sm>(Ask Jimmy on the dashboard, by text and email · {escape(askjimmy.source(j, p))})</span> "
+                       f"<button class='{'on' if on else 'off'}'>{'On: turn off' if on else 'Off: turn on'}</button></form>")
         if editor:
             out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s role</summary>"
                        f"<form method=post action='{escape(base)}/people'><input type=hidden name=who "
