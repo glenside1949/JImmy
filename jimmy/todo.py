@@ -198,6 +198,17 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
             tid = f"own:{s.id}"
             if _seen(j, p, tid):
                 continue
+            if not s.vendor:
+                from . import assign
+                picks = assign.suggest(j, snap, s)
+                if picks:
+                    detail = f"{s.type}, no vendor yet. Jimmy's picks:\n" + "\n".join(
+                        f"{i + 1}. {x['vendor']}: {x['why']}" for i, x in enumerate(picks)) + "\n" + _run(car, s)
+                    out.append(Task(tid, "Pick a vendor", f"{car.label}", detail,
+                                    [(f"pick={picks[0]['vendor']}", f"Use {picks[0]['vendor']}")]
+                                    + [(f"pick={x['vendor']}", x["vendor"]) for x in picks[1:]]
+                                    + [("seen", "Later")]))
+                    continue
             if s.status == NOT_SCHEDULED or not s.vendor or not s.due:
                 out.append(Task(tid, "Your cars", f"Needs scheduling: {car.label}",
                                 f"{s.type}{'' if s.vendor else ', no vendor yet'}", [("seen", "Got it")]))
@@ -278,6 +289,20 @@ def _vneed(s: Any, today: date | None = None) -> str:
     return f"Glenside needs it done by {fmt_date(s.planned_due)}."
 
 
+def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
+    kind, _, ref = t.id.partition(":")
+    if kind == "appr":
+        e = next(iter(j.db.estimates(id=[int(ref)])), None) if ref.isdigit() else None
+        found = snap.step(e["step_id"]) if e else None
+        return found[0] if found else None
+    if kind in ("step", "own"):
+        found = snap.step(ref)
+        return found[0] if found else None
+    if kind == "off":
+        return snap.car(ref)
+    return _car_for(j, snap, t.id)
+
+
 def _first_line(body: str) -> str:
     from .teamtexts import _strip
     return _strip(body).split("\n", 1)[0][:160]
@@ -348,6 +373,9 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
                                "notes": (s.notes + " | " if s.notes else "") + (form.get("note") or "ordered")},
                       p.name, "parts ordered (page)")
         return f"{car.label}: parts ordered, due {fmt_date(eta)}."
+    if action.startswith("pick=") and p.kind == "team":
+        from . import assign
+        return assign.assign(j, snap, p, car, s, action.removeprefix("pick="), "picked on Jimmy page")
     if action in ("arrived", "done") and p.kind == "team":
         return " ".join(j._mark_done(car, s, p.name, today))
     if p.kind != "vendor":
@@ -524,6 +552,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                     src = j.photo_store.url(ph["storage_key"]) or f"{base}/photo/{ph['id']}"
                     html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' alt='{ph['phase']}'></a>")
                 html.append("</div>")
+            car = _task_car(j, snap, t) if p.kind == "team" else None
+            if car is not None:
+                from . import carpage
+                html.append(f"<div style='font-size:13px;margin:2px 0 6px'><a href='{escape(carpage.path(j.cfg, car))}"
+                            f"?me={escape(code(j.cfg, p.name, j.db))}'>Car page ›</a></div>")
             for label, ref in t.files:
                 html.append(f"<div><a href='{base}/file/{escape(ref)}'>{escape(label)}</a></div>")
             if t.actions:
@@ -554,7 +587,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                     html.append("<label>Arrives</label><input type=date name=date><input name=note "
                                 "placeholder='Supplier / order # (optional)'>")
                 for i, (a, label) in enumerate(t.actions):
-                    html.append(f"<button name=action value='{a}' class='{'go' if i == 0 else ''}'>{escape(label)}"
+                    html.append(f"<button name=action value='{escape(a)}' class='{'go' if i == 0 else ''}'>{escape(label)}"
                                 f"</button>")
                 if t.form:
                     html.append("</details>")

@@ -149,10 +149,48 @@ def _car(c: str, vin: str):
     return snap, car
 
 
+def _viewer(snap, me: str):
+    """The team member who opened the car page from their own Jimmy list."""
+    if not me:
+        return None
+    name = todo.lookup(jimmy.cfg, me, jimmy.db, [p.name for p in snap.team if p.contact_status != "Inactive"])
+    return snap.person(name) if name else None
+
+
 @app.get("/car/{c}/{vin}", response_class=HTMLResponse)
-def car_page(c: str, vin: str) -> str:
+def car_page(c: str, vin: str, me: str = "", msg: str = "") -> str:
     snap, car = _car(c, vin)
-    return carpage.render(jimmy, snap, car, f"/car/{c}/{vin}")
+    viewer = _viewer(snap, me)
+    return carpage.render(jimmy, snap, car, f"/car/{c}/{vin}", viewer, me if viewer else "", msg)
+
+
+@app.post("/car/{c}/{vin}/act")
+async def car_action(c: str, vin: str, req: Request) -> Response:
+    from urllib.parse import quote
+    from . import assign
+    snap, car = _car(c, vin)
+    form = {k: str(v) for k, v in (await req.form()).items()}
+    me = form.get("me", "")
+    p = _viewer(snap, me)
+    if p is None:
+        raise HTTPException(403)
+    s = next((x for x in car.steps if x.id == form.get("step")), None)
+    action = form.get("action", "")
+    jimmy.db.log("page_action", person=p.name, page="car", car_id=car.id, step_id=s.id if s else None,
+                 action=action, fields={k: v for k, v in form.items() if k != "me"})
+    if s is None:
+        msg = "That step isn't on this car any more."
+    elif action in ("up", "down"):
+        msg = assign.move(jimmy, snap, p, car, s, action)
+    elif action == "assign":
+        jimmy._in_reply_to = p.name
+        try:
+            msg = assign.assign(jimmy, snap, p, car, s, form.get("vendor", ""), form.get("why", ""))
+        finally:
+            jimmy._in_reply_to = None
+    else:
+        msg = "Unknown action."
+    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}", status_code=303)
 
 
 @app.get("/car/{c}/{vin}/photo/{photo_id}")

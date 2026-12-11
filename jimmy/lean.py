@@ -128,6 +128,9 @@ class LeanStore:
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         self.inner.update_person(person, changes)
 
+    def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
+        self.inner.reorder_steps(car_id, step_ids)
+
     def add_message_log(self, row: dict[str, Any]) -> None:
         self.inner.add_message_log(row)
 

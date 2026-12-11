@@ -77,6 +77,13 @@ def plan(j: "Jimmy", snap: Snapshot) -> None:
             if not any(o.status == AT_VENDOR and o.vendor == s.vendor for o in car.steps):
                 job = dict(kind="vendor_pickup", step_id=s.id, from_loc=s.vendor,
                            to_loc=_next_stop(j, snap, car, s), due=today.isoformat())
+        # (a2) at an off-site vendor that has no work left on it (the step was
+        # moved to another vendor): take it to its next stop
+        here = car.current_location
+        if (job is None and not done_here and car.location_type == LOC_VENDOR and off_site(snap, here)
+                and not any(s.vendor == here and s.status != DONE for s in car.steps)):
+            job = dict(kind="vendor_pickup", step_id=None, from_loc=here, to_loc=_next_stop(j, snap, car, None),
+                       due=today.isoformat())
         # (b) next step is off site and the car is at the lot
         if job is None and car.location_type in (LOC_LOT, LOC_UNKNOWN, ""):
             nxt = next((s for s in car.open_steps() if s.vendor), None)

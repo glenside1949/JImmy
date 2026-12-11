@@ -83,7 +83,7 @@ FIELD_NAMES = {
     "next_destination": "Next stop", "off_track": "Off track", "days_behind": "Days behind", "waiting_on": "Waiting on",
     "done_reported": "Vendor said done", "est_ready_date": "Projected ready", "friday_slips": "Missed sales",
 }
-SKIP_FIELDS = {"current_location", "location_type", "last_contact", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
+SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
                "photos_link", "jimmy_page", "off_track_reason", "before_photos", "after_photos", "approval_tier",
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status"}
@@ -127,6 +127,12 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
                 f" ({d.get('source')})" if d.get("source") else "")
         elif kind == "off_track":
             text = "Off track: " + "; ".join(d.get("reasons") or []) if d.get("reasons") else "Off track"
+        elif kind in ("vendor_reassigned", "vendor_assigned"):
+            text = (f"{s.type if s else 'Step'}: vendor changed from {d.get('old')} to {d.get('new')}" if d.get("old")
+                    else f"{s.type if s else 'Step'}: given to {d.get('new')}") + (f" by {who}" if who else "") \
+                + (f": {d.get('reason')}" if d.get("reason") else "")
+        elif kind == "steps_reordered":
+            text = "Step order changed to " + " → ".join(d.get("order") or []) + (f" by {who}" if who else "")
         elif kind == "back_on_track":
             text = "Back on track"
         else:
@@ -143,6 +149,41 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
     return out[:limit]
 
 
+def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: Any, me: str) -> str:
+    from . import assign
+    if s.status == DONE or not assign.can_manage(j, viewer, s):
+        return ""
+    form = (f"<form method=post action='{base}/act' style='margin-top:8px'>"
+            f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=step value='{escape(s.id)}'>")
+    out = [form + "<button name=action value=up title='Move up'>▲ Earlier</button>"
+           "<button name=action value=down title='Move down'>▼ Later</button></form>"]
+    if j.is_dept(s) and not any(assign.does(v, s.type) for v in snap.vendors):
+        return "".join(out)  # in-house work (Parts, Detail): order only
+    picks = assign.suggest(j, snap, s, limit=0)
+    others = sorted(v.name for v in snap.vendors if v.contact_status != "Inactive" and v.name not in
+                    {x["vendor"] for x in picks})
+    if not picks and not others:
+        return "".join(out)
+    top = next((x for x in picks if x["vendor"] != s.vendor), None)
+    if top and not s.vendor:
+        out.append(form + f"<div class=d style='margin:6px 0 2px'>Jimmy suggests <b>{escape(top['vendor'])}</b>: "
+                   f"{escape(top['why'])}</div><input type=hidden name=vendor value='{escape(top['vendor'])}'>"
+                   f"<button class=go name=action value=assign>Use {escape(top['vendor'])}</button></form>")
+    opts = "<option value='' disabled selected>Pick a vendor</option>" + "".join(f"<option value='{escape(x['vendor'])}'>{escape(x['vendor'])} ({escape(x['why'])})</option>"
+                   for x in picks if x["vendor"] != s.vendor)
+    if others:
+        opts += "<optgroup label='Other vendors'>" + "".join(
+            f"<option>{escape(n)}</option>" for n in others if n != s.vendor) + "</optgroup>"
+    confirm = (" onsubmit=\"return confirm('Move this step to the vendor you picked? Both vendors get a text and "
+               "the estimate starts over.')\"") if s.vendor else ""
+    out.append(f"<details><summary>{'Change vendor' if s.vendor else 'Pick another vendor'}</summary>"
+               + form.replace("style='margin-top:8px'>", f"style='margin-top:4px'{confirm}>")
+               + f"<select name=vendor required>{opts}</select><input name=why placeholder='Why (optional)'>"
+               f"<button class=go name=action value=assign>{'Reassign' if s.vendor else 'Assign'}</button>"
+               "</form></details>")
+    return "".join(out)
+
+
 CSS = TODO_CSS + """
 main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
 .kv b{color:#555;font-weight:600}.badge{display:inline-block;border-radius:12px;padding:3px 10px;font-size:13px;font-weight:600}
@@ -154,8 +195,11 @@ th{color:#555;font-weight:600}.step{border-left:4px solid #14365d}.step.done{bor
 .pics img{height:90px}"""
 
 
-def render(j: "Jimmy", snap: Snapshot, car: Car, base: str) -> str:
-    """base is this page's own path; photos are served under it."""
+def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, me: str = "",
+           flash: str = "") -> str:
+    """base is this page's own path; photos are served under it. viewer is the
+    team member who opened it from their Jimmy list (me = their list code):
+    managers and step managers get the vendor and order controls."""
     j.db.log("car_page_opened", car_id=car.id)
     today = j.today()
     ymm = escape(" ".join(x for x in (car.year, car.make, car.model) if x))
@@ -219,6 +263,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str) -> str:
         h.append("</table>")
     h.append("</div>")
 
+    if flash:
+        h.append(f"<p class=flash>{escape(flash)}</p>")
+
     # ---- recon steps
     h.append(f"<h2>Recon steps ({len([s for s in car.steps if s.status != DONE])} open)</h2>")
     if not car.steps:
@@ -260,7 +307,11 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str) -> str:
             rows.append(("Notes", escape(s.notes)))
         title = escape(s.type) + (f" at {escape(s.vendor)}" if s.vendor else "")
         h.append(f"<div class='card step {cls}' id='step-{escape(s.id)}'><div class=t>{title}</div><div class=kv style='margin-top:6px'>"
-                 + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div></div>")
+                 + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div>"
+                 + controls(j, snap, car, s, base, viewer, me) + "</div>")
+    if car.steps and viewer is None:
+        h.append("<p style='font-size:12px;color:#777;margin:4px'>Managers: open this car from your Jimmy list "
+                 "to change a vendor or the step order.</p>")
 
     # ---- estimates
     ests = j.db.estimates(car_id=car.id)

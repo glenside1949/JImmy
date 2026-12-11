@@ -171,10 +171,12 @@ def build(out_dir: str) -> list[pathlib.Path]:
     f.write_text(finish(board.render(j, snap)))
     files.append(f)
     from . import carpage
-    for cid, fname in (("c4902", "car-page"), ("c4904", "car-page-off-track")):
+    joey = snap.person("Joey")
+    for cid, fname, viewer in (("c4902", "car-page", None), ("c4904", "car-page-off-track", None),
+                               ("c4910", "car-page-manager", joey)):
         car = snap.car(cid)
         base = carpage.path(cfg, car)
-        html = carpage.render(j, snap, car, base)
+        html = carpage.render(j, snap, car, base, viewer, "code" if viewer else "")
         html = re.sub(rf"{re.escape(base)}/photo/(\d+)", lambda m: pics[int(m.group(1))], html)
         f = out / f"{fname}.html"
         f.write_text(finish(html))
