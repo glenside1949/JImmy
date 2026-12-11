@@ -1,6 +1,7 @@
 """Command line entry points (Render cron jobs call these).
 
   python -m jimmy.cli run       hourly loop
+  python -m jimmy.cli reports   Ask Jimmy scheduled reports that are due (every 15 minutes)
   python -m jimmy.cli backup    nightly backup
   python -m jimmy.cli init-db   create tables
   python -m jimmy.cli demo      a simulated week on fake data, prints every message
@@ -13,6 +14,15 @@ from .backup import run_backup
 from .wiring import build
 
 
+def _reports(j) -> int:  # noqa: ANN001
+    from . import askjimmy
+    try:
+        return askjimmy.tick(j)
+    except Exception as e:  # noqa: BLE001  (a report problem never stops the chasing)
+        j.db.log("askjimmy_tick_failed", error=repr(e)[:500])
+        return 0
+
+
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "run"
     if cmd == "init-db":
@@ -22,8 +32,13 @@ def main(argv: list[str]) -> int:
     if cmd == "run":
         j = build()
         r = j.run()
+        _reports(j)
         print(f"sent={r.sent} writes={r.kintone_writes} errors={len(r.errors)} halted={r.halted} {r.skipped}")
         return 1 if r.errors else 0
+    if cmd == "reports":
+        j = build()
+        print(f"reports sent={_reports(j)}")
+        return 0
     if cmd == "backup":
         j = build()
         try:

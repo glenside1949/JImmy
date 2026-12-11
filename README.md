@@ -68,6 +68,12 @@ https://jimmy.glensideauto.com/dashboard: sign in with an emailed code (no passw
 remembered for 30 days. Owners get an Owner home with the KPIs, an activity and audit
 log and owner settings; managers get everything else. See docs/dashboard.md.
 
+## Ask Jimmy (questions and scheduled reports)
+People with Prompt Permission (owners by default; owners turn it on for others on the People page or the Team tab)
+ask Jimmy questions on the dashboard, by text or by email ("Ask which cars could miss Friday?"), and schedule reports
+by email or text link ("send me aging cars every Monday 8am"). Read-only, with a monthly AI spend cap, and everything
+logged. See docs/ask-jimmy.md.
+
 ## Running locally
 
 ```

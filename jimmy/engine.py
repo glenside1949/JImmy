@@ -787,6 +787,14 @@ class Jimmy:
         needs_human: list[str] = []
 
         if not media and p.kind == "team":
+            from . import askjimmy  # Ask Jimmy by text or email (Prompt Permission people)
+            if askjimmy.is_ask(body):
+                asker = p
+                if is_marc and self.cfg.test_mode and not as_person and acting_as == self.db.get("test_last_recipient"):
+                    asker = snap.person_by_contact(from_addr) or snap.person(self.cfg.escalation_backup) or p
+                handled = askjimmy.handle_message(self, asker, channel, from_addr, body)
+                if handled is not None:
+                    return handled
             decided = A.handle_decision(self, snap, p, body)
             if decided is not None:
                 self.db.close_asks(p.name, None)

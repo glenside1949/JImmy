@@ -67,6 +67,9 @@ class Person:
     # team: which inspections they do (Team tab "Inspects" column: Check-in, Final or Both).
     # A Role of "Check-in Inspector", "Final Inspector" or "Inspector" counts too.
     inspects: str = ""
+    # team: Ask Jimmy (jimmy/askjimmy.py). Team tab "Prompt Permission" column, Yes/No;
+    # blank = owners yes, everyone else no. An owner's switch on the People page wins.
+    prompt_permission: str = ""
 
 
 @dataclass

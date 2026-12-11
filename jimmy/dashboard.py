@@ -61,7 +61,7 @@ CODES_PER_HOUR = 5
 ROLES = ("owner", "manager")
 
 # (path under /dashboard, nav label, owners only)
-NAV = [("/home", "Owner home", True), ("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
+NAV = [("/home", "Owner home", True), ("/ask", "Ask Jimmy", False), ("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
        ("/vendors", "Vendors", False), ("/people", "People", False), ("/cover", "Covering", False),
        ("/auction", "Auction list", False), ("/asks", "Team asks", False), ("/my", "My list", False),
        ("/activity", "History log", True), ("/owner", "Owner settings", True)]
@@ -74,6 +74,7 @@ class User:
     person: Person
     role: str  # Owner or Manager
     on_sheet: bool  # has a Team tab row (so has a daily list)
+    prompt: bool = False  # Prompt Permission: can use Ask Jimmy (jimmy/askjimmy.py)
 
     @property
     def name(self) -> str:
@@ -90,6 +91,14 @@ def _norm(email: str) -> str:
 
 def resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     """The Owner or Manager this email belongs to, or None."""
+    from . import askjimmy
+    u = _resolve(j, snap, email)
+    if u is not None:
+        u.prompt = askjimmy.has_permission(j, u.person)
+    return u
+
+
+def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     e = _norm(email)
     if not e or "@" not in e:
         return None
@@ -258,6 +267,8 @@ def nav(u: User, active: str) -> str:
         if own and not u.owner:
             continue
         if path == "/my" and not u.on_sheet:
+            continue
+        if path == "/ask" and not u.prompt:
             continue
         on = " on" if path == active else ""
         items.append(f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{label}</a>")
@@ -611,6 +622,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         who = snap.person(form.get("who", ""))
         if who is None or who.kind != "team":
             raise HTTPException(404)
+        if form.get("action") == "prompt_perm":  # Ask Jimmy: owners only
+            from . import askjimmy
+            try:
+                return go("/dashboard/people", askjimmy.set_permission(j, who, u.person, form.get("on") == "1"))
+            except PermissionError:
+                raise HTTPException(404)
         msg = people.save(j, who, u.person, form.get("title", ""), [str(x) for x in data.getlist("focus")],
                           form.get("notes", ""),
                           [str(x) for x in data.getlist("inspects")] if form.get("inspects_form") else None)
@@ -683,6 +700,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(404)
         ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
         return Response(j.photo_store.get(est["file_key"]), media_type=ctype)
+
+    from . import askpage
+    askpage.register(app, j, need, go, edited)
 
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:

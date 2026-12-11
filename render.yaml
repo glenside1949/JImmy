@@ -61,6 +61,8 @@ envVarGroups:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: JIMMY_AI_MONTHLY_CAP
+        value: "100"           # Ask Jimmy's starting monthly AI spend cap in dollars (owners change it on the page)
       - key: BACKUP_BUCKET
         sync: false
       - key: BACKUP_S3_ENDPOINT
@@ -89,6 +91,17 @@ services:
     schedule: "5 * * * *"      # every hour; Jimmy only messages inside texting hours
     buildCommand: pip install -r requirements.txt
     startCommand: python -m jimmy.cli run
+    envVars:
+      - fromGroup: jimmy-settings
+      - key: DATABASE_URL
+        fromDatabase: {name: jimmy-db, property: connectionString}
+
+  - type: cron
+    name: jimmy-reports
+    runtime: python
+    schedule: "*/15 * * * *"   # Ask Jimmy scheduled reports (times are picked in 15-minute steps)
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m jimmy.cli reports
     envVars:
       - fromGroup: jimmy-settings
       - key: DATABASE_URL

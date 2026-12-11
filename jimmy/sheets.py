@@ -8,7 +8,8 @@ doesn't matter, header case doesn't matter):
   Vendors        Name | Contact Name | Mobile | Email | Step Types | Turnaround Days |
                  Works On Site | Text Opt-In | Opt-In Date | Contact Status
   Team           Name | Mobile | Email | Role | Department | Approval Limit | Contact Status |
-                 Digest Times | Approval Times | Text Mode | Daily Text Limit | Inspects (last five optional)
+                 Digest Times | Approval Times | Text Mode | Daily Text Limit | Inspects |
+                 Prompt Permission (last six optional)
   Price Book     Service Item | Step Type | Vendor | Book Price | Unit | Effective Date | Set By
   Locations      Name | Type | Address | Notes
   Step Templates Template | Order | Step Type | Default Vendor
@@ -20,7 +21,8 @@ doesn't matter, header case doesn't matter):
 Turnaround Days is either one number for every step type, or per type:
 "BodyShop=7, Mechanical=5". Role is Staff, Manager, Owner, Buyer, Driver, Check-in
 Inspector, Final Inspector or Inspector (both). Inspects (Check-in, Final or Both)
-lets someone with another role, like a manager, do inspections too.
+lets someone with another role, like a manager, do inspections too. Prompt Permission
+(Yes/No) lets someone use Ask Jimmy; blank means owners yes, everyone else no.
 A Price Book row with Vendor "Any" applies to every vendor; a vendor's own row
 wins. Book price for a step type is the row whose Service Item is blank or
 "Standard".
@@ -340,6 +342,7 @@ def parse(raw: dict[str, list[list[str]]]) -> tuple[Lists, list[str], list[str]]
         lim = r.get("daily text limit", "").strip()
         L.team.append(Person(id=f"sheet:team:{i}", name=name, kind="team", mobile=mobile,
                              email=r.get("email", ""), role=role, inspects=r.get("inspects", ""),
+                             prompt_permission=r.get("prompt permission", ""),
                              approval_limit=_money(r.get("approval limit", "")) or 0.0,
                              contact_status=r.get("contact status") or "Active",
                              digest_times=r.get("digest times", ""), approval_times=r.get("approval times", ""),

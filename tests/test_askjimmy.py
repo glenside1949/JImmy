@@ -1,0 +1,242 @@
+"""Ask Jimmy: read-only Claude prompt, Prompt Permission, scheduled reports, text and email."""
+import re
+from datetime import datetime, timezone
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from jimmy import askjimmy as A
+from jimmy import dashboard
+
+
+@pytest.fixture
+def j(make, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    j = make()
+    j.ask_sync = True
+    j.cfg.public_base_url = "https://jimmy.example.com"
+    return j
+
+
+def person(j, name):
+    return j.k.snapshot().person(name)
+
+
+# ---- read-only SQL -----------------------------------------------------------------
+@pytest.mark.parametrize("sql", [
+    "SELECT stock FROM cars_current",
+    "WITH x AS (SELECT car_id FROM steps_current WHERE status <> 'Done') SELECT COUNT(*) FROM x",
+    "SELECT kind, COUNT(*) FROM events_team GROUP BY kind",
+])
+def test_allowed_selects(j, sql):
+    assert A.check_sql(sql, owner=False, dialect="sqlite") is None
+
+
+@pytest.mark.parametrize("sql,why", [
+    ("DELETE FROM cars_current", "SELECT"),
+    ("UPDATE steps_current SET status='Done'", "SELECT"),
+    ("SELECT * FROM kv", "isn't available"),
+    ("SELECT * FROM main.kv", "plain table name"),
+    ("SELECT 1; DROP TABLE events", "exactly one"),
+    ("SELECT * FROM events", "isn't available"),  # managers: no sign-in log
+    ("SELECT * FROM messages", "isn't available"),
+    ("SELECT * FROM sent_keys", "isn't available"),
+    ("PRAGMA query_only = OFF", "SELECT"),
+    ("SELECT pg_read_file('/etc/passwd')", "isn't allowed"),
+])
+def test_blocked_sql(j, sql, why):
+    assert why in (A.check_sql(sql, owner=False, dialect="sqlite") or "")
+
+
+def test_owner_reads_history_and_run_sql_returns_rows(j):
+    assert A.check_sql("SELECT kind FROM events", owner=True, dialect="sqlite") is None
+    from jimmy import mirror
+    mirror.sync(j.db, j.k.snapshot(), j.now())
+    out = A.run_sql(j, "SELECT stock FROM cars_current ORDER BY stock", owner=True)
+    assert out["row_count"] > 0 and out["columns"] == ["stock"]
+    assert "error" in A.run_sql(j, "SELECT * FROM kv", owner=True)
+    # the connection is not left read-only
+    j.db.put("x", "1")
+    assert j.db.get("x") == "1"
+
+
+# ---- permission --------------------------------------------------------------------
+def test_permission_defaults_and_only_owners_grant(j):
+    ben, sam = person(j, "Ben Catanese"), person(j, "Sam Manager")
+    assert A.has_permission(j, ben) and not A.has_permission(j, sam)
+    with pytest.raises(PermissionError):
+        A.set_permission(j, sam, sam, True)
+    A.set_permission(j, sam, ben, True)
+    assert A.has_permission(j, sam)
+    assert j.db.events("askjimmy_permission")[-1]["actor"] == "Ben Catanese"
+    vendor = person(j, "Sample Body Shop")
+    assert not A.has_permission(j, vendor)
+
+
+def test_team_tab_column(j):
+    dan = person(j, "Dan Driver")
+    dan.prompt_permission = "Yes"
+    assert A.has_permission(j, dan)
+    dan.prompt_permission = ""
+    assert not A.has_permission(j, dan)
+    from jimmy.sheets import parse
+    raw = {"Team": [["Name", "Mobile", "Email", "Role", "Prompt Permission"],
+                    ["Pat Lot", "717-555-0300", "pat@example.com", "Manager", "Yes"]]}
+    L, _, _ = parse(raw)
+    assert L.team[0].prompt_permission == "Yes"
+
+
+# ---- asking -------------------------------------------------------------------------
+def test_ask_answers_logs_and_counts_spend(j):
+    ans = A.ask(j, person(j, "Ben Catanese"), "Which cars are aging?")
+    assert ans.status == "done" and "stock" in ans.text
+    run = A.get_run(j, ans.run_id)
+    assert run["cost"] > 0 and "cars_current" in run["queries"]
+    assert A.spent(j) == pytest.approx(run["cost"], rel=1e-3)
+    kinds = [e["kind"] for e in j.db.events()]
+    assert "askjimmy_question" in kinds and "askjimmy_answer" in kinds
+
+
+def test_no_permission_and_spend_cap(j):
+    assert A.ask(j, person(j, "Sam Manager"), "anything").status == "refused"
+    A.set_cap(j, person(j, "Ben Catanese"), "0")
+    ans = A.ask(j, person(j, "Ben Catanese"), "aging cars")
+    assert ans.status == "capped" and "cap" in ans.text
+    assert j.db.events("askjimmy_capped")
+    with pytest.raises(PermissionError):
+        A.set_cap(j, person(j, "Sam Manager"), "500")
+
+
+def test_markdown_is_escaped():
+    html = A.render_md("Hi <script>x</script>\n\n| a | b |\n|---|---|\n| **1** | 2 |\n\n- one\n- two")
+    assert "<script>" not in html and "<table>" in html and "<b>1</b>" in html and "<li>one</li>" in html
+
+
+# ---- scheduling ----------------------------------------------------------------------
+def test_next_run_eastern(j):
+    rep = {"cadence": "weekly", "weekday": 0, "at": "08:00"}
+    nxt = A.next_run(j, rep, j.now())  # clock: Monday 12/14 10 AM ET
+    loc = nxt.astimezone(j.cfg.tz)
+    assert (loc.weekday(), loc.hour, loc.day) == (0, 8, 21)
+    loc = A.next_run(j, {"cadence": "weekdays", "at": "07:30"}, j.now()).astimezone(j.cfg.tz)
+    assert (loc.day, loc.hour, loc.minute) == (15, 7, 30)
+
+
+def test_scheduled_report_runs_and_emails_only_permitted_team(j, clock):
+    snap = j.k.snapshot()
+    ben = snap.person("Ben Catanese")
+    rid, msg = A.save_report(j, snap, ben, {"title": "Aging cars", "prompt": A.TEMPLATES[1]["prompt"],
+                                            "cadence": "daily", "at": "11:00", "email": True, "text": True,
+                                            "recipients": ["Sam Manager", "Marc Rubino", "Sample Body Shop"]})
+    assert "Next run" in msg
+    rep = A.report(j, rid)
+    assert rep["recipients"] == ["Ben Catanese", "Marc Rubino"]  # no vendor, no one without permission
+    assert A.tick(j) == 0
+    clock.set(2026, 12, 14, 11, 5)
+    assert A.tick(j) == 1
+    assert A.tick(j) == 0  # not twice
+    emails = [x for x in j.email.sent if "Jimmy report: Aging cars" in x[1]]
+    assert {x[0] for x in emails} == {"ben@example.com", "marc@example.com"}
+    texts = [b for _, b in j.sms.sent if "Jimmy report, Aging cars" in b]
+    assert len(texts) == 2 and "/dashboard/ask/run/" in texts[0]
+    assert len(A.runs(j, report_id=rid)) == 1
+    assert j.db.events("askjimmy_report_sent")
+
+
+def test_scheduled_text_waits_for_texting_hours(j, clock):
+    snap = j.k.snapshot()
+    rid, _ = A.save_report(j, snap, snap.person("Ben Catanese"), {"title": "Early", "prompt": "aging cars",
+                                                                  "cadence": "daily", "at": "05:00", "text": True})
+    clock.set(2026, 12, 15, 5, 1)
+    sent = len(j.sms.sent)
+    A.tick(j)
+    assert len(j.sms.sent) == sent
+    assert [m for m in j.db.queued() if m["provider_id"] == "ask_report"]
+
+
+# ---- by text and email ---------------------------------------------------------------
+def test_owner_asks_by_text(j):
+    out = j.handle_inbound("sms", "+17175550201", "Ask which cars are aging the most?")
+    assert out == []
+    replies = [b for to, b in j.sms.sent if to == "+17175550201"]
+    assert replies and replies[-1].startswith("Jimmy: ")
+    assert "https://jimmy.example.com/dashboard/ask/run/" in replies[-1]  # long report: summary + link
+    assert A.runs(j, "Ben Catanese")[0]["channel"] == "sms"
+
+
+def test_schedule_by_text(j):
+    j.handle_inbound("sms", "+17175550202", "Send me aging cars every Monday 8am")
+    reps = A.reports(j, "Marc Rubino")
+    assert len(reps) == 1 and reps[0]["cadence"] == "weekly" and reps[0]["weekday"] == 0 and reps[0]["at"] == "08:00"
+    assert "Saved" in [b for to, b in j.sms.sent if to == "+17175550202"][-1]
+
+
+def test_no_permission_by_text(j):
+    out = j.handle_inbound("sms", "+17175550206", "Ask how many cars are off track")
+    assert out and "Prompt Permission" in out[0]
+    assert not A.runs(j)
+    # an ordinary reply that only looks like a report word isn't hijacked
+    assert A.handle_message(j, person(j, "Dan Driver"), "sms", "+17175550206", "Report: car 4904 picked up") is None
+
+
+def test_ask_by_email_gets_whole_report(j):
+    j.handle_inbound("email", "ben@example.com", "Ask: aging cars please")
+    mail = [x for x in j.email.sent if x[0] == "ben@example.com" and x[1].startswith("Ask Jimmy")]
+    assert mail and "Days" in mail[-1][2] and "/dashboard/ask/run/" in mail[-1][2]
+
+
+# ---- dashboard -----------------------------------------------------------------------
+@pytest.fixture
+def site(j):
+    for p in j.k.team:
+        p.email = p.email or f"{p.name.split()[0].lower()}@example.com"
+    app = FastAPI()
+    dashboard.register(app, j)
+    return TestClient(app, base_url="https://testserver")
+
+
+def sign_in(j, c, email):
+    c.post("/dashboard/login", data={"email": email})
+    code = re.search(r"is (\d{6})", [b for (t, s, b) in j.email.sent if t == email][-1]).group(1)
+    c.post("/dashboard/login/verify", data={"email": email, "code": code})
+
+
+def test_dashboard_ask_flow(j, site):
+    c = site
+    sign_in(j, c, "ben@example.com")
+    home = c.get("/dashboard/ask")
+    assert home.status_code == 200 and "Ask Jimmy" in home.text and "Friday run readiness" in home.text
+    assert "AI spend" in home.text and "class=mic" in home.text or "SpeechRecognition" in home.text
+    r = c.post("/dashboard/ask", data={"prompt": A.TEMPLATES[0]["prompt"]}, follow_redirects=False)
+    assert r.status_code == 303 and "/dashboard/ask/run/" in r.headers["location"]
+    page = c.get(r.headers["location"])
+    assert "Manheim" in page.text and "Save as a scheduled report" in page.text
+    r = c.post("/dashboard/ask/report", data={"title": "Friday run", "prompt": "friday run", "cadence": "weekly",
+                                              "weekday": "3", "at": "07:30", "email": "1"}, follow_redirects=False)
+    rep_url = r.headers["location"].split("?")[0]
+    assert "Thursdays at 7:30 AM" in c.get(rep_url).text
+    r = c.post(rep_url + "/act", data={"action": "run"}, follow_redirects=False)
+    assert "/dashboard/ask/run/" in r.headers["location"]
+    assert "Past runs" in c.get(rep_url).text
+    c.post("/dashboard/ask/settings", data={"cap": "250"})
+    assert A.cap(j) == 250
+
+
+def test_manager_needs_permission_and_owner_grants_on_people_page(j, site):
+    c = site
+    sign_in(j, c, "sam@example.com")
+    assert c.get("/dashboard/ask").status_code == 404
+    assert "/dashboard/ask'" not in c.get("/dashboard").text
+    assert "Prompt Permission" not in c.get("/dashboard/people").text  # managers don't see the switch
+    assert c.post("/dashboard/people", data={"who": "Sam Manager", "action": "prompt_perm", "on": "1"}).status_code == 404
+    c.cookies.clear()
+    sign_in(j, c, "ben@example.com")
+    assert "Prompt Permission" in c.get("/dashboard/people").text
+    c.post("/dashboard/people", data={"who": "Sam Manager", "action": "prompt_perm", "on": "1"})
+    c.cookies.clear()
+    sign_in(j, c, "sam@example.com")
+    assert c.get("/dashboard/ask").status_code == 200
+    # Sam can't open Ben's answers
+    ben_run = A.ask(j, person(j, "Ben Catanese"), "aging cars").run_id
+    assert c.get(f"/dashboard/ask/run/{ben_run}").status_code == 404

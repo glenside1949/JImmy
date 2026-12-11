@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import re
 from datetime import timedelta
 
 import httpx
@@ -87,6 +88,8 @@ async def email_inbound(req: Request, token: str = "") -> dict:
     data = await req.json()
     sender = (data.get("FromFull") or {}).get("Email") or data.get("From", "")
     body = data.get("StrippedTextReply") or data.get("TextBody") or ""
+    if re.match(r"\s*(re:\s*)*ask\b", data.get("Subject") or "", re.I) and not re.match(r"\s*ask\b", body, re.I):
+        body = "Ask " + body  # Ask Jimmy by email: a subject starting with "Ask" counts too
     media = []
     for a in data.get("Attachments", []) or []:
         ctype = a.get("ContentType", "")
@@ -323,6 +326,13 @@ async def people_save(c: str, req: Request) -> Response:
     who = snap.person(str(form.get("who", "")))
     if who is None or who.kind != "team":
         raise HTTPException(404)
+    if form.get("action") == "prompt_perm":  # Ask Jimmy: owners only
+        from . import askjimmy
+        try:
+            msg = askjimmy.set_permission(jimmy, who, p, str(form.get("on")) == "1")
+        except PermissionError:
+            raise HTTPException(404)
+        return RedirectResponse(f"/t/{c}/people?msg={quote(msg)}", status_code=303)
     msg = people.save(jimmy, who, p, str(form.get("title", "")), [str(x) for x in form.getlist("focus")],
                       str(form.get("notes", "")),
                       [str(x) for x in form.getlist("inspects")] if form.get("inspects_form") else None)
