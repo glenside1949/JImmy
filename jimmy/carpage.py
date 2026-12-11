@@ -88,7 +88,7 @@ SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "l
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status"}
 MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
-SKIP_EVENTS = {"comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+SKIP_EVENTS = {"history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
 
 
 def _fmt_val(v: Any) -> str:
@@ -104,9 +104,11 @@ def _fmt_val(v: Any) -> str:
     return s
 
 
-def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple[Any, str]]:
+def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple[Any, str, str]]:
+    """(when, text, kind) newest first; kind is a logsearch category."""
+    from .logsearch import category
     steps = {s.id: s for s in car.steps}
-    out: list[tuple[Any, str]] = []
+    out: list[tuple[Any, str, str]] = []
     for e in j.db.events(car_id=car.id):
         kind, d = e["kind"], e["data"] or {}
         if kind in SKIP_EVENTS:
@@ -137,14 +139,14 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
             text = "Back on track"
         else:
             text = kind.replace("_", " ").capitalize() + (f" ({who})" if who and who != "jimmy" else "")
-        out.append((e["ts"], text))
+        out.append((e["ts"], text, category(kind)))
     for m in j.db.messages():
         if car.id in (m.get("car_ids") or []):
             who = m["person"] or m["from_addr"] or "?"
             body = (m["body"] or "").replace("Jimmy at Glenside Auto Sales: ", "")
             body = body[:160] + ("…" if len(body) > 160 else "")
             arrow = {"out": f"Text to {who}", "in": f"Reply from {who}"}.get(m["direction"], f"On {who}'s list")
-            out.append((m["ts"], f"{arrow}: {body}"))
+            out.append((m["ts"], f"{arrow}: {body}", "text" if m["direction"] in ("out", "in") else "note"))
     out.sort(key=lambda x: x[0] or 0, reverse=True)
     return out[:limit]
 
@@ -229,7 +231,7 @@ th{color:#555;font-weight:600}.step{border-left:4px solid #14365d}.step.done{bor
 
 
 def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, me: str = "",
-           flash: str = "") -> str:
+           flash: str = "", hq: str = "", htype: str = "") -> str:
     """base is this page's own path; photos are served under it. viewer is the
     team member who opened it from their Jimmy list (me = their list code):
     managers and step managers get the vendor and order controls."""
@@ -400,13 +402,23 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                      + "</div></div>")
 
     # ---- history
-    hist = history(j, snap, car)
-    h.append("<h2>History</h2><div class=card>")
+    from . import logsearch
+    pq = logsearch.parse(hq, j.today(), htype)
+    hist = history(j, snap, car, limit=80 if pq.empty else 1000)
+    total = len(hist)
+    if not pq.empty:
+        hist = [x for x in hist if logsearch.matches(pq, local(j.cfg, x[0]).date() if x[0] else None, x[2], x[1])]
+        j.db.log("history_search", car_id=car.id, person=viewer.name if viewer else None, q=hq, kind=htype,
+                 found=len(hist))
+    h.append(f"<h2 id=history>History</h2><div class=card><style>{logsearch.CSS}</style>"
+             + logsearch.box(base, hq, pq.kind or htype, {"me": me}, anchor="#history",
+                             hint="Search this car: estimate, Keystone, texts to Joey, last week…")
+             + logsearch.note(pq, len(hist), total, f"{base}{'?me=' + escape(me) if me else ''}#history"))
     if hist:
         h.append("<ul class=hist style='padding-left:18px;margin:0'>"
-                 + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t in hist) + "</ul>")
+                 + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t, _ in hist) + "</ul>")
     else:
-        h.append("Nothing yet.")
+        h.append("Nothing matches." if not pq.empty else "Nothing yet.")
     h.append(f"</div></main>{FOOTER}{SPEECH_JS}</body></html>")
     return "".join(h)
 

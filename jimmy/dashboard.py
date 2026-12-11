@@ -64,7 +64,7 @@ ROLES = ("owner", "manager")
 NAV = [("/home", "Owner home", True), ("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
        ("/vendors", "Vendors", False), ("/people", "People", False), ("/cover", "Covering", False),
        ("/auction", "Auction list", False), ("/asks", "Team asks", False), ("/my", "My list", False),
-       ("/activity", "Activity log", True), ("/owner", "Owner settings", True)]
+       ("/activity", "History log", True), ("/owner", "Owner settings", True)]
 
 
 # ---- who may sign in -----------------------------------------------------------------
@@ -517,10 +517,11 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return adapt(j, owner.render(j, snap), u, "/home")
 
     @app.get("/dashboard/activity", response_class=H)
-    def activity(req: Request, show: str = "all", who: str = "", days: int = 7) -> str:
+    def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",
+                 start: str = "", end: str = "") -> str:
         from . import owner
         snap, u = need(req, owner=True)
-        return adapt(j, owner.activity(j, snap, show, who, days), u, "/activity")
+        return adapt(j, owner.activity(j, snap, htype or show, who, days, hq, start, end), u, "/activity")
 
     @app.get("/dashboard/board")
     def overview_alias() -> RedirectResponse:
@@ -540,9 +541,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return car
 
     @app.get("/dashboard/car/{c}/{vin}", response_class=H)
-    def car(req: Request, c: str, vin: str, msg: str = "") -> str:
+    def car(req: Request, c: str, vin: str, msg: str = "", hq: str = "", htype: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, carpage.render(j, snap, car_of(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg),
+        return adapt(j, carpage.render(j, snap, car_of(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg, hq, htype),
                      u, "/search")
 
     @app.post("/dashboard/car/{c}/{vin}/act")

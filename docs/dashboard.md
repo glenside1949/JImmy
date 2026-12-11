@@ -23,7 +23,8 @@ on sample data.
 |---|---|
 | Owner home: days purchase to sale vs goal (trend), recon by stage, off track, this Friday's run and slips, holding cost ($20 + $7 per car per day), recon spend per car vs $1,220, estimates waiting, second-quote compliance, vendor highlights, team items by person, Goals tab, weekly partner scorecard, V2 money and title placeholder | Owners |
 | Recon board, Find a car (car pages with manager edit), Map, Vendor scorecard, People, Covering, Auction list, Team asks, My list | Owners and managers |
-| Activity and audit log: every text and email, every edit (who changed what), every sign-in | Owners |
+| History log: every text and email, every edit (who changed what), every move, estimate and sign-in. Search it in plain English (with the mic): "keystone estimates last week", "texts to Joey yesterday", "4904"; filter by kind, person and date range | Owners |
+| Each car page's History has the same search box | Everyone who opens the car page |
 | Owner settings: who can sign in, everyone's page links with "New link", sign-in log, sign out every device | Owners |
 
 Every sign-in, code request, sign-out, page view and edit is logged in `events`

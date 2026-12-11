@@ -158,10 +158,10 @@ def _viewer(snap, me: str):
 
 
 @app.get("/car/{c}/{vin}", response_class=HTMLResponse)
-def car_page(c: str, vin: str, me: str = "", msg: str = "") -> str:
+def car_page(c: str, vin: str, me: str = "", msg: str = "", hq: str = "", htype: str = "") -> str:
     snap, car = _car(c, vin)
     viewer = _viewer(snap, me)
-    return carpage.render(jimmy, snap, car, f"/car/{c}/{vin}", viewer, me if viewer else "", msg)
+    return carpage.render(jimmy, snap, car, f"/car/{c}/{vin}", viewer, me if viewer else "", msg, hq, htype)
 
 
 @app.post("/car/{c}/{vin}/act")

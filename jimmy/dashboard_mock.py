@@ -155,6 +155,11 @@ def shoot(out_dir: str) -> list[pathlib.Path]:
         snap(pg, "/dashboard/vendors", "08-vendors")
         snap(pg, "/dashboard/asks", "09-team-asks")
         snap(pg, "/dashboard/activity?days=7", "10-activity-log", full=False)
+        from urllib.parse import quote as _q
+        snap(pg, "/dashboard/activity?hq=" + _q("keystone estimates this week"), "15-history-search", full=False)
+        snap(pg, "/dashboard/activity?hq=" + _q("texts to Joey") + "&days=30", "16-history-search-texts", full=False)
+        snap(pg, "/dashboard" + carpage.path(j.cfg, car) + "?hq=" + _q("texts") + "#history", "17-car-history-search",
+             full=False)
         snap(pg, "/dashboard/owner", "11-owner-settings", full=False)
         phone = b.new_context(**pw.devices["iPhone 13"])
         pg = login(phone, "marc@example.com")
