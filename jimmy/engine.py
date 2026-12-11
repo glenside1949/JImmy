@@ -412,6 +412,10 @@ class Jimmy:
                 reasons.append(f"{s.type}{' at ' + s.vendor if s.vendor else ''} past plan {fmt_date(pd)}")
                 if behind > worst:
                     worst, cause_step = behind, s
+        from . import inspections  # a failed final check keeps the car off track until a new one passes
+        failed = inspections.final_fail(self, car)
+        if failed:
+            reasons.insert(0, failed)
         if ready > cutoff:
             worst = max(worst, (ready - cutoff).days)
             reasons.insert(0, f"projected ready {fmt_date(ready)}, cutoff {fmt_date(cutoff)} 6 PM")

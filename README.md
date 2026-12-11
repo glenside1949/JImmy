@@ -59,6 +59,10 @@ Every car page has a **Team notes** thread (`jimmy/teamasks.py`). Any team membe
 
 Everything is logged (`comment_posted`, `team_ask_created`, `team_ask_answered`, `team_ask_overdue_text`). Notes live in Jimmy's database (`comments`, `team_asks`), not Kintone. Mock screenshots: `screenshots/team-asks/`.
 
+## Check-in and final inspections
+
+On each car page (`jimmy/inspections.py`). A car newly stocked in Kintone (no recon steps yet, or stocked on/after `JIMMY_INSPECTIONS_START`) is "Waiting for check-in inspection" on the recon board, the dashboard and the list of anyone with the **Check-in Inspector** role (Team tab Role, the Team tab "Inspects" column, or the People page). The form has Body Damage, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels and Detail (Pass/Fail, details with the mic, photos), Parts Y/N and Inventory Review Notes; a Fail needs details and a photo unless the car isn't there. Each Fail becomes a Recon Steps row with the vendor in its box (Jimmy's pick filled in), planned back from the Target Run Date at once; Parts = Yes adds a Parts step; a major mechanical Fail texts the buyer. When recon is done the car waits for the **Final Inspector**: same form plus a required YouTube walkaround link (shown on the car page and auction list); a Fail adds a redo step and keeps the car off track until a final check passes. Fail categories map to step types with `JIMMY_INSPECTION_STEP_TYPES` (default Body Damage=Body, Fluids=Mechanical, others by name); new vendor steps are managed by `JIMMY_RECON_MANAGER` (default: whoever manages most vendor steps now). Mock screenshots: `python -m jimmy.inspection_mock /tmp/shots`.
+
 ## Owner and manager dashboard
 https://jimmy.glensideauto.com/dashboard: sign in with an emailed code (no password),
 remembered for 30 days. Owners get an Owner home with the KPIs, an activity and audit

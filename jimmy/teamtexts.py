@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 APPROVAL_KINDS = {"approval", "approval_nudge"}
 URGENT_KINDS = {"off_track", "friday_slip_owner", "work_without_approval", "auction_missing", "auction_list", "problem", "needs_human", "alert",
-               "team_ask_overdue"}
+               "team_ask_overdue", "major_mechanical"}
 CUTOFF_DAY_URGENT = {"friday_slip", "friday_slip_owner"}
 VENDOR_OFF_TRACK = {"late", "nudge", "call"}
 

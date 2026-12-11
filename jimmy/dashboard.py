@@ -556,6 +556,17 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return go(f"/dashboard/car/{c}/{vin}", msg + "​") if False else RedirectResponse(
             f"/dashboard/car/{c}/{vin}?msg={quote(msg[:300])}{anchor}", status_code=303)
 
+    @app.post("/dashboard/car/{c}/{vin}/inspect")
+    async def car_inspect(req: Request, c: str, vin: str) -> Response:
+        from . import inspections
+        from .app import _multipart
+        snap, u = need(req)
+        car_ = car_of(snap, c, vin)
+        form, files = await _multipart(req)
+        edited(u, "inspection", form, req, car_.id)
+        _, msg = inspections.save(j, snap, car_, u.person, form.get("kind", ""), form, files)
+        return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(msg[:600])}#iflash", status_code=303)
+
     @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
     def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:
         snap, _ = need(req)
@@ -601,7 +612,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if who is None or who.kind != "team":
             raise HTTPException(404)
         msg = people.save(j, who, u.person, form.get("title", ""), [str(x) for x in data.getlist("focus")],
-                          form.get("notes", ""))
+                          form.get("notes", ""),
+                          [str(x) for x in data.getlist("inspects")] if form.get("inspects_form") else None)
         return go("/dashboard/people", msg)
 
     @app.get("/dashboard/cover", response_class=H)

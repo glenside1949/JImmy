@@ -86,9 +86,9 @@ FIELD_NAMES = {
 SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
                "photos_link", "jimmy_page", "off_track_reason", "before_photos", "after_photos", "approval_tier",
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
-               "invoice_expected", "bill_status"}
+               "invoice_expected", "bill_status", "checkin_inspection", "final_inspection", "walkaround_video"}
 MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
-SKIP_EVENTS = {"history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+SKIP_EVENTS = {"inspection_rejected", "history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
 
 
 def _fmt_val(v: Any) -> str:
@@ -137,6 +137,16 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
             text = "Step order changed to " + " → ".join(d.get("order") or []) + (f" by {who}" if who else "")
         elif kind == "back_on_track":
             text = "Back on track"
+        elif kind == "inspection_saved":
+            name = "Check-in inspection" if d.get("kind") == "checkin" else "Final inspection"
+            text = (f"{name} {'passed' if d.get('outcome') == 'pass' else 'failed: ' + ', '.join(d.get('fails') or [])}"
+                    f" ({who})" + (f", {len(d.get('steps_added') or [])} step(s) added" if d.get("steps_added") else "")
+                    + (", walkaround video added" if d.get("video") else ""))
+        elif kind == "step_added":
+            text = f"Step added: {d.get('type')}" + (f" for {d.get('vendor')}" if d.get("vendor") else "") \
+                + (f" ({who}, from the {str(d.get('source', '')).replace('_', ' ')})" if d.get("source") else "")
+        elif kind == "major_mechanical":
+            text = f"Major mechanical issue sent to {e['person'] or 'the buyer'}: {d.get('details', '')[:120]}"
         else:
             text = kind.replace("_", " ").capitalize() + (f" ({who})" if who and who != "jimmy" else "")
         out.append((e["ts"], text, category(kind)))
@@ -217,6 +227,7 @@ def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             "in the history below.</div></form></details>")
 
 
+from .inspections import CSS as INSPECT_CSS  # noqa: E402
 from .teamasks import CSS as TEAMASK_CSS  # noqa: E402
 
 CSS = TODO_CSS + """
@@ -227,7 +238,7 @@ main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12p
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px 5px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
 th{color:#555;font-weight:600}.step{border-left:4px solid #14365d}.step.done{border-left-color:#2e7d32;opacity:.75}
 .step.late{border-left-color:#c62828}.hist li{margin:4px 0;font-size:13px}.hist small{color:#777;margin-right:6px}
-.pics img{height:90px}""" + TEAMASK_CSS
+.pics img{height:90px}""" + TEAMASK_CSS + INSPECT_CSS
 
 
 def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, me: str = "",
@@ -267,6 +278,13 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append("</div>")
     h.append(edit_box(j, car, base, viewer, me))
     h.append("</div>")
+    if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):
+        h.append(f"<p class=flash id=iflash>{escape(flash)}</p>")
+        flash = ""
+
+    # ---- check-in and final inspections (Marc, Dec 11)
+    from . import inspections
+    h.append(inspections.car_section(j, snap, car, base, viewer, me, lambda ts: _when(j, ts)))
 
     # ---- location
     pos = position(j, car)
@@ -386,7 +404,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("</table></div>")
 
     # ---- photos
-    pics = j.db.photos(car_id=car.id)
+    pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final")]  # those show under Inspections
     if pics:
         steps = {s.id: s for s in car.steps}
         h.append("<h2>Photos</h2>")
@@ -419,7 +437,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                  + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t, _ in hist) + "</ul>")
     else:
         h.append("Nothing matches." if not pq.empty else "Nothing yet.")
-    h.append(f"</div></main>{FOOTER}{SPEECH_JS}</body></html>")
+    from .inspections import JS as INSPECT_JS
+    h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}</body></html>")
     return "".join(h)
 
 

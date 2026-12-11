@@ -28,6 +28,16 @@ Fields Jimmy reads that already exist (confirmed by Marc, Dec 10):
 | Location Type | Text | location_type | Jimmy. Lot, At vendor, In transit, Auction, Sold / gone, Unknown. |
 | Jimmy Page | Link (Web URL) | jimmy_page | Jimmy. The car's page, e.g. `https://jimmy.glensideauto.com/car/Xy12Ab34Cd56/1HGCV1F30KA004821` |
 
+**Inspection fields (optional, Dec 11).** Inspections live in Jimmy and on the car's Jimmy page. To also see the results in Kintone, add these and list their names in `JIMMY_KINTONE_CAR_FIELDS` (Jimmy then copies what it already has):
+
+| Label | Type | Field code | Jimmy name |
+|---|---|---|---|
+| Check-in Inspection | Text | checkin_inspection | checkin_inspection (e.g. "3 Fails: Body Damage, Glass, Fluids (Fri 12/11, Nick)") |
+| Final Inspection | Text | final_inspection | final_inspection (e.g. "Passed all 8 (Mon 12/14, Ray)") |
+| Walkaround Video | Link (Web URL) | walkaround_video | walkaround_video (the YouTube link from the final check) |
+
+Each inspection Fail adds a row to the Recon Steps table (Type, Owner, Vendor, Notes, Status: columns you already have), so no new step columns are needed.
+
 The Jimmy Page link ends with the VIN. The code before the VIN is signed, so knowing a VIN alone can't open a page.
 
 Jimmy never writes Purchase Price, Floored Date or Date We Paid (Grok's fields).
@@ -123,7 +133,7 @@ Headers are matched without regard to case or order, and extra columns are ignor
 - **Vendors**: Vendor Name / Name, Contact Name, Mobile, Email, Step Types, Works On Site (Yes/No), Text Opt-in, Opt-in Date, Payment Terms, Active, Contact Status (optional; Jimmy writes it), Address and Coordinates (optional, for the map). Required: name and Mobile.
 - **Price Book**: Vendor Name / Vendor (or "Any"), Step Type, Standard Price / Book Price, Default Days / Turnaround Days, Service Item (optional; blank = standard).
 - **Locations**: Location Name / Name, Location Type / Type, Address, Contact, Vendor Name, Coordinates (e.g. `40.1634, -76.3950`; right-click the spot in Google Maps to copy it). Latitude and Longitude as two columns also work.
-- **Team**: Name, Mobile, Email, Role (Staff, Manager, Owner, Buyer, Driver, Inspector), Bill Approval Limit / Approval Limit, Department (Parts or Detail), Text Opt-in, Active, and optionally Digest Times, Approval Times, Text Mode, Daily Text Limit.
+- **Team**: Name, Mobile, Email, Role (Staff, Manager, Owner, Buyer, Driver, Check-in Inspector, Final Inspector, or Inspector for both), Bill Approval Limit / Approval Limit, Department (Parts or Detail), Text Opt-in, Active, and optionally Digest Times, Approval Times, Text Mode, Daily Text Limit, Inspects (Check-in, Final or Both: lets a manager or other role do inspections too).
 - **Step Templates**: Template Name / Template, Order, Step Type, Default Vendor.
 - **Settings**: Setting, Value, Unit, Notes. Recognised settings: manager approval limit, second quote over, car total owner limit, estimate tolerance, days before due to remind, nudges before escalating, days past due to owner, no-response hours, days to wait for invoice, transport days between vendors, flag changes per car, flag changes per 30 days, flag average slip days, payment terms days, overhead per car per day (default $20), interest per car per day (default $7), days lost when a car misses its sale (default 7), escalation owner, escalation backup, dispatcher, home location, auction location.
 - **Goals**: Goal, Target, Warning Level, Alert Who, Takes Effect.

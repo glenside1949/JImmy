@@ -59,6 +59,10 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "total_recon_cost": "total_recon_cost",
         "unbilled_recon": "unbilled_recon",
         "jimmy_page": "jimmy_page",  # Link field: the car's Jimmy page
+        # inspections (off until added in Kintone and listed in JIMMY_KINTONE_CAR_FIELDS)
+        "checkin_inspection": "checkin_inspection",
+        "final_inspection": "final_inspection",
+        "walkaround_video": "walkaround_video",  # Link field: YouTube walkaround
         "steps_subtable": "recon_steps",  # only used when steps are a subtable
     },
     "step": {
@@ -134,6 +138,7 @@ class KintoneStore(Protocol):
     def add_date_change(self, row: dict[str, Any]) -> None: ...
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None: ...
     def reorder_steps(self, car_id: str, step_ids: list[str]) -> None: ...
+    def add_step(self, car_id: str, values: dict[str, Any]) -> str: ...
 
 
 def _guard(changes: dict[str, Any]) -> None:
@@ -211,6 +216,18 @@ class FakeKintone:
         for i, s in enumerate(c.steps):
             s.order = i
         self.writes.append(("car", car_id, {"step_order": list(step_ids)}))
+
+    def add_step(self, car_id: str, values: dict[str, Any]) -> str:
+        """A new Recon Steps row at the end of the car's list. Returns its id."""
+        _guard(values)
+        c = next(c for c in self.cars if c.id == car_id)
+        n = 1 + max([int(s.id.rsplit("_n", 1)[1]) for s in c.steps if "_n" in s.id] + [0])
+        s = Step(id=f"{car_id}_n{n}", car_id=car_id, order=len(c.steps), type=values.get("type", ""))
+        for k, v in values.items():
+            setattr(s, k, v)
+        c.steps.append(s)
+        self.writes.append(("new_step", s.id, dict(values)))
+        return s.id
 
 
 def _d(v: Any) -> date | None:
@@ -292,11 +309,12 @@ class RealKintone:
         r = self.http.put("/k/v1/record.json", json=body)
         r.raise_for_status()
 
-    def _post(self, app: str, record: dict) -> None:
+    def _post(self, app: str, record: dict) -> str:
         if not app:
-            return
+            return ""
         r = self.http.post("/k/v1/record.json", json={"app": app, "record": record})
         r.raise_for_status()
+        return str(r.json().get("id", ""))
 
     @staticmethod
     def _v(rec: dict, code: str, default: Any = "") -> Any:
@@ -352,6 +370,9 @@ class RealKintone:
                 off_track_reason=self._v(r, cf["off_track_reason"]),
                 days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
                 jimmy_page=self._v(r, cf["jimmy_page"]),
+                checkin_inspection=str(self._v(r, cf.get("checkin_inspection", "checkin_inspection"))),
+                final_inspection=str(self._v(r, cf.get("final_inspection", "final_inspection"))),
+                walkaround_video=str(self._v(r, cf.get("walkaround_video", "walkaround_video"))),
             )
             cars[cid] = car
             if not self.cfg.kintone_steps_app:
@@ -502,6 +523,33 @@ class RealKintone:
         clean_rows = [{"id": row["id"], "value": {k: {"value": v["value"]} for k, v in row["value"].items()}}
                       for row in rows]
         self._put(self.cfg.kintone_car_app, car_id, {sub: {"value": clean_rows}}, full["$revision"]["value"])
+
+    def add_step(self, car_id: str, values: dict[str, Any]) -> str:
+        """Add a Recon Steps row (inspection Fails become steps). Subtable mode:
+        every existing row is sent back unchanged with the new one at the end,
+        guarded by the record revision; then the record is read again to learn
+        the new row's id. Returns the step id Jimmy uses."""
+        rec = self._encode("step", values)
+        if self.cfg.kintone_steps_app:
+            rec[self.fm["step"]["car_ref"]] = {"value": car_id}
+            return self._post(self.cfg.kintone_steps_app, rec)
+        sub = self.fm["car"]["steps_subtable"]
+        r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
+        r.raise_for_status()
+        full = r.json()["record"]
+        rows = full[sub]["value"]
+        before = {row["id"] for row in rows}
+        clean_rows = [{"id": row["id"], "value": {k: {"value": v["value"]} for k, v in row["value"].items()}}
+                      for row in rows] + [{"value": rec}]
+        self._put(self.cfg.kintone_car_app, car_id, {sub: {"value": clean_rows}}, full["$revision"]["value"])
+        r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
+        r.raise_for_status()
+        new = [row["id"] for row in r.json()["record"][sub]["value"] if row["id"] not in before]
+        if not new:
+            raise RuntimeError("Kintone did not return the new recon step row")
+        sid = f"{car_id}:{new[-1]}"
+        self._step_rows[sid] = (car_id, new[-1])
+        return sid
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         app = self.cfg.kintone_vendors_app if person.kind == "vendor" else self.cfg.kintone_team_app

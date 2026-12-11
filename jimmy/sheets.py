@@ -8,7 +8,7 @@ doesn't matter, header case doesn't matter):
   Vendors        Name | Contact Name | Mobile | Email | Step Types | Turnaround Days |
                  Works On Site | Text Opt-In | Opt-In Date | Contact Status
   Team           Name | Mobile | Email | Role | Department | Approval Limit | Contact Status |
-                 Digest Times | Approval Times | Text Mode | Daily Text Limit (last four optional)
+                 Digest Times | Approval Times | Text Mode | Daily Text Limit | Inspects (last five optional)
   Price Book     Service Item | Step Type | Vendor | Book Price | Unit | Effective Date | Set By
   Locations      Name | Type | Address | Notes
   Step Templates Template | Order | Step Type | Default Vendor
@@ -18,7 +18,9 @@ doesn't matter, header case doesn't matter):
                  Avg Slip Days | Flag | (scorecard: Type ... Score | Trend | Recommendation) | Updated
 
 Turnaround Days is either one number for every step type, or per type:
-"BodyShop=7, Mechanical=5". Role is Staff, Manager, Owner or Driver.
+"BodyShop=7, Mechanical=5". Role is Staff, Manager, Owner, Buyer, Driver, Check-in
+Inspector, Final Inspector or Inspector (both). Inspects (Check-in, Final or Both)
+lets someone with another role, like a manager, do inspections too.
 A Price Book row with Vendor "Any" applies to every vendor; a vendor's own row
 wins. Book price for a step type is the row whose Service Item is blank or
 "Standard".
@@ -53,7 +55,7 @@ REQUIRED = {
     "Settings": ["setting", "value"],
     "Goals": ["goal", "target"],
 }
-ROLES = {"staff", "manager", "owner", "driver", "buyer", "inspector"}
+ROLES = {"staff", "manager", "owner", "driver", "buyer", "inspector", "check-in inspector", "final inspector"}
 STATS_HEADER = ["Vendor", "Open Cars", "Late Now", "Date Changes 30d", "Avg Slip Days", "Flag", "Updated"]
 # Vendor scorecard columns (scorecard.py) go between Flag and Updated.
 
@@ -326,16 +328,18 @@ def parse(raw: dict[str, list[list[str]]]) -> tuple[Lists, list[str], list[str]]
         mobile = norm_phone(r.get("mobile"))
         if not mobile:
             probs.append(f"Team row {i + 1} ({name}): bad or missing mobile '{r.get('mobile', '')}'")
-        role = r.get("role", "").strip().lower()
+        role = r.get("role", "").strip().lower().replace("checkin", "check-in").replace("check in", "check-in")
         if role not in ROLES:
-            probs.append(f"Team row {i + 1} ({name}): role must be Staff, Manager, Owner, Buyer, Driver or Inspector")
+            probs.append(f"Team row {i + 1} ({name}): role must be Staff, Manager, Owner, Buyer, Driver, "
+                         f"Check-in Inspector, Final Inspector or Inspector")
+        role = {"check-in inspector": "Check-in Inspector", "final inspector": "Final Inspector"}.get(role, role.title())
         mode = (r.get("text mode") or "Normal").strip().title()
         if mode not in ("Normal", "Quiet", "Email"):
             probs.append(f"Team row {i + 1} ({name}): Text Mode must be Normal, Quiet or Email")
             mode = "Normal"
         lim = r.get("daily text limit", "").strip()
         L.team.append(Person(id=f"sheet:team:{i}", name=name, kind="team", mobile=mobile,
-                             email=r.get("email", ""), role=role.title(),
+                             email=r.get("email", ""), role=role, inspects=r.get("inspects", ""),
                              approval_limit=_money(r.get("approval limit", "")) or 0.0,
                              contact_status=r.get("contact status") or "Active",
                              digest_times=r.get("digest times", ""), approval_times=r.get("approval times", ""),
@@ -536,6 +540,9 @@ class SheetBackedStore:
 
     def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
         self.cars.reorder_steps(car_id, step_ids)
+
+    def add_step(self, car_id: str, values: dict[str, Any]) -> str:
+        return self.cars.add_step(car_id, values)
 
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
         self.cars.attach_invoice(step_id, filename, content, content_type)
