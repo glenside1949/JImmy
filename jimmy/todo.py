@@ -598,6 +598,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         offn = sum(1 for c in snap.cars if c.off_track == "Yes" and c.status != SOLD)
         html.append(f"<p style='text-align:center'><a href='{escape(board.link(j))}'>Recon board: {offn} car"
                     f"{'s' if offn != 1 else ''} off track</a></p>")
+    if p.kind == "team":
+        html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
+                    f"{fmt_date(j.friday_for(j.today()))}</a></p>")
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
                 "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + "</body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))

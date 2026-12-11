@@ -49,7 +49,36 @@ def _next_stop(j: "Jimmy", snap: Snapshot, car: Car, after: Step | None) -> str:
         if s.vendor and off_site(snap, s.vendor):
             return s.vendor
         return j.cfg.home_location  # next work is in-house or on site
+    # recon finished: the last stop is always the auction (Marc, Dec 10). Straight
+    # there if its sale is this week and the auction run is due; otherwise the lot.
+    run = auction_run_date(j, car)
+    if run and j.today() >= run:
+        return j.cfg.auction_location
     return j.cfg.home_location
+
+
+def auction_run_date(j: "Jimmy", car: Car) -> date | None:
+    """The day the car is driven to the auction: the sale cutoff day (Thursday)
+    before its Target Run Date."""
+    return j.cutoff_for(car.target_sale) if car.target_sale else None
+
+
+def last_stop(j: "Jimmy", car: Car) -> dict:
+    """Every car's final stop (Marc, Dec 10): the drive to the auction, planned
+    back from the Target Run Date. For the car page, board and map."""
+    run = auction_run_date(j, car)
+    jobs = [x for x in j.db.jobs(car_id=car.id) if x["kind"] == "auction_run" or x["to_loc"] == j.cfg.auction_location]
+    if car.location_type == LOC_AUCTION:
+        state = "At the auction"
+    elif any(x["status"] == "picked_up" for x in jobs):
+        state = "On the way"
+    elif jobs:
+        state = "Driver move set up"
+    elif car.open_steps():
+        state = "After recon"
+    else:
+        state = "Recon done, waiting for the run"
+    return {"to": j.cfg.auction_location, "by": run, "sale": car.target_sale, "state": state}
 
 
 def this_friday(today: date) -> date:

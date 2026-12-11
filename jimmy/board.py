@@ -35,8 +35,8 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
                     f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td>"
                     f"<td>{fmt_date(c.est_ready_date)}</td><td>{c.days_behind or ''}</td>"
                     f"<td>{escape(c.off_track_reason)}</td><td>{escape(owner)}</td></tr>")
-    runs = "".join(f"<li>{fmt_date(d)}: {n} car{'s' if n != 1 else ''}</li>" for d, n in sorted(by_run.items())
-                   if d >= j.today())
+    runs = "".join(f"<li>{fmt_date(d)}: {n} car{'s' if n != 1 else ''}, driven to {escape(j.cfg.auction_location)} "
+                   f"by {fmt_date(j.cutoff_for(d))}</li>" for d, n in sorted(by_run.items()) if d >= j.today())
     css = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7}"
            "header{background:#14365d;color:#fff;padding:14px 16px}h1{margin:0;font-size:20px}"
            "main{padding:12px;max-width:1100px;margin:auto}.k{display:flex;gap:10px;flex-wrap:wrap}"
@@ -48,7 +48,8 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header>{AVATAR}<h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
-            f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a></div></header><main>"
+            f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a> · "
+            f"<a style='color:#fff' href='{escape(link(j))}/auction'>auction list</a></div></header><main>"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
             f"</div><h3>Off track</h3>"

@@ -65,7 +65,7 @@ def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
         item = {"stock": c.stock, "car": f"{c.year} {c.make} {c.model}", "status": c.status,
                 "off": c.off_track == "Yes", "run": fmt_date(c.target_sale) if c.target_sale else "none",
                 "loc": c.current_location or "Unknown", "ltype": c.location_type or "",
-                "step": f"{step.type}{' at ' + step.vendor if step and step.vendor else ''}" if step else "Ready",
+                "step": f"{step.type}{' at ' + step.vendor if step and step.vendor else ''}" if step else f"Ready, next: {j.cfg.auction_location}",
                 "why": c.off_track_reason if c.off_track == "Yes" else ""}
         fresh_gps = c.gps_lat is not None and c.gps_at and (not c.location_since or c.gps_at > c.location_since)
         place = _match(locs, c.current_location)

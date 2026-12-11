@@ -182,6 +182,11 @@ class Jimmy:
                 self.flush_queue(snap)
                 self.chase(snap)
                 transport.plan(self, snap)
+                try:
+                    from . import auction
+                    auction.notify(self, snap)
+                except Exception as e:  # noqa: BLE001
+                    self.db.log("auction_list_failed", error=repr(e))
                 self.morning_lists(snap)
                 self.no_response(snap)
                 TT.flush(self, snap)

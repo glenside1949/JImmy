@@ -1,0 +1,106 @@
+"""The auction list (Marc, Dec 10): every car's last stop is the Manheim Auto
+Auction, and on Thursday the team needs the list of cars going to Friday's
+sale. A printable page at <their own Jimmy link>/auction, for any team member
+(and the recon board link). On the sale-cutoff day (Thursday) Jimmy texts
+drivers, managers and owners the link twice: a preview at noon and the final
+list at 5 PM, before the 6 PM cutoff.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from html import escape
+from typing import TYPE_CHECKING
+
+from . import todo
+from .models import IN_STOCK, LOC_AUCTION, PENDING, Car, Snapshot
+from .util import AVATAR, FOOTER, fmt_date, local
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+
+PREVIEW_HOUR, FINAL_HOUR = 12, 17
+
+
+def sale_for(j: "Jimmy", today: date | None = None) -> date:
+    """The next sale on or after today."""
+    return j.friday_for(today or j.today())
+
+
+def cars_for(snap: Snapshot, sale: date) -> list[Car]:
+    return sorted([c for c in snap.cars if c.status in (IN_STOCK, PENDING) and c.target_sale == sale],
+                  key=lambda c: (bool(c.open_steps()), c.stock))
+
+
+def ready(c: Car) -> bool:
+    return not c.open_steps()
+
+
+CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#fff;color:#111}
+header{background:#14365d;color:#fff;padding:12px 16px}h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:13px}
+main{padding:12px;max-width:1100px;margin:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}th{background:#eef1f5}
+.no{color:#c62828;font-weight:600}.yes{color:#2e7d32;font-weight:600}.sum{margin:8px 0 12px;font-size:15px}
+.print{float:right;font-size:14px;padding:6px 12px;border:1px solid #fff;border-radius:6px;background:none;color:#fff}
+@media print{header{background:none;color:#000;border-bottom:2px solid #000}.print,footer{display:none}
+header img{display:none}body{font-size:11px}td,th{padding:4px}}
+@media (max-width:600px){.wide{display:none}}"""
+
+
+def render(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> str:
+    sale = sale or sale_for(j)
+    cars = cars_for(snap, sale)
+    n_ready = sum(1 for c in cars if ready(c))
+    cut = j.cutoff_for(sale)
+    rows = []
+    for i, c in enumerate(cars, 1):
+        left = "; ".join(f"{s.type}{' at ' + s.vendor if s.vendor else ''} ({s.status.lower()}"
+                         f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps())
+        there = c.location_type == LOC_AUCTION
+        rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
+                    f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td>"
+                    f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
+                    f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>"
+                    f"<td>{escape(left)}</td><td class=wide></td></tr>")
+    j.db.log("auction_list_opened", sale=sale.isoformat(), cars=len(cars))
+    return ("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>Auction list {sale:%m/%d/%Y}</title><style>{CSS}</style></head><body><header>"
+            "<button class=print onclick='window.print()'>Print</button>"
+            f"{AVATAR}<h1>{escape(j.cfg.auction_location)}: sale {fmt_date(sale)}</h1>"
+            f"<p>Glenside Auto Sales · cars due there by {fmt_date(cut)} 6 PM · "
+            f"as of {local(j.cfg, j.now()):%a %m/%d %I:%M %p}</p></header><main>"
+            f"<div class=sum><b>{len(cars)}</b> car{'s' if len(cars) != 1 else ''} · "
+            f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready} not ready</span></div>"
+            + ("<table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
+               "<th>Model &amp; Trim</th><th>Now at</th><th>Ready?</th><th>Still to do</th>"
+               f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table>"
+               if cars else "<p>No cars have this sale as their Target Run Date.</p>")
+            + f"</main>{FOOTER}</body></html>")
+
+
+def notify(j: "Jimmy", snap: Snapshot) -> None:
+    """Thursday texts with each person's own link to the list."""
+    today = j.today()
+    sale = sale_for(j, today)
+    if today != j.cutoff_for(sale):
+        return
+    hour = local(j.cfg, j.now()).hour
+    which = "final" if hour >= FINAL_HOUR else "preview" if hour >= PREVIEW_HOUR else None
+    if which is None:
+        return
+    key = f"auction_list:{which}:{sale}"
+    if j.db.already_sent(key):
+        return
+    j.db.mark_sent(key)
+    cars = cars_for(snap, sale)
+    not_ready = [c for c in cars if not ready(c)]
+    people = [p for p in snap.team if p.contact_status != "Inactive"
+              and p.role.lower() in ("driver", "manager", "owner")]
+    for p in people:
+        link = todo.page_link(j.cfg, p.name, j.db) + "/auction"
+        body = (f"Jimmy at Glenside Auto Sales: {'final ' if which == 'final' else ''}auction list for "
+                f"{fmt_date(sale)} at {j.cfg.auction_location}: {len(cars)} car{'s' if len(cars) != 1 else ''}, "
+                f"{len(cars) - len(not_ready)} ready" + (f", {len(not_ready)} NOT ready" if not_ready else "")
+                + f". {link}")
+        j._send(p, body, kind="auction_list", cars=cars)
+    j.db.log("auction_list_sent", which=which, sale=sale.isoformat(), cars=len(cars), not_ready=len(not_ready),
+             to=[p.name for p in people])

@@ -49,7 +49,7 @@ def _car(n, ymm, run, steps, bought="2026-12-08"):
 LOCATIONS = [  # fictional spots around Manheim, PA
     {"name": "Glenside lot", "type": "Lot", "address": "Main lot", "lat": 40.1634, "lng": -76.3950},
     {"name": "Overflow lot", "type": "Lot", "address": "Overflow", "lat": 40.1571, "lng": -76.3822},
-    {"name": "Manheim auction", "type": "Sale auction", "address": "Auction", "lat": 40.1487, "lng": -76.3655},
+    {"name": "Manheim Auto Auction", "type": "Sale auction", "address": "1190 Lancaster Rd, Manheim, PA", "lat": 40.1487, "lng": -76.3655},
     {"name": V_BODY, "type": "Vendor", "vendor": V_BODY, "lat": 40.1898, "lng": -76.4104},
     {"name": V_BODY2, "type": "Vendor", "vendor": V_BODY2, "lat": 40.1352, "lng": -76.4431},
     {"name": V_MECH, "type": "Vendor", "vendor": V_MECH, "lat": 40.1795, "lng": -76.3507},
@@ -170,7 +170,10 @@ def build(out_dir: str) -> list[pathlib.Path]:
     f = out / "recon-board.html"
     f.write_text(finish(board.render(j, snap)))
     files.append(f)
-    from . import carpage
+    from . import auction, carpage
+    f = out / "auction-list.html"
+    f.write_text(finish(auction.render(j, snap)))
+    files.append(f)
     joey = snap.person("Joey")
     for cid, fname, viewer in (("c4902", "car-page", None), ("c4904", "car-page-off-track", None),
                                ("c4910", "car-page-manager", joey)):

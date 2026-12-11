@@ -313,6 +313,19 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("<p style='font-size:12px;color:#777;margin:4px'>Managers: open this car from your Jimmy list "
                  "to change a vendor or the step order.</p>")
 
+    # ---- last stop: every car ends at the auction (Marc, Dec 10)
+    from .transport import last_stop
+    ls = last_stop(j, car)
+    done = ls["state"] == "At the auction"
+    rows = [("Status", escape(ls["state"]))]
+    if ls["by"]:
+        rows.append(("Drive by", f"{fmt_date(ls['by'])} (sale {fmt_date(ls['sale'])})"))
+    else:
+        rows.append(("Drive by", "set once the Target Run Date is entered"))
+    h.append(f"<div class='card step{' done' if done else ''}' style='border-left-color:#2e7d32'><div class=t>"
+             f"Last stop: {escape(ls['to'])}</div><div class=kv style='margin-top:6px'>"
+             + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div></div>")
+
     # ---- estimates
     ests = j.db.estimates(car_id=car.id)
     if ests:
