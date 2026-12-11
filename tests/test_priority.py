@@ -80,3 +80,25 @@ def test_pages_and_board_show_the_order_and_why(make):
     assert "Saves $" not in vend and "costs us" not in vend  # vendors never see Glenside's dollars
     b = board.render(j, snap)
     assert "Top priorities right now" in b and "If it waits" in b
+
+
+def test_do_this_next_speaks_each_role(make):
+    from jimmy.models import Person
+    j = make()
+    snap = _setup(j)
+    p_drv = Person("d", "Dan Driver", "team", role="Driver")
+    mv = Task("job:1", "Moves", "2016 Jeep Cherokee, stock 4906, VIN ..004906", "Glenside lot to Keystone Collision, by Tue 12/15",
+              [("picked_up", "Picked up")])
+    html = priority.next_html(j, p_drv, [mv])
+    assert "Your next drive" in html and "Drive the 2016 Jeep Cherokee, stock 4906: Glenside lot to Keystone" in html
+    sam = snap.person("Sam Manager")
+    a = Task("step:s2", "Detail", "Detail: 2019 Honda Accord, stock 4821, VIN ..004821", actions=[("done", "Done")])
+    b = Task("step:s8", "Detail", "Detail: 2020 Kia, stock 4840, VIN ..004840", actions=[("done", "Done")])
+    html = priority.next_html(j, sam, priority.rank(j, snap, [b, a]))
+    assert "Next car to detail" in html and "Detail the 2019 Honda Accord, stock 4821" in html and "Saves $197" in html
+    assert "Then:" in html and "stock 4840" in html
+    v = snap.person("Sample Body Shop")
+    job = Task("step:s2", "Jobs", "2019 Honda Accord, stock 4821, VIN ..004821, Detail", actions=[("done", "Done")])
+    html = priority.next_html(j, v, priority.rank(j, snap, [job]))
+    assert "Start here" in html and "Work on the 2019 Honda Accord, stock 4821" in html and "$" not in html
+    assert priority.next_html(j, sam, []) == ""

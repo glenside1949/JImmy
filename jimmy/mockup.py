@@ -163,6 +163,10 @@ def build(out_dir: str) -> list[pathlib.Path]:
         f = out / f"{fname}.html"
         f.write_text(finish(html))
         files.append(f)
+    # automatic prioritization: the detail department's page too
+    f = out / "detail-page.html"
+    f.write_text(finish(todo.render(j, snap, snap.person("Dee Detail"), f"/t/{todo.code(cfg, 'Dee Detail', db)}")))
+    files.append(f)
     from . import carmap
     f = out / "inventory-map.html"
     f.write_text(finish(carmap.render(j, snap)))

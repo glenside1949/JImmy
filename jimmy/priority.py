@@ -243,3 +243,99 @@ def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
             f"{j.cfg.missed_sale_days} days) for the time it takes. Each person's list is in this same order.</p>"
             f"<table><tr><th>#</th><th>Who</th><th>What</th><th>Car</th><th>If it waits</th><th>Why</th>"
             f"<th>Takes</th></tr>{''.join(out)}</table>")
+
+
+# ---- "Do this next" (Marc, Dec 11: "almost make it so that it thinks for our people in their role") ----
+NEXT_CSS = (".next{background:#14365d;color:#fff;border-radius:12px;padding:14px;margin:10px 0}"
+            ".next .r{font-size:12px;text-transform:uppercase;letter-spacing:.05em;opacity:.8}"
+            ".next .a{font-size:19px;font-weight:700;margin:4px 0}.next .w{font-size:14px;background:rgba(255,255,255,.14);"
+            "border-radius:6px;padding:4px 8px;display:inline-block;margin:2px 0 6px}"
+            ".next ol{margin:6px 0 0 18px;padding:0;font-size:14px}.next a{color:#fff}")
+
+
+def role_of(j: "Jimmy", p: Any, top: "Task") -> str:
+    """How to talk to this person about their next item: by what the item is
+    (Joey both orders parts and manages cars), else by their role."""
+    if p.kind == "vendor":
+        return "vendor"
+    if top.group == "Moves":
+        return "driver"
+    if top.group.lower() in ("parts", "detail"):
+        return top.group.lower()
+    if top.group in ("Approve", "Pick a vendor", "Your cars", "Off track") or p.role.lower() in ("manager", "owner"):
+        return "manager"
+    return "staff"
+
+
+ROLE_LINE = {
+    "vendor": "Start here: the job Glenside needs most",
+    "driver": "Your next drive",
+    "parts": "Your next parts job",
+    "detail": "Next car to detail",
+    "manager": "Your most valuable next move",
+    "staff": "Do this next",
+}
+
+
+def _car_words(title: str) -> str:
+    """'Late: 2017 Chevrolet Malibu, stock 4904, VIN ..004904' -> '2017 Chevrolet Malibu, stock 4904'."""
+    t = title.split(": ", 1)[1] if ": " in title and not title.startswith(("Estimate", "Two quotes", "Extra")) else title
+    return t.split(", VIN")[0]
+
+
+def action_line(t: "Task") -> str:
+    """One plain sentence telling the person what to do, in their job's words."""
+    car = _car_words(t.title)
+    g, title = t.group, t.title
+    if g == "Approve":
+        on = t.detail.split(", VIN")[0] if ", VIN" in t.detail else ""
+        on = f" for the {on}" if on else ""
+        if title.startswith("Two quotes"):
+            return f"Pick a quote{on}: {title.split(': ', 1)[1]}"
+        what, _, rest = title.partition(": ")
+        return f"Approve or decline {rest}{on} ({what.lower()})" if rest else title
+    if g == "Pick a vendor":
+        return f"Pick a vendor for the {car}"
+    if g == "Parts":
+        return f"Check in the parts for the {car}" if title.startswith("Parts arriving") else f"Order the parts for the {car}"
+    if g == "Moves":
+        where = t.detail.split(", by")[0]
+        return f"Drive the {car}: {where}"
+    if g == "Off track":
+        return f"Get the {car} back on track for its sale"
+    if g == "Your cars":
+        if title.startswith("Late"):
+            return f"Call the vendor on the late {car}"
+        if title.startswith("Vendor waiting"):
+            return f"The vendor is waiting on us for the {car}: answer them"
+        return f"Schedule the {car}"
+    if g == "Send estimate":
+        return f"Send the estimate and before photos for the {car}"
+    if g == "Jobs":
+        return f"Work on the {car}"
+    if g == "Completed photos needed":
+        return f"Send the completed photos for the {car}"
+    if g not in ("Updates",) and ": " in title:  # department jobs, e.g. "Detail: 2019 Mazda CX-5, ..."
+        return f"{g} the {car}" if g.lower() == "detail" else f"{g}: {car}"
+    return title
+
+
+def next_html(j: "Jimmy", p: Any, tasks: list["Task"]) -> str:
+    """The top of a person's page: the one thing to do next, why, then the two after it."""
+    from html import escape
+    todo_ = [t for t in tasks if t.actions]
+    if not todo_:
+        return ""
+    top, then = todo_[0], todo_[1:3]
+    why = top.why if p.kind == "team" else (top.when or "")
+    out = [f"<div class=next><div class=r>{escape(ROLE_LINE.get(role_of(j, p, top), ROLE_LINE['staff']))}</div>"
+           f"<div class=a>{escape(action_line(top))}</div>"]
+    if why:
+        out.append(f"<div class=w>{escape(why)}</div>")
+    if then:
+        out.append("<div style='font-size:13px;opacity:.85'>Then:</div><ol>" + "".join(
+            f"<li>{escape(action_line(t))}" + (f" ({_m(t.score)})" if p.kind == "team" and t.score else "") + "</li>"
+            for t in then) + "</ol>")
+    out.append("<div style='font-size:12px;opacity:.75;margin-top:6px'>Details and buttons are below, in the same "
+               "order (#1 first).</div></div>")
+    return "".join(out)

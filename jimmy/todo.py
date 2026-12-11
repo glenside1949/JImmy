@@ -547,6 +547,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                               __import__('collections').Counter(t.group for t in tasks).items()) + "</div>")
     if not tasks:
         html.append("<p class=empty>All done. Nothing on your list right now.</p>")
+    html.append(f"<style>{priority.NEXT_CSS}</style>" + priority.next_html(j, p, tasks))  # "Do this next" for their role
     if any(t.id.startswith("job:") for t in tasks):
         html.append("<p class=flash style='background:#fff4e5'>Tap <b>Picked up</b> or <b>Delivered</b> only when "
                     "you're at the car. Your phone's location is checked against the pickup or drop-off spot.</p>")
