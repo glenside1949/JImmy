@@ -121,7 +121,8 @@ class Config:
     payment_terms_days: int = 15  # Net 15, starting at Ready to Pay
     # Automatic prioritization (Marc, Dec 11): every day a car sits costs this,
     # and a car that misses its Friday sale waits this many more days.
-    daily_car_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_CAR_COST", "27")))
+    daily_overhead_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_OVERHEAD_COST", "20")))
+    daily_interest_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_INTEREST_COST", "7")))
     missed_sale_days: int = 7
     chase_invoices: bool = field(default_factory=lambda: _bool("JIMMY_CHASE_INVOICES", False))  # Marc: estimates, not invoices
 

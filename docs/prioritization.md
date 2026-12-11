@@ -35,7 +35,8 @@ waiting only for completed photos) score $0 and sit lower. Items with nothing to
 
 | Setting | Default |
 |---|---|
-| Cost per car per day | $27 |
+| Overhead per car per day | $20 |
+| Interest per car per day (our money or the bank's) | $7 |
 | Days lost when a car misses its sale | 7 |
 
 The chance table and the minutes each kind of item takes are first guesses in `jimmy/priority.py`.

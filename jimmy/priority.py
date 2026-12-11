@@ -8,7 +8,8 @@ next Friday, and just that seven days cost us $210", while a $1,500 job that
 isn't needed until next Friday's sale can wait.
 
     cost of waiting = carry + missed-sale risk
-      carry            = $/day per car (Settings, $27) for each day the item
+      carry            = $/day per car ($20 overhead + $7 interest = $27,
+                         Settings) for each day the item
                          holds the car up (only items that hold up the car)
       missed-sale risk = chance the car misses its Friday sale if this waits
                          x days lost when a car misses a sale (Settings, 7)
@@ -71,6 +72,12 @@ class Score:
     miss: float = 0.0  # chance the car misses its sale if this waits
     no_date: bool = False  # the car has no (live) Target Run Date
     need_by: date | None = None
+
+
+def day_cost(cfg: Any) -> float:
+    """What one calendar day costs for any car (Marc, Dec 11: $20 overhead +
+    $7 interest = $27, "Yes all cars"). Both are Settings tab values."""
+    return float(cfg.daily_overhead_cost) + float(cfg.daily_interest_cost)
 
 
 def bdays(a: date, b: date) -> int:
@@ -144,10 +151,10 @@ def _ref(j: "Jimmy", snap: Snapshot, t: "Task") -> tuple[Any, Any, float, bool, 
 
 def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
     cfg = j.cfg
-    per_day = float(cfg.daily_car_cost)
-    lost = per_day * float(cfg.missed_sale_days)
     today = j.today()
     car, step, size, blocks, need = _ref(j, snap, t)
+    per_day = day_cost(cfg)
+    lost = per_day * float(cfg.missed_sale_days)  # calendar days
     mins = max(EFFORT_MIN.get(t.group, EFFORT_DEFAULT), EFFORT_FLOOR)
     sc = Score(size=size, minutes=EFFORT_MIN.get(t.group, EFFORT_DEFAULT))
     if car is None or car.status == SOLD or not blocks:
@@ -247,7 +254,7 @@ def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
                    f"<td>{carcell}</td><td class='{'why' if t.score else 'zero'}'>{_m(t.score)}</td>"
                    f"<td>{escape(t.why)}</td><td>{minutes_text(t.minutes)}</td></tr>")
     return (f"<h3>Top priorities right now</h3><p style='font-size:13px;color:#555;margin:0'>Ranked by what it costs "
-            f"if it waits ({_m(j.cfg.daily_car_cost)} a day per car; a missed sale is "
+            f"if it waits ({_m(day_cost(j.cfg))} a day per car; a missed sale is "
             f"{j.cfg.missed_sale_days} days) for the time it takes. Each person's list is in this same order.</p>"
             f"<table><tr><th>#</th><th>Who</th><th>What</th><th>Car</th><th>If it waits</th><th>Why</th>"
             f"<th>Takes</th></tr>{''.join(out)}</table>")

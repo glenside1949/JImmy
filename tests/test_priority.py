@@ -56,8 +56,10 @@ def test_no_run_date_is_still_money(make):
 
 def test_cost_per_day_is_a_setting(make):
     j = make()
-    apply_settings(j.cfg, Lists(settings={"Cost per car per day": "$30", "Days lost when a car misses its sale": "7"}))
-    assert j.cfg.daily_car_cost == 30.0
+    assert priority.day_cost(j.cfg) == 27  # $20 overhead + $7 interest, every car
+    apply_settings(j.cfg, Lists(settings={"Overhead per car per day": "$23", "Interest per car per day": "$7",
+                                          "Days lost when a car misses its sale": "7"}))
+    assert j.cfg.daily_overhead_cost == 23.0 and priority.day_cost(j.cfg) == 30
     snap = _setup(j)
     t = priority.rank(j, snap, [Task("step:s2", "Detail", "x")])[0]
     assert t.score == round(30 + 0.9 * 210) and "$210" in t.why
