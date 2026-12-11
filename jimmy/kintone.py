@@ -34,7 +34,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "make": "make",
         "model": "model",
         "status": "status",
-        "purchase_date": "purchase_date",
+        "purchase_date": "in_stock",  # labeled "In Stock" in Kintone (Marc, Dec 10)
         "sold_date": "sold_date",
         "current_location": "current_location",
         "location_type": "location_type",
@@ -53,6 +53,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "friday_slips": "friday_slips",
         "total_recon_cost": "total_recon_cost",
         "unbilled_recon": "unbilled_recon",
+        "jimmy_page": "jimmy_page",  # Link field: the car's Jimmy page
         "steps_subtable": "recon_steps",  # only used when steps are a subtable
     },
     "step": {
@@ -127,6 +128,7 @@ class KintoneStore(Protocol):
     def add_message_log(self, row: dict[str, Any]) -> None: ...
     def add_date_change(self, row: dict[str, Any]) -> None: ...
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None: ...
+    def reorder_steps(self, car_id: str, step_ids: list[str]) -> None: ...
 
 
 def _guard(changes: dict[str, Any]) -> None:
@@ -196,6 +198,14 @@ class FakeKintone:
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
         self.attachments.setdefault(step_id, []).append(filename)
         self._step(step_id).has_invoice_file = True
+
+    def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
+        c = next(c for c in self.cars if c.id == car_id)
+        pos = {sid: i for i, sid in enumerate(step_ids)}
+        c.steps.sort(key=lambda s: pos.get(s.id, len(pos)))
+        for i, s in enumerate(c.steps):
+            s.order = i
+        self.writes.append(("car", car_id, {"step_order": list(step_ids)}))
 
 
 def _d(v: Any) -> date | None:
@@ -332,6 +342,7 @@ class RealKintone:
                 off_track=self._v(r, cf["off_track"]),
                 off_track_reason=self._v(r, cf["off_track_reason"]),
                 days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
+                jimmy_page=self._v(r, cf["jimmy_page"]),
             )
             cars[cid] = car
             if not self.cfg.kintone_steps_app:
@@ -464,6 +475,23 @@ class RealKintone:
             {"id": row["id"], "value": {k: {"value": v["value"]} for k, v in row["value"].items()}}
             for row in rows
         ]
+        self._put(self.cfg.kintone_car_app, car_id, {sub: {"value": clean_rows}}, full["$revision"]["value"])
+
+    def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
+        """Reorder the Recon Steps rows on the car (subtable mode). Rows keep
+        their ids and values; the record revision guards against overwriting
+        someone else's edit."""
+        if self.cfg.kintone_steps_app:
+            raise NotImplementedError("step order lives in the subtable; separate steps app has no order field")
+        sub = self.fm["car"]["steps_subtable"]
+        r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
+        r.raise_for_status()
+        full = r.json()["record"]
+        rows = full[sub]["value"]
+        pos = {self._step_rows.get(sid, (None, None))[1]: i for i, sid in enumerate(step_ids)}
+        rows.sort(key=lambda row: pos.get(row["id"], len(pos)))
+        clean_rows = [{"id": row["id"], "value": {k: {"value": v["value"]} for k, v in row["value"].items()}}
+                      for row in rows]
         self._put(self.cfg.kintone_car_app, car_id, {sub: {"value": clean_rows}}, full["$revision"]["value"])
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:

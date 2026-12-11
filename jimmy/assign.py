@@ -1,0 +1,173 @@
+"""Picking, changing and ordering vendors on recon steps (Marc, Dec 10).
+
+* Suggest: for a step, Jimmy ranks the vendors who do that kind of work by
+  turnaround, how many open cars they have now, and their on-time record.
+  A manager confirms with one tap. Jimmy never assigns a vendor by himself.
+* Reassign: move a step to another vendor. The old vendor is told to stop,
+  the new vendor is told the car is theirs, and the step's estimate, approval
+  and photo state start fresh. Everything about the old vendor's part stays
+  in the event log. If the car is sitting at the old vendor, the next run
+  sets up a driver move.
+* Reorder: move a step up or down. Kintone's Recon Steps rows are reordered,
+  and Jimmy plans the steps in the new order on the next run.
+
+Who can: team members with role Manager or Owner, and the step's own manager
+(the Owner column) for their steps.
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any
+
+from . import templates as T
+from .models import AT_VENDOR, DONE, LOC_VENDOR, NOT_SCHEDULED, SCHEDULED, Car, Person, Snapshot, Step
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+
+# What a reassignment wipes so the new vendor starts clean.
+FRESH = {"estimate": None, "estimate_status": "", "approved_estimate": None, "approval_tier": "",
+         "estimate_approved_by": "", "estimate_approved_at": None, "before_photos": 0, "after_photos": 0,
+         "done_reported": None, "ready_to_pay": None, "pay_by": None, "due": None, "original_due": None,
+         "drop_off": None, "invoice_amount": None, "waiting_on": "", "slip_reason": "", "date_changes": 0,
+         "last_contact": None}
+OPEN_EST = ("received", "second_quote", "pending", "call", "no_answer")
+
+
+def can_manage(j: "Jimmy", p: Person | None, s: Step | None = None) -> bool:
+    if p is None or p.kind != "team":
+        return False
+    if p.role.lower() in ("manager", "owner"):
+        return True
+    return s is not None and s.owner == p.name
+
+
+# ---- suggestions --------------------------------------------------------------------
+def does(v: Person, step_type: str) -> bool:
+    return step_type in v.turnaround_days or step_type in v.standard_price
+
+
+def record(j: "Jimmy", snap: Snapshot, v: Person, today: date) -> dict[str, Any]:
+    open_steps = [(c, s) for c in snap.cars for s in c.steps if s.vendor == v.name and s.is_open]
+    finished = [s for c in snap.cars for s in c.steps
+                if s.vendor == v.name and s.status == DONE and s.completed and (s.original_due or s.due)]
+    on_time = sum(1 for s in finished if s.completed <= (s.original_due or s.due))
+    changes = [e for e in j.db.events("date_change", since=j.now() - timedelta(days=30))
+               if (e["data"] or {}).get("vendor") == v.name]
+    return {"open_cars": len({c.id for c, _ in open_steps}),
+            "late_now": sum(1 for _, s in open_steps if s.due and s.due < today),
+            "done": len(finished), "on_time": on_time,
+            "on_time_pct": round(100 * on_time / len(finished)) if finished else None,
+            "date_changes_30d": len(changes)}
+
+
+def suggest(j: "Jimmy", snap: Snapshot, s: Step, limit: int = 3) -> list[dict[str, Any]]:
+    """Vendors who do this kind of work, best first. Lower score is better:
+    turnaround days + 1 per open car + 2 per late car + 1 per date change in
+    30 days + up to 3 for a poor on-time record. Flagged vendors go last."""
+    today = j.today()
+    out = []
+    for v in snap.vendors:
+        if v.contact_status == "Inactive" or not does(v, s.type):
+            continue
+        r = record(j, snap, v, today)
+        days = v.turnaround_days.get(s.type, j.cfg.default_turnaround.get(s.type, j.cfg.fallback_turnaround_days))
+        late_rate = 1 - (r["on_time_pct"] / 100) if r["on_time_pct"] is not None else 0.25
+        score = days + r["open_cars"] + 2 * r["late_now"] + r["date_changes_30d"] + 3 * late_rate
+        if v.flag == "Flagged":
+            score += 100
+        elif v.flag == "Watch":
+            score += 3
+        why = [f"{days} day{'s' if days != 1 else ''}", f"{r['open_cars']} open car{'s' if r['open_cars'] != 1 else ''}"]
+        if r["on_time_pct"] is not None:
+            why.append(f"{r['on_time_pct']}% on time")
+        if r["late_now"]:
+            why.append(f"{r['late_now']} late now")
+        if v.flag in ("Watch", "Flagged"):
+            why.append(v.flag.lower())
+        price = v.standard_price.get(s.type)
+        if price:
+            why.append(f"book ${price:,.0f}")
+        out.append({"vendor": v.name, "score": round(score, 2), "days": days, "why": ", ".join(why), **r})
+    out.sort(key=lambda x: (x["score"], x["vendor"]))
+    return out[:limit] if limit else out
+
+
+# ---- reassign -----------------------------------------------------------------------
+def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor: str, why: str = "") -> str:
+    """Give a step to a vendor (first pick, or a change). Returns a line for the page."""
+    if not can_manage(j, p, s):
+        return "Only a manager or this step's manager can change the vendor."
+    if s.status == DONE:
+        return f"{car.label}: {s.type} is already done."
+    v = snap.person(new_vendor)
+    if v is None or v.kind != "vendor":
+        return f"{new_vendor} isn't on the Vendors list."
+    old = s.vendor
+    if old == v.name:
+        return f"{car.label}: {s.type} is already with {v.name}."
+    j.db.log("vendor_assigned" if not old else "vendor_reassigned", car_id=car.id, step_id=s.id, actor=p.name,
+             old=old, new=v.name, reason=why,
+             # the old vendor's part, kept for the record
+             before={k: getattr(s, k) for k in FRESH} | {"status": s.status, "vendor": old})
+    ch: dict[str, Any] = {"vendor": v.name}
+    if old:
+        ch.update(FRESH)
+        ch["status"] = SCHEDULED if s.status in (AT_VENDOR, SCHEDULED) else s.status
+        for e in j.db.estimates(step_id=s.id):
+            if e["status"] in OPEN_EST:
+                j.db.update_estimate(e["id"], status="superseded", decided_by=p.name, decided_ts=j.now())
+        j.db.close_asks(old, step_id=s.id, status="closed")
+        _retarget_moves(j, snap, car, old, v)
+        oldp = snap.person(old)
+        at_old = car.location_type == LOC_VENDOR and car.current_location == old
+        j._send(oldp, f"{T.SIGN}: {car.label} ({s.type}) has been moved to another shop. Please don't start "
+                f"or continue work on it." + (" Our driver will pick the car up." if at_old else "")
+                + f" Thanks. {T.STOP}", kind="vendor_removed", cars=[car], steps=[s])
+    elif s.status == NOT_SCHEDULED:
+        ch["status"] = SCHEDULED
+    j._write_step(car, s, ch, p.name, f"vendor {'changed' if old else 'picked'}" + (f": {why}" if why else ""))
+    from . import approvals as A
+    ask = ("Before starting, please send your ESTIMATE and a few BEFORE photos. No work until we text the "
+           "approval." if A.needs_estimate(j, s) else "")
+    j._send(v, f"{T.SIGN}: {car.label} ({s.type}) is assigned to you. {ask} {T.STOP}".replace("  ", " "),
+            kind="vendor_assigned", cars=[car], steps=[s])
+    if old:
+        return f"{car.label}: {s.type} moved from {old} to {v.name}. Both vendors have been told."
+    return f"{car.label}: {s.type} given to {v.name}. They've been told."
+
+
+def _retarget_moves(j: "Jimmy", snap: Snapshot, car: Car, old: str, new: Person) -> None:
+    from .transport import dispatch_targets, off_site
+    for jb in j.db.jobs(car_id=car.id):
+        if jb["to_loc"] != old:
+            continue
+        if jb["status"] == "open":
+            j.db.update_job(jb["id"], status="cancelled")
+            j.db.log("transport_job_cancelled", car_id=car.id, job_id=jb["id"], reason=f"step moved from {old}")
+        else:  # already on the road: send it to the new vendor (or home)
+            dest = new.name if off_site(snap, new.name) else j.cfg.home_location
+            j.db.update_job(jb["id"], to_loc=dest)
+            j.db.log("transport_job_retargeted", car_id=car.id, job_id=jb["id"], old=old, new=dest)
+            for d in dispatch_targets(j, snap):
+                j._send(d, f"{T.SIGN}: change of plan for {car.label}: take it to {dest}, not {old}.",
+                        kind="dispatch", cars=[car])
+
+
+# ---- reorder ------------------------------------------------------------------------
+def move(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, direction: str) -> str:
+    if not can_manage(j, p, s):
+        return "Only a manager or this step's manager can change the order."
+    steps = sorted(car.steps, key=lambda x: x.order)
+    i = steps.index(next(x for x in steps if x.id == s.id))
+    k = i - 1 if direction == "up" else i + 1
+    if k < 0 or k >= len(steps):
+        return "It's already at the " + ("top." if direction == "up" else "bottom.")
+    steps[i], steps[k] = steps[k], steps[i]
+    ids = [x.id for x in steps]
+    j.k.reorder_steps(car.id, ids)
+    for n, x in enumerate(steps):
+        x.order = n
+    j.db.log("steps_reordered", car_id=car.id, step_id=s.id, actor=p.name, order=[f"{x.type}" for x in steps])
+    j.writes += 1
+    return f"{car.label}: order is now " + " → ".join(x.type for x in steps) + "."

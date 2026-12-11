@@ -529,6 +529,9 @@ class SheetBackedStore:
             changes = {**changes, "current_location": self.location_name(changes["current_location"])}
         self.cars.update_car(car_id, changes)
 
+    def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
+        self.cars.reorder_steps(car_id, step_ids)
+
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
         self.cars.attach_invoice(step_id, filename, content, content_type)
 

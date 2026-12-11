@@ -137,6 +137,18 @@ class Config:
 
     kintone_domain: str = field(default_factory=lambda: _env("KINTONE_DOMAIN"))  # e.g. glenside.kintone.com
     kintone_token: str = field(default_factory=lambda: _env("KINTONE_API_TOKEN"))  # comma-separated if several apps
+    # Which of Jimmy's fields go to Kintone (Marc, Dec 10: keep Kintone lean).
+    # Everything else Jimmy tracks stays in its own database and shows on the
+    # car's Jimmy page. To turn a field back on later: add the field in Kintone
+    # with the code from docs/kintone-fields.md, then add its name here (Render
+    # env var, comma-separated). Names are Jimmy's names (see FIELD_MAP).
+    kintone_car_fields: list[str] = field(default_factory=lambda: [
+        x.strip() for x in _env("JIMMY_KINTONE_CAR_FIELDS",
+                                "current_location,location_type,jimmy_page").split(",") if x.strip()])
+    kintone_step_fields: list[str] = field(default_factory=lambda: [
+        x.strip() for x in _env("JIMMY_KINTONE_STEP_FIELDS",
+                                "status,estimate,estimate_status,approved_estimate,photos_link,ready_to_pay,pay_by,"
+                                "vendor,drop_off,due,completed,notes").split(",") if x.strip()])
     kintone_car_app: str = field(default_factory=lambda: _env("KINTONE_CAR_APP_ID"))
     kintone_steps_app: str = field(default_factory=lambda: _env("KINTONE_STEPS_APP_ID"))  # blank = steps are a subtable
     kintone_vendors_app: str = field(default_factory=lambda: _env("KINTONE_VENDORS_APP_ID"))

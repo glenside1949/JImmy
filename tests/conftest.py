@@ -35,7 +35,7 @@ def clock():
 
 @pytest.fixture
 def make(tmp_path, clock):
-    def _make(test_mode=False, **over):
+    def _make(test_mode=False, lean=False, **over):
         cfg = Config()
         cfg.test_mode = test_mode
         cfg.test_phone = "+17175559999"
@@ -55,6 +55,9 @@ def make(tmp_path, clock):
         db = DB(cfg.database_url)
         db.create_all()
         k = FakeKintone.from_file(FIX)
+        if lean or os.environ.get("JIMMY_TEST_LEAN") == "1":
+            from jimmy.lean import LeanStore
+            k = LeanStore(cfg, db, k)
         sms, email = FakeSms(), FakeEmail()
         j = Jimmy(cfg, db, k, Outbox(cfg, db, sms, email, k), FakeBrain(), now=clock)
         j.sms, j.email = sms, email

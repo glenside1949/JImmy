@@ -89,3 +89,34 @@ def fmt_date(d: date | None) -> str:
 
 def next_friday_on_or_after(d: date) -> date:
     return d + timedelta(days=(4 - d.weekday()) % 7)
+
+
+# Jimmy's picture on every page header. One file, easy to swap: replace
+# jimmy/static/jimmy.jpg (square works best) and redeploy.
+AVATAR_PATH = "/jimmy.jpg"
+AVATAR = (f"<img src='{AVATAR_PATH}' alt='Jimmy' style='width:42px;height:42px;border-radius:50%;object-fit:cover;"
+          "float:left;margin:0 10px 0 0;border:2px solid #fff'>")
+
+
+# Speech to text (Marc, Dec 10): a mic button beside every text box on Jimmy's
+# pages. Tap it, talk, and the words go in the box. Uses the browser's own
+# speech recognition (Chrome, Edge, Safari on iPhone/Mac); where a browser has
+# none, no button is shown and the phone keyboard's mic key still works.
+SPEECH_JS = """<style>.mic{border:1px solid #14365d;background:#fff;color:#14365d;border-radius:50%;width:38px;
+height:38px;min-width:38px;padding:0;margin:3px 0 3px 6px;font-size:18px;line-height:36px;cursor:pointer}
+.mic.on{background:#c62828;border-color:#c62828;color:#fff;animation:micp 1s infinite}
+@keyframes micp{50%{opacity:.6}}.microw{display:flex;align-items:center}.microw>input,.microw>textarea{flex:1}</style>
+<script>(function(){var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+var live=null;function add(el){if(el.dataset.mic||el.readOnly||el.disabled)return;el.dataset.mic=1;
+var t=(el.getAttribute('type')||'text').toLowerCase();if(el.tagName=='INPUT'&&['text','search','number','tel','email','url'].indexOf(t)<0)return;
+var num=t=='number'||['decimal','numeric'].indexOf(el.getAttribute('inputmode'))>=0;
+var row=document.createElement('div');row.className='microw';el.parentNode.insertBefore(row,el);row.appendChild(el);
+var b=document.createElement('button');b.type='button';b.className='mic';b.title='Speak';b.setAttribute('aria-label','Speak');
+b.textContent='\\uD83C\\uDFA4';row.appendChild(b);
+b.onclick=function(){if(live){live.stop();return}var r=new SR();r.lang='en-US';r.interimResults=false;r.maxAlternatives=1;
+var before=el.value;r.onresult=function(e){var s=e.results[0][0].transcript.trim();
+if(num){s=s.replace(/,/g,'').replace(/[^0-9.]/g,'');el.value=s}else{el.value=before?before+' '+s:s}
+el.dispatchEvent(new Event('input',{bubbles:true}))};
+r.onend=function(){b.classList.remove('on');live=null};r.onerror=r.onend;live=r;b.classList.add('on');r.start()}}
+function scan(){document.querySelectorAll('input,textarea').forEach(add)}
+if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',scan);else scan()})();</script>"""

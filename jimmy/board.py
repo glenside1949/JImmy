@@ -7,9 +7,9 @@ from collections import Counter
 from html import escape
 from typing import TYPE_CHECKING
 
-from . import todo
+from . import carpage, todo
 from .models import IN_STOCK, Snapshot
-from .util import fmt_date
+from .util import AVATAR, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -31,7 +31,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     for c in off:
         late_steps = [s for s in c.open_steps() if s.planned_due and (s.due or s.planned_due) >= s.planned_due]
         owner = next((s.owner for s in c.open_steps() if s.owner), "")
-        rows.append(f"<tr><td><b>{escape(c.stock)}</b><br><small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>"
+        rows.append(f"<tr><td><a href='{escape(carpage.path(j.cfg, c))}'><b>{escape(c.stock)}</b></a><br><small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>"
                     f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td>"
                     f"<td>{fmt_date(c.est_ready_date)}</td><td>{c.days_behind or ''}</td>"
                     f"<td>{escape(c.off_track_reason)}</td><td>{escape(owner)}</td></tr>")
@@ -46,7 +46,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
            "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}")
     j.db.log("board_opened")
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header><h1>Recon vs Target Run "
+            f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header>{AVATAR}<h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
             f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a></div></header><main>"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"

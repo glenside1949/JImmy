@@ -136,6 +136,7 @@ class Car:
     off_track_reason: str = ""
     days_behind: int = 0
     total_recon_cost: Optional[float] = None
+    jimmy_page: str = ""  # link to the car's Jimmy page (Kintone "Jimmy Page" field)
     unbilled_recon: Optional[float] = None
     steps: list[Step] = field(default_factory=list)
 

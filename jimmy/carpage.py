@@ -1,0 +1,359 @@
+"""One Jimmy page per car (Marc, Dec 10): Kintone stays lean and links here
+for the detail. Shows where the car is (with a map pin), its recon steps,
+estimates and approvals, photos, moves, whether it's on track for its Target
+Run Date, and everything that happened to it.
+
+Link: https://<jimmy>/car/<code>/<VIN>. The URL ends with the VIN (Marc); the
+code before it is signed with Jimmy's secret, so knowing a VIN isn't enough
+to open the page. Jimmy writes the link into the car's "Jimmy Page" field.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+from html import escape
+from typing import TYPE_CHECKING, Any
+
+from . import carmap
+from .models import DONE, Car, Snapshot
+from .todo import CSS as TODO_CSS
+from .util import AVATAR, SPEECH_JS, fmt_date, local
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+
+
+def key(car: Car) -> str:
+    """What the URL ends with: the VIN, or the stock number if there's no VIN yet."""
+    return (car.vin or f"stock-{car.stock}").strip().upper()
+
+
+def code(cfg: Any, k: str) -> str:
+    raw = hmac.new(cfg.link_secret.encode(), f"car:{k.upper()}".encode(), hashlib.sha256).digest()[:9]
+    return base64.urlsafe_b64encode(raw).decode()
+
+
+def path(cfg: Any, car: Car) -> str:
+    k = key(car)
+    return f"/car/{code(cfg, k)}/{k}"
+
+
+def link(cfg: Any, car: Car) -> str:
+    return cfg.public_base_url.rstrip("/") + path(cfg, car)
+
+
+def find(cfg: Any, snap: Snapshot, c: str, k: str) -> Car | None:
+    if not hmac.compare_digest(code(cfg, k), c or ""):
+        return None
+    k = k.upper()
+    return next((car for car in snap.cars if key(car) == k), None)
+
+
+# ---- what goes on the page --------------------------------------------------------
+def position(j: "Jimmy", car: Car) -> dict | None:
+    """Map pin: fresh phone GPS, else the coordinates of its current place."""
+    fresh = car.gps_lat is not None and car.gps_at and (not car.location_since or car.gps_at > car.location_since)
+    if fresh:
+        return {"lat": car.gps_lat, "lng": car.gps_lng, "label": f"Phone GPS ({car.gps_by})" if car.gps_by else "Phone GPS"}
+    place = carmap._match(carmap.locations(j), car.current_location)
+    if place and place.get("lat") is not None:
+        return {"lat": place["lat"], "lng": place["lng"], "label": place["name"]}
+    if car.gps_lat is not None:
+        return {"lat": car.gps_lat, "lng": car.gps_lng, "label": "Last phone GPS"}
+    return None
+
+
+def _when(j: "Jimmy", ts: Any) -> str:
+    if not ts:
+        return ""
+    t = local(j.cfg, ts)
+    return f"{fmt_date(t.date())} {t:%I:%M %p}".replace(" 0", " ")
+
+
+def _m(x: Any) -> str:
+    return f"${float(x):,.0f}" if x not in (None, "") else ""
+
+
+FIELD_NAMES = {
+    "status": "Status", "due": "Due", "original_due": "Original due", "planned_due": "Needed by", "drop_off": "Drop off",
+    "completed": "Completed", "estimate": "Estimate", "estimate_status": "Estimate", "approved_estimate": "Approved",
+    "ready_to_pay": "Ready to pay", "pay_by": "Pay by", "current_location": "Location", "location_type": "Location type",
+    "next_destination": "Next stop", "off_track": "Off track", "days_behind": "Days behind", "waiting_on": "Waiting on",
+    "done_reported": "Vendor said done", "est_ready_date": "Projected ready", "friday_slips": "Missed sales",
+}
+SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
+               "photos_link", "jimmy_page", "off_track_reason", "before_photos", "after_photos", "approval_tier",
+               "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
+               "invoice_expected", "bill_status"}
+MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
+SKIP_EVENTS = {"estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+
+
+def _fmt_val(v: Any) -> str:
+    if v in (None, ""):
+        return "blank"
+    s = str(v)
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        from datetime import date
+        try:
+            return fmt_date(date.fromisoformat(s[:10]))
+        except ValueError:
+            pass
+    return s
+
+
+def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple[Any, str]]:
+    steps = {s.id: s for s in car.steps}
+    out: list[tuple[Any, str]] = []
+    for e in j.db.events(car_id=car.id):
+        kind, d = e["kind"], e["data"] or {}
+        if kind in SKIP_EVENTS:
+            continue
+        s = steps.get(e["step_id"] or "")
+        where = f"{s.type}{' at ' + s.vendor if s.vendor else ''}: " if s else ""
+        who = e["actor"] or e["person"] or ""
+        if kind == "field_change":
+            f = d.get("field", "")
+            if f in SKIP_FIELDS:
+                continue
+            fv = (lambda v: _m(v) if v not in (None, "") else "blank") if f in MONEY_FIELDS else _fmt_val
+            text = f"{where}{FIELD_NAMES.get(f, f.replace('_', ' ').capitalize())} {fv(d.get('old'))} → {fv(d.get('new'))}"
+            if who and who != "jimmy":
+                text += f" ({who})"
+        elif kind == "location_change":
+            text = f"Moved to {d.get('to') or d.get('location') or d.get('new') or '?'}" + (
+                f" ({d.get('source')})" if d.get("source") else "")
+        elif kind == "off_track":
+            text = "Off track: " + "; ".join(d.get("reasons") or []) if d.get("reasons") else "Off track"
+        elif kind in ("vendor_reassigned", "vendor_assigned"):
+            text = (f"{s.type if s else 'Step'}: vendor changed from {d.get('old')} to {d.get('new')}" if d.get("old")
+                    else f"{s.type if s else 'Step'}: given to {d.get('new')}") + (f" by {who}" if who else "") \
+                + (f": {d.get('reason')}" if d.get("reason") else "")
+        elif kind == "steps_reordered":
+            text = "Step order changed to " + " → ".join(d.get("order") or []) + (f" by {who}" if who else "")
+        elif kind == "back_on_track":
+            text = "Back on track"
+        else:
+            text = kind.replace("_", " ").capitalize() + (f" ({who})" if who and who != "jimmy" else "")
+        out.append((e["ts"], text))
+    for m in j.db.messages():
+        if car.id in (m.get("car_ids") or []):
+            who = m["person"] or m["from_addr"] or "?"
+            body = (m["body"] or "").replace("Jimmy at Glenside Auto Sales: ", "")
+            body = body[:160] + ("…" if len(body) > 160 else "")
+            arrow = {"out": f"Text to {who}", "in": f"Reply from {who}"}.get(m["direction"], f"On {who}'s list")
+            out.append((m["ts"], f"{arrow}: {body}"))
+    out.sort(key=lambda x: x[0] or 0, reverse=True)
+    return out[:limit]
+
+
+def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: Any, me: str) -> str:
+    from . import assign
+    if s.status == DONE or not assign.can_manage(j, viewer, s):
+        return ""
+    form = (f"<form method=post action='{base}/act' style='margin-top:8px'>"
+            f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=step value='{escape(s.id)}'>")
+    out = [form + "<button name=action value=up title='Move up'>▲ Earlier</button>"
+           "<button name=action value=down title='Move down'>▼ Later</button></form>"]
+    if j.is_dept(s) and not any(assign.does(v, s.type) for v in snap.vendors):
+        return "".join(out)  # in-house work (Parts, Detail): order only
+    picks = assign.suggest(j, snap, s, limit=0)
+    others = sorted(v.name for v in snap.vendors if v.contact_status != "Inactive" and v.name not in
+                    {x["vendor"] for x in picks})
+    if not picks and not others:
+        return "".join(out)
+    top = next((x for x in picks if x["vendor"] != s.vendor), None)
+    if top and not s.vendor:
+        out.append(form + f"<div class=d style='margin:6px 0 2px'>Jimmy suggests <b>{escape(top['vendor'])}</b>: "
+                   f"{escape(top['why'])}</div><input type=hidden name=vendor value='{escape(top['vendor'])}'>"
+                   f"<button class=go name=action value=assign>Use {escape(top['vendor'])}</button></form>")
+    opts = "<option value='' disabled selected>Pick a vendor</option>" + "".join(f"<option value='{escape(x['vendor'])}'>{escape(x['vendor'])} ({escape(x['why'])})</option>"
+                   for x in picks if x["vendor"] != s.vendor)
+    if others:
+        opts += "<optgroup label='Other vendors'>" + "".join(
+            f"<option>{escape(n)}</option>" for n in others if n != s.vendor) + "</optgroup>"
+    confirm = (" onsubmit=\"return confirm('Move this step to the vendor you picked? Both vendors get a text and "
+               "the estimate starts over.')\"") if s.vendor else ""
+    out.append(f"<details><summary>{'Change vendor' if s.vendor else 'Pick another vendor'}</summary>"
+               + form.replace("style='margin-top:8px'>", f"style='margin-top:4px'{confirm}>")
+               + f"<select name=vendor required>{opts}</select><input name=why placeholder='Why (optional)'>"
+               f"<button class=go name=action value=assign>{'Reassign' if s.vendor else 'Assign'}</button>"
+               "</form></details>")
+    return "".join(out)
+
+
+CSS = TODO_CSS + """
+main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.kv b{color:#555;font-weight:600}.badge{display:inline-block;border-radius:12px;padding:3px 10px;font-size:13px;font-weight:600}
+.ok{background:#e8f5e9;color:#2e7d32}.bad{background:#fdecea;color:#c62828}.warn{background:#fff4e5;color:#a15c00}
+#map{height:220px;border-radius:8px;margin-top:8px;background:#e8ecef}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px 5px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+th{color:#555;font-weight:600}.step{border-left:4px solid #14365d}.step.done{border-left-color:#2e7d32;opacity:.75}
+.step.late{border-left-color:#c62828}.hist li{margin:4px 0;font-size:13px}.hist small{color:#777;margin-right:6px}
+.pics img{height:90px}"""
+
+
+def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, me: str = "",
+           flash: str = "") -> str:
+    """base is this page's own path; photos are served under it. viewer is the
+    team member who opened it from their Jimmy list (me = their list code):
+    managers and step managers get the vendor and order controls."""
+    j.db.log("car_page_opened", car_id=car.id)
+    today = j.today()
+    ymm = escape(" ".join(x for x in (car.year, car.make, car.model) if x))
+    if car.off_track == "Yes":
+        badge = f"<span class='badge bad'>Off track{f', {car.days_behind} day' + ('s' if car.days_behind != 1 else '') + ' behind' if car.days_behind else ''}</span>"
+    elif not car.target_sale:
+        badge = "<span class='badge warn'>No Target Run Date</span>"
+    else:
+        badge = "<span class='badge ok'>On track</span>"
+    h = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+         f"<title>Jimmy: {ymm} #{escape(car.stock)}</title>"
+         "<link rel=stylesheet href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
+         "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
+         f"<style>{CSS}</style></head><body><header>{AVATAR}<h1>{ymm}</h1>"
+         f"<p>Stock {escape(car.stock)} · VIN {escape(car.vin or '?')} · {escape(car.status)}</p></header><main>"]
+
+    # ---- status
+    h.append(f"<div class=card>{badge}<div class=kv style='margin-top:10px'>"
+             f"<b>Target run</b><span>{fmt_date(car.target_sale) if car.target_sale else 'not set'}</span>"
+             f"<b>Projected ready</b><span>{fmt_date(car.est_ready_date) if car.est_ready_date else '?'}</span>")
+    if car.off_track == "Yes" and car.off_track_reason:
+        h.append(f"<b>Why</b><span>{escape(car.off_track_reason)}</span>")
+    if car.friday_slips:
+        h.append(f"<b>Missed sales</b><span>{car.friday_slips}</span>")
+    if car.purchase_date:
+        h.append(f"<b>In stock</b><span>{fmt_date(car.purchase_date)} ({(today - car.purchase_date).days} days ago)</span>")
+    total = sum((s.approved_estimate or 0) for s in car.steps)
+    if total:
+        h.append(f"<b>Approved recon</b><span>{_m(total)}</span>")
+    h.append("</div></div>")
+
+    # ---- location
+    pos = position(j, car)
+    h.append("<h2>Where it is</h2><div class=card><div class=kv>"
+             f"<b>Location</b><span>{escape(car.current_location or 'Unknown')}"
+             f"{' (' + escape(car.location_type) + ')' if car.location_type else ''}</span>")
+    if car.location_since:
+        h.append(f"<b>Since</b><span>{_when(j, car.location_since)}"
+                 f"{' · ' + escape(car.location_source) if car.location_source else ''}</span>")
+    if car.next_destination:
+        h.append(f"<b>Next stop</b><span>{escape(car.next_destination)}</span>")
+    if car.gps_at:
+        h.append(f"<b>Last GPS</b><span>{_when(j, car.gps_at)}{' · ' + escape(car.gps_by) if car.gps_by else ''}</span>")
+    h.append("</div>")
+    if pos:
+        h.append(f"<div id=map></div><script>var P={json.dumps(pos).replace('</', '<\\/')};"
+                 "window.addEventListener('load',function(){var m=document.getElementById('map');"
+                 "if(!window.L){m.innerHTML='<p style=\"padding:12px\">Map unavailable. '+P.label+' ('+P.lat+', '+P.lng+')</p>';return}"
+                 "var map=L.map('map').setView([P.lat,P.lng],14);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',"
+                 "{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);"
+                 "L.marker([P.lat,P.lng]).addTo(map).bindPopup(P.label).openPopup()});</script>"
+                 f"<p style='font-size:13px;margin:6px 0 0'><a href='https://www.google.com/maps?q={pos['lat']},{pos['lng']}'>"
+                 "Open in Google Maps</a></p>")
+    moves = j.db.jobs(status=None, car_id=car.id)
+    if moves:
+        h.append("<table style='margin-top:8px'><tr><th>Move</th><th>By</th><th>Status</th></tr>")
+        for mv in moves[-6:]:
+            h.append(f"<tr><td>{escape(mv['from_loc'] or '?')} → {escape(mv['to_loc'] or '?')}</td>"
+                     f"<td>{escape(mv['driver'] or '')}</td><td>{escape(mv['status'] or '')}"
+                     f"{' ' + _when(j, mv['delivered_ts']) if mv['delivered_ts'] else ''}</td></tr>")
+        h.append("</table>")
+    h.append("</div>")
+
+    if flash:
+        h.append(f"<p class=flash>{escape(flash)}</p>")
+
+    # ---- recon steps
+    h.append(f"<h2>Recon steps ({len([s for s in car.steps if s.status != DONE])} open)</h2>")
+    if not car.steps:
+        h.append("<div class=card>No recon steps yet.</div>")
+    for s in sorted(car.steps, key=lambda s: s.order):
+        late = s.status != DONE and ((s.due and s.due < today) or (s.planned_due and s.due and s.due > s.planned_due))
+        cls = "done" if s.status == DONE else ("late" if late else "")
+        rows = [("Status", escape(s.status) + (f" · waiting on {escape(s.waiting_on)}" if s.waiting_on else ""))]
+        if s.owner:
+            rows.append(("Manager", escape(s.owner)))
+        if s.drop_off:
+            rows.append(("Drop off", fmt_date(s.drop_off)))
+        if s.completed:
+            rows.append(("Completed", fmt_date(s.completed)))
+        elif s.due or s.planned_due:
+            due = fmt_date(s.due) if s.due else "not set"
+            if s.original_due and s.due and s.original_due != s.due:
+                due += f" (was {fmt_date(s.original_due)}{', moved ' + str(s.date_changes) + 'x' if s.date_changes else ''})"
+            rows.append(("Due", due))
+            if s.planned_due:
+                rows.append(("Needed by", fmt_date(s.planned_due) + " to make the run date"))
+        if s.estimate is not None or s.estimate_status:
+            est = _m(s.estimate) if s.estimate is not None else ""
+            st = escape(s.estimate_status or "")
+            rows.append(("Estimate", " · ".join(x for x in (est, st) if x)))
+        if s.approved_estimate is not None:
+            by = f" by {escape(s.estimate_approved_by)}" if s.estimate_approved_by else ""
+            at = f" {_when(j, s.estimate_approved_at)}" if s.estimate_approved_at else ""
+            rows.append(("Approved", f"{_m(s.approved_estimate)}{by}{at}"))
+        if s.before_photos or s.after_photos:
+            rows.append(("Photos", f"{s.before_photos} before, {s.after_photos} completed"))
+        if s.done_reported and s.status != DONE:
+            rows.append(("Vendor said done", fmt_date(s.done_reported) + ", waiting for completed photos"))
+        if s.ready_to_pay:
+            rows.append(("Ready to pay", f"{fmt_date(s.ready_to_pay)} · pay by {fmt_date(s.pay_by)}"))
+        if s.slip_reason:
+            rows.append(("Slip reason", escape(s.slip_reason)))
+        if s.notes:
+            rows.append(("Notes", escape(s.notes)))
+        title = escape(s.type) + (f" at {escape(s.vendor)}" if s.vendor else "")
+        h.append(f"<div class='card step {cls}' id='step-{escape(s.id)}'><div class=t>{title}</div><div class=kv style='margin-top:6px'>"
+                 + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div>"
+                 + controls(j, snap, car, s, base, viewer, me) + "</div>")
+    if car.steps and viewer is None:
+        h.append("<p style='font-size:12px;color:#777;margin:4px'>Managers: open this car from your Jimmy list "
+                 "to change a vendor or the step order.</p>")
+
+    # ---- estimates
+    ests = j.db.estimates(car_id=car.id)
+    if ests:
+        steps = {s.id: s for s in car.steps}
+        h.append("<h2>Estimates and approvals</h2><div class=card><table><tr><th>Step</th><th>Vendor</th>"
+                 "<th>Amount</th><th>Status</th><th>Decided</th></tr>")
+        for e in sorted(ests, key=lambda e: e["id"]):
+            s = steps.get(e["step_id"])
+            kind = {"supplement": " (change)", "second_quote": " (2nd quote)"}.get(e["kind"] or "", "")
+            dec = f"{escape(e['decided_by'] or '')} {_when(j, e['decided_ts'])}".strip()
+            f = f" <a href='{base}/est/{e['id']}'>file</a>" if e["file_key"] else ""
+            h.append(f"<tr><td>{escape(s.type if s else '')}{kind}</td><td>{escape(e['vendor'] or '')}</td>"
+                     f"<td>{_m(e['amount'])}{f}</td><td>{escape(e['status'] or '')}</td><td>{dec}</td></tr>")
+            if e["description"]:
+                h.append(f"<tr><td></td><td colspan=4 style='color:#555'>{escape(e['description'][:300])}</td></tr>")
+        h.append("</table></div>")
+
+    # ---- photos
+    pics = j.db.photos(car_id=car.id)
+    if pics:
+        steps = {s.id: s for s in car.steps}
+        h.append("<h2>Photos</h2>")
+        by: dict[tuple[str, str], list[dict]] = {}
+        for p in pics:
+            by.setdefault((p["step_id"], p["phase"]), []).append(p)
+        for (sid, phase), ps in by.items():
+            s = steps.get(sid)
+            name = f"{s.type}{' at ' + s.vendor if s.vendor else ''}" if s else "Other"
+            h.append(f"<div class=card><div class=t>{escape(name)}: {'completed' if phase == 'after' else 'before'} "
+                     f"({len(ps)})</div><div class=pics>"
+                     + "".join(f"<a href='{base}/photo/{p['id']}'><img src='{base}/photo/{p['id']}'></a>" for p in ps)
+                     + "</div></div>")
+
+    # ---- history
+    hist = history(j, snap, car)
+    h.append("<h2>History</h2><div class=card>")
+    if hist:
+        h.append("<ul class=hist style='padding-left:18px;margin:0'>"
+                 + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t in hist) + "</ul>")
+    else:
+        h.append("Nothing yet.")
+    h.append("</div><p style='text-align:center;color:#888;font-size:12px'>Jimmy · Glenside Auto Sales · "
+             f"{fmt_date(today)}</p></main>{SPEECH_JS}</body></html>")
+    return "".join(h)

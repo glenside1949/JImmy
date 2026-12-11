@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import photos as P
-from . import board, carmap, todo
+from . import board, carmap, carpage, todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -27,6 +27,14 @@ def _admin(req: Request) -> None:
     tok = jimmy.cfg.admin_token
     if not tok or not hmac.compare_digest(req.headers.get("x-admin-token", ""), tok):
         raise HTTPException(403)
+
+
+@app.get("/jimmy.jpg")
+def jimmy_picture() -> Response:
+    """Jimmy's picture for page headers. To change it, replace jimmy/static/jimmy.jpg."""
+    import os
+    with open(os.path.join(os.path.dirname(__file__), "static", "jimmy.jpg"), "rb") as f:
+        return Response(f.read(), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/health")
@@ -130,6 +138,78 @@ def photo_file(car_id: str, photo_id: int, sig: str = "") -> Response:
     if not row:
         raise HTTPException(404)
     return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+
+# ---- per-car Jimmy page (linked from Kintone): https://<jimmy>/car/<code>/<VIN> -------------
+def _car(c: str, vin: str):
+    snap = jimmy.k.snapshot()
+    car = carpage.find(jimmy.cfg, snap, c, vin)
+    if not car:
+        raise HTTPException(404)
+    return snap, car
+
+
+def _viewer(snap, me: str):
+    """The team member who opened the car page from their own Jimmy list."""
+    if not me:
+        return None
+    name = todo.lookup(jimmy.cfg, me, jimmy.db, [p.name for p in snap.team if p.contact_status != "Inactive"])
+    return snap.person(name) if name else None
+
+
+@app.get("/car/{c}/{vin}", response_class=HTMLResponse)
+def car_page(c: str, vin: str, me: str = "", msg: str = "") -> str:
+    snap, car = _car(c, vin)
+    viewer = _viewer(snap, me)
+    return carpage.render(jimmy, snap, car, f"/car/{c}/{vin}", viewer, me if viewer else "", msg)
+
+
+@app.post("/car/{c}/{vin}/act")
+async def car_action(c: str, vin: str, req: Request) -> Response:
+    from urllib.parse import quote
+    from . import assign
+    snap, car = _car(c, vin)
+    form = {k: str(v) for k, v in (await req.form()).items()}
+    me = form.get("me", "")
+    p = _viewer(snap, me)
+    if p is None:
+        raise HTTPException(403)
+    s = next((x for x in car.steps if x.id == form.get("step")), None)
+    action = form.get("action", "")
+    jimmy.db.log("page_action", person=p.name, page="car", car_id=car.id, step_id=s.id if s else None,
+                 action=action, fields={k: v for k, v in form.items() if k != "me"})
+    if s is None:
+        msg = "That step isn't on this car any more."
+    elif action in ("up", "down"):
+        msg = assign.move(jimmy, snap, p, car, s, action)
+    elif action == "assign":
+        jimmy._in_reply_to = p.name
+        try:
+            msg = assign.assign(jimmy, snap, p, car, s, form.get("vendor", ""), form.get("why", ""))
+        finally:
+            jimmy._in_reply_to = None
+    else:
+        msg = "Unknown action."
+    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}", status_code=303)
+
+
+@app.get("/car/{c}/{vin}/photo/{photo_id}")
+def car_photo(c: str, vin: str, photo_id: int) -> Response:
+    _, car = _car(c, vin)
+    row = next((x for x in jimmy.db.photos(car_id=car.id) if x["id"] == photo_id), None)
+    if not row:
+        raise HTTPException(404)
+    return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+
+@app.get("/car/{c}/{vin}/est/{est_id}")
+def car_estimate_file(c: str, vin: str, est_id: int) -> Response:
+    _, car = _car(c, vin)
+    est = next(iter(jimmy.db.estimates(id=[est_id])), None)
+    if not est or est["car_id"] != car.id or not est["file_key"]:
+        raise HTTPException(404)
+    ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
+    return Response(jimmy.photo_store.get(est["file_key"]), media_type=ctype)
 
 
 # ---- personal to-do pages, recon board and map: https://<jimmy>/t/<code> ----------------

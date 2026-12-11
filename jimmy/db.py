@@ -346,6 +346,11 @@ class DB:
             r = c.execute(select(kv.c.value).where(kv.c.key == key)).first()
         return r[0] if r else default
 
+    def get_prefix(self, prefix: str) -> dict[str, str]:
+        """Every kv entry whose key starts with prefix, in one query."""
+        with self.engine.connect() as c:
+            return {r[0]: r[1] for r in c.execute(select(kv.c.key, kv.c.value).where(kv.c.key.startswith(prefix)))}
+
     def put(self, key: str, value: str) -> None:
         with self.engine.begin() as c:
             if c.execute(select(kv.c.key).where(kv.c.key == key)).first():

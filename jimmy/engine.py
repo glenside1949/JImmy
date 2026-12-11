@@ -22,6 +22,7 @@ from typing import Any, Callable
 
 from . import templates as T
 from . import transport
+from . import carpage
 from . import photos as P
 from . import approvals as A
 from . import teamtexts as TT
@@ -219,6 +220,7 @@ class Jimmy:
     def bookkeeping(self, snap: Snapshot) -> None:
         today = self.today()
         for car in snap.cars:
+            self._write_car(car, {"jimmy_page": carpage.link(self.cfg, car)}, "jimmy", "car page link")
             for s in car.steps:
                 ch: dict[str, Any] = {}
                 if s.due and not s.original_due:
