@@ -136,6 +136,23 @@ INVOICE_SCHEMA = {
 }
 
 
+FIND_SYSTEM = """You help staff at Glenside Auto Sales, a used-car dealer, find a car in their inventory list.
+Someone typed or said a description, often loose or misheard by speech to text ("blue Chevy truck I bought at JL Freed
+last Tuesday"). Pick the cars from the list that best fit it, best first, at most 5. Allow for spelling and speech
+mistakes, model nicknames (Silverado and Sierra are trucks, Equinox is an SUV), and approximate dates. A blank detail
+in the list means unknown, not a mismatch. Only return stock numbers that are in the list. If nothing fits, return
+no matches. For each, give a short reason in plain words (under 15 words)."""
+FIND_SCHEMA = {
+    "type": "object",
+    "properties": {"matches": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"stock": {"type": "string"}, "why": {"type": "string"}},
+        "required": ["stock", "why"], "additionalProperties": False}}},
+    "required": ["matches"],
+    "additionalProperties": False,
+}
+
+
 def _date(v: Any) -> date | None:
     try:
         return date.fromisoformat(v) if v else None
@@ -165,13 +182,13 @@ class ClaudeBrain:
         self.model = model
         self.client = client or anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
 
-    def _call(self, content: list[dict], schema: dict, system: str) -> dict:
+    def _call(self, content: list[dict], schema: dict, system: str, effort: str = "medium") -> dict:
         resp = self.client.beta.messages.create(
             model=self.model,
             max_tokens=16000,
             system=system,
             messages=[{"role": "user", "content": content}],
-            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+            output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
             # if a safety classifier declines, the API retries on a fallback model
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
@@ -206,6 +223,18 @@ class ClaudeBrain:
         data = self._call([{"type": "text", "text": prompt}], READING_SCHEMA, SYSTEM)
         return _to_reading(data, {i["step_id"] for i in items})
 
+    def find_cars(self, query: str, cars: list[dict], today: date) -> list[dict]:
+        """Car search fallback: which of these cars does a plain-language
+        description mean? Returns [{"stock", "why"}], best first, only stock
+        numbers from the list."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
+                  f"Cars (stock, VIN end, year, make, Model & Trim, color, body, bought from, buyer, "
+                  f"in stock date, where it is, vendors):\n{json.dumps(cars, default=str)}\n\n"
+                  f"<search>\n{query}\n</search>")
+        data = self._call([{"type": "text", "text": prompt}], FIND_SCHEMA, FIND_SYSTEM, effort="low")
+        valid = {str(c["stock"]) for c in cars}
+        return [m for m in data.get("matches", []) if str(m.get("stock")) in valid][:5]
+
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         block = self._media_block(image, media_type)
         prompt = ("Read this vendor estimate or invoice for a car repair or recon job. Give the vendor name, the "
@@ -228,6 +257,18 @@ _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
 
 class FakeBrain:
     """Good-enough reader for tests: YES, DONE, a date, a stock number."""
+
+    def find_cars(self, query: str, cars: list[dict], today: date) -> list[dict]:
+        """No AI here: the closest cars by shared words."""
+        ws = set(re.findall(r"[a-z0-9]+", query.lower()))
+        scored = []
+        for c in cars:
+            hay = set(re.findall(r"[a-z0-9]+", " ".join(str(v) for v in c.values()).lower()))
+            n = len(ws & hay)
+            if n:
+                scored.append((n, c["stock"]))
+        scored.sort(reverse=True)
+        return [{"stock": s, "why": "shares words with your search"} for _, s in scored[:3]]
 
     def read_reply(self, sender: str, sender_kind: str, text: str, items: list[dict], today: date) -> Reading:
         t = text.lower()

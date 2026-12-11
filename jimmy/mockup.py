@@ -194,6 +194,30 @@ def build(out_dir: str) -> list[pathlib.Path]:
         files.append(f)
     # find any car (Marc, Dec 11): manager results, driver (view only) results, manager board
     from . import search
+    from .kintone import _car_from_fixture
+    for cid, color, src in (("c4901", "Gray", "Manheim"), ("c4902", "White", "JL Freed"), ("c4904", "Blue", "JL Freed"),
+                            ("c4910", "Black", "ADESA"), ("c4914", "Silver", "JL Freed")):
+        k.update_car(cid, {"color": color, "source": src})
+    for n, model, color, src, bought, loc in (
+            ("4915", "Silverado 1500 LT", "Blue", "JL Freed", "2026-12-08", "Overflow lot"),
+            ("4916", "Colorado Z71", "Red", "JL Freed", "2026-12-08", "Glenside lot"),
+            ("4917", "Silverado 1500 RST", "Blue", "Manheim", "2026-11-24", "Glenside lot")):
+        k.cars.append(_car_from_fixture({
+            "id": f"c{n}", "stock": n, "vin": f"1GCUYDED0LZ0{n}", "year": "2020", "make": "Chevrolet", "model": model,
+            "color": color, "source": src, "purchase_date": bought, "target_sale": "2026-12-18", "status": "IN STOCK",
+            "current_location": loc, "location_type": "Lot",
+            "steps": [{"id": f"s{n}_0", "type": "Detail", "owner": "Dee Detail", "status": "Scheduled", "due": "2026-12-16"}]}))
+    snap = k.snapshot()
+    j.brain.find_cars = lambda q, cars, today: [
+        {"stock": "4904", "why": "Blue Malibu from JL Freed, the only blue car at Keystone Collision"},
+        {"stock": "4915", "why": "Blue car at the Overflow lot, but it's a truck"}]
+    for name, q, fname in (("Joey", "blue Chevy truck I bought at JL Freed last Tuesday", "search-plain-language"),
+                           ("Joey", "the blue chevy thats at the body shop for the dent", "search-ai-guess")):
+        c = todo.code(cfg, name, db)
+        html = search.render(j, snap, snap.person(name), q, f"/t/{c}/search", f"/t/{c}", me=c)
+        f = out / f"{fname}.html"
+        f.write_text(finish(html))
+        files.append(f)
     for name, q, fname in (("Joey", "body", "search-manager"), ("Dan Driver", "accord", "search-driver"),
                            ("Joey", "", "search-empty")):
         c = todo.code(cfg, name, db)

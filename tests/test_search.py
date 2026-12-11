@@ -113,3 +113,61 @@ def test_routes(client):
     assert r.status_code == 303 and "Saved" in r.headers["location"].replace("%20", " ")
     r = c.post(path + "/act", data={"me": dan, "action": "edit_car", "location": "Lot"}, follow_redirects=False)
     assert "Only%20managers" in r.headers["location"]
+
+
+# ---- plain-language search and the AI fallback (Marc, Dec 11) ------------------------
+def _add_trucks(j):
+    from jimmy.kintone import _car_from_fixture
+    for n, color, src, bought in (("5001", "Blue", "JL Freed", "2026-12-08"),
+                                  ("5002", "Red", "JL Freed", "2026-12-08"),
+                                  ("5003", "Dark Blue Metallic", "Manheim", "2026-12-08"),
+                                  ("5004", "Blue", "JL Freed", "2026-11-20")):
+        j.k.cars.append(_car_from_fixture({"id": f"t{n}", "stock": n, "vin": f"1GCUYDED0LZ00{n}", "year": "2020",
+                                           "make": "Chevrolet", "model": "Silverado 1500 LT", "color": color,
+                                           "source": src, "purchase_date": bought, "steps": []}))
+
+
+def test_parse_plain_language():
+    pq = search.parse("Blue Chevy truck that I bought at JL Freed last Tuesday", date(2026, 12, 14))
+    assert pq.colors == {"blue"} and pq.bodies == {"truck"} and pq.words == ["chevrolet"]
+    assert pq.source == "jl freed" and pq.bought[0] <= date(2026, 12, 8) <= pq.bought[1]
+    assert search.parse("silver suv bought 12/3", date(2026, 12, 14)).bought == (date(2026, 12, 3),) * 2
+    assert search.parse("camry from yesterday", date(2026, 12, 14)).bought == (date(2026, 12, 13),) * 2
+
+
+def test_blue_chevy_truck_from_jl_freed_last_tuesday(make):
+    j = make(lean=True)
+    _add_trucks(j)
+    snap = j.k.snapshot()
+    today = date(2026, 12, 14)
+    assert stocks(search.find(snap, "blue Chevy truck I bought at JL Freed last Tuesday", today=today)) == ["5001"]
+    assert set(stocks(search.find(snap, "blue chevy truck", today=today))) == {"5001", "5003", "5004"}
+    assert "4810" not in stocks(search.find(snap, "chevy truck", today=today))  # a Malibu is a sedan
+    assert "4810" in stocks(search.find(snap, "chevy sedan", today=today))
+    # Kintone has no color for the fixture cars: unknown doesn't rule a car out
+    assert "4800" in stocks(search.find(snap, "white camry", today=today))
+    html = search.render(j, snap, snap.person("Sam Manager"), "blue chevy truck from JL Freed last tuesday",
+                         "/t/x/search", "/t/x", me="x")
+    assert "Stock 5001" in html and "Stock 5002" not in html and "Looking for:" in html
+
+
+def test_ai_fallback_when_nothing_matches(make):
+    j = make(lean=True)
+    j.run()
+    seen = {}
+
+    def fake(query, cars, today):
+        seen["n"] = len(cars)
+        return [{"stock": "4821", "why": "Accord with body work at Sample Body Shop"}, {"stock": "9999", "why": "x"}]
+    j.brain.find_cars = fake
+    snap = j.k.snapshot()
+    html = search.render(j, snap, snap.person("Sam Manager"), "the honda thats getting its bumper done",
+                         "/t/x/search", "/t/x", me="x")
+    assert "Jimmy's guess: Accord with body work" in html and "Stock 4821" in html and "9999" not in html
+    assert seen["n"] >= 6 and j.db.events("car_search_ai")
+
+    def broken(*a):
+        raise RuntimeError("api down")
+    j.brain.find_cars = broken
+    html = search.render(j, snap, snap.person("Sam Manager"), "zzz qqq", "/t/x/search", "/t/x", me="x")
+    assert "couldn't guess" in html and j.db.events("car_search_ai_failed")
