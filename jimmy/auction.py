@@ -74,16 +74,20 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "")
     moves = {c.id: move(j, c) for c in cars}
     n_there = sum(1 for c in cars if moves[c.id][0].startswith("Delivered"))
     cut = j.cutoff_for(sale)
+    from . import inspections
+    last = inspections.latest(j)
     rows = []
     for i, c in enumerate(cars, 1):
         left = "; ".join(f"{s.type}{' at ' + s.vendor if s.vendor else ''} ({s.status.lower()}"
                          f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps())
         there = c.location_type == LOC_AUCTION
+        fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + YouTube walkaround link
         rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
                     f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>"
-                    f"<td>{escape(left)}</td><td class={moves[c.id][1]}>{escape(moves[c.id][0])}</td>"
+                    f"<td>{escape(left)}</td><td class={fin[1]}>{fin[0]}</td>"
+                    f"<td class={moves[c.id][1]}>{escape(moves[c.id][0])}</td>"
                     f"<td class=wide></td></tr>")
     j.db.log("auction_list_opened", sale=sale.isoformat(), cars=len(cars))
     return ("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -98,7 +102,8 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "")
             + (f"<p class=noprint style='font-size:14px'>Drivers: tap <b>Picked up</b> and <b>Delivered</b> on "
                f"<a href='{escape(base)}'>your Jimmy list</a> at the car, same as every other move.</p>" if base else "")
             + ("<table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
-               "<th>Model &amp; Trim</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Move to auction</th>"
+               "<th>Model &amp; Trim</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Final check / walkaround video</th>"
+               "<th>Move to auction</th>"
                f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table>"
                if cars else "<p>No cars have this sale as their Target Run Date.</p>")
             + f"</main>{FOOTER}</body></html>")

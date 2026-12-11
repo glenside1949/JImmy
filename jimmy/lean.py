@@ -131,6 +131,16 @@ class LeanStore:
     def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
         self.inner.reorder_steps(car_id, step_ids)
 
+    # a new step's own columns: these already exist in Marc's Recon Steps table
+    STEP_CORE = ("type", "owner", "vendor", "notes", "status", "due", "drop_off")
+
+    def add_step(self, car_id: str, values: dict[str, Any]) -> str:
+        _guard(values)
+        to_k = {k: v for k, v in values.items() if k in self.STEP_CORE or self.in_kintone("step", k)}
+        sid = self.inner.add_step(car_id, to_k)
+        self._save("step", sid, {k: v for k, v in values.items() if k not in to_k})
+        return sid
+
     def add_message_log(self, row: dict[str, Any]) -> None:
         self.inner.add_message_log(row)
 

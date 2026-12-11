@@ -177,6 +177,35 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}{anchor}", status_code=303)
 
 
+async def _multipart(req: Request) -> tuple[dict[str, str], dict[str, list[tuple[bytes, str]]]]:
+    form = await req.form()
+    fields: dict[str, str] = {}
+    files_by: dict[str, list[tuple[bytes, str]]] = {}
+    for k, v in form.multi_items():
+        if hasattr(v, "read"):
+            data = await v.read()
+            if data and len(data) <= MAX_UPLOAD:
+                files_by.setdefault(k, []).append((data, v.content_type or "application/octet-stream"))
+        else:
+            fields[k] = str(v)
+    return fields, files_by
+
+
+@app.post("/car/{c}/{vin}/inspect")
+async def car_inspect(c: str, vin: str, req: Request) -> Response:
+    """Check-in or final inspection from the car page (jimmy/inspections.py)."""
+    from urllib.parse import quote
+    from . import inspections
+    snap, car = _car(c, vin)
+    form, files = await _multipart(req)
+    me = form.get("me", "")
+    p = _viewer(snap, me)
+    if p is None:
+        raise HTTPException(403)
+    _, msg = inspections.save(jimmy, snap, car, p, form.get("kind", ""), form, files)
+    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:600])}#iflash", status_code=303)
+
+
 @app.get("/car/{c}/{vin}/photo/{photo_id}")
 def car_photo(c: str, vin: str, photo_id: int) -> Response:
     _, car = _car(c, vin)
@@ -295,7 +324,8 @@ async def people_save(c: str, req: Request) -> Response:
     if who is None or who.kind != "team":
         raise HTTPException(404)
     msg = people.save(jimmy, who, p, str(form.get("title", "")), [str(x) for x in form.getlist("focus")],
-                      str(form.get("notes", "")))
+                      str(form.get("notes", "")),
+                      [str(x) for x in form.getlist("inspects")] if form.get("inspects_form") else None)
     return RedirectResponse(f"/t/{c}/people?msg={quote(msg)}", status_code=303)
 
 

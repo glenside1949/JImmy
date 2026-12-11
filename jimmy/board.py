@@ -24,7 +24,7 @@ def link(j: "Jimmy") -> str:
 def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
     """me = a manager's own list code when they open the board from their list:
     the search box and car links then open car pages they can edit."""
-    from . import search, teamasks
+    from . import inspections, search, teamasks
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
@@ -32,6 +32,8 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
     no_date = [c for c in cars if not c.target_sale]
     by_run = Counter(c.target_sale for c in cars if c.target_sale)
     on = len(cars) - len(off)
+    n_in = len(inspections.waiting(j, snap, inspections.CHECKIN))
+    n_fin = len(inspections.waiting(j, snap, inspections.FINAL))
     rows = []
     for c in off:
         late_steps = [s for s in c.open_steps() if s.planned_due and (s.due or s.planned_due) >= s.planned_due]
@@ -46,7 +48,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
            "header{background:#14365d;color:#fff;padding:14px 16px}h1{margin:0;font-size:20px}"
            "main{padding:12px;max-width:1100px;margin:auto}.k{display:flex;gap:10px;flex-wrap:wrap}"
            ".k div{background:#fff;border-radius:10px;padding:12px 16px;min-width:130px}"
-           ".k b{display:block;font-size:26px}.bad b{color:#c62828}table{border-collapse:collapse;width:100%;"
+           ".k b{display:block;font-size:26px}.bad b{color:#c62828}.warn b{color:#a15c00}.k a{text-decoration:none}table{border-collapse:collapse;width:100%;"
            "background:#fff;border-radius:10px;overflow:hidden;margin-top:12px;font-size:14px}"
            + priority.BOARD_CSS + "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}"
            + search.BOX_CSS)
@@ -60,9 +62,12 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
             f"<a style='color:#fff' href='{escape(base)}/people'>people and roles</a></div></header><main>{search.box(base + '/search')}"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
+            f"<div class=warn><a href='#waiting'><b>{n_in}</b></a>waiting for check-in</div>"
+            f"<div class=warn><a href='#waiting'><b>{n_fin}</b></a>waiting for final check</div>"
             f"</div>{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else "<p>Every car is on track.</p>")
+            + f"<div id=waiting>{inspections.board_html(j, snap, q)}</div>"
             + teamasks.board_html(j, snap, q)
             + _out_today(j, me)
             + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}{SPEECH_JS}</body></html>")

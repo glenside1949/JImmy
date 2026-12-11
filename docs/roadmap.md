@@ -20,6 +20,5 @@ Open questions for that build: which Bill.com plan and API access Glenside has, 
 ## Other items not built yet
 
 - Pre-approval at the price-book rate (needs owner sign-off)
-- Check-in and final check inspections
 - Goals and Monday partner scorecard
 - V2: purchase and sale verification

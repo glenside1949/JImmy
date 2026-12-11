@@ -1,0 +1,223 @@
+"""Check-in and final inspections (Marc, Dec 11)."""
+from datetime import date
+
+import pytest
+
+from jimmy import auction, board, carpage, inspections as I, people, priority, todo
+from jimmy.models import DONE, Car, Person
+
+PIC = (b"\xff\xd8 fake jpeg", "image/jpeg")
+
+
+def _fake(j):
+    return getattr(j.k, "inner", j.k)
+
+
+def _new_car(j, cid="c9", stock="4999", target=date(2026, 12, 18)):
+    _fake(j).cars.append(Car(id=cid, stock=stock, vin=f"1HGCM82633A00{stock}", year="2019", make="Honda",
+                             model="Accord EX", purchase_date=date(2026, 12, 14), target_sale=target,
+                             current_location="Glenside lot", buyer="Ben Catanese", source="JL Freed"))
+    _fake(j).team.append(Person(id="t9", name="Ivy Inspector", kind="team", mobile="717-555-0209",
+                                role="Check-in Inspector"))
+    _fake(j).team.append(Person(id="t10", name="Fran Final", kind="team", mobile="717-555-0210",
+                                role="Final Inspector"))
+    _fake(j).vendors.append(Person(id="v9", name="Bucks Glass Co", kind="vendor", mobile="717-555-0109",
+                                   turnaround_days={"Glass": 2}, standard_price={"Glass": 240}))
+    return cid
+
+
+def _form(fails=(), **extra):
+    f = {k: ("fail" if k in fails else "pass") for k, _ in I.CATEGORIES}
+    form = {f"r_{k}": v for k, v in f.items()}
+    for k in fails:
+        form[f"d_{k}"] = f"{k} problem"
+    form["parts"] = "No"
+    form.update(extra)
+    return form
+
+
+def test_new_car_waits_for_checkin_on_inspector_list_and_board(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    assert [c.id for c in I.waiting(j, snap, I.CHECKIN)] == [cid]
+    # cars that already have recon steps don't wait, unless stocked after JIMMY_INSPECTIONS_START
+    assert "c1" not in [c.id for c in I.waiting(j, snap, I.CHECKIN)]
+    ivy = snap.person("Ivy Inspector")
+    ts = [t for t in todo.tasks_for(j, snap, ivy) if t.group == "Check-in inspection"]
+    assert len(ts) == 1 and ts[0].href.endswith("#inspect") and "?me=" in ts[0].href
+    assert not [t for t in todo.tasks_for(j, snap, snap.person("Sam Manager")) if t.group.endswith("inspection")]
+    html = todo.render(j, snap, ivy, "/t/x")
+    assert "Start check-in inspection" in html and "Next car to inspect" in html
+    b = board.render(j, snap)
+    assert "Waiting for check-in inspection (1)" in b and "4999" in b and "Ivy Inspector" in b
+    # ranked like everything else: it holds up the car
+    ranked = priority.rank(j, snap, ts, ivy)
+    assert ranked[0].score > 0 and ranked[0].why.startswith("Saves $")
+
+
+def test_fail_needs_details_and_photo_unless_car_absent(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    car, ivy = snap.car(cid), snap.person("Ivy Inspector")
+    form = _form(["glass"])
+    form["d_glass"] = ""
+    ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, form, {})
+    assert not ok and "Glass: say what failed" in msg and "Glass: add a photo" in msg
+    ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, _form(["glass"], car_absent="1"), {})
+    assert ok
+    # a driver can't save one
+    ok, msg = I.save(j, snap, car, snap.person("Dan Driver"), I.CHECKIN, _form(), {})
+    assert not ok and "Check-in Inspector" in msg
+
+
+def test_checkin_fails_become_steps_with_vendor_parts_and_buyer(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    car, ivy = snap.car(cid), snap.person("Ivy Inspector")
+    pick, opts = I.vendor_choices(j, snap, car, "glass", I.CHECKIN)
+    assert pick == "Bucks Glass Co" and opts[0][1].startswith("Jimmy picks Bucks Glass Co")
+    form = _form(["glass", "mechanical", "fluids", "detail"], parts="Yes", major_mech="1", v_glass="Bucks Glass Co",
+                 v_mechanical="Sample Mechanic", v_fluids="Sample Mechanic", v_detail="",
+                 notes="needs a key fob")
+    ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, form,
+                     {"p_glass": [PIC], "p_mechanical": [PIC, PIC], "p_fluids": [PIC], "p_detail": [PIC]})
+    assert ok and "recon steps added" in msg and "buyer" in msg
+    car = j.k.snapshot().car(cid)
+    types = [(s.type, s.vendor, s.owner) for s in car.open_steps()]
+    # Mechanical + Fluids share one step; Parts first, Detail last; Detail in-house (Dee)
+    assert types[0] == ("Parts", "", "Joey Parts")
+    assert types[-1] == ("Detail", "", "Dee Detail")
+    assert ("Glass", "Bucks Glass Co") in [(t, v) for t, v, _ in types]
+    mech = [s for s in car.open_steps() if s.type == "Mechanical"]
+    assert len(mech) == 1 and "Fluids: fluids problem" in mech[0].notes and mech[0].vendor == "Sample Mechanic"
+    # planned back from the Target Run Date right away
+    assert all(s.planned_due for s in car.open_steps())
+    # photos are kept with the step they became
+    assert len([p for p in j.db.photos(step_id=mech[0].id) if p["phase"] == "checkin"]) == 3
+    # buyer told about the major mechanical issue
+    assert any("MAJOR MECHANICAL" in b and "4999" in b for _, b in j.sms.sent)
+    # no longer waiting; the car says what happened
+    snap = j.k.snapshot()
+    assert cid not in [c.id for c in I.waiting(j, snap, I.CHECKIN)]
+    assert car.checkin_inspection.startswith("4 Fails: Glass, Mechanical, Fluids, Detail")
+    page = carpage.render(j, snap, snap.car(cid), "/car/x/y")
+    assert "Check-in inspection: <span class=fail>Failed" in page and "step for Bucks Glass Co" in page
+    assert "Check-in inspection failed" in page  # history
+
+
+def test_final_inspection_video_fail_offtrack_then_pass(make, clock):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+           {"p_pdr": [PIC]})
+    car = j.k.snapshot().car(cid)
+    assert [s.type for s in car.open_steps()] == ["PDR"]
+    pdr = car.open_steps()[0]
+    _fake(j).update_step(pdr.id, {"status": DONE, "completed": date(2026, 12, 15), "vendor": "Dent Guy"})
+    clock.set(2026, 12, 16, 9)
+    snap = j.k.snapshot()
+    assert cid in [c.id for c in I.waiting(j, snap, I.FINAL)]
+    assert "c1" not in [c.id for c in I.waiting(j, snap, I.FINAL)]  # recon still open
+    fran = snap.person("Fran Final")
+    assert f"insp:{cid}:final" in [t.id for t in todo.tasks_for(j, snap, fran)]
+    # the video link is required and must be YouTube
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video="https://vimeo.com/123"), {})
+    assert not ok and "YouTube" in msg
+    # final fail: redo step with the vendor who did the work, car off track
+    pick, _ = I.vendor_choices(j, snap, snap.car(cid), "pdr", I.FINAL)
+    assert pick == "Dent Guy"
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(["pdr"], v_pdr="Dent Guy", video="https://youtu.be/dQw4w9WgXcQ"), {"p_pdr": [PIC]})
+    assert ok and "off track" in msg
+    car = j.k.snapshot().car(cid)
+    assert car.off_track == "Yes" and "failed final check" in car.off_track_reason
+    assert [s.notes.startswith("Final check") for s in car.open_steps()] == [True]
+    j.run()  # the hourly run keeps it off track
+    assert j.k.snapshot().car(cid).off_track == "Yes"
+    redo = j.k.snapshot().car(cid).open_steps()[0]
+    _fake(j).update_step(redo.id, {"status": DONE, "completed": date(2026, 12, 16)})
+    snap = j.k.snapshot()
+    assert cid in [c.id for c in I.waiting(j, snap, I.FINAL)]
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(video="https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3s"), {})
+    assert ok and "Ready for the Manheim run" in msg
+    j.run()
+    snap = j.k.snapshot()
+    car = snap.car(cid)
+    assert car.off_track == "No" and car.walkaround_video == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    assert cid not in [c.id for c in I.waiting(j, snap, I.FINAL)]
+    page = carpage.render(j, snap, car, "/car/x/y")
+    assert "img.youtube.com/vi/dQw4w9WgXcQ" in page and "Walkaround video" in page
+    al = auction.render(j, snap, date(2026, 12, 18))
+    assert "Final check / walkaround video" in al and "youtube.com/watch?v=dQw4w9WgXcQ" in al and "Passed" in al
+
+
+@pytest.mark.parametrize("url,ok", [
+    ("https://youtu.be/dQw4w9WgXcQ", True), ("youtube.com/shorts/dQw4w9WgXcQ", True),
+    ("https://m.youtube.com/watch?v=dQw4w9WgXcQ", True), ("https://www.youtube.com/live/dQw4w9WgXcQ?si=x", True),
+    ("https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ", True),
+    ("https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ", False), ("https://vimeo.com/1", False), ("", False)])
+def test_youtube_links(url, ok):
+    assert bool(I.youtube_id(url)) is ok
+
+
+def test_people_page_sets_inspector_duty(make):
+    j = make()
+    snap = j.k.snapshot()
+    sam, ben = snap.person("Sam Manager"), snap.person("Ben Catanese")
+    assert not I.does(j, sam, I.CHECKIN)
+    people.save(j, sam, ben, "Recon manager", ["approvals"], "", ["checkin"])
+    assert I.does(j, sam, I.CHECKIN) and not I.does(j, sam, I.FINAL)
+    assert "Check-in Inspector" in people.render(j, snap, ben, "/t/x")
+    # the Team tab "Inspects" column works too
+    sam.inspects = "Both"
+    assert I.does(j, sam, I.FINAL)
+
+
+def test_lean_store_adds_step_to_kintone_and_keeps_summary_in_jimmy(make):
+    j = make(lean=True)
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ok, _ = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN,
+                   _form(["glass"], v_glass="Bucks Glass Co"), {"p_glass": [PIC]})
+    assert ok
+    writes = _fake(j).writes
+    new = [w for w in writes if w[0] == "new_step"]
+    assert len(new) == 1 and new[0][2]["type"] == "Glass" and new[0][2]["vendor"] == "Bucks Glass Co"
+    # the one-line result is not sent to Kintone until its field is added there
+    assert not any("checkin_inspection" in w[2] for w in writes if w[0] == "car")
+    assert j.k.snapshot().car(cid).checkin_inspection.startswith("1 Fail: Glass")
+
+
+def test_inspect_route_with_photos(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/i.db")
+    monkeypatch.setenv("PHOTO_LOCAL_DIR", str(tmp_path / "ph"))
+    monkeypatch.setenv("JIMMY_INSPECTIONS_START", "2026-12-11")
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    c = TestClient(appmod.app)
+    j = appmod.jimmy
+    snap = j.k.snapshot()
+    car = next(x for x in snap.cars if x.stock == "4810")  # stocked Dec 11
+    assert I.needs_checkin(j, car)
+    path = carpage.path(j.cfg, car)
+    me = todo.code(j.cfg, "Sam Manager", j.db)
+    page = c.get(f"{path}?me={me}").text
+    assert "Waiting for check-in inspection" in page and "Save check-in inspection" in page
+    assert "Save check-in" not in c.get(path).text  # the Kintone link is view only
+    data = _form(["glass"], me=me, kind="checkin", v_glass="__manager__")
+    r = c.post(f"{path}/inspect", data=data, files=[("p_glass", ("g.jpg", b"jpegbytes", "image/jpeg"))],
+               follow_redirects=False)
+    assert r.status_code == 303 and "Check-in%20saved" in r.headers["location"]
+    snap = j.k.snapshot()
+    car = next(x for x in snap.cars if x.stock == "4810")
+    assert any(s.type == "Glass" for s in car.open_steps()) and not I.needs_checkin(j, car)
+    data["me"] = ""
+    assert c.post(f"{path}/inspect", data=data).status_code == 403  # no list code: not allowed

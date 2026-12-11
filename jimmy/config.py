@@ -126,6 +126,15 @@ class Config:
     missed_sale_days: int = 7
     # Marc, Dec 11: each page shows only the top few tasks; the rest wait behind a "Show more" button
     page_top_tasks: int = 10  # Marc: "Ok maybe 10"
+    # Check-in and final inspections (jimmy/inspections.py, Marc Dec 11). Each Fail becomes a
+    # recon step of this type, e.g. JIMMY_INSPECTION_STEP_TYPES="Body Damage=BodyShop;Fluids=Mechanical"
+    inspection_step_types: dict[str, str] = field(default_factory=lambda: {
+        "Body Damage": "Body", "PDR": "PDR", "Glass": "Glass", "Upholstery": "Upholstery",
+        "Mechanical": "Mechanical", "Fluids": "Mechanical", "Wheels": "Wheels", "Detail": "Detail",
+        **dict(tuple(x.strip().split("=", 1)) for x in _env("JIMMY_INSPECTION_STEP_TYPES").split(";") if "=" in x)})
+    # Cars stocked on or after this date (YYYY-MM-DD) wait for a check-in inspection even if
+    # someone already added recon steps. Blank: only cars with no recon steps yet wait.
+    inspections_start: str = field(default_factory=lambda: _env("JIMMY_INSPECTIONS_START"))
     chase_invoices: bool = field(default_factory=lambda: _bool("JIMMY_CHASE_INVOICES", False))  # Marc: estimates, not invoices
 
     # Who hears escalations: names that must exist in the Team list.

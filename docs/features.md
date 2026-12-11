@@ -26,6 +26,13 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, 
 - Detail, Parts and Transport skip the estimate.
 - Any change or extra work on an approved estimate needs approval before it's done.
 
+### Check-in and final inspections (Dec 11)
+- **Newly stocked cars wait for a check-in inspection.** They show as "Waiting for check-in inspection" on the recon board and dashboard, and on the list of whoever has the **Check-in Inspector** role (Team tab, or ticked on the People page).
+- **The inspection is on the car's Jimmy page**, made for a phone on the lot: Body Damage, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels and Detail, each Pass or Fail, with details (type or use the mic) and photos (camera or library), plus Parts Y/N and Inventory Review Notes. Every Fail needs details and a photo unless the car isn't there.
+- **Each Fail becomes a recon step.** Next to it is a vendor box with Jimmy's pick for that work; the inspector can change it or leave it for the manager. On save the steps are added in Kintone with the details and photos and planned back from the Target Run Date. Parts = Yes puts a Parts task on Joey's list. A major mechanical Fail texts the buyer so they can decide whether to return the car.
+- **Final inspection** when recon is done, before the Manheim run: same form plus the **YouTube walkaround video link** (required, checked that it's YouTube). The video shows on the car page and the Thursday auction list. Any Fail adds a redo step (the vendor who did the work is filled in) and marks the car off track until a new final check passes. Cars waiting show for the **Final Inspector**.
+- Both kinds are ranked by Automatic Prioritization like every other task.
+
 ### Approval by text (or one tap)
 - The step's manager approves up to **$1,000**. Above that, it goes to Ben, with Marc as backup.
 - Ben also gets it if the estimate is more than 10% over the vendor's normal price, the car's total recon passes $2,500, or the vendor is flagged.
@@ -124,7 +131,6 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, 
 ### Later builds
 7. **Bill.com matching.** Jimmy reads vendor bills in Bill.com, matches each one to the car and approved estimate, flags anything over the estimate, missing photos or duplicates, and marks bills clear to pay. People still approve and pay in Bill.com.
 8. **Pre-approval at price-book rates** (needs owner sign-off).
-9. **Check-in and final check inspections.**
 10. **Goals and the Monday partner scorecard.**
 11. **V2: purchase and sale verification** (target Jan 15).
 

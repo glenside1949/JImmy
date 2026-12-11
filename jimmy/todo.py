@@ -89,6 +89,7 @@ class Task:
     files: list[tuple[str, str]] = field(default_factory=list)  # (label, url)
     urgent: bool = False
     for_name: str = ""  # set when it is someone else's item, shown to the person covering for them
+    href: str = ""  # the task is done on another page (an inspection on the car page): one big link button
     # automatic prioritization (jimmy/priority.py): set by priority.rank
     score: float = 0.0  # dollars it costs if this waits
     why: str = ""
@@ -265,6 +266,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
             continue
         out.append(Task(tid, "Off track", f"{car.label}", car.off_track_reason or "Behind its Target Run Date",
                         [("seen", "Got it")], urgent=True))
+    # cars waiting for a check-in or final inspection (Check-in Inspector / Final Inspector roles)
+    from . import inspections
+    out.extend(inspections.tasks(j, snap, p))
     # notices Jimmy held instead of texting
     for m in j.db.held():
         if m["person"] == p.name and m["provider_id"] not in COVERED_KINDS:
@@ -337,6 +341,8 @@ def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
         from . import teamasks
         a = next(iter(teamasks.asks(j, ids=[int(ref)])), None) if ref.isdigit() else None
         return snap.car(a["car_id"]) if a and a["car_id"] else None
+    if kind == "insp":
+        return snap.car(ref.rpartition(":")[0])
     return _car_for(j, snap, t.id)
 
 
@@ -571,6 +577,8 @@ button{font-size:15px;padding:9px 12px;margin:3px 4px 3px 0;border-radius:8px;bo
 button.go{background:#14365d;color:#fff}input,select{font-size:15px;padding:7px;margin:3px 0;width:100%;box-sizing:border-box}
 .pics img{height:64px;margin:2px;border-radius:4px}.flash{background:#e8f5e9;padding:10px;border-radius:8px}
 .empty{text-align:center;color:#666;padding:40px 0}
+a.btn{display:block;text-align:center;font-size:16px;font-weight:600;padding:11px;margin:6px 0 2px;border-radius:8px;text-decoration:none}
+a.btn.go{background:#14365d;color:#fff}
 summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointer}
 .counts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 4px}.counts span{background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;white-space:nowrap}
 .counts .u{background:#fdecea;color:#c62828}
@@ -659,13 +667,15 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                     html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' alt='{ph['phase']}'></a>")
                 html.append("</div>")
             car = _task_car(j, snap, t) if p.kind == "team" else None
-            if car is not None:
+            if car is not None and not t.href:
                 from . import carpage
                 html.append(f"<div style='font-size:13px;margin:2px 0 6px'><a href='{escape(carpage.path(j.cfg, car))}"
                             f"?me={escape(code(j.cfg, p.name, j.db))}'>Car page ›</a></div>")
             for label, ref in t.files:
                 html.append(f"<div><a href='{base}/file/{escape(ref)}'>{escape(label)}</a></div>")
-            if t.actions:
+            if t.href:  # done on the car page (inspections)
+                html.append(f"<a class='btn go' href='{escape(t.href)}'>{escape(t.actions[0][1] if t.actions else 'Open')} ›</a>")
+            elif t.actions:
                 gps = any(a in GPS_ACTIONS for a, _ in t.actions) and t.id.split(":")[0] in ("job", "step")
                 html.append(f"<form method=post action='{base}/act' enctype='multipart/form-data'"
                             f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"

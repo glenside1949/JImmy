@@ -57,7 +57,11 @@ EFFORT_MIN = {
     "Your cars": 10, "Off track": 10, "Updates": 1,
     "Send estimate": 30, "Jobs": 240, "Completed photos needed": 5, "Waiting on Glenside": 1,
     "Someone needs you": 5,  # a teammate's @ask (jimmy/teamasks.py)
+    "Check-in inspection": 30, "Final inspection": 20,  # jimmy/inspections.py
 }
+# A check-in holds up all of a car's recon, so it is needed this many days before the
+# Thursday cutoff (about a week of recon), and never later than today.
+CHECKIN_LEAD_DAYS = 7
 ASK_GROUP = "Someone needs you"  # same as teamasks.GROUP
 EFFORT_DEFAULT = 15
 EFFORT_FLOOR = 15
@@ -142,6 +146,12 @@ def _ref(j: "Jimmy", snap: Snapshot, t: "Task") -> tuple[Any, Any, float, bool, 
         if a:
             car = snap.car(a["car_id"]) if a["car_id"] else None
             need = a["due_date"]
+    elif kind == "insp":  # waiting inspection: check-in holds up all recon; final is the last thing before the sale
+        cid, _, which = ref.rpartition(":")
+        car = snap.car(cid)
+        if car is not None and car.target_sale:
+            cut = j.cutoff_for(car.target_sale)
+            need = max(cut - timedelta(days=CHECKIN_LEAD_DAYS), j.today()) if which == "checkin" else cut
     elif kind == "job":
         jb = next((x for x in j.db.jobs(status=None) if str(x["id"]) == ref), None)
         if jb:
@@ -288,6 +298,8 @@ def role_of(j: "Jimmy", p: Any, top: "Task") -> str:
         return "driver"
     if top.group.lower() in ("parts", "detail"):
         return top.group.lower()
+    if top.group in ("Check-in inspection", "Final inspection"):
+        return "inspector"
     if top.group in ("Approve", "Pick a vendor", "Your cars", "Off track") or p.role.lower() in ("manager", "owner"):
         return "manager"
     return "staff"
@@ -298,6 +310,7 @@ ROLE_LINE = {
     "driver": "Your next drive",
     "parts": "Your next parts job",
     "detail": "Next car to detail",
+    "inspector": "Next car to inspect",
     "manager": "Your most valuable next move",
     "staff": "Do this next",
 }
@@ -341,6 +354,10 @@ def action_line(t: "Task") -> str:
         return f"Work on the {car}"
     if g == "Completed photos needed":
         return f"Send the completed photos for the {car}"
+    if g == "Check-in inspection":
+        return f"Check in the {car}: inspect it so recon can start"
+    if g == "Final inspection":
+        return f"Final check on the {car}, with its walkaround video"
     if g not in ("Updates",) and ": " in title:  # department jobs, e.g. "Detail: 2019 Mazda CX-5, ..."
         return f"{g} the {car}" if g.lower() == "detail" else f"{g}: {car}"
     return title

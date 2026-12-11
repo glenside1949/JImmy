@@ -1,0 +1,650 @@
+"""Check-in and final inspections (Marc, Dec 11).
+
+Built into each car's Jimmy page, phone first, with the same mic and photo
+upload as the rest of Jimmy, using the categories of Glenside's Kintone
+Check-In Inspection form: Body Damage, PDR, Glass, Upholstery, Mechanical,
+Fluids, Wheels and Detail, each Pass or Fail with details and photos, plus
+Parts (Yes/No) and Inventory Review Notes.
+
+Rules kept from the Kintone form:
+* Every Fail needs details, and a photo unless the car isn't here.
+* A major mechanical issue goes to the buyer, who decides whether the car goes
+  back (Jimmy texts them; it counts as urgent).
+
+What Jimmy does with it:
+* Check-in. Next to each Fail is a vendor box, filled in with Jimmy's top pick
+  for that kind of work (assign.suggest). On save each Fail becomes a recon
+  step on the car with that vendor, the details and the photos, and the steps
+  are planned back from the Target Run Date right away. Parts = Yes becomes a
+  Parts step for the Parts department (Joey). A Fail whose kind of step is
+  already open on the car is added to that step's notes instead.
+* Final check, done when recon is finished, before the Manheim run. Same form,
+  plus the YouTube walkaround video link (required). Any Fail adds a redo step
+  (the vendor who did that work first is filled in) and puts the car off
+  track until a new final check passes.
+
+Waiting lists: a car newly stocked in Kintone is "Waiting for check-in
+inspection" until someone does it; a car whose recon is all done is "Waiting
+for final inspection". Both show on the recon board and the dashboard, and on
+the list of whoever has the Check-in Inspector / Final Inspector role (Team
+tab Role, or the Team tab "Inspects" column, or ticked on the People page).
+Both are ranked by Automatic Prioritization like everything else.
+
+Inspections live in Jimmy's database (table `inspections`, photos in the
+photos table). Kintone gets only the new recon step rows, plus one-line
+results and the video link once those fields are added there (lean Kintone:
+fields checkin_inspection, final_inspection, walkaround_video).
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from datetime import date, datetime, timedelta
+from html import escape
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import Column, DateTime, Integer, String, Table, Text, insert, select
+
+from . import photos as P
+from . import templates as T
+from .db import _row, metadata
+from .models import DONE, IN_STOCK, LOC_AUCTION, NOT_SCHEDULED, PENDING, Car, Person, Snapshot, Step
+from .util import fmt_date, local
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+
+CHECKIN, FINAL = "checkin", "final"
+NAMES = {CHECKIN: "Check-in inspection", FINAL: "Final inspection"}
+ROLE_NAMES = {CHECKIN: "Check-in Inspector", FINAL: "Final Inspector"}
+# (form key, label) in the order of the Kintone form
+CATEGORIES = [("body", "Body Damage"), ("pdr", "PDR"), ("glass", "Glass"), ("upholstery", "Upholstery"),
+              ("mechanical", "Mechanical"), ("fluids", "Fluids"), ("wheels", "Wheels"), ("detail", "Detail")]
+LABEL = dict(CATEGORIES)
+# where new steps go in the car's list: parts first, detail last
+STEP_RANK = {"parts": 0, "detail": 2}
+MAX_PHOTOS = 12  # per category
+
+inspections = Table(
+    "inspections",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False, index=True),
+    Column("car_id", String(64), index=True),
+    Column("kind", String(16), index=True),  # checkin / final
+    Column("inspector", String(200)),
+    Column("outcome", String(8)),  # pass / fail
+    Column("car_present", Integer),
+    Column("results", Text),  # JSON: key -> {result, details, vendor, photos, step_id}
+    Column("parts", String(4)),  # Yes / No
+    Column("notes", Text),  # Inventory Review Notes
+    Column("video_url", String(400)),
+    Column("major_mech", Integer),
+)
+
+
+# ---- storage ----------------------------------------------------------------------
+def all_rows(j: "Jimmy", car_id: str | None = None) -> list[dict]:
+    q = select(inspections).order_by(inspections.c.id)
+    if car_id:
+        q = q.where(inspections.c.car_id == car_id)
+    with j.db.engine.begin() as c:
+        rows = [_row(r) for r in c.execute(q)]
+    for r in rows:
+        r["results"] = json.loads(r["results"] or "{}")
+    return rows
+
+
+def latest(j: "Jimmy") -> dict[str, dict[str, dict]]:
+    """car_id -> {"checkin": newest row, "final": newest row}."""
+    out: dict[str, dict[str, dict]] = {}
+    for r in all_rows(j):
+        out.setdefault(r["car_id"], {})[r["kind"]] = r
+    return out
+
+
+# ---- who does them ------------------------------------------------------------------
+def does(j: "Jimmy", p: Person | None, kind: str) -> bool:
+    """Has the Check-in Inspector / Final Inspector role (Team tab Role or Inspects
+    column, or ticked on the People page)."""
+    if p is None or p.kind != "team" or p.contact_status == "Inactive":
+        return False
+    role = (p.role or "").lower().replace("checkin", "check-in")
+    if role == "inspector" or role == f"{'check-in' if kind == CHECKIN else 'final'} inspector":
+        return True
+    col = (p.inspects or "").lower().replace("checkin", "check-in")
+    if "both" in col or "all" in col or (("check" in col) if kind == CHECKIN else ("final" in col)):
+        return True
+    from . import people
+    return kind in (people.profile(j, p).get("inspects") or [])
+
+
+def inspectors(j: "Jimmy", snap: Snapshot, kind: str) -> list[Person]:
+    return [p for p in snap.team if does(j, p, kind)]
+
+
+def can_inspect(j: "Jimmy", p: Person | None, kind: str) -> bool:
+    """Inspectors, plus managers and owners (anyone can cover a check-in)."""
+    if p is None or p.kind != "team":
+        return False
+    return does(j, p, kind) or (p.role or "").lower() in ("manager", "owner")
+
+
+# ---- who's waiting ------------------------------------------------------------------
+def _start(j: "Jimmy") -> date | None:
+    try:
+        return date.fromisoformat(j.cfg.inspections_start.strip()) if j.cfg.inspections_start.strip() else None
+    except ValueError:
+        return None
+
+
+def _ts_date(j: "Jimmy", ts: Any) -> date | None:
+    return local(j.cfg, ts).date() if ts else None
+
+
+def needs_checkin(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> bool:
+    """Newly stocked: in stock, never checked in (here or in Kintone), and either no
+    recon steps yet or stocked on/after JIMMY_INSPECTIONS_START."""
+    last = last or {}
+    if car.status != IN_STOCK or car.location_type == LOC_AUCTION or car.checkin_inspection:
+        return False
+    if last.get(CHECKIN) or last.get(FINAL):
+        return False
+    start = _start(j)
+    return not car.steps or bool(start and car.purchase_date and car.purchase_date >= start)
+
+
+def needs_final(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> bool:
+    """Recon all done and no passing final check since the last step finished."""
+    last = last or {}
+    if car.status not in (IN_STOCK, PENDING) or car.location_type == LOC_AUCTION:
+        return False
+    if car.open_steps() or needs_checkin(j, car, last):
+        return False
+    if not car.steps and not last.get(CHECKIN) and not car.checkin_inspection:
+        return False
+    fin = last.get(FINAL)
+    if not fin or fin["outcome"] != "pass":
+        return True
+    passed = _ts_date(j, fin["ts"])
+    return any(s.completed and passed and s.completed > passed for s in car.steps)
+
+
+def waiting(j: "Jimmy", snap: Snapshot, kind: str) -> list[Car]:
+    last = latest(j)
+    test = needs_checkin if kind == CHECKIN else needs_final
+    cars = [c for c in snap.cars if test(j, c, last.get(c.id, {}))]
+    if kind == CHECKIN:
+        return sorted(cars, key=lambda c: (c.purchase_date or date.max, c.stock))
+    return sorted(cars, key=lambda c: (c.target_sale or date.max, c.stock))
+
+
+def final_fail(j: "Jimmy", car: Car) -> str:
+    """Why the car is off track because of its final check, or ''."""
+    rows = [r for r in all_rows(j, car.id) if r["kind"] == FINAL]
+    if not rows or rows[-1]["outcome"] != "fail":
+        return ""
+    r = rows[-1]
+    bad = [LABEL.get(k, k) for k, v in r["results"].items() if v.get("result") == "fail"]
+    return f"failed final check {fmt_date(_ts_date(j, r['ts']))}: {', '.join(bad)}"
+
+
+# ---- YouTube link ---------------------------------------------------------------------
+_YT = re.compile(r"^(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/|v/)"
+                 r"|youtu\.be/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$")
+
+
+def youtube_id(url: str) -> str:
+    """The 11-character video id of a YouTube link, or '' if it isn't one."""
+    m = _YT.match((url or "").strip())
+    return m.group(1) if m else ""
+
+
+def youtube_url(url: str) -> str:
+    vid = youtube_id(url)
+    return f"https://www.youtube.com/watch?v={vid}" if vid else ""
+
+
+# ---- vendor box ------------------------------------------------------------------------
+LEAVE = "__manager__"
+
+
+def step_type(j: "Jimmy", key: str) -> str:
+    return j.cfg.inspection_step_types.get(LABEL[key], LABEL[key])
+
+
+def vendor_choices(j: "Jimmy", snap: Snapshot, car: Car, key: str, kind: str) -> tuple[str, list[tuple[str, str]]]:
+    """(the value to preselect, [(value, label)]) for a Fail's vendor box. Check-in:
+    Jimmy's top pick. Final: the vendor who did that work on this car first."""
+    from . import assign
+    typ = step_type(j, key)
+    picks = assign.suggest(j, snap, Step(id="", car_id=car.id, type=typ), limit=0)
+    opts: list[tuple[str, str]] = []
+    dept = j.cfg.departments.get(typ)
+    for i, x in enumerate(picks):
+        opts.append((x["vendor"], f"{'Jimmy picks ' if i == 0 else ''}{x['vendor']} ({x['why']})"))
+    if dept:
+        opts.append(("", f"In-house: {typ} ({dept})"))
+    opts.append((LEAVE, "Leave it for the manager to pick"))
+    prior = next((s.vendor for s in reversed(car.steps) if s.type == typ and s.vendor), "")
+    if kind == FINAL and prior:
+        if prior not in [v for v, _ in opts]:
+            opts.insert(0, (prior, prior))
+        opts = [(v, (f"{prior} (did this work)" if v == prior else lbl)) for v, lbl in opts]
+        return prior, opts
+    if picks:
+        return picks[0]["vendor"], opts
+    return ("" if dept else LEAVE), opts
+
+
+# ---- saving ----------------------------------------------------------------------------
+def _recon_manager(j: "Jimmy", snap: Snapshot, inspector: Person) -> str:
+    """Who manages a new vendor step: JIMMY_RECON_MANAGER, else whoever manages most
+    open vendor steps now, else the inspector if they're a manager, else the owner."""
+    import os
+    name = os.environ.get("JIMMY_RECON_MANAGER", "").strip()
+    if name and snap.person(name):
+        return name
+    owners = Counter(s.owner for c in snap.cars for s in c.open_steps() if s.owner and s.vendor)
+    if owners:
+        return owners.most_common(1)[0][0]
+    if (inspector.role or "").lower() in ("manager", "owner"):
+        return inspector.name
+    return j.cfg.escalation_owner
+
+
+def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]) -> list[str]:
+    errs = []
+    absent = form.get("car_absent") == "1"
+    for key, label in CATEGORIES:
+        r = form.get(f"r_{key}", "")
+        if r not in ("pass", "fail"):
+            errs.append(f"{label}: pick Pass or Fail")
+        elif r == "fail":
+            if not form.get(f"d_{key}", "").strip():
+                errs.append(f"{label}: say what failed")
+            if not absent and not files.get(f"p_{key}"):
+                errs.append(f"{label}: add a photo (or tick 'The car isn't here')")
+    if form.get("parts") not in ("Yes", "No"):
+        errs.append("Parts: pick Yes or No")
+    if kind == FINAL and not youtube_id(form.get("video", "")):
+        errs.append("Walkaround video: paste the YouTube link (youtube.com or youtu.be)")
+    return errs
+
+
+def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[str, str],
+         files: dict[str, list[tuple[bytes, str]]]) -> tuple[bool, str]:
+    """Save one inspection from the car page. Returns (saved?, message to show)."""
+    if kind not in (CHECKIN, FINAL):
+        return False, "Unknown inspection."
+    if not can_inspect(j, p, kind):
+        return False, f"Only a {ROLE_NAMES[kind]} or a manager can save this."
+    errs = validate(j, kind, form, files)
+    if errs:
+        j.db.log("inspection_rejected", car_id=car.id, person=p.name, kind=kind, problems=errs)
+        return False, "Not saved yet. " + "; ".join(errs)
+    absent = form.get("car_absent") == "1"
+    fails = [k for k, _ in CATEGORIES if form.get(f"r_{k}") == "fail"]
+    major = "mechanical" in fails and form.get("major_mech") == "1"
+    video = youtube_url(form.get("video", "")) if kind == FINAL else ""
+    results = {k: {"result": form.get(f"r_{k}"), "details": form.get(f"d_{k}", "").strip()[:2000],
+                   "vendor": "", "photos": 0, "step_id": ""} for k, _ in CATEGORIES}
+    with j.db.engine.begin() as c:
+        iid = c.execute(insert(inspections).values(
+            ts=j.now(), car_id=car.id, kind=kind, inspector=p.name, outcome="fail" if fails else "pass",
+            car_present=0 if absent else 1, results=json.dumps(results), parts=form.get("parts"),
+            notes=form.get("notes", "").strip()[:4000], video_url=video, major_mech=int(major))).inserted_primary_key[0]
+
+    # each Fail becomes a recon step (several Fails of one kind of work share one step)
+    tag = "Check-in" if kind == CHECKIN else "Final check"
+    by_type: dict[str, list[str]] = {}
+    for k in fails:
+        by_type.setdefault(step_type(j, k), []).append(k)
+    manager = _recon_manager(j, snap, p)
+    made: list[str] = []
+    for typ, keys in by_type.items():
+        note = f"{tag} {fmt_date(j.today())} ({p.name}): " + " / ".join(
+            f"{LABEL[k]}: {results[k]['details']}" for k in keys)
+        pick = next((form.get(f"v_{k}", "") for k in keys if form.get(f"v_{k}", "") not in ("",)), "")
+        pick = "" if pick == LEAVE else pick
+        if pick and not snap.person(pick):
+            pick = ""
+        existing = next((s for s in car.open_steps() if s.type == typ), None) if kind == CHECKIN else None
+        if existing is not None:
+            j._write_step(car, existing, {"notes": (existing.notes + "\n" if existing.notes else "") + note},
+                          p.name, f"{kind} inspection")
+            if pick and not existing.vendor:
+                j._write_step(car, existing, {"vendor": pick}, p.name, f"{kind} inspection: vendor")
+            sid = existing.id
+        else:
+            dept = j.cfg.departments.get(typ, "")
+            owner = dept if (dept and not pick) else manager
+            sid = j.k.add_step(car.id, {"type": typ, "vendor": pick, "owner": owner, "notes": note,
+                                        "status": NOT_SCHEDULED})
+            made.append(sid)
+            j.db.log("step_added", car_id=car.id, step_id=sid, actor=p.name, type=typ, vendor=pick, owner=owner,
+                     source=f"{kind}_inspection", inspection=iid, notes=note)
+        for k in keys:
+            results[k].update(vendor=pick, step_id=sid)
+    if form.get("parts") == "Yes":
+        parts_note = f"Parts needed ({tag.lower()} {fmt_date(j.today())}, {p.name})" + (
+            f": {form.get('notes', '').strip()}" if form.get("notes", "").strip() else "")
+        existing = next((s for s in car.open_steps() if s.type == "Parts"), None)
+        if existing is not None:
+            j._write_step(car, existing, {"notes": (existing.notes + "\n" if existing.notes else "") + parts_note},
+                          p.name, f"{kind} inspection: parts")
+        else:
+            sid = j.k.add_step(car.id, {"type": "Parts", "vendor": "", "owner": j.cfg.departments.get("Parts", ""),
+                                        "notes": parts_note, "status": NOT_SCHEDULED})
+            made.append(sid)
+            j.db.log("step_added", car_id=car.id, step_id=sid, actor=p.name, type="Parts", vendor="",
+                     owner=j.cfg.departments.get("Parts", ""), source=f"{kind}_inspection", inspection=iid,
+                     notes=parts_note)
+
+    # photos: kept with the step they became (so the vendor sees them) or with the inspection
+    n_photos = 0
+    for k, _ in CATEGORIES:
+        for i, (blob, ctype) in enumerate(files.get(f"p_{k}", [])[:MAX_PHOTOS]):
+            sid = results[k]["step_id"] or f"insp{iid}:{k}"
+            key = P.key_for(car.stock, LABEL[k].replace(" ", ""), f"insp{iid}", kind, i + 1, ctype)
+            j.photo_store.put(key, blob, ctype)
+            j.db.add_photo(car_id=car.id, step_id=sid, phase=kind, storage_key=key, content_type=ctype,
+                           size=len(blob), from_person=p.name)
+            results[k]["photos"] += 1
+            n_photos += 1
+    with j.db.engine.begin() as c:
+        c.execute(inspections.update().where(inspections.c.id == iid).values(results=json.dumps(results)))
+
+    # steps in a sensible order: parts first, detail last
+    if made:
+        fresh = j.k.snapshot()
+        car2 = fresh.car(car.id) or car
+        opened = car2.open_steps()
+        want = sorted(opened, key=lambda s: (STEP_RANK.get(s.type.lower(), 1), s.order))
+        if [s.id for s in want] != [s.id for s in opened] and hasattr(j.k, "reorder_steps"):
+            done = [s for s in sorted(car2.steps, key=lambda s: s.order) if not s.is_open]
+            try:
+                j.k.reorder_steps(car2.id, [s.id for s in done + want])
+            except NotImplementedError:
+                pass
+
+    # one-line result (and the video) on the car; Kintone gets them once the fields exist there
+    summary = (f"Passed all {len(CATEGORIES)}" if not fails else
+               f"{len(fails)} Fail{'s' if len(fails) != 1 else ''}: {', '.join(LABEL[k] for k in fails)}")
+    summary += f" ({fmt_date(j.today())}, {p.name})"
+    changes: dict[str, Any] = {"checkin_inspection" if kind == CHECKIN else "final_inspection": summary}
+    if video:
+        changes["walkaround_video"] = video
+    j._write_car(car, changes, p.name, f"{kind} inspection")
+    j.db.log("inspection_saved", car_id=car.id, person=p.name, actor=p.name, kind=kind, inspection=iid,
+             outcome="fail" if fails else "pass", fails=[LABEL[k] for k in fails], parts=form.get("parts"),
+             car_present=not absent, photos=n_photos, steps_added=made, video=video, major_mechanical=major,
+             results=results, notes=form.get("notes", "").strip()[:4000])  # the full record, for the nightly backup
+
+    snap2 = j.k.snapshot()
+    car2 = snap2.car(car.id) or car
+    if major:
+        _tell_buyer(j, snap2, car2, p, results["mechanical"]["details"])
+    if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
+        j._friday_target(car2, snap2)
+
+    if kind == CHECKIN:
+        msg = ("Check-in saved: everything passed." if not fails else
+               f"Check-in saved. {len(made)} recon step{'s' if len(made) != 1 else ''} added"
+               + (", planned back from the Target Run Date." if car2.target_sale else
+                  ". Enter the Target Run Date so Jimmy can plan them."))
+        if form.get("parts") == "Yes":
+            msg += " Parts is on Joey's list." if "Joey" in j.cfg.departments.get("Parts", "Joey") else " Parts is on the list."
+    else:
+        msg = ("Final check passed. Ready for the Manheim run." if not fails else
+               f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
+               f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
+    if major:
+        msg += " The buyer was told about the major mechanical issue."
+    return True, msg
+
+
+def _tell_buyer(j: "Jimmy", snap: Snapshot, car: Car, p: Person, details: str) -> None:
+    """Kintone form: 'If a car has major mechanical issues upon inspection, you need to post
+    the comment to the buyer ... so that they can advise on whether we should return it.'"""
+    from . import carpage
+    buyer = snap.person(car.buyer) if car.buyer else None
+    if buyer is None or buyer.kind != "team":
+        buyer = snap.person(j.cfg.escalation_owner)
+    body = (f"{T.SIGN}: MAJOR MECHANICAL at check-in on {car.label}"
+            + (f" (you bought it{' at ' + car.source if car.source else ''})" if car.buyer else "")
+            + f": {details[:300]}. Found by {p.name}. Should we return it? Car page: {carpage.link(j.cfg, car)}")
+    j._send(buyer, body, kind="major_mechanical", cars=[car])
+    j.db.log("major_mechanical", car_id=car.id, person=buyer.name if buyer else None, actor=p.name, details=details)
+
+
+# ---- page parts ------------------------------------------------------------------------
+CSS = """.insp .ic{border-top:1px solid #eee;padding:10px 0}.insp .ich{display:flex;justify-content:space-between;
+align-items:center;gap:8px}.insp .ich b{font-size:16px}.pf{display:flex;gap:6px}.pf label{display:block;border:1px solid #ccd;
+border-radius:8px;padding:8px 12px;font-size:15px;cursor:pointer;background:#fff}.pf input{display:none}
+.pf label.on.pass{background:#2e7d32;border-color:#2e7d32;color:#fff}.pf label.on.fail{background:#c62828;border-color:#c62828;color:#fff}
+.icf{display:none;margin-top:8px;background:#fff7f6;border-radius:8px;padding:8px}.ic.failing .icf{display:block}
+.icf label,.insp .lb{display:block;font-size:13px;color:#555;margin:6px 0 2px;font-weight:600}.insp textarea{width:100%;box-sizing:border-box;
+font-size:15px;font-family:inherit;padding:7px;border:1px solid #ccd;border-radius:6px}.insp .rule{color:#c62828;font-weight:600;
+font-size:13px;margin:4px 0 8px}.insp .note{font-size:12px;color:#666}.insp .vend{background:#fff;border:1px solid #f0c8c4}
+.insp button.save{width:100%;font-size:17px;padding:12px;margin-top:12px}.ires td{font-size:13px}
+.ires .pass{color:#2e7d32;font-weight:600}.ires .fail{color:#c62828;font-weight:600}.yt{display:flex;gap:10px;align-items:center;margin:6px 0}
+.yt img{width:160px;border-radius:6px}.ierr{background:#fdecea;color:#c62828;border-radius:8px;padding:8px;font-size:14px;display:none}"""
+
+JS = """<script>(function(){document.querySelectorAll('form.insp').forEach(function(f){
+function paint(){f.querySelectorAll('.ic').forEach(function(ic){var v=(ic.querySelector('input[type=radio]:checked')||{}).value;
+ic.classList.toggle('failing',v=='fail');ic.querySelectorAll('.pf label').forEach(function(l){
+l.classList.toggle('on',l.querySelector('input').checked)})});
+f.querySelectorAll('.pf2 label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
+var mm=f.querySelector('.majr');if(mm){var mf=f.querySelector('input[name=r_mechanical][value=fail]');mm.style.display=mf&&mf.checked?'block':'none'}}
+f.addEventListener('change',paint);paint();
+f.addEventListener('submit',function(e){var bad=[],abs=f.querySelector('input[name=car_absent]').checked;
+f.querySelectorAll('.ic').forEach(function(ic){var n=ic.dataset.label,v=(ic.querySelector('input[type=radio]:checked')||{}).value;
+if(!v){bad.push(n+': pick Pass or Fail');return}if(v!='fail')return;
+if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
+if(!abs&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
+if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
+var vid=f.querySelector('input[name=video]');if(vid&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
+bad.push('Walkaround video: paste the YouTube link');
+var box=f.querySelector('.ierr');if(bad.length){e.preventDefault();box.innerHTML=bad.join('<br>');box.style.display='block';
+box.scrollIntoView({behavior:'smooth',block:'center'})}else{f.querySelector('button.save').textContent='Saving...'}})})})();</script>"""
+
+
+def _radio(name: str, value: str, label: str, cls: str = "") -> str:
+    return f"<label class='{cls or value}'><input type=radio name={name} value='{value}'>{label}</label>"
+
+
+def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: str) -> str:
+    """The inspection form (mobile first). action = where it posts (multipart)."""
+    h = [f"<form class=insp method=post action='{escape(action)}' enctype='multipart/form-data'>"
+         f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=kind value='{kind}'>"
+         "<label class=lb style='font-weight:400'><input type=checkbox name=car_absent value=1 style='width:auto'> "
+         "The car isn't here (photos not required)</label>"
+         "<div class=rule>Every Fail needs details, and a photo unless the car isn't here.</div>"]
+    if kind == FINAL:
+        h.append("<label class=lb>Walkaround video (YouTube link, required)</label>"
+                 "<input type=url name=video inputmode=url placeholder='https://youtu.be/...' required>"
+                 "<div class=note>Upload the walkaround to YouTube (Unlisted is fine), then paste its link here. "
+                 "It goes on the car page and the auction list.</div>")
+    for key, label in CATEGORIES:
+        pick, opts = vendor_choices(j, snap, car, key, kind)
+        sel = "".join(f"<option value='{escape(v)}'{' selected' if v == pick else ''}>{escape(lbl)}</option>"
+                      for v, lbl in opts)
+        typ = step_type(j, key)
+        h.append(f"<div class=ic data-label='{escape(label)}'><div class=ich><b>{escape(label)}</b><span class=pf>"
+                 + _radio(f"r_{key}", "pass", "Pass") + _radio(f"r_{key}", "fail", "Fail") + "</span></div>"
+                 f"<div class=icf><label>{escape(label)} details</label>"
+                 f"<textarea name=d_{key} rows=2 placeholder='What failed (type or tap the mic)'></textarea>"
+                 f"<label>{escape(label)} photos</label><input type=file name=p_{key} accept='image/*' multiple>")
+        if key == "mechanical":
+            h.append("<label class='lb majr' style='font-weight:400;color:#c62828'><input type=checkbox name=major_mech "
+                     "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>")
+        h.append(f"<label>Vendor for this ({escape(typ)} step)</label><select class=vend name=v_{key}>{sel}</select>"
+                 "</div></div>")
+    h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
+             "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
+             + "</span></div><div class=note>Yes puts a Parts task on Joey's list.</div></div>"
+             "<label class=lb>Inventory Review Notes</label><textarea name=notes rows=3 "
+             "placeholder='Anything else the team should know (type or tap the mic)'></textarea>"
+             "<div class=ierr></div>"
+             f"<button class='go save'>Save {NAMES[kind].lower()}</button>"
+             "<div class=note style='margin-top:6px'>Each Fail becomes a recon step with the vendor shown, planned back "
+             "from the Target Run Date. Saved with your name and the time.</div></form>")
+    return "".join(h)
+
+
+def _photos_for(j: "Jimmy", car: Car, r: dict) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for ph in j.db.photos(car_id=car.id):
+        if ph["phase"] != r["kind"]:
+            continue
+        for k in r["results"]:
+            if f"/{LABEL.get(k, k).replace(' ', '')}-insp{r['id']}/" in ph["storage_key"]:
+                out.setdefault(k, []).append(ph)
+    return out
+
+
+def result_html(j: "Jimmy", car: Car, r: dict, base: str, when: Any) -> str:
+    pics = _photos_for(j, car, r)
+    rows = []
+    for k, label in CATEGORIES:
+        v = r["results"].get(k, {})
+        res = v.get("result", "")
+        extra = escape(v.get("details", ""))
+        if res == "fail" and v.get("vendor"):
+            extra += f" <span class=note>→ step for {escape(v['vendor'])}</span>"
+        elif res == "fail" and v.get("step_id"):
+            extra += " <span class=note>→ step added</span>"
+        imgs = "".join(f"<a href='{base}/photo/{ph['id']}'><img src='{base}/photo/{ph['id']}'></a>"
+                       for ph in pics.get(k, []))
+        rows.append(f"<tr><td>{escape(label)}</td><td class={escape(res)}>{escape(res.capitalize())}</td>"
+                    f"<td>{extra}{'<div class=pics>' + imgs + '</div>' if imgs else ''}</td></tr>")
+    head = (f"<div class=t>{NAMES[r['kind']]}: <span class={'fail' if r['outcome'] == 'fail' else 'pass'}>"
+            f"{'Failed' if r['outcome'] == 'fail' else 'Passed'}</span></div>"
+            f"<div class=note>{when(r['ts'])} · {escape(r['inspector'] or '')}"
+            f"{' · car was not here' if not r['car_present'] else ''} · Parts: {escape(r['parts'] or '?')}"
+            f"{' · major mechanical, buyer told' if r['major_mech'] else ''}</div>")
+    notes = f"<div class=d style='margin-top:6px'><b>Inventory Review Notes:</b> {escape(r['notes'])}</div>" if r["notes"] else ""
+    return (f"<div class='card ires'>{head}{video_html(r['video_url'])}"
+            f"<table style='margin-top:6px'>{''.join(rows)}</table>{notes}</div>")
+
+
+def video_html(url: str) -> str:
+    vid = youtube_id(url)
+    if not vid:
+        return ""
+    return (f"<div class=yt><a href='https://www.youtube.com/watch?v={vid}' target=_blank rel=noopener>"
+            f"<img src='https://img.youtube.com/vi/{vid}/mqdefault.jpg' alt='Walkaround video'></a>"
+            f"<a href='https://www.youtube.com/watch?v={vid}' target=_blank rel=noopener><b>▶ Walkaround video</b></a></div>")
+
+
+def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person | None, me: str, when: Any) -> str:
+    """The Inspections block on the car page."""
+    rows = all_rows(j, car.id)
+    last = {r["kind"]: r for r in rows}
+    need = CHECKIN if needs_checkin(j, car, last) else FINAL if needs_final(j, car, last) else ""
+    h = [f"<h2 id=inspect>Inspections</h2>"]
+    if need:
+        who = ", ".join(p.name for p in inspectors(j, snap, need)) or f"nobody has the {ROLE_NAMES[need]} role yet"
+        since = (f" since {fmt_date(car.purchase_date)}" if need == CHECKIN and car.purchase_date else "")
+        h.append(f"<div class=card style='border-left:4px solid #a15c00'><div class=t>Waiting for "
+                 f"{NAMES[need].lower()}{since}</div><div class=note>{escape(ROLE_NAMES[need])}: {escape(who)}</div>")
+        if can_inspect(j, viewer, need):
+            h.append(form_html(j, snap, car, need, f"{base}/inspect", me))
+        elif viewer is None:
+            h.append("<div class=note style='margin-top:6px'>Inspectors: open this car from your Jimmy list to do it.</div>")
+        h.append("</div>")
+    vid = car.walkaround_video or next((r["video_url"] for r in reversed(rows) if r["video_url"]), "")
+    if vid and not any(r["video_url"] == vid for r in rows[-1:]):
+        h.append(f"<div class=card>{video_html(vid)}</div>")
+    for r in reversed(rows[-4:]):
+        h.append(result_html(j, car, r, base, when))
+    if not rows and not need:
+        h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
+                                                                  if car.checkin_inspection else "") + "</div>")
+    if not need and rows and viewer is not None:
+        for kind in (CHECKIN, FINAL):
+            if can_inspect(j, viewer, kind) and (kind == CHECKIN or not car.open_steps()):
+                h.append(f"<details><summary>Do a new {NAMES[kind].lower()}</summary>"
+                         f"<div class=card>{form_html(j, snap, car, kind, f'{base}/inspect', me)}</div></details>")
+    return "".join(h)
+
+
+# ---- lists, board, auction ------------------------------------------------------------
+def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
+    """Waiting inspections on an inspector's list (ranked like everything else)."""
+    from . import carpage, todo
+    out = []
+    for kind in (CHECKIN, FINAL):
+        if not does(j, p, kind):
+            continue
+        for car in waiting(j, snap, kind):
+            if kind == CHECKIN:
+                since = (f"Stocked {fmt_date(car.purchase_date)}" if car.purchase_date else "Newly stocked") + \
+                    f"{', at ' + car.current_location if car.current_location else ''}."
+                detail = since + " Inspect it: each Fail becomes a recon step with a vendor. " + todo._run(car)
+            else:
+                done = max((s.completed for s in car.steps if s.completed), default=None)
+                detail = (f"Recon done{' ' + fmt_date(done) if done else ''}. Final check and walkaround video before "
+                          f"the {j.cfg.auction_location} run. " + todo._run(car))
+            href = f"{carpage.path(j.cfg, car)}?me={todo.code(j.cfg, p.name, j.db)}#inspect"
+            out.append(todo.Task(f"insp:{car.id}:{kind}", NAMES[kind], car.label, detail,
+                                 [("open", f"Start {NAMES[kind].lower()}")], href=href,
+                                 urgent=bool(kind == FINAL and car.target_sale
+                                             and j.cutoff_for(car.target_sale) <= j.today() + timedelta(days=1))))
+    return out
+
+
+def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
+    """Recon board / dashboard: the two waiting lists."""
+    from . import carpage
+    out = []
+    today = j.today()
+    for kind in (CHECKIN, FINAL):
+        cars = waiting(j, snap, kind)
+        who = ", ".join(p.name for p in inspectors(j, snap, kind))
+        out.append(f"<h3>Waiting for {NAMES[kind].lower()} ({len(cars)})</h3>"
+                   f"<p style='font-size:13px;color:#555;margin:0'>{escape(ROLE_NAMES[kind])}: "
+                   + (escape(who) if who else "<b style='color:#c62828'>nobody yet. Set the role on the Team tab or "
+                      "the People page</b>") + "</p>")
+        if not cars:
+            out.append("<p>None waiting.</p>")
+            continue
+        rows = []
+        for c in cars:
+            link = f"<a href='{escape(carpage.path(j.cfg, c))}{q}#inspect'><b>{escape(c.stock)}</b></a>"
+            ymm = escape(f"{c.year} {c.make} {c.model}")
+            if kind == CHECKIN:
+                days = (today - c.purchase_date).days if c.purchase_date else None
+                rows.append(f"<tr><td>{link}<br><small>{ymm}</small></td><td>{fmt_date(c.purchase_date) if c.purchase_date else '?'}"
+                            f"</td><td>{'' if days is None else days}</td><td>{escape(c.current_location or 'Unknown')}</td>"
+                            f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td></tr>")
+            else:
+                done = max((s.completed for s in c.steps if s.completed), default=None)
+                failed = final_fail(j, c)
+                rows.append(f"<tr><td>{link}<br><small>{ymm}</small></td><td>{fmt_date(done) if done else ''}</td>"
+                            f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td>"
+                            f"<td>{fmt_date(j.cutoff_for(c.target_sale)) + ' 6 PM' if c.target_sale else ''}</td>"
+                            f"<td>{escape(failed.capitalize()) if failed else ''}</td></tr>")
+        head = ("<tr><th>Car</th><th>Stocked</th><th>Days waiting</th><th>Where</th><th>Target run</th></tr>"
+                if kind == CHECKIN else
+                "<tr><th>Car</th><th>Recon done</th><th>Target run</th><th>Drive by</th><th>Last result</th></tr>")
+        out.append(f"<table>{head}{''.join(rows)}</table>")
+    return "".join(out)
+
+
+def auction_cell(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> tuple[str, str]:
+    """(html, css class) for the auction list's Final check / video column."""
+    last = last if last is not None else {r["kind"]: r for r in all_rows(j, car.id)}
+    fin = last.get(FINAL)
+    vid = car.walkaround_video or (fin or {}).get("video_url") or ""
+    link = (f" <a href='{escape(youtube_url(vid))}'>{escape(youtube_url(vid).replace('https://www.', ''))}</a>"
+            if youtube_id(vid) else "")
+    if fin and fin["outcome"] == "pass" and not needs_final(j, car, last):
+        return f"Passed {fmt_date(_ts_date(j, fin['ts']))}.{link}", "yes"
+    if fin and fin["outcome"] == "fail":
+        return f"Failed {fmt_date(_ts_date(j, fin['ts']))}, redo in progress.{link}", "no"
+    if car.open_steps():
+        return "After recon", ""
+    return "Final check needed", "no"

@@ -44,7 +44,10 @@ FOCUS: dict[str, tuple[str, Callable[["Jimmy", "Task", "Score"], bool]]] = {
     "no_date": ("Cars with no Target Run Date", lambda j, t, s: s.no_date),
     "big_jobs": ("Big repair bills (cost control)", lambda j, t, s: s.size >= j.cfg.second_quote_over),
     "off_track": ("Off-track cars", lambda j, t, s: t.group == "Off track"),
+    "inspections": ("Cars waiting for inspection", lambda j, t, s: t.group in ("Check-in inspection", "Final inspection")),
 }
+# Inspection duties (Marc, Dec 11), ticked on the People page or set on the Team tab
+INSPECTS = {"checkin": "Check-in Inspector (newly stocked cars)", "final": "Final Inspector (before the Manheim run)"}
 
 
 def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
@@ -56,6 +59,10 @@ def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
     if dept.lower() == "detail":
         return {"title": "Detail", "focus": ["detail", "sale_risk"],
                 "notes": "Detail cars in sale order so every finished car is ready by Thursday 6 PM."}
+    if "inspector" in role.lower():
+        what = "Check-in" if "check" in role.lower() else "Final" if "final" in role.lower() else "Check-in and final"
+        return {"title": f"{what} inspector", "focus": ["inspections", "sale_risk"],
+                "notes": "Inspect new cars the day they're stocked; final check and walkaround video before the sale."}
     if role.lower() == "driver" or p.name == j.cfg.dispatcher:
         return {"title": "Driver", "focus": ["moves", "sale_risk"],
                 "notes": "Move cars the day a vendor finishes; every ready car to the auction by Thursday."}
@@ -80,13 +87,15 @@ def profile(j: "Jimmy", p: "Person") -> dict[str, Any]:
     return {**default(j, p), "custom": False}
 
 
-def save(j: "Jimmy", p: "Person", editor: "Person", title: str, focus: list[str], notes: str) -> str:
+def save(j: "Jimmy", p: "Person", editor: "Person", title: str, focus: list[str], notes: str,
+         inspects: list[str] | None = None) -> str:
     before = profile(j, p)
     after = {"title": title.strip()[:60] or before["title"], "focus": [k for k in focus if k in FOCUS],
-             "notes": notes.strip()[:500]}
+             "notes": notes.strip()[:500],
+             "inspects": [k for k in (inspects if inspects is not None else before.get("inspects") or []) if k in INSPECTS]}
     j.db.put(f"profile:{p.name.lower()}", json.dumps(after))
     j.db.log("profile_edit", person=p.name, actor=editor.name,
-             before={k: before[k] for k in ("title", "focus", "notes")}, after=after)
+             before={k: before.get(k) for k in ("title", "focus", "notes", "inspects")}, after=after)
     return f"Saved {p.name}'s role. Their list re-ranks the next time it opens."
 
 
@@ -115,7 +124,7 @@ CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:
        "border-radius:10px;padding:12px;margin:8px 0}.p{background:#fff;border-radius:10px;padding:12px;margin:10px 0;"
        "box-shadow:0 1px 2px rgba(0,0,0,.08)}.n{font-weight:700;font-size:17px}.ti{color:#14365d;font-weight:600}"
        ".chips span{display:inline-block;background:#eef1f5;border-radius:12px;padding:3px 9px;margin:3px 4px 0 0;"
-       "font-size:13px}.notes{font-size:14px;color:#444;margin-top:6px}.sm{font-size:12px;color:#777}"
+       "font-size:13px}.chips span.insp{background:#fff4e5;color:#a15c00;font-weight:600}.notes{font-size:14px;color:#444;margin-top:6px}.sm{font-size:12px;color:#777}"
        "label.cb{display:inline-block;width:48%;font-size:14px;margin:3px 0}input[type=text],textarea{width:100%;font-family:inherit;"
        "font-size:15px;padding:7px;box-sizing:border-box;margin:4px 0}button{font-size:15px;padding:8px 14px;"
        "border-radius:8px;border:1px solid #14365d;background:#14365d;color:#fff}.flash{background:#e8f5e9;"
@@ -140,10 +149,13 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
             continue
         pr = profile(j, p)
         n, nu = len(todo.tasks_for(j, snap, p)), 0
+        from . import inspections
+        duties = [INSPECTS[k].split(" (")[0] for k in INSPECTS if inspections.does(j, p, k)]
         out.append(f"<div class=p><div class=n>{escape(p.name)} <span class=ti>· {escape(pr['title'])}</span></div>"
                    f"<div class=sm>{escape(p.role or 'Staff')}{' · ' + str(n) + ' on their list' if n else ''}"
                    f"{'' if pr['custom'] else ' · default for their role'}</div><div class=chips>"
-                   + "".join(f"<span>{escape(FOCUS[k][0])}</span>" for k in pr["focus"]) + "</div>"
+                   + "".join(f"<span>{escape(FOCUS[k][0])}</span>" for k in pr["focus"])
+                   + "".join(f"<span class=insp>{escape(d)}</span>" for d in duties) + "</div>"
                    + (f"<div class=notes>{escape(pr['notes'])}</div>" if pr["notes"] else ""))
         if editor:
             out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s role</summary>"
@@ -153,6 +165,12 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                        + "".join(f"<label class=cb><input type=checkbox name=focus value='{k}'"
                                  f"{' checked' if k in pr['focus'] else ''}> {escape(lbl)}</label>"
                                  for k, (lbl, _) in FOCUS.items())
+                       + "</div><div class=sm style='margin-top:6px'><b>Inspections</b> (a Team tab role of "
+                         "Check-in Inspector, Final Inspector or Inspector also counts)</div><div>"
+                         "<input type=hidden name=inspects_form value=1>"
+                       + "".join(f"<label class=cb><input type=checkbox name=inspects value='{k}'"
+                                 f"{' checked' if k in (pr.get('inspects') or []) else ''}> {escape(lbl)}</label>"
+                                 for k, lbl in INSPECTS.items())
                        + f"</div><textarea name=notes rows=2 placeholder='What else they look out for'>"
                          f"{escape(pr['notes'])}</textarea><button>Save</button></form></details>")
         out.append("</div>")

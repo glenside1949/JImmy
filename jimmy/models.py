@@ -64,6 +64,9 @@ class Person:
     approval_times: str = ""
     text_mode: str = "Normal"  # Normal, Quiet (morning digest only), Email (digests by email)
     daily_text_limit: int = 0
+    # team: which inspections they do (Team tab "Inspects" column: Check-in, Final or Both).
+    # A Role of "Check-in Inspector", "Final Inspector" or "Inspector" counts too.
+    inspects: str = ""
 
 
 @dataclass
@@ -142,6 +145,10 @@ class Car:
     days_behind: int = 0
     total_recon_cost: Optional[float] = None
     jimmy_page: str = ""  # link to the car's Jimmy page (Kintone "Jimmy Page" field)
+    # inspections (jimmy/inspections.py): one-line results and the final check's walkaround video
+    checkin_inspection: str = ""
+    final_inspection: str = ""
+    walkaround_video: str = ""  # YouTube URL from the final inspection
     unbilled_recon: Optional[float] = None
     steps: list[Step] = field(default_factory=list)
 
