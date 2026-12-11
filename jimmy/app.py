@@ -299,6 +299,36 @@ async def cover_action(c: str, req: Request) -> Response:
     return RedirectResponse(f"/t/{c}/cover?msg={quote(msg[:400])}", status_code=303)
 
 
+@app.get("/t/{c}/people", response_class=HTMLResponse)
+def people_page(c: str, msg: str = "") -> str:
+    """People and their role profiles (Marc, Dec 11). The board link views;
+    a manager's or owner's own code edits."""
+    from . import people, search
+    snap, name = _who(c)
+    if name == board.BOARD:
+        return people.render(jimmy, snap, None, f"/t/{c}")
+    p = snap.person(name)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    return people.render(jimmy, snap, p, f"/t/{c}", msg)
+
+
+@app.post("/t/{c}/people")
+async def people_save(c: str, req: Request) -> Response:
+    from urllib.parse import quote
+    from . import people, search
+    snap, p = _me(c)
+    if not search.can_edit(jimmy, p):
+        raise HTTPException(404)
+    form = await req.form()
+    who = snap.person(str(form.get("who", "")))
+    if who is None or who.kind != "team":
+        raise HTTPException(404)
+    msg = people.save(jimmy, who, p, str(form.get("title", "")), [str(x) for x in form.getlist("focus")],
+                      str(form.get("notes", "")))
+    return RedirectResponse(f"/t/{c}/people?msg={quote(msg)}", status_code=303)
+
+
 @app.get("/t/{c}/auction", response_class=HTMLResponse)
 def auction_list(c: str, sale: str = "") -> str:
     """Printable list of cars going to the auction (any team member or the board link)."""

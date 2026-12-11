@@ -38,7 +38,13 @@ def test_note_with_at_name_goes_to_top_of_their_page_and_answer_comes_back(make,
     assert tasks[0].group == "Someone needs you" and tasks[0].title == "Sam Manager needs you"
     assert "tint film" in tasks[0].detail and car.label in tasks[0].detail
     html = todo.render(j, snap, joey, "/t/joey")
-    assert html.index("<h2>Someone needs you") == html.index("<h2>")  # first section on the page
+    assert "<b>#1</b> · Someone needs you" in html  # #1 on the page (always above other work)
+    # dollar scoring: the ask is about a car, so it shows what waiting costs
+    from jimmy import priority
+    ranked = priority.rank(j, snap, todo.tasks_for(j, snap, joey), joey)
+    ask = ranked[0]
+    assert ask.group == "Someone needs you" and ask.rank == 1
+    assert ask.score > 0 and ask.why.startswith("Saves $")
     assert "Since 1949!" in html and "/jimmy.jpg" in html
     # car page shows the note and the open ask
     page = carpage.render(j, snap, car, carpage.path(j.cfg, car))
@@ -146,3 +152,30 @@ def test_car_page_routes(tmp_path, monkeypatch):
                                 "done": "0"})
     assert teamasks.asks(j, ids=[a["id"]])[0]["status"] == "done"
     assert "will do" in c.get(path).text
+
+
+def test_ask_without_car_still_first_and_says_no_car(make):
+    from jimmy import priority
+    j = make(lean=True)
+    j.run()
+    snap = j.k.snapshot()
+    sam, joey = snap.person("Sam Manager"), snap.person("Joey Parts")
+    teamasks.post(j, snap, sam, None, "@Joey can you cover Saturday?", "")
+    ranked = priority.rank(j, snap, todo.tasks_for(j, snap, joey), joey)
+    assert ranked[0].group == "Someone needs you" and ranked[0].score == 0
+    assert ranked[0].why == "Not about a car"
+
+
+def test_ask_on_late_car_costs_more_than_ask_on_far_car(make):
+    from jimmy import priority
+    j = make(lean=True)
+    j.run()
+    snap = j.k.snapshot()
+    sam, joey = snap.person("Sam Manager"), snap.person("Joey Parts")
+    cars = [c for c in snap.cars if c.target_sale]
+    today = j.today()
+    teamasks.post(j, snap, sam, cars[0], "@Joey due today?", today.isoformat())
+    teamasks.post(j, snap, sam, cars[0], "@Joey no rush", "2027-03-01")
+    asks = [t for t in priority.rank(j, snap, todo.tasks_for(j, snap, joey), joey) if t.group == "Someone needs you"]
+    assert len(asks) == 2
+    assert "due today" in asks[0].detail and asks[0].score >= asks[1].score > 0

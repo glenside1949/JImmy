@@ -188,6 +188,17 @@ def build(out_dir: str) -> list[pathlib.Path]:
         f = out / f"{fname}.html"
         f.write_text(finish(html))
         files.append(f)
+    # automatic prioritization: the detail department's page too
+    f = out / "detail-page.html"
+    f.write_text(finish(todo.render(j, snap, snap.person("Dee Detail"), f"/t/{todo.code(cfg, 'Dee Detail', db)}")))
+    files.append(f)
+    # people and roles (Marc, Dec 11): the People page, as an owner sees it, one edit form open
+    from . import people
+    owner = next(p for p in snap.team if p.role.lower() == "owner")
+    html = people.render(j, snap, owner, f"/t/{todo.code(cfg, owner.name, db)}")
+    f = out / "people-page.html"
+    f.write_text(finish(html.replace("<details>", "<details open>", 1)))
+    files.append(f)
     from . import carmap
     f = out / "inventory-map.html"
     f.write_text(finish(carmap.render(j, snap)))

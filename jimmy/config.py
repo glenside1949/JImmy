@@ -119,6 +119,11 @@ class Config:
     second_quote_wait_business_days: int = 1
     approval_expiry_days: int = 14
     payment_terms_days: int = 15  # Net 15, starting at Ready to Pay
+    # Automatic prioritization (Marc, Dec 11): every day a car sits costs this,
+    # and a car that misses its Friday sale waits this many more days.
+    daily_overhead_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_OVERHEAD_COST", "20")))
+    daily_interest_cost: float = field(default_factory=lambda: float(_env("JIMMY_DAILY_INTEREST_COST", "7")))
+    missed_sale_days: int = 7
     chase_invoices: bool = field(default_factory=lambda: _bool("JIMMY_CHASE_INVOICES", False))  # Marc: estimates, not invoices
 
     # Who hears escalations: names that must exist in the Team list.

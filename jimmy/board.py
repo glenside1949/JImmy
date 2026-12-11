@@ -7,7 +7,7 @@ from collections import Counter
 from html import escape
 from typing import TYPE_CHECKING
 
-from . import carpage, todo
+from . import carpage, priority, todo
 from .models import IN_STOCK, Snapshot
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
@@ -48,17 +48,18 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
            ".k div{background:#fff;border-radius:10px;padding:12px 16px;min-width:130px}"
            ".k b{display:block;font-size:26px}.bad b{color:#c62828}table{border-collapse:collapse;width:100%;"
            "background:#fff;border-radius:10px;overflow:hidden;margin-top:12px;font-size:14px}"
-           "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}"
+           + priority.BOARD_CSS + "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}"
            + search.BOX_CSS)
     j.db.log("board_opened")
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header>{AVATAR}<h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
             f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a> · "
-            f"<a style='color:#fff' href='{escape(link(j))}/auction'>auction list</a></div></header><main>{search.box(base + '/search')}"
+            f"<a style='color:#fff' href='{escape(link(j))}/auction'>auction list</a> · "
+            f"<a style='color:#fff' href='{escape(base)}/people'>people and roles</a></div></header><main>{search.box(base + '/search')}"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
-            f"</div><h3>Off track</h3>"
+            f"</div>{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else "<p>Every car is on track.</p>")
             + teamasks.board_html(j, snap, q)
