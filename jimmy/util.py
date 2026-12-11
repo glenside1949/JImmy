@@ -120,3 +120,8 @@ el.dispatchEvent(new Event('input',{bubbles:true}))};
 r.onend=function(){b.classList.remove('on');live=null};r.onerror=r.onend;live=r;b.classList.add('on');r.start()}}
 function scan(){document.querySelectorAll('input,textarea').forEach(add)}
 if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',scan);else scan()})();</script>"""
+
+
+# Bottom of every page (Marc, Dec 10).
+FOOTER = ("<footer style='text-align:center;color:#14365d;font-weight:600;font-size:14px;padding:18px 0 28px'>"
+          "Glenside Auto Sales · Since 1949!</footer>")

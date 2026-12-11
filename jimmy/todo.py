@@ -28,7 +28,7 @@ from . import approvals as A
 from . import photos as P
 from . import transport
 from .models import AT_VENDOR, DONE, EST_APPROVED, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
-from .util import AVATAR, SPEECH_JS, fmt_date
+from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -599,7 +599,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         html.append(f"<p style='text-align:center'><a href='{escape(board.link(j))}'>Recon board: {offn} car"
                     f"{'s' if offn != 1 else ''} off track</a></p>")
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
-                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + GPS_JS + SPEECH_JS + "</body></html>")
+                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + "</body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))
     return "".join(html)
 

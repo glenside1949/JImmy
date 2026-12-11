@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from . import carpage, todo
 from .models import IN_STOCK, Snapshot
-from .util import AVATAR, fmt_date
+from .util import AVATAR, FOOTER, fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -54,4 +54,4 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
             f"</div><h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else "<p>Every car is on track.</p>")
-            + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main></body></html>")
+            + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}</body></html>")

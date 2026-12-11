@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from . import carmap
 from .models import DONE, Car, Snapshot
 from .todo import CSS as TODO_CSS
-from .util import AVATAR, SPEECH_JS, fmt_date, local
+from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date, local
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -354,6 +354,5 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                  + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t in hist) + "</ul>")
     else:
         h.append("Nothing yet.")
-    h.append("</div><p style='text-align:center;color:#888;font-size:12px'>Jimmy · Glenside Auto Sales · "
-             f"{fmt_date(today)}</p></main>{SPEECH_JS}</body></html>")
+    h.append(f"</div></main>{FOOTER}{SPEECH_JS}</body></html>")
     return "".join(h)
