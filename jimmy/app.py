@@ -167,43 +167,13 @@ def car_page(c: str, vin: str, me: str = "", msg: str = "") -> str:
 @app.post("/car/{c}/{vin}/act")
 async def car_action(c: str, vin: str, req: Request) -> Response:
     from urllib.parse import quote
-    from . import assign
     snap, car = _car(c, vin)
     form = {k: str(v) for k, v in (await req.form()).items()}
     me = form.get("me", "")
     p = _viewer(snap, me)
     if p is None:
         raise HTTPException(403)
-    s = next((x for x in car.steps if x.id == form.get("step")), None)
-    action = form.get("action", "")
-    jimmy.db.log("page_action", person=p.name, page="car", car_id=car.id, step_id=s.id if s else None,
-                 action=action, fields={k: v for k, v in form.items() if k != "me"})
-    from . import search, teamasks
-    if action == "comment":
-        msg = teamasks.post(jimmy, snap, p, car, form.get("body", ""), form.get("due", ""))
-    elif action == "answer_ask":
-        try:
-            ask_id = int(form.get("ask", ""))
-        except ValueError:
-            ask_id = 0
-        msg = teamasks.answer(jimmy, snap, p, ask_id, form.get("answer", ""), done=form.get("done") == "1")
-    elif action == "edit_car":
-        msg = search.edit_car(jimmy, snap, p, car, form)
-    elif s is None:
-        msg = "That step isn't on this car any more."
-    elif action in ("up", "down"):
-        msg = assign.move(jimmy, snap, p, car, s, action)
-    elif action == "assign":
-        jimmy._in_reply_to = p.name
-        try:
-            msg = assign.assign(jimmy, snap, p, car, s, form.get("vendor", ""), form.get("why", ""))
-        finally:
-            jimmy._in_reply_to = None
-    elif action == "edit_step":
-        msg = search.edit_step(jimmy, snap, p, car, s, form)
-    else:
-        msg = "Unknown action."
-    anchor = "#notes" if action in ("comment", "answer_ask") else ""
+    msg, anchor = carpage.act(jimmy, snap, car, p, form)
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}{anchor}", status_code=303)
 
 
@@ -404,6 +374,11 @@ def my_estimate_file(c: str, est_id: int) -> Response:
         raise HTTPException(404)
     ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
     return Response(jimmy.photo_store.get(est["file_key"]), media_type=ctype)
+
+
+from . import dashboard  # noqa: E402  owner and manager dashboard: /dashboard (sign in by emailed code)
+
+dashboard.register(app, jimmy)
 
 
 @app.post("/admin/rotate-link")

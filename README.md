@@ -59,6 +59,11 @@ Every car page has a **Team notes** thread (`jimmy/teamasks.py`). Any team membe
 
 Everything is logged (`comment_posted`, `team_ask_created`, `team_ask_answered`, `team_ask_overdue_text`). Notes live in Jimmy's database (`comments`, `team_asks`), not Kintone. Mock screenshots: `screenshots/team-asks/`.
 
+## Owner and manager dashboard
+https://jimmy.glensideauto.com/dashboard: sign in with an emailed code (no password),
+remembered for 30 days. Owners get an Owner home with the KPIs, an activity and audit
+log and owner settings; managers get everything else. See docs/dashboard.md.
+
 ## Running locally
 
 ```

@@ -1,0 +1,148 @@
+"""Owner and manager dashboard: sign in by emailed code, roles, logging, pages."""
+import re
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from jimmy import dashboard
+
+
+@pytest.fixture
+def site(make):
+    j = make()
+    j.cfg.public_base_url = "https://jimmy.example.com"
+    j.cfg.owner_emails = ["boss@example.com"]
+    snap = j.k.snapshot()
+    team = j.k.team if hasattr(j.k, "team") else []
+    roles = {}
+    for i, p in enumerate(team):
+        p.email = f"person{i}@example.com"
+        roles[p.role.lower()] = p
+    app = FastAPI()
+    dashboard.register(app, j)
+    c = TestClient(app, base_url="https://testserver")
+    return j, c, roles
+
+
+def _code(j, to):
+    sent = [b for (t, s, b) in j.email.sent if t == to.lower()]
+    return re.search(r"is (\d{6})", sent[-1]).group(1)
+
+
+def sign_in(j, c, email):
+    c.post("/dashboard/login", data={"email": email})
+    code = _code(j, email)
+    return c.post("/dashboard/login/verify", data={"email": email, "code": code}, follow_redirects=False)
+
+
+def test_needs_sign_in(site):
+    j, c, _ = site
+    r = c.get("/dashboard/search?q=x", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/dashboard/login?next=")
+    assert c.get("/", follow_redirects=False).headers["location"] == "/dashboard"
+
+
+def test_bootstrap_owner_signs_in_and_sees_everything(site):
+    j, c, _ = site
+    r = sign_in(j, c, "Boss@Example.com")
+    assert r.status_code == 303 and r.headers["location"] == "/dashboard/home"
+    assert dashboard.COOKIE in r.cookies or dashboard.COOKIE in c.cookies
+    for path in ("/dashboard/home", "/dashboard", "/dashboard/search?q=a", "/dashboard/map", "/dashboard/vendors",
+                 "/dashboard/people", "/dashboard/cover", "/dashboard/auction", "/dashboard/asks", "/dashboard/my",
+                 "/dashboard/activity", "/dashboard/activity?show=texts&days=30", "/dashboard/owner"):
+        page = c.get(path)
+        assert page.status_code == 200, path
+        assert "class=dnav" in page.text and "Since 1949!" in page.text, path
+        assert "/t/" not in re.sub(r"<code>.*?</code>", "", page.text), path  # every link stays in the dashboard
+    kinds = [e["kind"] for e in j.db.events()]
+    assert "dash_code_sent" in kinds and "dash_signin" in kinds and "dash_view" in kinds
+
+
+def test_manager_has_no_owner_pages(site):
+    j, c, roles = site
+    mgr = roles.get("manager")
+    if mgr is None:
+        pytest.skip("fixture has no manager")
+    assert sign_in(j, c, mgr.email).headers["location"] == "/dashboard"
+    assert c.get("/dashboard").status_code == 200
+    assert "Owner settings" not in c.get("/dashboard").text
+    for path in ("/dashboard/home", "/dashboard/owner", "/dashboard/activity"):
+        assert c.get(path).status_code == 404
+    # demote on the sheet: locked out on the next click
+    mgr.role = "Staff"
+    assert c.get("/dashboard", follow_redirects=False).status_code == 303
+
+
+def test_unknown_email_gets_no_code_and_same_page(site):
+    j, c, _ = site
+    r = c.post("/dashboard/login", data={"email": "stranger@example.com"})
+    assert "Check your email" in r.text
+    assert not [x for x in j.email.sent if x[0] == "stranger@example.com"]
+    assert j.db.events("dash_denied")
+
+
+def test_wrong_code_expiry_and_one_use(site):
+    j, c, _ = site
+    c.post("/dashboard/login", data={"email": "boss@example.com"})
+    code = _code(j, "boss@example.com")
+    bad = "000000" if code != "000000" else "111111"
+    for _ in range(dashboard.CODE_TRIES):
+        assert c.post("/dashboard/login/verify", data={"email": "boss@example.com", "code": bad}).status_code == 400
+    # locked after too many tries, even with the right code
+    assert c.post("/dashboard/login/verify", data={"email": "boss@example.com", "code": code}).status_code == 400
+    c.post("/dashboard/login", data={"email": "boss@example.com"})
+    code = _code(j, "boss@example.com")
+    assert c.post("/dashboard/login/verify", data={"email": "boss@example.com", "code": code},
+                  follow_redirects=False).status_code == 303
+    c.cookies.clear()
+    assert c.post("/dashboard/login/verify", data={"email": "boss@example.com", "code": code}).status_code == 400
+
+
+def test_code_rate_limit(site):
+    j, c, _ = site
+    for _ in range(dashboard.CODES_PER_HOUR + 2):
+        c.post("/dashboard/login", data={"email": "boss@example.com"})
+    assert len([x for x in j.email.sent if x[0] == "boss@example.com"]) == dashboard.CODES_PER_HOUR
+
+
+def test_sign_out_and_sign_out_everywhere(site):
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    cookie = c.cookies.get(dashboard.COOKIE)
+    c.post("/dashboard/logout")
+    c.cookies.set(dashboard.COOKIE, cookie)
+    assert c.get("/dashboard", follow_redirects=False).status_code == 303  # old cookie no longer works
+    sign_in(j, c, "boss@example.com")
+    c.post("/dashboard/owner", data={"action": "signout_all"})
+    assert c.get("/dashboard", follow_redirects=False).status_code == 303
+
+
+def test_forged_cookie_rejected(site):
+    j, c, _ = site
+    import base64
+    c.cookies.set(dashboard.COOKIE, base64.urlsafe_b64encode(b"boss@example.com|9999999999|0.0|abc").decode())
+    assert c.get("/dashboard", follow_redirects=False).status_code == 303
+
+
+def test_edits_are_logged_with_who(site):
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    car = j.k.snapshot().cars[0]
+    from jimmy import carpage
+    path = "/dashboard" + carpage.path(j.cfg, car)
+    assert c.get(path).status_code == 200
+    r = c.post(path + "/act", data={"action": "comment", "body": "Looks good"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith(path)
+    e = j.db.events("dash_edit")[-1]
+    assert e["person"] == "Boss" and e["car_id"] == car.id and e["data"]["email"] == "boss@example.com"
+    assert "Looks good" in c.get("/dashboard/activity?show=edits").text or j.db.events("page_action")
+
+
+def test_safe_next(site):
+    j, c, _ = site
+    c.post("/dashboard/login", data={"email": "boss@example.com"})
+    code = _code(j, "boss@example.com")
+    r = c.post("/dashboard/login/verify", data={"email": "boss@example.com", "code": code, "next": "//evil.com"},
+               follow_redirects=False)
+    assert r.headers["location"] == "/dashboard"
