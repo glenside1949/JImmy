@@ -525,6 +525,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
             f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}</style></head><body>"
             f"<header>{AVATAR}<h1>{escape(p.name)}: today's list</h1><p>Glenside Auto Sales · {fmt_date(j.today())} · "
             f"{len(tasks)} item{'s' if len(tasks) != 1 else ''}</p></header><main>"]
+    if p.kind == "team":  # find any car (vendors only ever see their own cars)
+        from . import search
+        html.append(f"<style>{search.BOX_CSS}</style>" + search.box(f"{base}/search"))
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")
     nu = sum(1 for t in tasks if t.urgent)
@@ -596,7 +599,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     if p.kind == "team" and (p.role.lower() in ("owner", "manager")):
         from . import board
         offn = sum(1 for c in snap.cars if c.off_track == "Yes" and c.status != SOLD)
-        html.append(f"<p style='text-align:center'><a href='{escape(board.link(j))}'>Recon board: {offn} car"
+        html.append(f"<p style='text-align:center'><a href='{base}/board'>Recon board: {offn} car"
                     f"{'s' if offn != 1 else ''} off track</a></p>")
     if p.kind == "team":
         html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "

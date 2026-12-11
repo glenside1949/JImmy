@@ -36,6 +36,11 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "status": "status",
         "purchase_date": "in_stock",  # labeled "In Stock" in Kintone (Marc, Dec 10)
         "sold_date": "sold_date",
+        # read only, for the car search. Codes are guesses until the real export: fix them in JIMMY_FIELDMAP
+        "color": "color",
+        "body": "body_style",
+        "source": "source",  # where it was bought (auction / seller)
+        "buyer": "buyer",
         "current_location": "current_location",
         "location_type": "location_type",
         "location_since": "location_since",
@@ -327,6 +332,10 @@ class RealKintone:
                 status=self._v(r, cf["status"], "IN STOCK"),
                 purchase_date=_d(self._v(r, cf["purchase_date"], None)),
                 sold_date=_d(self._v(r, cf["sold_date"], None)),
+                color=str(self._v(r, cf.get("color", "color"))),
+                body=str(self._v(r, cf.get("body", "body_style"))),
+                source=str(self._v(r, cf.get("source", "source"))),
+                buyer=str(self._v(r, cf.get("buyer", "buyer"))),
                 current_location=self._v(r, cf["current_location"]),
                 location_type=self._v(r, cf["location_type"]),
                 location_since=_dt(self._v(r, cf["location_since"], None)),
