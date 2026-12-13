@@ -397,3 +397,30 @@ def test_any_text_from_permitted_owner_in_read_only(make, monkeypatch):
     n = len(A.runs(j))
     j.handle_inbound("sms", "+17175558888", "hello")  # a stranger: still ignored
     assert len(A.runs(j)) == n and j.db.events("inbound_ignored")
+
+
+def test_bare_owner_phone_texts_through_the_web_in_read_only(tmp_path, monkeypatch):
+    """Render has JIMMY_OWNER_PHONES=+16093138042 (no name), and a Team row may have the same
+    mobile without Prompt Permission: the owner phone still counts."""
+    import importlib
+
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("JIMMY_READ_ONLY", "1")
+    monkeypatch.setenv("JIMMY_OWNER_PHONES", "+16093138042")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/o.db")
+    monkeypatch.delenv("TWILIO_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    j = appmod.jimmy
+    j.ask_sync = True
+    next(p for p in j.k.team if p.name == "Dan Driver").mobile = "609-313-8042"
+    assert j.k.snapshot().person_by_contact("+16093138042").name == "Dan Driver"
+    c = TestClient(appmod.app)
+    c.post("/twilio/sms", data={"From": "+16093138042", "Body": "how many cars are aging?", "NumMedia": "0"})
+    assert A.runs(j) and A.runs(j)[0]["prompt"] == "how many cars are aging?"
+    assert not j.db.events("inbound_ignored")
+    monkeypatch.setenv("JIMMY_READ_ONLY", "0")
+    monkeypatch.delenv("JIMMY_OWNER_PHONES")
+    importlib.reload(appmod)

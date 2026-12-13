@@ -790,13 +790,14 @@ class Jimmy:
 
         if self.cfg.read_only:  # read-only mode: only Ask Jimmy questions are answered (they change nothing)
             from . import askjimmy
-            asker = p if (p is not None and p.kind == "team") else askjimmy.bootstrap_owner(self, from_addr)
+            asker = askjimmy.read_only_asker(self, from_addr) or \
+                (p if (p is not None and p.kind == "team") else askjimmy.bootstrap_owner(self, from_addr))
             if asker is not None and not media and (askjimmy.is_ask(body) or askjimmy.has_permission(self, asker)):
                 handled = askjimmy.handle_message(self, asker, channel, from_addr, body)
                 if handled is not None:
                     return handled
             self.db.log("inbound_ignored", channel=channel, from_addr=from_addr[:200], body=body[:1600],
-                        reason="read-only mode")
+                        reason="read-only mode, and the sender isn't a team member with Prompt Permission")
             return []
         if p is None and not media:
             from . import askjimmy  # an owner from JIMMY_OWNER_PHONES / JIMMY_OWNER_EMAILS asking before the Team tab is filled
