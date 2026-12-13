@@ -347,6 +347,10 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = re.sub(r"(?<=['\"])/car/", "/dashboard/car/", html)
     html = cardify(html)
     bar = nav(u, active)
+    if j.cfg.read_only:
+        from .readonly import NOTICE
+        bar += (f"<p class=readonly style='margin:8px 12px;padding:8px 12px;border-radius:8px;background:#fff8e1;"
+                f"color:#6d4c00;font-size:14px'>{escape(NOTICE)}</p>")
     i = html.find("</header>")
     if i >= 0:
         return html[:i + 9] + bar + html[i + 9:]
@@ -466,13 +470,25 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
         + (f"<form method=post action='/dashboard/owner'><input type=hidden name=action value=rotate>"
            f"<input type=hidden name=name value='{escape(name)}'><button class=sec>New link</button></form>" if name else "")
         + "</td></tr>" for label, name, url in links)
-    evs = [e for e in j.db.events(since=_now(j) - timedelta(days=30)) if e["kind"].startswith("dash_")
-           and e["kind"] != "dash_view"][-150:]
+    evs = [e for e in j.db.events(since=_now(j) - timedelta(days=30)) if (e["kind"].startswith("dash_")
+           or e["kind"] == "read_only_changed") and e["kind"] != "dash_view"][-150:]
     erows = "".join(
         f"<tr><td><small>{local(j.cfg, e['ts']).strftime('%a %-m/%-d %-I:%M %p')}</small></td>"
         f"<td>{escape(e['person'] or (e['data'] or {}).get('email', ''))}</td><td>{escape(_what(e))}</td></tr>"
         for e in reversed(evs))
-    body = (f"{f}<h3>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
+    if j.cfg.read_only:
+        ro = ("<div class=card><h3 style='margin-top:0'>Kintone and messages: <span class=tag>Read-only</span></h3>"
+              "<p>Jimmy reads the cars from Kintone and shows them here, but doesn't change anything in Kintone "
+              "and doesn't send any texts or emails (sign-in codes still go out). Buttons that change things are off.</p>"
+              "<form method=post action='/dashboard/owner' onsubmit=\"return confirm('Let Jimmy write to Kintone and "
+              "start texting and emailing people?')\"><input type=hidden name=action value=read_only_off>"
+              "<button>Go live: let Jimmy write and send</button></form></div>")
+    else:
+        ro = ("<div class=card><h3 style='margin-top:0'>Kintone and messages: <span class='tag late'>Live</span></h3>"
+              "<p>Jimmy writes to Kintone and sends texts and emails.</p>"
+              "<form method=post action='/dashboard/owner'><input type=hidden name=action value=read_only_on>"
+              "<button class=sec>Switch to read-only</button></form></div>")
+    body = (f"{f}{ro}<h3>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
             f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role on the Team tab and it applies on their next click.</p>"
             f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
             f"<h3>Sign-ins and edits (last 30 days)</h3><div class=tw><table><tr><th>When</th><th>Who</th><th>What</th></tr>"
@@ -497,6 +513,7 @@ def _what(e: dict) -> str:
         "dash_code_failed": f"code email failed: {d.get('error', '')}",
         "dash_denied": f"not an owner or manager email: {d.get('email', '')}",
         "dash_signout": "signed out",
+        "read_only_changed": "switched Jimmy to " + ("read-only" if d.get("read_only") else "live"),
         "dash_signout_all": "signed out every device",
         "dash_edit": f"{d.get('page', '')}: {d.get('action', '') or 'saved'}"
                      + (f" · car {e['car_id']}" if e.get("car_id") else ""),
@@ -808,6 +825,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                                  status_code=303)
             r.delete_cookie(COOKIE, path="/")
             return r
+        if form.get("action") in ("read_only_on", "read_only_off"):
+            from .readonly import switch
+            on = form["action"] == "read_only_on"
+            switch(j.cfg, j.db, on, u.name)
+            return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
+                      else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:

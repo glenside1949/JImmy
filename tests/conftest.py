@@ -26,6 +26,12 @@ class Clock:
         self.dt = datetime(y, m, d, h, mi, tzinfo=ZoneInfo("America/New_York")).astimezone(timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _live_by_default(monkeypatch):
+    # Jimmy starts read-only (jimmy/readonly.py); most tests check live behaviour.
+    monkeypatch.setenv("JIMMY_READ_ONLY", "0")
+
+
 @pytest.fixture
 def clock():
     c = Clock(None)
@@ -38,6 +44,7 @@ def make(tmp_path, clock):
     def _make(test_mode=False, lean=False, **over):
         cfg = Config()
         cfg.test_mode = test_mode
+        cfg.read_only = False
         cfg.test_phone = "+17175559999"
         cfg.test_email = "marc-test@example.com"
         cfg.alert_phone = "+17175559999"
