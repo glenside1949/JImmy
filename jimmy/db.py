@@ -147,8 +147,10 @@ estimates = Table(
     Column("status", String(24), index=True),  # received, second_quote, pending, approved, declined, call, superseded, no_answer
     Column("tier", String(16)),
     Column("approver", String(200)),
-    Column("asked_ts", DateTime(timezone=True)),
+    Column("asked_ts", DateTime(timezone=True)),  # last time it was sent or listed for the approver
     Column("nudged_ts", DateTime(timezone=True)),
+    Column("ready_ts", DateTime(timezone=True)),  # first put up for approval; never reset (approval wait)
+    Column("shown_ts", DateTime(timezone=True)),  # current approver first got it; the 2-hour clock starts here
     Column("escalations", Integer, default=0),
     Column("decided_by", String(200)),
     Column("decided_ts", DateTime(timezone=True)),
