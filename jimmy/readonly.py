@@ -38,7 +38,7 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 
 # POSTs that still work in read-only mode: signing in/out, asking Jimmy a question, owner settings, typed MMRs.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask",
-                "/dashboard/owner", "/admin/run",
+                "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
                 "/dashboard/underwater")  # MMRs are saved in Jimmy's own database, never in Kintone
 KEY = "setting:read_only"
 
