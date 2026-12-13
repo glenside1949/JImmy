@@ -137,7 +137,7 @@ def test_role_defaults_and_people_page(make):
     view = people.render(j, snap, None, "/t/b")
     assert "get every car to the sale as fast" in view and "Joey Parts" in view and "<form" not in view
     edit = people.render(j, snap, snap.person("Ben Catanese"), "/t/m")
-    assert "Edit Joey's role" in edit and "name=focus value='parts' checked" in edit
+    assert "Edit Joey's focus" in edit and "name=focus value='parts' checked" in edit
     page = todo.render(j, snap, snap.person("Joey Parts"), "/t/x")
     assert "Your role: <b>Parts" in page and "board" in board.render(j, snap) and "people and roles" in board.render(j, snap)
 

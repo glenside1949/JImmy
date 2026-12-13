@@ -61,7 +61,7 @@ def check_card(j: "Jimmy", here: str) -> str:
                               "add TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN in Render")),
         ("Sends from", ok(bool(c["sender"]), c["sender"], "add TWILIO_MESSAGING_SERVICE_SID (or TWILIO_FROM_NUMBER) in Render")),
         ("Phones Jimmy knows as owners", escape(", ".join(f"{n}: {p}" for n, p in c["owners"])) or
-         "<span class='tag late'>✗ none: add JIMMY_OWNER_PHONES in Render, e.g. Marc Rubino=609-313-8042</span>"),
+         "<span class='tag late'>✗ none: add an owner's mobile on Settings &gt; People (or JIMMY_OWNER_PHONES in Render)</span>"),
         ("Twilio webhook", "In Twilio, (717) 899-9707 → Messaging → “A message comes in”: Webhook, HTTP POST, one of:<br>"
          + "<br>".join(f"<code>{escape(w)}</code>" for w in c["webhooks"])),
     ]

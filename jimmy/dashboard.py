@@ -132,11 +132,12 @@ def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
 
 def allowed_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
     """Everyone who can sign in, and Owners/Managers who can't yet (no email)."""
+    from . import teamedits
     out = []
     for p in sorted(snap.team, key=lambda x: x.name.lower()):
         if p.role.lower() in ROLES and p.contact_status != "Inactive":
             out.append({"name": p.name, "role": p.role.title(), "email": p.email,
-                        "how": "Team tab" if p.email else "Team tab, no email yet: can't sign in"})
+                        "how": (teamedits.source(j.db, p, "email") if p.email else "no email yet: can't sign in (add it on People)")})
     on = {_norm(x["email"]) for x in out}
     for e in j.cfg.owner_emails:
         if e not in on:
@@ -618,7 +619,8 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
           + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + _fields_card(j, snap)
           + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here))
     body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
-            f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role on the Team tab and it applies on their next click.</p>"
+            f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role or email on <a href='/dashboard/people'>People</a> (or the Team tab) "
+            f"and it applies on their next click.</p>"
             f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
             f"<h3>Sign-ins and edits (last 30 days)</h3><div class=tw><table><tr><th>When</th><th>Who</th><th>What</th></tr>"
             f"{erows or '<tr><td colspan=3>Nothing yet.</td></tr>'}</table></div>"
@@ -932,9 +934,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return adapt(j, scorecard.render(j, snap, days, f"/t/{c}/vendors", me=c), u, "/vendors")
 
     @app.get("/dashboard/people", response_class=H)
-    def people_get(req: Request, msg: str = "") -> str:
+    def people_get(req: Request, msg: str = "", bad: int = 0) -> str:
         snap, u = need(req)
-        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg), u, "/people")
+        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad)), u, "/people")
 
     @app.post("/dashboard/people")
     async def people_post(req: Request) -> Response:
@@ -942,6 +944,17 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         data = await req.form()
         form = {k: str(v) for k, v in data.items()}
         edited(u, "people", form, req)
+        act = form.get("action", "")
+        if act in ("contact", "add_person", "contact_reset"):  # phone, email, role: owners only
+            from . import teamedits
+            if not u.owner:
+                raise HTTPException(404)
+            if act == "contact_reset":
+                return go("/dashboard/people", teamedits.reset(j.db, snap, u.person, form.get("who", "")))
+            ok, msg = teamedits.save(j.db, snap, u.person, form.get("who", ""), form.get("mobile", ""),
+                                     form.get("email", ""), form.get("role", ""), active=form.get("active") == "1",
+                                     add=act == "add_person")
+            return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
         who = snap.person(form.get("who", ""))
         if who is None or who.kind != "team":
             raise HTTPException(404)
