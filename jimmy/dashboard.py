@@ -535,10 +535,9 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
         state = (f"from <code>{escape(names.get(used) or used)}</code> · {len(vals)} of {len(snap.cars)} cars filled"
                  + (f" · e.g. {escape(ex)}" if ex else "")) if used else "<span class='tag late'>not found</span>"
         rows.append(f"<tr><td><b>{label}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
-    return ("<div class=card><h3 style='margin-top:0'>Car details from Kintone</h3><p class=muted>Where Jimmy reads each "
-            "detail in your Inventory app. If one says not found or shows the wrong thing, pick the right Kintone field "
-            "and Save.</p><form method=post action='/dashboard/owner'><input type=hidden name=action value=fields>"
-            f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Kintone field</th></tr>{''.join(rows)}</table></div>"
+    return ("<div class=card><h3 style='margin-top:0'>Car details</h3><p class=muted>Where Jimmy reads each detail in your "
+            "Inventory app. If one says not found or shows the wrong thing, pick the right field and Save.</p><form method=post action='/dashboard/owner'><input type=hidden name=action value=fields>"
+            f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"
             "<button>Save</button></form></div>")
 
 
@@ -553,7 +552,7 @@ def _what(e: dict) -> str:
         "dash_code_failed": f"code email failed: {d.get('error', '')}",
         "dash_denied": f"not an owner or manager email: {d.get('email', '')}",
         "dash_signout": "signed out",
-        "dash_fields_picked": "picked Kintone fields for car details",
+        "dash_fields_picked": "picked fields for car details",
         "read_only_changed": "switched Jimmy to " + ("read-only" if d.get("read_only") else "live"),
         "dash_signout_all": "signed out every device",
         "dash_edit": f"{d.get('page', '')}: {d.get('action', '') or 'saved'}"
@@ -882,7 +881,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             load(j.cfg, j.db)
             j.db.log("dash_fields_picked", person=u.name, actor=u.name,
                      picks={n: j.cfg.field_picks.get(n, "") for n in PICKS})
-            return go("/dashboard/owner", "Saved. Car details now come from the Kintone fields you picked.")
+            return go("/dashboard/owner", "Saved. Car details now come from the fields you picked.")
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:
