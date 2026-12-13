@@ -96,6 +96,9 @@ class Task:
     rank: int = 0
     minutes: int = 0
     when: str = ""  # the why line without dollars, for vendors
+    # someone else is waiting on this (jimmy/blocking.py): set by priority.rank
+    waiting: str = ""  # "Dee Detail is waiting on this: Detail is next on this car"
+    waiting_vendor: str = ""  # the same without other vendors' names
 
 
 def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
@@ -585,13 +588,14 @@ summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointe
 .tag{font-size:12px;color:#666;margin-bottom:2px}.tag b{color:#14365d;font-size:13px}
 .why{font-size:13px;font-weight:600;color:#1b5e20;background:#e8f5e9;border-radius:6px;padding:3px 7px;margin:5px 0 2px;display:inline-block}
 .why.z{color:#666;background:#eee;font-weight:400}
+.card.waits{border-left:4px solid #ef6c00}.wait{font-size:13px;font-weight:700;color:#8a3b00;background:#fff3e0;border-radius:6px;padding:3px 7px;margin:5px 4px 2px 0;display:inline-block}
 details.more{margin-top:14px}summary.morebtn{display:block;text-align:center;background:#fff;border:1px solid #14365d;color:#14365d;border-radius:10px;padding:12px;font-size:16px;list-style:none}
 summary.morebtn::-webkit-details-marker{display:none}details.more[open] summary.morebtn{margin-bottom:6px}.how{font-size:12px;color:#666;margin:0 4px 6px}"""
 
 
 def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") -> str:
     """base is the page's own path, /t/<code>."""
-    from . import priority
+    from . import blocking, priority
     tasks = priority.rank(j, snap, tasks_for(j, snap, p), p)  # most money first (automatic prioritization)
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
@@ -644,6 +648,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                         "list every time you open it" + (" by what it costs us if it waits (every day a car sits is "
                         f"{_m(priority.day_cost(j.cfg))}, a missed sale is a week) for the time it takes you." if p.kind == "team"
                         else " by what Glenside needs first.") + "</p>")
+            nw = sum(1 for t in ts if blocking.tag(t, p) and t.group != ASK_GROUP)
+            if nw:
+                html.append(f"<p class=how><b>{nw} {'item has' if nw == 1 else 'items have'} someone waiting on "
+                            f"{'it' if nw == 1 else 'them'}</b>, so {'it sits' if nw == 1 else 'they sit'} at the top"
+                            + (", most dollars first." if p.kind == "team" else ".") + "</p>")
         if g == "Do these in order, top first" and hidden:
             html.append(f"<p class=how>Showing your top {top_n}. Finish one and the next moves up. "
                         f"The other {hidden} are at the bottom.</p>")
@@ -651,10 +660,13 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
             if g == "Do these in order, top first" and t.rank == top_n + 1:
                 more_open = True
                 html.append(_more_summary(hidden, len(groups["For your info"]), p))
-            html.append(f"<div class='card{' urgent' if t.urgent else ''}'><div class=tag>"
+            html.append(f"<div class='card{' urgent' if t.urgent else ' waits' if blocking.tag(t, p) else ''}'><div class=tag>"
                         f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
                         f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
                         f"<div class=t>{escape(t.title)}</div>")
+            waits = blocking.tag(t, p)  # someone else is waiting on this (Marc, Dec 13)
+            if waits:
+                html.append(f"<div class=wait>&#9203; {escape(waits)}</div>")
             why = t.why if p.kind == "team" else t.when  # vendors never see Glenside's dollars
             if why:
                 html.append(f"<div class='why{' z' if not t.score else ''}'>{escape(why)}</div>")
