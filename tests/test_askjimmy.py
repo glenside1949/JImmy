@@ -337,6 +337,11 @@ def test_read_only_web_lets_ask_texts_through(tmp_path, monkeypatch):
     assert A.runs(appmod.jimmy) and A.runs(appmod.jimmy)[0]["person"] == "Ben Catanese"
     c.post("/twilio/sms", data={"From": "+17175550101", "Body": "4904 done", "NumMedia": "0"})
     assert appmod.jimmy.db.events("inbound_ignored")
+    chk = A.texting_check(appmod.jimmy, "https://testserver")
+    assert any(t["body"] == "4904 done" and "read-only" in t["then"][0] for t in chk["texts"])
+    assert not chk["account_sid"] or not chk["auth_token"]
+    assert "webhook is up" in c.get("/twilio/sms").text
+    assert A.texting_check(appmod.jimmy, "https://testserver")["webhook_hits"]
     r = c.post("/email/inbound?token=e", json={"From": "ben@example.com", "Subject": "Ask Jimmy", "TextBody": "aging cars"})
     assert r.status_code == 200 and len(A.runs(appmod.jimmy)) == 2
     monkeypatch.setenv("JIMMY_READ_ONLY", "0")
@@ -368,3 +373,6 @@ def test_texting_check_card(j, site):
     assert "/dashboard/owner#ask" in site.get("/dashboard/ask").text
     page = site.get("/dashboard/owner")
     assert "Ask Jimmy by text: check" in page.text and "+16093138042" in page.text
+    j.cfg.twilio_account_sid, j.cfg.twilio_auth_token = "", "tok"
+    page = site.get("/dashboard/owner").text
+    assert "missing in Render: TWILIO_ACCOUNT_SID (" in page and "Integration" in page

@@ -134,6 +134,15 @@ def _ask_live() -> bool:
     return not _fake() or askjimmy.live_outbox(jimmy) is not jimmy.out
 
 
+@app.get("/twilio/sms", response_class=HTMLResponse)
+def twilio_sms_test() -> str:
+    """Open this address in a browser to see that Twilio's webhook address reaches Jimmy."""
+    jimmy.db.log("twilio_webhook_test")
+    return ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='font-family:"
+            "system-ui;max-width:520px;margin:40px auto;padding:0 16px'><h2>✓ Jimmy's Twilio webhook is up</h2><p>Twilio "
+            "should POST incoming texts to this same address. Texts that start with “Ask” get an Ask Jimmy answer.</p>")
+
+
 @app.post("/twilio/sms")
 async def twilio_sms(req: Request) -> Response:
     form = dict((await req.form()).items())
