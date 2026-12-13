@@ -95,9 +95,9 @@ def main_page(j: "Jimmy", u: "User", flash: str = "", q: str = "", everyone: boo
         f"<button type=submit class=sec>Ask now</button></form>"
         f"<a class=sb href='/dashboard/ask/new?t={t['key']}'>Schedule it</a></div>"
         f"<p class=meta style='flex:0'>Suggested: {escape(A.when_text(t))}</p></div>" for t in A.TEMPLATES)
-    mine = A.reports(j, None if (u.owner and everyone) else u.name)
+    mine = A.reports(j, None if (u.owner and everyone) else u.name, kind="")
     if not (u.owner and everyone):
-        mine += [r for r in A.reports(j) if u.name in r["recipients"] and r["person"] != u.name]
+        mine += [r for r in A.reports(j, kind="") if u.name in r["recipients"] and r["person"] != u.name]
     rrows = "".join(
         f"<tr><td><a href='/dashboard/ask/report/{r['id']}'><b>{escape(r['title'])}</b></a>"
         + (f"<br><small>by {escape(r['person'])}</small>" if r["person"] != u.name else "")

@@ -75,6 +75,9 @@ ask_reports = Table(
     Column("active", Boolean),
     Column("next_run", DateTime(timezone=True), index=True),
     Column("last_run", DateTime(timezone=True)),
+    Column("kind", String(16)),  # "" = Ask Jimmy report, "builder" = Report builder (PDF/CSV to its owner only)
+    Column("fmt", String(8)),  # builder: pdf or csv
+    Column("run_on", String(10)),  # builder, cadence "once": YYYY-MM-DD (Eastern)
 )
 
 ask_runs = Table(
@@ -91,6 +94,7 @@ ask_runs = Table(
     Column("input_tokens", Integer),
     Column("output_tokens", Integer),
     Column("queries", Text),  # JSON list of {sql, rows, error}
+    Column("table_json", Text),  # Report builder: {"title", "columns", "rows"} for the CSV/PDF
     Column("done_ts", DateTime(timezone=True)),
 )
 
@@ -316,7 +320,7 @@ def _cell(v: Any) -> Any:
     return s if len(s) <= 300 else s[:300] + "…"
 
 
-def run_sql(j: "Jimmy", sql: str, owner: bool) -> dict:
+def run_sql(j: "Jimmy", sql: str, owner: bool, limit: int = MAX_ROWS) -> dict:
     eng = j.db.engine
     why = check_sql(sql, owner, eng.dialect.name)
     if why:
@@ -330,15 +334,15 @@ def run_sql(j: "Jimmy", sql: str, owner: bool) -> dict:
                 c.exec_driver_sql("PRAGMA query_only = ON")
             res = c.exec_driver_sql(sql, execution_options={"no_parameters": True})
             cols = list(res.keys())
-            rows = res.fetchmany(MAX_ROWS + 1)
+            rows = res.fetchmany(limit + 1)
         except Exception as e:  # noqa: BLE001
             return {"error": str(getattr(e, "orig", e))[:400]}
         finally:
             c.rollback()
             if eng.dialect.name == "sqlite":
                 c.exec_driver_sql("PRAGMA query_only = OFF")
-    return {"columns": cols, "rows": [[_cell(v) for v in r] for r in rows[:MAX_ROWS]],
-            "row_count": min(len(rows), MAX_ROWS), "truncated": len(rows) > MAX_ROWS}
+    return {"columns": cols, "rows": [[_cell(v) for v in r] for r in rows[:limit]],
+            "row_count": min(len(rows), limit), "truncated": len(rows) > limit}
 
 
 def vendor_scorecard(j: "Jimmy", snap: "Snapshot", days: int = 30) -> dict:
@@ -382,6 +386,12 @@ def _at(s: str) -> time:
 
 def next_run(j: "Jimmy", rep: dict, after: datetime) -> datetime:
     t = _at(rep.get("at"))
+    if rep.get("cadence") == "once":  # Report builder, one time: that day and time (runs at the next tick if past)
+        try:
+            d = date.fromisoformat(str(rep.get("run_on") or "")[:10])
+        except ValueError:
+            d = local(j.cfg, after).date()
+        return datetime.combine(d, t, j.cfg.tz).astimezone(timezone.utc)
     d0 = local(j.cfg, after).date()
     for i in range(0, 70):
         d = d0 + timedelta(days=i)
@@ -402,6 +412,12 @@ def when_text(rep: dict) -> str:
     t = _at(rep.get("at"))
     hm = datetime.combine(date(2026, 1, 5), t).strftime("%-I:%M %p").replace(":00 ", " ")
     cad = rep.get("cadence")
+    if cad == "once":
+        try:
+            d = date.fromisoformat(str(rep.get("run_on") or "")[:10])
+            return f"once, {d.strftime('%a %-m/%-d')} at {hm}"
+        except ValueError:
+            return f"once at {hm}"
     if cad == "weekly":
         return f"{DAYS[int(rep.get('weekday') or 0)]}s at {hm}"
     if cad == "monthly":
@@ -412,8 +428,13 @@ def when_text(rep: dict) -> str:
     return f"every day at {hm}"
 
 
-def reports(j: "Jimmy", person: str | None = None, active_only: bool = False) -> list[dict]:
+def reports(j: "Jimmy", person: str | None = None, active_only: bool = False, kind: str | None = None) -> list[dict]:
+    """kind None = every report, "" = Ask Jimmy reports, "builder" = Report builder reports."""
     q = select(ask_reports).order_by(ask_reports.c.id)
+    if kind == "builder":
+        q = q.where(ask_reports.c.kind == "builder")
+    elif kind is not None:
+        q = q.where((ask_reports.c.kind.is_(None)) | (ask_reports.c.kind != "builder"))
     if person:
         q = q.where(ask_reports.c.person == person)
     if active_only:
@@ -437,8 +458,10 @@ def report(j: "Jimmy", rid: int) -> dict | None:
 
 def save_report(j: "Jimmy", snap: "Snapshot", who: "Person", vals: dict, rid: int | None = None) -> tuple[int, str]:
     """Create or change a scheduled report. vals: title, prompt, cadence, weekday, monthday, at, email, text, recipients."""
-    cad = vals.get("cadence") if vals.get("cadence") in dict(CADENCES) else "weekly"
-    names = [who.name] + [n for n in vals.get("recipients", []) if n != who.name]
+    builder = vals.get("kind") == "builder"
+    cads = dict(CADENCES) | ({"once": "One time"} if builder else {})
+    cad = vals.get("cadence") if vals.get("cadence") in cads else "weekly"
+    names = [who.name] + ([] if builder else [n for n in vals.get("recipients", []) if n != who.name])
     ok_names = []
     for n in names:
         p = snap.person(n)
@@ -450,7 +473,13 @@ def save_report(j: "Jimmy", snap: "Snapshot", who: "Person", vals: dict, rid: in
         "weekday": int(vals.get("weekday") or 0) % 7, "monthday": min(max(int(vals.get("monthday") or 1), 1), 28),
         "at": _at(vals.get("at")).strftime("%H:%M"), "email": bool(vals.get("email")), "text": bool(vals.get("text")),
         "recipients": json.dumps(ok_names or [who.name]), "active": True,
+        "kind": "builder" if builder else "", "fmt": (vals.get("fmt") if vals.get("fmt") in ("pdf", "csv") else "pdf")
+        if builder else "", "run_on": str(vals.get("run_on") or "")[:10] if cad == "once" else "",
     }
+    if builder:  # the Report builder emails a file to the person who built it, nobody else
+        rec["email"], rec["text"], rec["recipients"] = True, False, json.dumps([who.name])
+        if cad == "once" and not rec["run_on"]:
+            rec["run_on"] = local(j.cfg, j.now()).date().isoformat()
     if not rec["prompt"]:
         raise ValueError("Type what the report should cover.")
     if not (rec["email"] or rec["text"]):
@@ -462,11 +491,16 @@ def save_report(j: "Jimmy", snap: "Snapshot", who: "Person", vals: dict, rid: in
             c.execute(update(ask_reports).where(ask_reports.c.id == rid).values(**rec))
         else:
             rid = c.execute(insert(ask_reports).values(ts=now, person=who.name, **rec)).inserted_primary_key[0]
-    how = " and ".join(x for x, on in (("email", rec["email"]), ("text link", rec["text"])) if on)
-    j.db.log("askjimmy_report_saved" if not vals.get("_changed") else "askjimmy_report_changed", person=who.name,
+    how = (f"email ({rec['fmt'].upper()})" if builder else
+           " and ".join(x for x, on in (("email", rec["email"]), ("text link", rec["text"])) if on))
+    j.db.log(("askjimmy_report_saved" if not vals.get("_changed") else "askjimmy_report_changed")
+             if not builder else ("askjimmy_builder_saved" if not vals.get("_changed") else "askjimmy_builder_changed"),
+             person=who.name,
              actor=who.name, report_id=rid, title=rec["title"], when=when_text(rec), deliver=how,
              recipients=json.loads(rec["recipients"]), prompt=rec["prompt"][:400])
     nxt = local(j.cfg, rec["next_run"]).strftime("%a %-m/%-d %-I:%M %p")
+    if cad == "once":
+        return rid, f"Saved “{rec['title']}”: {when_text(rec)} by {how}."
     return rid, f"Saved “{rec['title']}”: {when_text(rec)} by {how}. Next run {nxt}."
 
 
@@ -484,7 +518,21 @@ def set_active(j: "Jimmy", rid: int, who: "Person", on: bool) -> str:
     return f"“{rep['title']}” {'is back on' if on else 'is stopped'}."
 
 
+def delete_report(j: "Jimmy", rid: int, who: "Person") -> str:
+    """Delete a report (its past runs stay in the History log and the runs table)."""
+    rep = report(j, rid)
+    if rep is None:
+        return "That report is already gone."
+    with j.db.engine.begin() as c:
+        c.execute(ask_reports.delete().where(ask_reports.c.id == rid))
+    j.db.log("askjimmy_report_deleted", person=rep["person"], actor=who.name, report_id=rid, title=rep["title"],
+             kind=rep.get("kind") or "")
+    return f"Deleted “{rep['title']}”."
+
+
 def can_see_report(j: "Jimmy", rep: dict, who: "Person") -> bool:
+    if rep.get("kind") == "builder":  # Report builder reports are the builder's own
+        return who.name == rep["person"]
     return (who.role or "").lower() == "owner" or who.name == rep["person"] or who.name in rep["recipients"]
 
 
@@ -559,7 +607,15 @@ def _schema_text(j: "Jimmy", owner: bool) -> str:
     return f"Database: {dialect}. Tables you can read:\n" + "\n".join(out)
 
 
-def _tools(owner: bool, scheduling: bool) -> list[dict]:
+TABLE_ROWS = 5000  # Report builder: rows in the CSV / PDF table
+
+BUILDER_NOTE = """This is a Report builder report. {who} gets it by email as a {fmt} file, {when}. Write the report as
+usual (first line = the headline, then short sections). Before you finish, call report_table once with the SELECT
+whose rows are the report's main table: one row per car, vendor, step or week, with readable column names
+(AS "Stock", AS "Days in stock"...), sorted the way a person would read it. That table becomes the {fmt}{csv_note}."""
+
+
+def _tools(owner: bool, scheduling: bool, table: bool = False) -> list[dict]:
     def tool(name: str, desc: str, props: dict, req: list[str]) -> dict:
         return {"name": name, "description": desc, "strict": True,
                 "input_schema": {"type": "object", "properties": props, "required": req, "additionalProperties": False}}
@@ -574,6 +630,11 @@ def _tools(owner: bool, scheduling: bool) -> list[dict]:
         out.append(tool("weekly_numbers", "Week-by-week owner numbers (bought, sold, days to sale, approvals, steps "
                                           "done on time, missed sales) for the last N full weeks, plus second-quote "
                                           "compliance and goals.", {"weeks": {"type": "integer"}}, ["weeks"]))
+    if table:
+        out.append(tool("report_table", f"Set the report's main table (the CSV, and the table in the PDF): one read-only "
+                                        f"SELECT, up to {TABLE_ROWS} rows. Returns the first rows so you can check it.",
+                        {"sql": {"type": "string", "description": "One SELECT with readable column names"},
+                         "title": {"type": "string", "description": "A short name for the table"}}, ["sql", "title"]))
     if scheduling:
         out += [
             tool("schedule_report", "Save a recurring report for the person asking. Times are Eastern.",
@@ -627,7 +688,8 @@ def _finish(j: "Jimmy", run_id: int, **vals: Any) -> None:
         c.execute(update(ask_runs).where(ask_runs.c.id == run_id).values(done_ts=j.now(), **vals))
 
 
-def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id: int | None = None) -> Answer:
+def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id: int | None = None,
+        fmt: str = "", when: str = "") -> Answer:
     """Answer one question (or run one scheduled report) as this person."""
     from . import mirror
     prompt = (prompt or "").strip()[:4000]
@@ -659,6 +721,10 @@ def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id:
     system = [{"type": "text", "text": SYSTEM + "\n" + _schema_text(j, owner), "cache_control": {"type": "ephemeral"}}]
     if scheduling:
         intro = SCHEDULE_NOTE.format(channel=channel) + "\n\n" + intro
+    if fmt:
+        intro = BUILDER_NOTE.format(who=who.name, fmt=fmt.upper(), when=when or "one time",
+                                    csv_note=" (the CSV is only this table)" if fmt == "csv" else "") + "\n\n" + intro
+    table: dict = {}
     messages: list[dict] = [{"role": "user", "content": intro}]
     queries: list[dict] = []
     cost = 0.0
@@ -673,7 +739,7 @@ def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id:
                 break
             resp = cl.beta.messages.create(
                 model=j.cfg.anthropic_model, max_tokens=16000, system=system, messages=messages,
-                tools=_tools(owner, scheduling), output_config={"effort": "medium"},
+                tools=_tools(owner, scheduling, bool(fmt)), output_config={"effort": "medium"},
                 betas=["server-side-fallback-2026-07-01"], fallbacks="default")
             c, i, o = _add_cost(j, resp.usage)
             cost, tin, tout = cost + c, tin + i, tout + o
@@ -687,7 +753,7 @@ def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id:
             messages.append({"role": "assistant", "content": resp.content})
             results = []
             for b in uses:
-                out = _run_tool(j, snap, who, owner, b.name, b.input or {}, queries)
+                out = _run_tool(j, snap, who, owner, b.name, b.input or {}, queries, table)
                 results.append({"type": "tool_result", "tool_use_id": b.id,
                                 "content": json.dumps(out, default=str)[:60000], "is_error": "error" in out})
             messages.append({"role": "user", "content": results})
@@ -697,8 +763,13 @@ def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id:
         j.db.log("askjimmy_error", person=who.name, run_id=run_id, error=repr(e)[:500])
         text, status = "Ask Jimmy hit an error answering that. Try again in a minute.", "error"
     text = text or "No answer came back. Try asking another way."
+    if fmt and status == "done" and not table:  # no report_table call: use the last lookup that worked
+        last = next((q["sql"] for q in reversed(queries) if q.get("sql") and not q.get("error")), "")
+        out = run_sql(j, last, owner, TABLE_ROWS) if last else {}
+        if "columns" in out:
+            table.update(title="Data", columns=out["columns"], rows=out["rows"], truncated=out["truncated"])
     _finish(j, run_id, answer=text, status=status, cost=round(cost, 5), input_tokens=tin, output_tokens=tout,
-            queries=json.dumps(queries, default=str))
+            queries=json.dumps(queries, default=str), table_json=json.dumps(table, default=str) if table else None)
     j.db.log("askjimmy_answer", person=who.name, actor="jimmy", channel=channel, run_id=run_id, report_id=report_id,
              status=status, cost=round(cost, 4), input_tokens=tin, output_tokens=tout,
              sql=[q.get("sql", q.get("tool", ""))[:500] for q in queries][:20], summary=summary(text)[:300])
@@ -706,8 +777,19 @@ def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id:
 
 
 def _run_tool(j: "Jimmy", snap: "Snapshot", who: "Person", owner: bool, name: str, args: dict,
-              queries: list[dict]) -> dict:
+              queries: list[dict], table: dict | None = None) -> dict:
     try:
+        if name == "report_table" and table is not None:
+            sql = str(args.get("sql", ""))
+            out = run_sql(j, sql, owner, TABLE_ROWS)
+            queries.append({"sql": sql, "rows": out.get("row_count"), "error": out.get("error"), "table": True})
+            if "error" in out:
+                return out
+            table.clear()
+            table.update(title=str(args.get("title") or "Data")[:80], columns=out["columns"], rows=out["rows"],
+                         truncated=out["truncated"])
+            return {"columns": out["columns"], "first_rows": out["rows"][:15], "row_count": out["row_count"],
+                    "truncated": out["truncated"], "saved": True}
         if name == "run_sql":
             sql = str(args.get("sql", ""))
             out = run_sql(j, sql, owner)
@@ -962,16 +1044,21 @@ def tick(j: "Jimmy") -> int:
         if j.db.already_sent(key):
             continue
         j.db.mark_sent(key)
+        once = rep.get("cadence") == "once"
         with j.db.engine.begin() as c:
             c.execute(update(ask_reports).where(ask_reports.c.id == rep["id"]).values(
-                last_run=now, next_run=next_run(j, rep, now)))
+                last_run=now, next_run=None if once else next_run(j, rep, now), **({"active": False} if once else {})))
         owner_p = snap.person(rep["person"])
         if owner_p is None or not has_permission(j, owner_p):
             j.db.log("askjimmy_report_skipped", person=rep["person"], report_id=rep["id"], title=rep["title"],
                      reason="owner no longer has Prompt Permission")
             continue
-        ans = ask(j, owner_p, rep["prompt"], "schedule", rep["id"])
-        send_report(j, snap, rep, ans)
+        if rep.get("kind") == "builder":
+            from . import reportbuilder
+            reportbuilder.run_and_send(j, snap, owner_p, rep)
+        else:
+            ans = ask(j, owner_p, rep["prompt"], "schedule", rep["id"])
+            send_report(j, snap, rep, ans)
         n += 1
     return n
 
