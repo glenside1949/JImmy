@@ -911,8 +911,10 @@ def read_only_asker(j: "Jimmy", from_addr: str) -> "Person | None":
         p = j.k.snapshot().person_by_contact(from_addr)
     except Exception:  # noqa: BLE001
         p = None
-    asker = p if (p is not None and p.kind == "team") else bootstrap_owner(j, from_addr)
-    return asker if asker is not None and has_permission(j, asker) else None
+    for asker in ((p if (p is not None and p.kind == "team") else None), bootstrap_owner(j, from_addr)):
+        if asker is not None and has_permission(j, asker):  # a phone in JIMMY_OWNER_PHONES always counts
+            return asker
+    return None
 
 
 def handle_message(j: "Jimmy", p: "Person", channel: str, from_addr: str, body: str) -> list[str] | None:
@@ -1261,8 +1263,7 @@ def texting_check(j: "Jimmy", here: str) -> dict:
         if not arrived(e):
             continue
         if e["kind"] == "inbound_ignored":
-            after = ["ignored: Jimmy is read-only and this phone isn't a team member with Prompt Permission "
-                     "(add it on the People page or in JIMMY_OWNER_PHONES)"]
+            after = ["ignored: " + (d.get("reason") or "read-only mode")]
         elif e["kind"] == "twilio_bad_signature":
             after = ["rejected: Twilio's signature didn't match (check TWILIO_AUTH_TOKEN in Render is this account's)"]
         else:
