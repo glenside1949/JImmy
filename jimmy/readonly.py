@@ -77,14 +77,15 @@ class ReadOnlyStore:
         self.blocked = 0
 
     def snapshot(self) -> Snapshot:
+        from . import teamedits  # phones, emails and roles set on Settings > People win over the Team tab
         try:
-            return self.inner.snapshot()
+            return teamedits.apply(self.db, self.inner.snapshot())
         except Exception as e:  # noqa: BLE001
             if self.cars_only is None or not self.cfg.read_only:
                 raise
             # The Jimmy Lists sheet isn't ready: show the Kintone cars anyway.
             self.db.log("sheet_skipped", reason=f"{e.__class__.__name__}: {e}"[:300])
-            return self.cars_only.snapshot()
+            return teamedits.apply(self.db, self.cars_only.snapshot())
 
     def _blocked(self, name: str) -> Any:
         def drop(*args: Any, **kw: Any) -> Any:

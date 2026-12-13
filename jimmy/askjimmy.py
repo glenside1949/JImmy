@@ -1229,6 +1229,10 @@ def texting_check(j: "Jimmy", here: str) -> dict:
     from .util import norm_phone
     cfg = j.cfg
     owners = [(name, norm_phone(num) or f"{num} (not a phone number)") for num, name in cfg.owner_phones.items()]
+    from . import teamedits  # owners whose mobile was set on Settings > People
+    for e in teamedits.all_edits(j.db):
+        if (e.get("role") or "").lower() == "owner" and e.get("mobile") and e.get("active", True):
+            owners.append((f"{e.get('name')} (People page)", e["mobile"]))
     for label, num in (("alert phone", cfg.alert_phone), ("test phone", cfg.test_phone)):
         if norm_phone(num):
             owners.append((f"{cfg.escalation_backup or 'Marc'} ({label})", norm_phone(num)))

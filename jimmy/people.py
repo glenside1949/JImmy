@@ -130,24 +130,43 @@ CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:
        "label.cb{display:inline-block;width:48%;font-size:14px;margin:3px 0}input[type=text],textarea{width:100%;font-family:inherit;"
        "font-size:15px;padding:7px;box-sizing:border-box;margin:4px 0}button{font-size:15px;padding:8px 14px;"
        "border-radius:8px;border:1px solid #14365d;background:#14365d;color:#fff}.flash{background:#e8f5e9;"
-       "padding:10px;border-radius:8px}details summary{color:#14365d;font-weight:600;cursor:pointer;margin-top:6px}")
+       "padding:10px;border-radius:8px}.flash.bad{background:#fdecea;color:#8a1c12}.ct{font-size:14px;margin-top:6px}"
+       ".ct .src{font-size:12px;color:#777}.cg{display:flex;flex-wrap:wrap;gap:8px}.cg label{flex:1 1 180px;font-size:13px;"
+       "color:#555}.cg input,.cg select{width:100%;font-size:15px;padding:7px;box-sizing:border-box;margin:3px 0;"
+       "font-family:inherit}.p.off{opacity:.75}.addp summary{margin-top:0}"
+       "details summary{color:#14365d;font-weight:600;cursor:pointer;margin-top:6px}")
 
 
-def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, flash: str = "") -> str:
-    """The People page. editor = a manager or owner (can edit) or None (view only, the board link)."""
-    from . import askjimmy, todo
+def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, flash: str = "",
+           owner: bool = False, bad: bool = False) -> str:
+    """The People page. editor = a manager or owner (can edit) or None (view only, the board link).
+    owner=True (dashboard Owners): add people and edit their phone, email and role (jimmy/teamedits.py)."""
+    from . import askjimmy, teamedits, todo
     out = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
            f"<title>Jimmy: people and roles</title><style>{CSS}</style></head><body><header>{AVATAR}"
            f"<h1>People and roles</h1><div>Glenside Auto Sales · <a style='color:#fff' href='{escape(base)}"
            f"{'/board' if editor else ''}'>back to the recon board</a></div></header><main>"]
     if flash:
-        out.append(f"<p class=flash>{escape(flash)}</p>")
+        out.append(f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>")
+    if owner and editor:
+        out.append("<details class='p addp'>"
+                   f"<summary>+ Add a person</summary><form method=post action='{escape(base)}/people'>"
+                   "<input type=hidden name=action value=add_person><input type=hidden name=active value=1>"
+                   "<div class=cg><label>Name<input type=text name=who required placeholder='First and last name'></label>"
+                   + _contact_fields("", "", "Staff") + "</div><button>Add</button> <span class=sm>Jimmy texts them from "
+                   "(717) 899-9707 once Go live is on. An Owner's phone works for Ask Jimmy by text right away.</span>"
+                   "</form></details>")
     out.append(f"<div class=goal>{escape(GOAL)}</div><p class=sm>On top of that, each person watches for the things "
                f"checked below. Jimmy moves those items up on that person's list and says so (\"Your focus: ...\"). "
                + ("Edit anyone's role below; every change is logged with your name." if editor else
                   "Managers and owners edit these from the board link on their own list.") + "</p>")
     for p in snap.team:
-        if p.contact_status == "Inactive":
+        off = p.contact_status == "Inactive"
+        if off and not (owner and editor and teamedits.get(j.db, p.name)):
+            continue
+        if off:  # turned off on the dashboard: only the switch to turn them back on
+            out.append(f"<div class='p off'><div class=n>{escape(p.name)} <span class=sm>· turned off on the dashboard"
+                       f"</span></div>{_contact_form(j, base, p)}</div>")
             continue
         pr = profile(j, p)
         n, nu = len(todo.tasks_for(j, snap, p)), 0
@@ -159,7 +178,8 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                    + "".join(f"<span>{escape(FOCUS[k][0])}</span>" for k in pr["focus"])
                    + "".join(f"<span class=insp>{escape(d)}</span>" for d in duties)
                    + ("<span class=askp>Ask Jimmy</span>" if askjimmy.has_permission(j, p) else "") + "</div>"
-                   + (f"<div class=notes>{escape(pr['notes'])}</div>" if pr["notes"] else ""))
+                   + (f"<div class=notes>{escape(pr['notes'])}</div>" if pr["notes"] else "")
+                   + (_contact_line(j, p) if editor else ""))
         if editor and (editor.role or "").strip().lower() == "owner":  # only owners grant Prompt Permission
             on = askjimmy.has_permission(j, p)
             out.append(f"<form method=post action='{escape(base)}/people' class=pp><input type=hidden name=who "
@@ -167,8 +187,11 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                        f"<input type=hidden name=on value='{0 if on else 1}'><b>Prompt Permission</b> "
                        f"<span class=sm>(Ask Jimmy on the dashboard, by text and email · {escape(askjimmy.source(j, p))})</span> "
                        f"<button class='{'on' if on else 'off'}'>{'On: turn off' if on else 'Off: turn on'}</button></form>")
+        if owner and editor:
+            out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s phone, email and role</summary>"
+                       f"{_contact_form(j, base, p)}</details>")
         if editor:
-            out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s role</summary>"
+            out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s focus</summary>"
                        f"<form method=post action='{escape(base)}/people'><input type=hidden name=who "
                        f"value='{escape(p.name)}'><input type=text name=title value='{escape(pr['title'])}' "
                        f"placeholder='Job title'><div>"
@@ -184,10 +207,46 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                        + f"</div><textarea name=notes rows=2 placeholder='What else they look out for'>"
                          f"{escape(pr['notes'])}</textarea><button>Save</button></form></details>")
         out.append("</div>")
-    hist = [e for e in j.db.events("profile_edit")][-8:]
+    hist = sorted(list(j.db.events("profile_edit")) + list(j.db.events("team_contact_edit")),
+                  key=lambda e: str(e["ts"]))[-8:]
     if hist:
         out.append("<h3>Recent changes</h3><ul class=sm>" + "".join(
-            f"<li>{escape(str(e['ts'])[:16])}: {escape(e['actor'])} changed {escape(e['person'] or '')}</li>"
+            f"<li>{escape(str(e['ts'])[:16])}: {escape(e['actor'])} "
+            f"{'added' if (e.get('data') or {}).get('added') else 'changed'} {escape(e['person'] or '')}"
+            f"{"'s phone, email or role" if e['kind'] == 'team_contact_edit' and not (e.get('data') or {}).get('added') else ''}</li>"
             for e in reversed(hist)) + "</ul>")
     out.append(f"</main>{FOOTER}{SPEECH_JS}</body></html>")
     return "".join(out)
+
+
+def _contact_line(j: "Jimmy", p: "Person") -> str:
+    from . import teamedits
+    mob = teamedits.pretty(p.mobile) if p.mobile else "no mobile yet"
+    src = teamedits.source(j.db, p, "mobile")
+    return (f"<div class=ct>📱 {escape(mob)}{' · ✉ ' + escape(p.email) if p.email else ''} "
+            f"<span class=src>({escape(src)})</span></div>")
+
+
+def _contact_fields(mobile: str, email: str, role: str) -> str:
+    from . import teamedits
+    opts = "".join(f"<option{' selected' if r.lower() == (role or '').lower() else ''}>{escape(r)}</option>"
+                   for r in teamedits.ROLES)
+    return (f"<label>Mobile<input type=tel name=mobile inputmode=tel value='{escape(mobile)}' "
+            f"placeholder='215-784-7052'></label><label>Email<input type=email name=email value='{escape(email)}' "
+            f"placeholder='name@glensideauto.com'></label><label>Role<select name=role>{opts}</select></label>")
+
+
+def _contact_form(j: "Jimmy", base: str, p: "Person") -> str:
+    from . import teamedits
+    e = teamedits.get(j.db, p.name)
+    on = p.contact_status != "Inactive"
+    reset = (f"<form method=post action='{escape(base)}/people' style='display:inline'><input type=hidden name=who "
+             f"value='{escape(p.name)}'><input type=hidden name=action value=contact_reset><button class=off>"
+             f"{'Remove' if e.get('added') else 'Use the Team tab again'}</button></form>") if e else ""
+    return (f"<form method=post action='{escape(base)}/people' class=ctf><input type=hidden name=who value='{escape(p.name)}'>"
+            f"<input type=hidden name=action value=contact><div class=cg>"
+            + _contact_fields(teamedits.pretty(p.mobile) if p.mobile else "", p.email or "", p.role or "Staff")
+            + f"</div><label class=cb><input type=checkbox name=active value=1{' checked' if on else ''}> Active "
+              f"(off = Jimmy stops texting them and they drop off lists)</label><div><button>Save</button> "
+            + "</div></form>" + (f"<div style='margin-top:4px'>{reset}</div>" if reset else "")
+            + "<div class=sm>Saved in Jimmy and used instead of the Team tab. Every change is logged with your name.</div>")
