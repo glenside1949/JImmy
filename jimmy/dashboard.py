@@ -46,7 +46,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from .models import Person, Snapshot
-from .util import AVATAR, AVATAR_PATH, FOOTER, fmt_date, local
+from .util import AVATAR, AVATAR_PATH, FOOTER, fmt_date, fmt_time, local
 
 from fastapi import FastAPI, Request
 
@@ -1246,9 +1246,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             got = {lbl: sum(1 for c in fresh.cars if getattr(c, k) not in (None, "")) for k, lbl in
                    (("mmr", "MMR at purchase"), ("purchase_price", "Purchase price"))}
             nf = len(field_list(j, fresh))
-            msg = (f"Applied {local(j.cfg, j.now()):%-I:%M %p}. Found {nf} fields. Read {n} cars: "
+            msg = (f"Applied {fmt_time(j.cfg, j.now(), '%-I:%M %p')}. Found {nf} fields. Read {n} cars: "
                    + ", ".join(f"{v} have {k}" for k, v in got.items()) + "."
-                   if nf else f"Tried {local(j.cfg, j.now()):%-I:%M %p}: Kintone still gave Jimmy no fields. See what Jimmy saw below.")
+                   if nf else f"Tried {fmt_time(j.cfg, j.now(), '%-I:%M %p')}: Kintone still gave Jimmy no fields. See what Jimmy saw below.")
             j.db.put("setting:fields_last", _json.dumps({"msg": msg, "at": j.now().isoformat()}))
             return go("/dashboard/owner#fields", "")
         if form.get("action") == "hide_fields":

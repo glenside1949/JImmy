@@ -20,7 +20,7 @@ import json
 from html import escape
 from typing import TYPE_CHECKING, Any, Callable
 
-from .util import AVATAR, FOOTER, SPEECH_JS
+from .util import AVATAR, FOOTER, SPEECH_JS, fmt_time
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -211,7 +211,7 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                   key=lambda e: str(e["ts"]))[-8:]
     if hist:
         out.append("<h3>Recent changes</h3><ul class=sm>" + "".join(
-            f"<li>{escape(str(e['ts'])[:16])}: {escape(e['actor'])} "
+            f"<li>{escape(fmt_time(j.cfg, e['ts']))}: {escape(e['actor'])} "
             f"{'added' if (e.get('data') or {}).get('added') else 'changed'} {escape(e['person'] or '')}"
             f"{"'s phone, email or role" if e['kind'] == 'team_contact_edit' and not (e.get('data') or {}).get('added') else ''}</li>"
             for e in reversed(hist)) + "</ul>")

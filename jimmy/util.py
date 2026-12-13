@@ -28,6 +28,11 @@ def local(cfg: Config, ts: datetime) -> datetime:
     return ts.astimezone(cfg.tz)
 
 
+def fmt_time(cfg: Config, ts: datetime | None, fmt: str = "%a %-m/%-d %-I:%M %p") -> str:
+    """Any time shown to a person, in Glenside's time zone (Eastern). Jimmy stores UTC."""
+    return local(cfg, ts).strftime(fmt) if ts else ""
+
+
 def in_business_hours(cfg: Config, ts: datetime) -> bool:
     lt = local(cfg, ts)
     return lt.weekday() in cfg.work_days and cfg.hours_start <= lt.hour < cfg.hours_end(lt.weekday())
