@@ -28,7 +28,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from . import assign, carpage
+from . import assign, carpage, shell
 from .models import AT_VENDOR, DONE, IN_STOCK, SOLD, Car, Person, Snapshot
 from .todo import CSS as TODO_CSS
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
@@ -425,7 +425,9 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                  "a color, make, model or body (truck, SUV), where it was bought, when, a vendor or a location. "
                  "For example “blue Chevy truck from JL Freed last Tuesday”.</p>")
     elif not cars and not guesses:
-        h.append(f"<p class=empty>No car matches “{escape(q)}”, and Jimmy couldn't guess one.</p>")
+        h.append(shell.empty("search", f"No car matches “{q}”",
+                             "Jimmy couldn't guess one. Try fewer words, the last 6 of the VIN, or the stock "
+                             "number. Sold cars drop off after they leave the inventory."))
     elif not cars:
         h.append(f"<p class=note>No exact match for “{escape(q)}”. Jimmy's best guesses from the inventory:</p>")
         h += [result_card(j, c, me, manager, why or "close match") for c, why in guesses]
@@ -438,7 +440,7 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                  + ("" if not manager or me else ". To edit, open the board from your own Jimmy list.")
                  + "</p>")
         h += [result_card(j, c, me, manager) for c in cars]
-    h.append(f"</main>{FOOTER}{SPEECH_JS}</body></html>")
+    h.append(f"</main>{FOOTER}{SPEECH_JS}{shell.staff_extras()}</body></html>")
     return "".join(h)
 
 

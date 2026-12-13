@@ -16,7 +16,7 @@ import json
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from . import carmap
+from . import carmap, shell
 from .models import DONE, Car, Snapshot
 from .todo import CSS as TODO_CSS
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date, local
@@ -481,7 +481,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     else:
         h.append("Nothing matches." if not pq.empty else "Nothing yet.")
     from .inspections import JS as INSPECT_JS
-    h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}</body></html>")
+    h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{shell.staff_extras()}</body></html>")
     return "".join(h)
 
 

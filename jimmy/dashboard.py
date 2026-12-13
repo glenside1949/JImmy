@@ -46,7 +46,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from .models import Person, Snapshot
-from .util import AVATAR, FOOTER, fmt_date, local
+from .util import AVATAR, AVATAR_PATH, FOOTER, fmt_date, local
 
 from fastapi import FastAPI, Request
 
@@ -262,28 +262,65 @@ def sign_out(j: "Jimmy", u: User, everywhere: bool = False) -> None:
 
 # ---- turning a private-link page into a dashboard page ---------------------------------
 CSS = """
-.dnav{position:sticky;top:0;z-index:2000;background:#111;border-bottom:3px solid #c62828;
- font-family:-apple-system,system-ui,sans-serif}
-.dnav .top{display:flex;align-items:stretch;padding:0 12px}
-.dnav a{color:#e6e6e6;text-decoration:none;font-weight:600;white-space:nowrap}
-.dnav .grp{position:relative}
-.dnav .grp>a{display:block;padding:12px 14px 10px;font-size:15px;border-bottom:3px solid transparent;margin-bottom:-3px}
-.dnav .grp>a:hover,.dnav .grp:focus-within>a{color:#fff;background:#222}
-.dnav .grp.on>a{color:#fff;background:#c62828;border-bottom-color:#fff}
-.dnav .grp>a .car{font-size:10px;opacity:.7;margin-left:5px}
-.dnav .dd{display:none;position:absolute;left:0;top:100%;min-width:190px;background:#1b1b1b;border:1px solid #333;
- border-radius:0 0 10px 10px;padding:6px 0;box-shadow:0 8px 20px rgba(0,0,0,.35);z-index:2001}
-.dnav .grp:hover .dd,.dnav .grp:focus-within .dd{display:block}
-.dnav .dd a{display:block;padding:9px 16px;font-size:14px}.dnav .dd a:hover{background:#2a2a2a;color:#fff}
-.dnav .dd a.on{color:#fff;background:#3a1414}
-.dnav .sub{display:flex;flex-wrap:wrap;gap:4px;padding:6px 24px 8px;background:#1b1b1b;border-top:1px solid #2a2a2a}
-.dnav .sub a{padding:5px 12px;border-radius:14px;font-size:13.5px;color:#ccc}
-.dnav .sub a:hover{background:#2a2a2a;color:#fff}.dnav .sub a.on{background:#fff;color:#111}
-.dnav a.own{color:#ffcdd2}.dnav .sub a.own.on{color:#b71c1c}
-.dnav .ra{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
-.dnav .who{color:#bbb;font-size:13px;padding:0 8px 0 12px}
-.dnav form{display:inline;margin:0}.dnav button{background:none;border:1px solid #555;color:#ddd;
- border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+/* Menu (Marc, Dec 13: mobile-first, "like my other build"): computers get a sidebar with icons and a
+   red marker on the open page; phones get a bottom tab bar with the same 5 sections. */
+.dnav{position:fixed;left:0;top:0;bottom:0;width:232px;z-index:2000;background:#1f2226;display:flex;flex-direction:column;
+ font-family:Inter,-apple-system,system-ui,sans-serif;border-right:1px solid #111}
+.dnav a{text-decoration:none}
+.dnav .brand{display:flex;align-items:center;gap:10px;padding:16px 18px 14px;color:#fff;font-weight:800;font-size:18px;
+ letter-spacing:-.01em;border-bottom:1px solid #2c3036}
+.dnav .brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #c62828}
+.dnav .secs{padding:10px 10px;flex:1}
+.dnav .s{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;margin:2px 0;border-radius:10px;
+ color:#c9ccd1;font-weight:600;font-size:15px}
+.dnav .s:hover{background:#2a2e34;color:#fff}
+.dnav .s.on{background:#2f333a;color:#fff}
+.dnav .s.on::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:#c62828}
+.dnav .s.on .ic{color:#ff6b61}
+.dnav .g{position:relative}
+.dnav .pg{margin:2px 0 8px 22px;padding-left:12px;border-left:1px solid #3a3f46}
+.dnav .pg b{display:none}
+/* other sections: their pages pop out beside the sidebar on hover, one move away */
+.dnav .g:not(.on) .pg{display:none;position:absolute;left:100%;top:0;margin:0 0 0 6px;padding:8px;min-width:200px;
+ background:#1f2226;border:1px solid #33373d;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:2001}
+.dnav .g:not(.on):hover .pg,.dnav .g:not(.on):focus-within .pg{display:block}
+.dnav .g:not(.on) .pg b{display:block;color:#8b9098;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding:4px 10px 6px}
+.dnav .g:not(.on) .pg::before{content:"";position:absolute;left:-10px;top:0;bottom:0;width:10px}
+.dnav .pg a{display:flex;align-items:center;min-height:38px;padding:0 10px;border-radius:8px;color:#aeb3ba;font-size:14px;font-weight:500}
+.dnav .pg a:hover{background:#2a2e34;color:#fff}
+.dnav .pg a.on{color:#fff;background:#3a1a1a;font-weight:700;box-shadow:inset 3px 0 0 #c62828}
+.dnav a.own{color:#ffcdd2}
+.dnav .me{border-top:1px solid #2c3036;padding:12px 14px;display:flex;align-items:center;gap:8px}
+.dnav .who{flex:1;color:#e6e6e6;font-size:14px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dnav .who small{display:block;color:#8b9098;font-weight:500;font-size:12px}
+.dnav form{margin:0}.dnav button{display:flex;align-items:center;gap:6px;min-height:40px;background:none;border:1px solid #444a52;
+ color:#ddd;border-radius:10px;padding:0 10px;font-size:13px;cursor:pointer;font-family:inherit}
+.dnav button:hover{background:#2a2e34}
+.dsub{display:none}
+.dtabs{display:none}
+@media screen and (min-width:761px){body{padding-left:232px !important;--side:232px}}
+/* tablets and small laptops: a narrow icon rail; the open section's pages sit in a row under the header */
+@media screen and (min-width:761px) and (max-width:1099px){
+ body{padding-left:84px !important;--side:84px}
+ .dnav{width:84px}.dnav .brand{justify-content:center;padding:14px 0}.dnav .brand span{display:none}
+ .dnav .secs{padding:8px 6px}
+ .dnav .s{flex-direction:column;justify-content:center;gap:3px;padding:8px 2px;font-size:11.5px;text-align:center}
+ .dnav .s.on::before{left:-6px}
+ .dnav .g.on .pg{display:none}
+ .dnav .g:hover .pg,.dnav .g:focus-within .pg{display:block !important;position:absolute;left:100%;top:0;margin:0 0 0 6px;
+  padding:8px;min-width:200px;background:#1f2226;border:1px solid #33373d;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:2001}
+ .dnav .g .pg b{display:block;color:#8b9098;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding:4px 10px 6px}
+ .dnav .me{flex-direction:column;padding:10px 4px}.dnav .who{display:none}.dnav button span{display:none}
+ .dsub{display:flex}
+}
+.dsub{gap:6px;padding:8px 14px;background:#fff;border-bottom:1px solid #e3e6ea;overflow-x:auto;scrollbar-width:none;
+ font-family:Inter,-apple-system,system-ui,sans-serif;-webkit-overflow-scrolling:touch}
+.dsub::-webkit-scrollbar{display:none}
+.dsub a,.dsub button{flex:0 0 auto;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;
+ background:#f1f2f4;color:#33373d;font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap;border:0;
+ font-family:inherit;cursor:pointer}
+.dsub a.on{background:#33373d;color:#fff}.dsub a.own{color:#8e1c1c}.dsub a.own.on{color:#fff}
+.dsub form{margin:0;display:inline-flex}.dsub .out{display:none}
 /* Top bar is gray on every dashboard page, desktop and phone (Marc, Dec 13: was navy blue) */
 @media screen{header{background:#33373d !important}}
 /* Find a car: small box in the gray header that widens when tapped (Marc, Dec 13) */
@@ -298,9 +335,8 @@ header{position:relative}header.has-ds{padding-right:200px !important}
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E")}
 .dsearch input:focus::placeholder{color:#888}
 .dsearch button{display:none}
-.dnav-m{display:none}
 @media print{.dsearch{display:none}}
-@media print{.dnav,.dnav-m{display:none}}
+@media print{.dnav,.dtabs,.dsub,.skel{display:none !important}body{padding:0 !important}}
 /* Polish pass (Marc, Dec 13: "best in class"): one look on every dashboard page.
    Charcoal + the G49 red as the only accent; navy blue is swapped out in adapt(). */
 @media screen{
@@ -342,19 +378,34 @@ header{position:relative}header.has-ds{padding-right:200px !important}
 /* phones (Marc, Dec 12: "not a good mobile view") */
 @media screen and (max-width:760px){
  .dnav{display:none}
- .dnav-m{display:block;position:sticky;top:0;z-index:2000;background:#111;border-bottom:3px solid #c62828;
-  font-family:-apple-system,system-ui,sans-serif}
- .dnav-m summary{list-style:none;display:flex;align-items:center;gap:10px;padding:11px 14px;color:#fff;font-size:16px;
-  font-weight:700;cursor:pointer}.dnav-m summary::-webkit-details-marker{display:none}
- .dnav-m .burger{display:inline-block;border:1px solid #666;border-radius:8px;padding:4px 10px;font-size:15px;color:#eee}
- .dnav-m .cur{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .dnav-m .grid{padding:0 12px 12px;max-height:75vh;overflow:auto}
- .dnav-m .grid h4{margin:8px 2px 5px;color:#999;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
- .dnav-m .grid .row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
- .dnav-m .grid a{display:block;background:#222;color:#eee;text-decoration:none;padding:11px 12px;border-radius:10px;
-  font-size:15px;font-weight:600}.dnav-m .grid a.on{background:#c62828;color:#fff}.dnav-m .grid a.own{color:#ffcdd2}
- .dnav-m .foot{display:flex;align-items:center;justify-content:space-between;padding:0 14px 14px;color:#bbb;font-size:14px}
- .dnav-m .foot button{background:none;border:1px solid #666;color:#eee;border-radius:8px;padding:8px 14px;font-size:14px}
+ body{padding-bottom:calc(64px + env(safe-area-inset-bottom)) !important}
+ .dsub{display:flex;position:sticky;top:0;z-index:1900;padding:4px 10px}
+ .dsub a,.dsub button{min-height:44px}.dsub .out{display:inline-flex}
+ .dtabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:2000;background:#fff;border-top:1px solid #e3e6ea;
+  padding:0 0 env(safe-area-inset-bottom);box-shadow:0 -2px 10px rgba(16,24,40,.06);font-family:Inter,-apple-system,system-ui,sans-serif}
+ .dtabs a{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-height:60px;color:#6b7280;font-size:12px;font-weight:600;text-decoration:none;-webkit-tap-highlight-color:transparent}
+ .dtabs a.on{color:#c62828}
+ .dtabs a.on::before{content:"";position:absolute;top:0;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:#c62828}
+ .dtabs a:active{background:#f5f6f8}
+ .dmore{display:none}
+ .dmore:target{display:block;position:fixed;inset:0;z-index:2100}
+ .dmore .shade{position:absolute;inset:0;background:rgba(17,17,17,.45)}
+ .dmore .sheet{position:absolute;left:0;right:0;bottom:0;max-height:82vh;overflow:auto;background:#fff;border-radius:18px 18px 0 0;
+  padding:6px 14px calc(14px + env(safe-area-inset-bottom));font-family:Inter,-apple-system,system-ui,sans-serif;
+  box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+ .dmore .grab{width:40px;height:5px;border-radius:3px;background:#d5d9e0;margin:4px auto 6px}
+ .dmore .hd{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 4px}
+ .dmore .hd b{font-size:17px}.dmore .x{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:#33373d;font-weight:600;text-decoration:none}
+ .dmore h4{margin:10px 2px 6px;color:#6b7280;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+ .dmore .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .dmore .row a{display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:12px;background:#f3f4f6;color:#1f2328;
+  font-size:15px;font-weight:600;text-decoration:none}
+ .dmore .row a.on{background:#33373d;color:#fff}.dmore .row a.own{color:#8e1c1c}.dmore .row a.own.on{color:#fff}
+ .dmore .ft{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid #eceef1;
+  color:#5b616b;font-size:14px}
+ .dmore .ft button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #c9cdd3;background:#fff;color:#33373d;
+  font-size:15px;font-weight:600;font-family:inherit}
  header.has-ds{padding-right:62px !important}
  .dsearch{right:10px;top:12px;transform:none}
  .dsearch input{width:42px;height:42px;padding:0 0 0 40px;background-position:13px 50%;font-size:16px !important}
@@ -406,39 +457,65 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
     return out
 
 
+SECTION_ICONS = {"Home": "home", "Cars": "car", "Reports": "reports", "Team": "team", "Settings": "settings"}
+# Phone bottom bar, first 4 this person may open (owners: Home first; managers have no Home, so Map moves up).
+PHONE_TABS = ["/home", "", "/my", "/asks", "/map", "/auction"]
+PHONE_TAB_LOOK = {"/home": ("home", "Home"), "": ("car", "Board"), "/my": ("check", "My list"),
+                  "/asks": ("team", "Asks"), "/map": ("pin", "Map"), "/auction": ("list", "Auction")}
+
+
 def nav(u: User, active: str) -> str:
+    """The menu: a sidebar with icons on a computer (red marker on the open page), a bottom tab bar
+    on a phone, and the open section's pages as a row of chips under the header (phones and tablets)."""
+    from . import shell
+
     def link(path: str, label: str, own: bool) -> str:
         on = " on" if path == active else ""
-        return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{escape(label)}</a>"
+        cur = " aria-current=page" if on else ""
+        return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'{cur}>{escape(label)}</a>"
 
     secs = visible(u)
-    here, current = OFF_MENU.get(active, (None, "Jimmy"))
+    here = OFF_MENU.get(active, (None, ""))[0]
     for name, items, _one in secs:
-        for path, label, _own in items:
-            if path == active:
-                current, here = label, name
-    tops, sub, phone = [], "", []
+        if any(path == active for path, _l, _o in items):
+            here = name
+    side, tabs, sub = [], [], ""
+    out_form = ("<form method=post action='/dashboard/logout'><button title='Sign out'>"
+                f"{shell.icon('signout', 18)}<span>Sign out</span></button></form>")
     for name, items, one in secs:
         on = " on" if name == here else ""
-        links = "".join(link(*it) for it in items)
-        if one:  # a one-page section (Home, Settings): the section name is the link
-            path, label, own = items[0]
-            tops.append(f"<div class='grp{on}'><a class='{'own' if own else ''}' href='/dashboard{path}' "
-                        f"title='{escape(label)}'>{escape(name)}</a></div>")
-        else:
-            tops.append(f"<div class='grp{on}'><a href='/dashboard{items[0][0]}' aria-haspopup=true>{escape(name)}"
-                        f"<span class=car>&#9660;</span></a><div class=dd>{links}</div></div>")
-            if on:
-                sub = f"<div class=sub>{links}</div>"
-        phone.append(f"<h4>{escape(name)}</h4><div class=row>{links}</div>")
-    out = (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'><div class=top>{''.join(tops)}"
-           f"<span class=ra><span class=who title='{u.role}'>{escape(u.name)}</span>"
-           f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></div>{sub}</nav>")
-    # phones: one bar with the page name; tap Menu for every page, by section
-    return out + (f"<details class=dnav-m><summary><span class=burger>&#9776; Menu</span>"
-                  f"<span class=cur>{escape(current)}</span></summary><div class=grid>{''.join(phone)}</div>"
-                  f"<div class=foot><span>{escape(u.name)} · {u.role}</span><form method=post action='/dashboard/logout'>"
-                  f"<button>Sign out</button></form></div></details>")
+        first = items[0][0]
+        ic = shell.icon(SECTION_ICONS.get(name, "list"))
+        side.append(f"<div class='g{on}'><a class='s{on}' href='/dashboard{first}'{' aria-current=true' if on else ''}>"
+                    f"{ic}<span>{escape(name)}</span></a>"
+                    + ("" if one else f"<div class=pg><b>{escape(name)}</b>{''.join(link(*it) for it in items)}</div>")
+                    + "</div>")
+        if on and (not one or name == "Settings"):
+            sub = "".join(link(*it) for it in items)
+            if name == "Settings":  # phones: sign out lives at the end of Settings
+                sub += "<form class=out method=post action='/dashboard/logout'><button>Sign out</button></form>"
+    # phone tab bar: the pages people open most, by role (Marc, Dec 13: "the icons at the bottom should be
+    # for the most important things"); everything else is under More. Find a car is the search in the header.
+    allowed = {path: (label, own) for _n, items, _o in secs for path, label, own in items}
+    picks = [p_ for p_ in PHONE_TABS if p_ in allowed][:4]
+    for path in picks:
+        ic_name, short = PHONE_TAB_LOOK[path]
+        tabs.append(f"<a class='{'on' if path == active else ''}' href='/dashboard{path}'"
+                    f"{' aria-current=page' if path == active else ''}>{shell.icon(ic_name)}<span>{short}</span></a>")
+    more_on = active not in picks
+    tabs.append(f"<a class='{'on' if more_on else ''}' href='#more'>{shell.icon('menu')}<span>More</span></a>")
+    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items)}</div>"
+                    for name, items, _one in secs)
+    more = (f"<div id=more class=dmore role=dialog aria-label='All pages'><a class=shade href='#' aria-label='Close'></a>"
+            f"<div class=sheet><div class=grab></div><div class=hd><b>All pages</b><a href='#' class=x>Close</a></div>"
+            f"{sheet}<div class=ft><span>{escape(u.name)} · {u.role}</span>"
+            f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></div></div></div>")
+    return (f"<style>{CSS}{shell.SKELETON_CSS}{shell.TAP_CSS}</style>"
+            f"<nav class=dnav aria-label='Jimmy dashboard'><a class=brand href='/dashboard'>"
+            f"<img src='{AVATAR_PATH}' alt=''><span>Jimmy</span></a><div class=secs>{''.join(side)}</div>"
+            f"<div class=me><span class=who title='{u.role}'>{escape(u.name)}<small>{u.role}</small></span>{out_form}</div></nav>"
+            + (f"<div class=dsub>{sub}</div>" if sub else "")
+            + f"<nav class=dtabs aria-label='Jimmy'>{''.join(tabs)}</nav>{more}{shell.SKELETON}{shell.SKELETON_JS}")
 
 
 # Old navy/blue tints on the shared pages, swapped for charcoal and neutral grays on the dashboard.

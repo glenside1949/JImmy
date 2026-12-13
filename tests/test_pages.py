@@ -132,7 +132,9 @@ def test_page_routes(tmp_path, monkeypatch):
     path = "/t/" + link.split("/t/")[1]
     r = c.get(path)
     assert r.status_code == 200 and "today's list" in r.text
-    assert c.get("/t/AAAAAAAAAAAAAAAAAAAA").status_code == 404
+    r = c.get("/t/AAAAAAAAAAAAAAAAAAAA")
+    assert r.status_code == 404 and "Try again" in r.text and "Go to my home page" in r.text  # friendly error page
+    assert c.post("/admin/run").headers["content-type"].startswith("application/json")  # API calls keep JSON
     from jimmy import board
     bpath = "/t/" + board.link(appmod.jimmy).split("/t/")[1]
     assert "Recon vs Target Run Date" in c.get(bpath).text and "Inventory map" in c.get(bpath + "/map").text
