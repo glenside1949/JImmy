@@ -266,6 +266,27 @@ def _car_from_fixture(c: dict) -> Car:
 
 
 # ---------------------------------------------------------------------------
+class KintoneError(RuntimeError):
+    pass
+
+
+def _check(r: httpx.Response, doing: str) -> None:
+    """Raise with Kintone's own explanation (which field, which permission),
+    never the API token."""
+    if r.status_code < 400:
+        return
+    try:
+        j = r.json()
+        why = f"{j.get('code', '')} {j.get('message', '')}".strip()
+        if j.get("errors"):
+            why += " " + json.dumps(j["errors"])[:400]
+    except Exception:  # noqa: BLE001
+        why = r.text[:300]
+    hint = {401: " (API token wrong or missing)", 403: " (the API token doesn't have permission for this app)",
+            404: " (wrong app number or domain)", 520: " (Kintone rejected the request)"}.get(r.status_code, "")
+    raise KintoneError(f"Kintone {r.status_code} {doing}{hint}: {why}"[:800])
+
+
 class RealKintone:
     """Kintone REST API client using API tokens.
 
@@ -294,8 +315,12 @@ class RealKintone:
         offset = 0
         while True:
             q = f"{query} order by $id asc limit 500 offset {offset}".strip()
-            r = self.http.get("/k/v1/records.json", params={"app": app, "query": q})
-            r.raise_for_status()
+            try:
+                r = self.http.get("/k/v1/records.json", params={"app": app, "query": q})
+            except httpx.HTTPError as e:
+                raise KintoneError(f"couldn't reach Kintone at {self.cfg.kintone_domain or '(KINTONE_DOMAIN is blank)'}: "
+                                   f"{e.__class__.__name__}") from e
+            _check(r, f"reading app {app}")
             recs = r.json()["records"]
             out.extend(recs)
             if len(recs) < 500:
@@ -307,13 +332,13 @@ class RealKintone:
         if revision:
             body["revision"] = revision
         r = self.http.put("/k/v1/record.json", json=body)
-        r.raise_for_status()
+        _check(r, f"updating app {app} record {rec_id}")
 
     def _post(self, app: str, record: dict) -> str:
         if not app:
             return ""
         r = self.http.post("/k/v1/record.json", json={"app": app, "record": record})
-        r.raise_for_status()
+        _check(r, f"adding to app {app}")
         return str(r.json().get("id", ""))
 
     @staticmethod
