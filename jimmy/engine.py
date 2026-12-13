@@ -791,7 +791,7 @@ class Jimmy:
         if self.cfg.read_only:  # read-only mode: only Ask Jimmy questions are answered (they change nothing)
             from . import askjimmy
             asker = p if (p is not None and p.kind == "team") else askjimmy.bootstrap_owner(self, from_addr)
-            if asker is not None and not media and askjimmy.is_ask(body):
+            if asker is not None and not media and (askjimmy.is_ask(body) or askjimmy.has_permission(self, asker)):
                 handled = askjimmy.handle_message(self, asker, channel, from_addr, body)
                 if handled is not None:
                     return handled

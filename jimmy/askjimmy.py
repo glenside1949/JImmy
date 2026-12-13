@@ -152,9 +152,10 @@ TEMPLATES = [
      "cadence": "weekly", "weekday": 0, "at": "07:00"},
 ]
 
-ASK_RE = re.compile(r"^\s*(ask(\s+jimmy)?|reports?|my\s+reports|send\s+me|schedule|stop\s+(the\s+|my\s+)?reports?|"
+LEAD = r"^[\s\"'“”‘’*>]*((hey|hi|yo|ok)[\s,]+)?(jimmy[\s,:.!-]+)?"  # "Hey Jimmy, ask ...", “Ask ...”
+ASK_RE = re.compile(LEAD + r"(ask(\s+jimmy)?|reports?|my\s+reports|send\s+me|schedule|stop\s+(the\s+|my\s+)?reports?|"
                     r"cancel\s+(the\s+|my\s+)?reports?)\b[\s:,.-]*", re.I)
-STRONG_RE = re.compile(r"^\s*ask(\s+jimmy)?\b", re.I)
+STRONG_RE = re.compile(LEAD + r"ask(\s+jimmy)?\b", re.I)
 
 
 # ---- who may ask ------------------------------------------------------------------------
@@ -903,6 +904,17 @@ def is_ask(body: str) -> bool:
     return bool(ASK_RE.match(body or ""))
 
 
+def read_only_asker(j: "Jimmy", from_addr: str) -> "Person | None":
+    """While Jimmy is read-only, any text or email from a team member with Prompt Permission is an
+    Ask Jimmy question (Marc, Dec 13: his texts were ignored for not starting with "Ask")."""
+    try:
+        p = j.k.snapshot().person_by_contact(from_addr)
+    except Exception:  # noqa: BLE001
+        p = None
+    asker = p if (p is not None and p.kind == "team") else bootstrap_owner(j, from_addr)
+    return asker if asker is not None and has_permission(j, asker) else None
+
+
 def handle_message(j: "Jimmy", p: "Person", channel: str, from_addr: str, body: str) -> list[str] | None:
     """A text or email from a team member that starts with Ask/Report/Send me/Schedule...
     Returns None to let Jimmy read it as an ordinary reply (no permission and not a clear 'Ask')."""
@@ -1249,7 +1261,8 @@ def texting_check(j: "Jimmy", here: str) -> dict:
         if not arrived(e):
             continue
         if e["kind"] == "inbound_ignored":
-            after = ["ignored: Jimmy is in read-only mode and the text didn't start with “Ask”"]
+            after = ["ignored: Jimmy is read-only and this phone isn't a team member with Prompt Permission "
+                     "(add it on the People page or in JIMMY_OWNER_PHONES)"]
         elif e["kind"] == "twilio_bad_signature":
             after = ["rejected: Twilio's signature didn't match (check TWILIO_AUTH_TOKEN in Render is this account's)"]
         else:
