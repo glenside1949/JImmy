@@ -216,3 +216,35 @@ def test_owner_picks_kintone_field_for_car_details(tmp_path, monkeypatch):
     db.put("setting:field:color", "Paint")
     load(cfg, db)
     assert k.snapshot().cars[0].color == "Blue" and k.used["color"] == "Paint"
+
+
+def test_all_vehicle_details_folded_and_money_hidden_from_staff(make):
+    from jimmy import carpage
+    from jimmy.models import Person
+    j = make()
+    snap = j.k.snapshot()
+    car = snap.cars[0]
+    car.details = {"Exterior_Color": "Silver", "Purchase_Price": "8,500", "Trim": "EX-L"}
+    html = carpage.vehicle_details(j, car, None)
+    assert "<details" in html and "All vehicle details (3)" in html and "8,500" in html and "open" not in html.split(">")[0]
+    staff = Person(id="t1", name="Dan Driver", kind="team", role="Driver")
+    html = carpage.vehicle_details(j, car, staff)
+    assert "8,500" not in html and "EX-L" in html
+    assert carpage.vehicle_details(j, car, Person(id="v", name="Body", kind="vendor")) == ""
+
+
+def test_kintone_details_kept(tmp_path):
+    import httpx
+    from jimmy.config import Config
+    from jimmy.kintone import RealKintone
+    recs = [{"$id": {"type": "__ID__", "value": "1"}, "stock": {"type": "SINGLE_LINE_TEXT", "value": "S1"},
+             "Trim": {"type": "SINGLE_LINE_TEXT", "value": "EX-L"},
+             "Options": {"type": "CHECK_BOX", "value": ["Sunroof", "Nav"]},
+             "Photos": {"type": "FILE", "value": [{"fileKey": "x", "name": "a.jpg"}]},
+             "Recon": {"type": "SUBTABLE", "value": []}, "Blank": {"type": "SINGLE_LINE_TEXT", "value": ""}}]
+    cfg = Config()
+    cfg.kintone_car_app, cfg.kintone_steps_app = "7", ""
+    k = RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid",
+                                             transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"records": recs}))))
+    d = k.snapshot().cars[0].details
+    assert d == {"stock": "S1", "Trim": "EX-L", "Options": "Sunroof, Nav"}

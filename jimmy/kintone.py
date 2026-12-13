@@ -397,6 +397,28 @@ class RealKintone:
                        ("source",), ("auction_date", "sale_date")),
             "buyer": (("buyer", "purchased_by", "bought_by"), ("buyer",), ())}
 
+    SKIP_TYPES = {"SUBTABLE", "FILE", "REFERENCE_TABLE", "GROUP", "LABEL", "SPACER", "HR", "RECORD_NUMBER",
+                  "__ID__", "__REVISION__", "CREATOR", "MODIFIER", "CREATED_TIME", "UPDATED_TIME", "STATUS_ASSIGNEE",
+                  "CATEGORY"}
+
+    def _details(self, rec: dict) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for code, f in rec.items():
+            if code.startswith("$") or not isinstance(f, dict) or f.get("type") in self.SKIP_TYPES:
+                continue
+            v = f.get("value")
+            if isinstance(v, list):
+                if v and isinstance(v[0], dict):
+                    if "name" not in v[0]:
+                        continue  # subtable rows or files
+                    v = ", ".join(str(x.get("name", "")) for x in v)
+                else:
+                    v = ", ".join(str(x) for x in v)
+            if v in (None, ""):
+                continue
+            out[code] = str(v)[:300]
+        return out
+
     def _find_code(self, rec: dict, name: str, wanted: str) -> str:
         if not self.codes:
             self.codes = sorted(k for k in rec if not k.startswith("$"))
@@ -461,6 +483,7 @@ class RealKintone:
                 final_inspection=str(self._v(r, cf.get("final_inspection", "final_inspection"))),
                 walkaround_video=str(self._v(r, cf.get("walkaround_video", "walkaround_video"))),
             )
+            car.details = self._details(r)
             cars[cid] = car
             if not self.cfg.kintone_steps_app:
                 rows = r.get(cf["steps_subtable"], {}).get("value", [])

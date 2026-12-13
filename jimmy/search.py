@@ -221,6 +221,7 @@ def _hay(car: Car) -> str:
     return " ".join([car.year, car.make, car.model, car.current_location, car.next_destination,
                      car.status, car.color, car.body, car.source, car.buyer,
                      str(car.miles) if car.miles is not None else ""]
+                    + list((car.details or {}).values())
                     + _vendors(car) + [s.type for s in car.open_steps()]).lower()
 
 
