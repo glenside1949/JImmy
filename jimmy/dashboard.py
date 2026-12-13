@@ -762,7 +762,7 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
                 + (f"<p class=muted style='font-size:13px'>Kintone's answer: {escape(getattr(raw, 'form_error', ''))}. "
                    "Check that KINTONE_CAR_APP_ID is the Inventory app and that the Jimmy API token can view records "
                    "(Kintone: App settings &gt; API Token).</p>" if getattr(raw, "form_error", "") else "")
-                "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
+                + "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
                 "<button>Reload fields from Kintone</button></form></div>")
     used_map = getattr(raw, "used", {}) or {}
     order = sorted(codes, key=lambda c: (names.get(c) or c).lower())
