@@ -38,7 +38,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
     for c in off:
         late_steps = [s for s in c.open_steps() if s.planned_due and (s.due or s.planned_due) >= s.planned_due]
         owner = next((s.owner for s in c.open_steps() if s.owner), "")
-        rows.append(f"<tr><td><a href='{escape(carpage.path(j.cfg, c))}{q}'><b>{escape(c.stock)}</b></a><br><small>{escape(f'{c.year} {c.make} {c.model}' + (f' · {c.color}' if c.color else '') + (f' · {c.miles:,} mi' if c.miles is not None else ''))}</small></td>"
+        rows.append(f"<tr><td><a href='{escape(carpage.path(j.cfg, c))}{q}'><b>{escape(c.stock)}</b></a><br><small>{escape(f'{c.year} {c.make} {c.model}' + (f' · {c.color}' if c.color else ''))}</small></td>"
                     f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td>"
                     f"<td>{fmt_date(c.est_ready_date)}</td><td>{c.days_behind or ''}</td>"
                     f"<td>{escape(c.off_track_reason)}</td><td>{escape(owner)}</td></tr>")

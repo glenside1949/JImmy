@@ -62,8 +62,7 @@ def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
         if c.status not in (IN_STOCK, PENDING):
             continue
         step = next(iter(c.open_steps()), None)
-        item = {"stock": c.stock, "car": f"{c.year} {c.make} {c.model}" + (f" · {c.color}" if c.color else "")
-                + (f" · {c.miles:,} mi" if c.miles is not None else ""), "status": c.status,
+        item = {"stock": c.stock, "car": f"{c.year} {c.make} {c.model}" + (f" · {c.color}" if c.color else ""), "status": c.status,
                 "off": c.off_track == "Yes", "run": fmt_date(c.target_sale) if c.target_sale else "none",
                 "loc": c.current_location or "Unknown", "ltype": c.location_type or "",
                 "step": f"{step.type}{' at ' + step.vendor if step and step.vendor else ''}" if step else f"Ready, next: {j.cfg.auction_location}",

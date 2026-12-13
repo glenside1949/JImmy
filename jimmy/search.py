@@ -219,7 +219,8 @@ def _vendors(car: Car) -> list[str]:
 
 def _hay(car: Car) -> str:
     return " ".join([car.year, car.make, car.model, car.current_location, car.next_destination,
-                     car.status, car.color, car.body, car.source, car.buyer]
+                     car.status, car.color, car.body, car.source, car.buyer,
+                     str(car.miles) if car.miles is not None else ""]
                     + _vendors(car) + [s.type for s in car.open_steps()]).lower()
 
 
@@ -312,7 +313,7 @@ def ai_find(j: "Jimmy", snap: Snapshot, q: str) -> list[tuple[Car, str]]:
     today = j.today()
     pool = [c for c in snap.cars if c.status != SOLD or (c.sold_date and (today - c.sold_date).days <= 60)][:400]
     rows = [{"stock": c.stock, "vin_end": (c.vin or "")[-6:], "year": c.year, "make": c.make, "model": c.model,
-             "color": c.color, "body": c.body or body_of(c), "bought_from": c.source, "buyer": c.buyer,
+             "color": c.color, "body": c.body or body_of(c), "bought_from": c.source, "buyer": c.buyer, "miles": c.miles,
              "in_stock": c.purchase_date, "status": c.status, "where": c.current_location,
              "vendors": sorted(set(_vendors(c)))} for c in pool]
     try:
@@ -367,7 +368,6 @@ def result_card(j: "Jimmy", car: Car, me: str, manager: bool, why: str = "") -> 
     from .transport import last_stop
     ymm = " ".join(x for x in (car.year, car.make, car.model) if x)
     about = " · ".join(x for x in (car.color, car.body or body_of(car).title(),
-                                   f"bought from {car.source}" if car.source else "",
                                    f"in stock {fmt_date(car.purchase_date)}" if car.purchase_date else "") if x)
     rows = [("Where", escape(car.current_location or "Unknown")
              + (f" <small>({escape(car.location_type)})</small>" if car.location_type else "")),

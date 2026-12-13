@@ -488,6 +488,7 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
               "<p>Jimmy writes to Kintone and sends texts and emails.</p>"
               "<form method=post action='/dashboard/owner'><input type=hidden name=action value=read_only_on>"
               "<button class=sec>Switch to read-only</button></form></div>")
+    ro += _fields_card(j, snap)
     body = (f"{f}{ro}<h3>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
             f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role on the Team tab and it applies on their next click.</p>"
             f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
@@ -502,6 +503,45 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     return page("Owner settings", "Glenside Auto Sales · owners only", body)
 
 
+FIELD_LABELS = {"color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer"}
+
+
+def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
+    """Which Kintone Inventory field each car detail comes from (Marc, Dec 13). Jimmy
+    guesses by name; an owner can pick the right one here."""
+    raw = getattr(j, "kintone_raw", None)
+    codes = [c for c in (getattr(raw, "codes", []) or []) if c in getattr(raw, "sample", {c: ""})]
+    if raw is None or not codes:
+        return ""
+    try:
+        names = raw.labels()
+    except Exception:  # noqa: BLE001
+        names = {}
+    sample = getattr(raw, "sample", {})
+
+    def opt_text(c: str) -> str:
+        nm = names.get(c, "")
+        ex = sample.get(c, "")
+        return (f"{nm} ({c})" if nm and nm != c else c) + (f": {ex}" if ex else "")
+    rows = []
+    for name, label in FIELD_LABELS.items():
+        used = raw.used.get(name, "")
+        vals = [str(getattr(c, name)) for c in snap.cars if getattr(c, name) not in (None, "")]
+        ex = ", ".join(list(dict.fromkeys(vals))[:3])
+        picked = j.cfg.field_picks.get(name, "")
+        opts = "<option value=''>Let Jimmy find it</option>" + "".join(
+            f"<option value='{escape(c, quote=True)}'{' selected' if c == picked else ''}>{escape(opt_text(c))}</option>"
+            for c in codes)
+        state = (f"from <code>{escape(names.get(used) or used)}</code> · {len(vals)} of {len(snap.cars)} cars filled"
+                 + (f" · e.g. {escape(ex)}" if ex else "")) if used else "<span class='tag late'>not found</span>"
+        rows.append(f"<tr><td><b>{label}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
+    return ("<div class=card><h3 style='margin-top:0'>Car details from Kintone</h3><p class=muted>Where Jimmy reads each "
+            "detail in your Inventory app. If one says not found or shows the wrong thing, pick the right Kintone field "
+            "and Save.</p><form method=post action='/dashboard/owner'><input type=hidden name=action value=fields>"
+            f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Kintone field</th></tr>{''.join(rows)}</table></div>"
+            "<button>Save</button></form></div>")
+
+
 def _what(e: dict) -> str:
     d = e.get("data") or {}
     k = e["kind"]
@@ -513,6 +553,7 @@ def _what(e: dict) -> str:
         "dash_code_failed": f"code email failed: {d.get('error', '')}",
         "dash_denied": f"not an owner or manager email: {d.get('email', '')}",
         "dash_signout": "signed out",
+        "dash_fields_picked": "picked Kintone fields for car details",
         "read_only_changed": "switched Jimmy to " + ("read-only" if d.get("read_only") else "live"),
         "dash_signout_all": "signed out every device",
         "dash_edit": f"{d.get('page', '')}: {d.get('action', '') or 'saved'}"
@@ -831,6 +872,17 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             switch(j.cfg, j.db, on, u.name)
             return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
                       else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
+        if form.get("action") == "fields":
+            from .readonly import PICKS, load
+            raw = getattr(j, "kintone_raw", None)
+            ok = set(getattr(raw, "codes", []) or [])
+            for n in PICKS:
+                v = form.get(n, "")
+                j.db.put(f"setting:field:{n}", v if v in ok else "")
+            load(j.cfg, j.db)
+            j.db.log("dash_fields_picked", person=u.name, actor=u.name,
+                     picks={n: j.cfg.field_picks.get(n, "") for n in PICKS})
+            return go("/dashboard/owner", "Saved. Car details now come from the Kintone fields you picked.")
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:

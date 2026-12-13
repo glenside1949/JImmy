@@ -194,3 +194,25 @@ def test_color_found_under_any_field_code():
     recs[:] = [rec(2, {"color": {"value": "Red"}})]
     assert RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid",
                                                 transport=httpx.MockTransport(handler))).snapshot().cars[0].color == "Red"
+
+
+def test_owner_picks_kintone_field_for_car_details(tmp_path, monkeypatch):
+    import httpx
+    from jimmy.config import Config
+    from jimmy.db import DB
+    from jimmy.kintone import RealKintone
+    from jimmy.readonly import load
+    recs = [{"$id": {"value": "1"}, "stock": {"value": "S1"}, "status": {"value": "IN STOCK"},
+             "Odometer": {"value": "1200"}, "Paint": {"value": "Blue"}}]
+    cfg = Config()
+    cfg.kintone_car_app, cfg.kintone_steps_app = "7", ""
+    db = DB(f"sqlite:///{tmp_path}/p.db")
+    db.create_all()
+    k = RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid",
+                                             transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"records": recs}))))
+    car = k.snapshot().cars[0]
+    assert car.miles == 1200 and car.color == "" and k.used["color"] == ""
+    assert "Paint" in k.codes and k.sample["Paint"] == "Blue"
+    db.put("setting:field:color", "Paint")
+    load(cfg, db)
+    assert k.snapshot().cars[0].color == "Blue" and k.used["color"] == "Paint"

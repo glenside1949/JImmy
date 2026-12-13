@@ -45,11 +45,15 @@ NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn'
           "or send any texts or emails yet.")
 
 
+PICKS = ("color", "miles", "source", "buyer")  # car details whose Kintone field an owner can pick
+
+
 def load(cfg: Any, db: Any) -> bool:
-    """Apply the owner's saved choice (if any) to cfg.read_only."""
+    """Apply the owner's saved choices (read-only switch, Kintone field picks) to cfg."""
     v = db.get(KEY)
     if v in ("0", "1"):
         cfg.read_only = v == "1"
+    cfg.field_picks = {n: c for n in PICKS if (c := db.get(f"setting:field:{n}") or "")}
     return cfg.read_only
 
 
