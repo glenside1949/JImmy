@@ -165,6 +165,8 @@ def test_phone_layout_cards_and_menu(site):
     assert [t for t in ("Home", "Board", "My list", "Asks", "Map", "More") if f"<span>{t}</span>" in tabs] == \
         ["Home", "Board", "Asks", "Map", "More"] and "<a class='on' href='#more'>" in tabs  # owner with no list
     assert "id=more class=dmore" in page and "<h4>Settings</h4>" in page
+    css = page.split("<style>", 1)[1]
+    assert css.index(".dmore,.dmore:target{display:none}") < css.index("@media screen and (max-width:760px)")
     assert "<div class=dsub>" in page and "href='/dashboard/auction' aria-current=page>Auction list</a>" in page
     assert "class=skel" in page and "min-height:44px" in page  # skeleton loading + 44px tap targets
     assert "table class" in page or "class=rt" in page
