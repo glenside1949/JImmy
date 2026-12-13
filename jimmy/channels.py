@@ -29,7 +29,9 @@ class SmsSender(Protocol):
 
 
 class EmailSender(Protocol):
-    def send(self, to: str, subject: str, body: str) -> str: ...
+    # html and attachments are optional extras (the auction sheet uses them);
+    # attachments: [{"Name": ..., "Content": bytes, "ContentType": ...}]
+    def send(self, to: str, subject: str, body: str, html: str = "", attachments: list[dict] | None = None) -> str: ...
 
 
 @dataclass
@@ -44,9 +46,11 @@ class FakeSms:
 @dataclass
 class FakeEmail:
     sent: list[tuple[str, str, str]] = field(default_factory=list)
+    extras: list[dict] = field(default_factory=list)  # html + attachments, same order as sent
 
-    def send(self, to: str, subject: str, body: str) -> str:
+    def send(self, to: str, subject: str, body: str, html: str = "", attachments: list[dict] | None = None) -> str:
         self.sent.append((to, subject, body))
+        self.extras.append({"html": html, "attachments": attachments or []})
         return f"email-fake-{len(self.sent)}"
 
 
@@ -86,12 +90,15 @@ class PostmarkEmail:
             timeout=30,
         )
 
-    def send(self, to: str, subject: str, body: str) -> str:
-        r = self.http.post(
-            "/email",
-            json={"From": self.cfg.email_from, "To": to, "Subject": subject, "TextBody": body,
-                  "MessageStream": "outbound"},
-        )
+    def send(self, to: str, subject: str, body: str, html: str = "", attachments: list[dict] | None = None) -> str:
+        msg = {"From": self.cfg.email_from, "To": to, "Subject": subject, "TextBody": body, "MessageStream": "outbound"}
+        if html:
+            msg["HtmlBody"] = html
+        if attachments:
+            msg["Attachments"] = [{"Name": a["Name"], "ContentType": a.get("ContentType", "application/octet-stream"),
+                                   "Content": base64.b64encode(a["Content"]).decode()
+                                   if isinstance(a["Content"], bytes) else a["Content"]} for a in attachments]
+        r = self.http.post("/email", json=msg)
         r.raise_for_status()
         return r.json().get("MessageID", "")
 
@@ -124,6 +131,8 @@ class Outbox:
         step_ids: list[str] | None = None,
         kind: str = "",
         count_toward_cap: bool = True,
+        html: str = "",
+        attachments: list[dict] | None = None,
     ) -> bool:
         """Send one message. Returns False if it was blocked (opt-out, allow-list, read-only)."""
         if self.cfg.read_only:
@@ -161,7 +170,8 @@ class Outbox:
             if channel == "sms":
                 pid = self.sms.send(actual, out_body)
             else:
-                pid = self.email.send(actual, subject, out_body)
+                extra = {k: v for k, v in (("html", html), ("attachments", attachments)) if v}
+                pid = self.email.send(actual, subject, out_body, **extra)
         except Exception as e:  # noqa: BLE001
             pid, status = "", f"error: {e}"[:30]
         if count_toward_cap:

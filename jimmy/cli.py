@@ -1,7 +1,8 @@
 """Command line entry points (Render cron jobs call these).
 
   python -m jimmy.cli run       hourly loop
-  python -m jimmy.cli reports   Ask Jimmy scheduled reports that are due (every 15 minutes)
+  python -m jimmy.cli reports   Ask Jimmy scheduled reports that are due, and the Thursday 8 PM
+                                auction sheet email (every 15 minutes)
   python -m jimmy.cli backup    nightly backup
   python -m jimmy.cli init-db   create tables
   python -m jimmy.cli demo      a simulated week on fake data, prints every message
@@ -15,12 +16,17 @@ from .wiring import build
 
 
 def _reports(j) -> int:  # noqa: ANN001
-    from . import askjimmy
+    from . import askjimmy, auctionsheet
+    n = 0
     try:
-        return askjimmy.tick(j)
+        n += askjimmy.tick(j)
     except Exception as e:  # noqa: BLE001  (a report problem never stops the chasing)
         j.db.log("askjimmy_tick_failed", error=repr(e)[:500])
-        return 0
+    try:
+        n += auctionsheet.tick(j)  # Thursday 8 PM auction sheet email
+    except Exception as e:  # noqa: BLE001
+        j.db.log("auction_sheet_failed", error=repr(e)[:500])
+    return n
 
 
 def main(argv: list[str]) -> int:
