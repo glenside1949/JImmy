@@ -365,5 +365,6 @@ def test_texting_check_card(j, site):
     assert chk["texts"] and chk["texts"][0]["from"] == "+16093138042"
     assert "https://jimmy-web.onrender.com/twilio/sms" in chk["webhooks"]
     sign_in(j, site, "ben@example.com")
-    page = site.get("/dashboard/ask")
+    assert "/dashboard/owner#ask" in site.get("/dashboard/ask").text
+    page = site.get("/dashboard/owner")
     assert "Ask Jimmy by text: check" in page.text and "+16093138042" in page.text

@@ -136,21 +136,36 @@ def main_page(j: "Jimmy", u: "User", flash: str = "", q: str = "", everyone: boo
         pct = min(100, round(100 * sp / c)) if c else 100
         snap = j.k.snapshot()
         who = ", ".join(p.name for p in snap.team if A.has_permission(j, p)) or "only owners"
-        own = (f"<div class=card><h3 style='margin-top:0'>AI spend and who can ask <small class=muted>(owners only)</small></h3>"
+        own = (f"<div class=card><h3 style='margin-top:0'>AI spend <small class=muted>(owners only)</small></h3>"
                f"<b>${sp:,.2f}</b> of <b>${c:,.0f}</b> this month"
                f"<div class=spend><i class='{'hi' if pct >= 80 else ''}' style='width:{pct}%'></i></div>"
-               f"<form method=post action='/dashboard/ask/settings' class=row style='display:flex;gap:8px;align-items:center'>"
-               f"<label class=muted style='font-size:13px'>Monthly cap $ <input type=text name=cap data-mic=1 inputmode=decimal value='{c:g}' "
-               f"style='width:90px;font-size:15px;padding:6px;border:1px solid #ccd;border-radius:8px'></label>"
-               f"<button class=sec>Save cap</button></form>"
-               f"<p class=muted style='font-size:13px'>At the cap Ask Jimmy pauses (questions and scheduled reports) until "
-               f"the 1st or until you raise it. You get a text at 80%.</p>"
-               f"<p style='font-size:14px'><b>Prompt Permission:</b> {escape(who)}. Change it on the "
-               f"<a href='/dashboard/people'>People page</a> or the Team tab's Prompt Permission column.</p></div>")
-    if u.owner:
-        own += check_card(j, here)
+               f"<p style='font-size:14px'><b>Prompt Permission:</b> {escape(who)}.</p>"
+               f"<p class=muted style='font-size:13px;margin-bottom:0'>Change the monthly cap, who can ask, and see the "
+               f"texting check in <a href='/dashboard/owner#ask'>Settings &gt; Owner settings</a>.</p></div>")
     body = f"{CSS}{f}{box}<h3>Starter reports</h3><div class=tpls>{tpls}</div>{reps}{hist}{own}{SPEECH_JS}{BUSY_JS}"
     return page("Ask Jimmy", "Questions and reports from Jimmy's records · read-only", body)
+
+
+def settings_card(j: "Jimmy", here: str = "") -> str:
+    """Ask Jimmy's settings and the texting check, shown on Owner settings (Marc, Dec 13: every setting under Settings)."""
+    sp, c = A.spent(j), A.cap(j)
+    pct = min(100, round(100 * sp / c)) if c else 100
+    snap = j.k.snapshot()
+    who = ", ".join(p.name for p in snap.team if A.has_permission(j, p)) or "only owners"
+    return (f"<div class=card id=ask><h3 style='margin-top:0'>Ask Jimmy</h3>"
+            f"<b>${sp:,.2f}</b> of <b>${c:,.0f}</b> this month"
+            f"<div class=spend style='height:8px;background:#eee;border-radius:4px;margin:6px 0'><i style='display:block;"
+            f"height:8px;border-radius:4px;background:{'#c62828' if pct >= 80 else '#2e7d32'};width:{pct}%'></i></div>"
+            f"<form method=post action='/dashboard/ask/settings' style='display:flex;gap:8px;align-items:center'>"
+            f"<input type=hidden name=back value=owner>"
+            f"<label class=muted style='font-size:13px'>Monthly cap $ <input type=text name=cap inputmode=decimal value='{c:g}' "
+            f"style='width:90px;font-size:15px;padding:6px;border:1px solid #ccd;border-radius:8px'></label>"
+            f"<button class=sec>Save cap</button></form>"
+            f"<p class=muted style='font-size:13px'>At the cap Ask Jimmy pauses (questions and scheduled reports) until "
+            f"the 1st or until you raise it. You get a text at 80%.</p>"
+            f"<p style='font-size:14px'><b>Prompt Permission:</b> {escape(who)}. Change it on the "
+            f"<a href='/dashboard/people'>People page</a> or the Team tab's Prompt Permission column.</p></div>"
+            + check_card(j, here))
 
 
 def report_form(j: "Jimmy", u: "User", rep: dict, action: str, button: str) -> str:
@@ -371,5 +386,6 @@ def register(app: "FastAPI", j: "Jimmy", need: Callable, go: Callable, edited: C
             raise HTTPException(404)
         form = {k: str(v) for k, v in (await req.form()).items()}
         edited(u, "ask jimmy settings", form, req)
-        return go("/dashboard/ask", A.set_cap(j, u.person, form.get("cap", "")))
+        msg = A.set_cap(j, u.person, form.get("cap", ""))
+        return go("/dashboard/owner" if form.get("back") == "owner" else "/dashboard/ask", msg)
 

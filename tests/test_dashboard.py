@@ -252,3 +252,20 @@ def test_owner_email_wins_over_team_tab_role(site):
     sign_in(j, c, mgr.email)
     assert c.get("/dashboard/owner").status_code == 200
     assert "Inventory fields" in c.get("/dashboard/owner").text
+
+
+def test_every_setting_lives_on_owner_settings(site):
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/owner").text
+    for anchor in ("id=kintone", "id=fields", "id=auction", "id=ask", "id=signin", "id=links"):
+        assert anchor in page, anchor
+    assert "Monthly cap" in page and "Send to" in page
+    assert "Monthly cap" not in c.get("/dashboard/ask").text
+    sheet = c.get("/dashboard/auction-sheet?sale=2026-12-18").text
+    assert "name=to " not in sheet and "/dashboard/owner#auction" in sheet
+    r = c.post("/dashboard/auction-sheet", data={"action": "to", "to": "a@example.com", "back": "owner"},
+               follow_redirects=False)
+    assert r.headers["location"].startswith("/dashboard/owner")
+    r = c.post("/dashboard/ask/settings", data={"cap": "75", "back": "owner"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/dashboard/owner")
