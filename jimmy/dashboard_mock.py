@@ -83,7 +83,7 @@ def _free_port() -> int:
     return port
 
 
-def shoot(out_dir: str, phone_only: bool = False) -> list[pathlib.Path]:
+def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> list[pathlib.Path]:
     import uvicorn
     from fastapi import FastAPI
     from fastapi.responses import Response
@@ -143,6 +143,33 @@ def shoot(out_dir: str, phone_only: bool = False) -> list[pathlib.Path]:
             pg.screenshot(path=str(f), full_page=full)
             files.append(f)
 
+        if menu_only:  # just the menu: desktop bar (owner + manager) and the phone Menu opened
+            for who, email in (("owner", "marc@example.com"), ("manager", "joey@example.com")):
+                desk = b.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=2)
+                pg = login(desk, email)
+                pg.goto(base + "/dashboard/auction-sheet" if who == "owner" else base + "/dashboard")
+                pg.wait_for_load_state("networkidle")
+                f = out / f"menu-desktop-{who}.png"
+                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 1280, "height": 330})
+                files.append(f)
+                if pg.locator(".dnav .grp:not(.on) .dd").count():  # one section's drop-down, on hover
+                    pg.hover(".dnav .grp:not(.on):has(.dd) > a")
+                    pg.wait_for_timeout(200)
+                    f = out / f"menu-desktop-{who}-dropdown.png"
+                    pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 1280, "height": 330})
+                    files.append(f)
+                phone = b.new_context(**pw.devices["iPhone 13"])
+                pg = login(phone, email)
+                pg.goto(base + "/dashboard/auction-sheet" if who == "owner" else base + "/dashboard")
+                pg.wait_for_load_state("networkidle")
+                pg.click(".dnav-m summary")
+                pg.wait_for_timeout(200)
+                f = out / f"menu-phone-{who}.png"
+                pg.screenshot(path=str(f))
+                files.append(f)
+            b.close()
+            server.should_exit = True
+            return files
         from . import carpage
         if phone_only:  # every dashboard page at phone size, full length
             phone = b.new_context(**pw.devices["iPhone 13"])
@@ -193,5 +220,6 @@ def shoot(out_dir: str, phone_only: bool = False) -> list[pathlib.Path]:
 
 
 if __name__ == "__main__":
-    for f in shoot(sys.argv[1] if len(sys.argv) > 1 else "dashboard-shots", phone_only="--phone" in sys.argv):
+    for f in shoot(sys.argv[1] if len(sys.argv) > 1 else "dashboard-shots", phone_only="--phone" in sys.argv,
+                   menu_only="--menu" in sys.argv):
         print(f)

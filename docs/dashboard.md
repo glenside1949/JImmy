@@ -28,6 +28,23 @@ on sample data.
 | Each car page's History has the same search box | Everyone who opens the car page |
 | Owner settings: who can sign in, everyone's page links with "New link", sign-in log, sign out every device | Owners |
 
+## The menu
+Five sections instead of one long row (Marc, Dec 13: "shorten the menu ... clean this up for growth"):
+
+| Section | Pages |
+|---|---|
+| Home | Owner home (owners) |
+| Cars | Recon board, Find a car, Map, Auction list |
+| Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy (Prompt Permission), History log (owners) |
+| Team | My list, Team asks, People, Covering |
+| Settings | Owner settings (owners) |
+
+On a computer the bar shows only the section names: hover one to drop down its pages, and the
+section you're in lists its pages on a second row. On a phone, Menu opens every page under its
+section heading. A section someone can't use any page of is hidden. To add a page, add one line
+to `MENU` in `jimmy/dashboard.py` under its section. Menu screenshots:
+`python -m jimmy.dashboard_mock /tmp/shots --menu`.
+
 Every sign-in, code request, sign-out, page view and edit is logged in `events`
 (kinds starting `dash_`) with person, email, IP and browser.
 

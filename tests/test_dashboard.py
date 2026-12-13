@@ -204,3 +204,24 @@ def test_auction_sheet_page_pdf_and_settings_owner_only(site):
         c.cookies.clear()
         sign_in(j, c, mgr.email)
         assert c.get("/dashboard/auction-sheet").status_code == 404
+
+
+def test_menu_is_grouped_and_owner_pages_stay_owner_only():
+    from types import SimpleNamespace as N
+    from jimmy.dashboard import MENU, NAV, User, nav, visible
+    assert [name for name, _ in MENU] == ["Home", "Cars", "Reports", "Team", "Settings"]
+    reports = dict(MENU)["Reports"]
+    assert ("/auction-sheet", "Auction sheet", True) in reports  # Marc, Dec 13: auction sheet under Reports
+    assert len({p for p, _, _ in NAV}) == len(NAV)  # every page once
+    owner = User("o@x.com", N(name="Olive"), "Owner", True, prompt=True)
+    mgr = User("m@x.com", N(name="Max"), "Manager", True, prompt=False)
+    assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings"]
+    assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team"]  # no Home / Settings sections
+    bar = nav(mgr, "")
+    for owner_only in ("/dashboard/home", "/dashboard/owner", "/dashboard/activity", "/dashboard/auction-sheet",
+                       "/dashboard/ask"):
+        assert f"href='{owner_only}'" not in bar
+    bar = nav(owner, "/auction-sheet")
+    assert "<div class='grp on'><a href='/dashboard/auction-sheet'" in bar  # Reports is the open section
+    assert "<div class=sub>" in bar and "<h4>Reports</h4>" in bar and "<span class=cur>Auction sheet</span>" in bar
+    assert bar.count("href='/dashboard/owner'") == 2  # desktop + phone, as a plain "Settings" link on desktop
