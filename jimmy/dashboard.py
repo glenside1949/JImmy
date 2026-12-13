@@ -70,7 +70,8 @@ MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False)]),
-    ("Reports", [("/auction-sheet", "Auction sheet", True), ("/vendors", "Vendor scorecard", False),
+    ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
+                 ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
     ("Settings", [("/people", "People", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
@@ -973,6 +974,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from . import askpage, reportbuilder
     askpage.register(app, j, need, go, edited)
     reportbuilder.register(app, j, need, go, edited)
+
+    @app.get("/dashboard/days", response_class=H)
+    def days_get(req: Request, days: int = 0) -> str:
+        from . import daysplit
+        snap, u = need(req)
+        return adapt(j, daysplit.render(j, snap, days or daysplit.DEFAULT_DAYS), u, "/days")
 
     @app.get("/dashboard/underwater", response_class=H)
     def underwater_get(req: Request, msg: str = "") -> str:

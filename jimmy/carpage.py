@@ -325,6 +325,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     from . import inspections
     h.append(inspections.car_section(j, snap, car, base, viewer, me, lambda ts: _when(j, ts)))
 
+    # ---- where the days went (Marc, Dec 13)
+    from . import daysplit
+    h.append(daysplit.car_section(j, car, snap))
+
     # ---- location
     pos = position(j, car)
     h.append("<h2>Where it is</h2><div class=card><div class=kv>"
