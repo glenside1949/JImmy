@@ -1218,7 +1218,7 @@ class FakeClaude:
 
 
 # ---- texting check (owners, on the Ask Jimmy page) ---------------------------------------
-WATCH = ("message_received", "twilio_bad_signature", "unknown_sender", "inbound_ignored", "askjimmy_question",
+WATCH = ("twilio_webhook_test", "message_received", "twilio_bad_signature", "unknown_sender", "inbound_ignored", "askjimmy_question",
          "askjimmy_denied", "askjimmy_send_failed", "askjimmy_error", "message_sent", "message_blocked",
          "message_failed", "message_held")
 
@@ -1239,24 +1239,35 @@ def texting_check(j: "Jimmy", here: str) -> dict:
     since = j.now() - timedelta(days=2)
     evs = [e for e in j.db.events(since=since) if e["kind"] in WATCH]
     texts = []
+    def arrived(e: dict) -> bool:  # every way a text from Twilio shows up in the log
+        d = e.get("data") or {}
+        sms = (e.get("channel") or d.get("channel")) == "sms"
+        return (e["kind"] == "message_received" and sms) or (e["kind"] == "inbound_ignored" and sms) or \
+            e["kind"] == "twilio_bad_signature"
     for i, e in enumerate(evs):
         d = e.get("data") or {}
-        if e["kind"] == "message_received" and (e.get("channel") or d.get("channel")) == "sms":
+        if not arrived(e):
+            continue
+        if e["kind"] == "inbound_ignored":
+            after = ["ignored: Jimmy is in read-only mode and the text didn't start with “Ask”"]
+        elif e["kind"] == "twilio_bad_signature":
+            after = ["rejected: Twilio's signature didn't match (check TWILIO_AUTH_TOKEN in Render is this account's)"]
+        else:
             after = []
             for f in evs[i + 1:i + 8]:
-                if f["kind"] == "message_received":
+                if arrived(f):
                     break
                 fd = f.get("data") or {}
                 after.append(f["kind"].replace("_", " ") + (f": {fd.get('error') or fd.get('reason') or fd.get('status') or ''}"
                                                             if fd.get("error") or fd.get("reason") else ""))
-            texts.append({"ts": e["ts"], "from": d.get("from_addr", ""), "body": (d.get("body") or "")[:80],
-                          "then": after or ["nothing else happened"]})
+        texts.append({"ts": e["ts"], "from": d.get("from_addr", ""), "body": (d.get("body") or "")[:80],
+                      "then": after or ["nothing else happened"]})
     bad_sig = [e for e in evs if e["kind"] == "twilio_bad_signature"][-1:]
     return {
         "account_sid": bool(cfg.twilio_account_sid), "auth_token": bool(cfg.twilio_auth_token),
         "sender": ("Messaging Service" if cfg.twilio_messaging_service_sid else
                    f"number {cfg.twilio_from_number}" if cfg.twilio_from_number else ""),
         "sample_data": isinstance(j.out.sms, FakeSms), "read_only": cfg.read_only, "test_mode": cfg.test_mode,
-        "owners": owners, "texts": texts[-6:][::-1], "bad_signature": bad_sig[0] if bad_sig else None,
+        "owners": owners, "texts": texts[-6:][::-1], "webhook_hits": [e["ts"] for e in evs if e["kind"] == "twilio_webhook_test"][-1:], "bad_signature": bad_sig[0] if bad_sig else None,
         "webhooks": sorted({here.rstrip("/") + "/twilio/sms", cfg.public_base_url.rstrip("/") + "/twilio/sms"}),
     }

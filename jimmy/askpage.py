@@ -58,12 +58,18 @@ def check_card(j: "Jimmy", here: str) -> str:
         return f"<span class='tag on'>✓ {escape(good)}</span>" if b else f"<span class='tag late'>✗ {escape(bad)}</span>"
     rows = [
         ("Twilio account", ok(c["account_sid"] and c["auth_token"], "TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN set",
-                              "add TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN in Render")),
+                              "missing in Render: " + " and ".join(n for n, have in (("TWILIO_ACCOUNT_SID", c["account_sid"]),
+                                                                                      ("TWILIO_AUTH_TOKEN", c["auth_token"])) if not have)
+                              + " (Twilio Console → Account → API keys & tokens). Without it Jimmy can't text back.")),
         ("Sends from", ok(bool(c["sender"]), c["sender"], "add TWILIO_MESSAGING_SERVICE_SID (or TWILIO_FROM_NUMBER) in Render")),
         ("Phones Jimmy knows as owners", escape(", ".join(f"{n}: {p}" for n, p in c["owners"])) or
          "<span class='tag late'>✗ none: add an owner's mobile on Settings &gt; People (or JIMMY_OWNER_PHONES in Render)</span>"),
         ("Twilio webhook", "In Twilio, (717) 899-9707 → Messaging → “A message comes in”: Webhook, HTTP POST, one of:<br>"
-         + "<br>".join(f"<code>{escape(w)}</code>" for w in c["webhooks"])),
+         + "<br>".join(f"<code>{escape(w)}</code>" for w in c["webhooks"])
+         + "<br><small>Test: open <a href='/twilio/sms'>/twilio/sms</a> on this site; it should say the webhook is up."
+           " If the number is in a Messaging Service, also check Messaging → Services → (the service) → Integration → "
+           "Incoming Messages: set it to “Send a webhook” with the address above (otherwise the service's setting wins)."
+         + (f" Last test {escape(_t(j, c['webhook_hits'][-1]))}." if c["webhook_hits"] else "") + "</small>"),
     ]
     if c["bad_signature"]:
         rows.append(("Last rejected text", "<span class='tag late'>Twilio's signature didn't match "
@@ -74,8 +80,9 @@ def check_card(j: "Jimmy", here: str) -> str:
     return (f"<div class=card><h3 style='margin-top:0'>Ask Jimmy by text: check <small class=muted>(owners only)</small></h3>"
             f"<div class=tw><table>{trs}</table></div><p class=fl style='margin-top:10px'>Texts Jimmy received (last 2 days)</p>"
             + (f"<div class=tw><table><tr><th>When</th><th>From</th><th>Text</th><th>What happened</th></tr>{tx}</table></div>"
-               if tx else "<p class=muted>None. If you texted Jimmy, Twilio isn't reaching him: check the webhook above "
-                          "and Twilio Console → Monitor → Logs → Messaging for an error.</p>") + "</div>")
+               if tx else "<p class=muted>None. If you texted Jimmy, Twilio isn't reaching him: check the webhook and the Messaging "
+                          "Service above, then Twilio Console → Monitor → Logs → Messaging: open your text and look "
+                          "for an error code (11200 = Twilio couldn't reach the address; 30xxx = carrier).</p>") + "</div>")
 
 
 def main_page(j: "Jimmy", u: "User", flash: str = "", q: str = "", everyone: bool = False, here: str = "") -> str:
