@@ -72,6 +72,10 @@ log and owner settings; managers get everything else. See docs/dashboard.md.
 real cars from Kintone and shows them, but writes nothing to Kintone and sends no texts or emails until an owner
 presses Go live. See docs/read-only.md.
 
+## Report builder
+Reports → Report builder: tell Jimmy what report you want, when, and PDF or CSV; he emails it to you once or on a
+schedule. See [docs/report-builder.md](docs/report-builder.md).
+
 ## Ask Jimmy (questions and scheduled reports)
 People with Prompt Permission (owners by default; owners turn it on for others on the People page or the Team tab)
 ask Jimmy questions on the dashboard, by text or by email ("Ask which cars could miss Friday?"), and schedule reports

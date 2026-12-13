@@ -52,7 +52,7 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
     if not jimmy.cfg.read_only or req.method != "POST":
         return await call_next(req)
     path = req.url.path.rstrip("/") or "/"
-    if path in POST_ALLOWED or path.startswith("/dashboard/ask/"):
+    if path in POST_ALLOWED or path.startswith(("/dashboard/ask/", "/dashboard/reports/builder")):
         return await call_next(req)
     if path == "/twilio/sms":
         from urllib.parse import parse_qs

@@ -25,6 +25,7 @@ on sample data.
 | Recon board, Find a car (car pages with manager edit), Map, Vendor scorecard, People, Covering, Auction list, Team asks, My list | Owners and managers |
 | History log: every text and email, every edit (who changed what), every move, estimate and sign-in. Search it in plain English (with the mic): "keystone estimates last week", "texts to Joey yesterday", "4904"; filter by kind, person and date range | Owners |
 | Ask Jimmy: ask questions about the cars, vendors and history in plain English (with the mic), save any of them as a scheduled report by email or text link, starter reports. See [ask-jimmy.md](ask-jimmy.md) | People with Prompt Permission (owners by default) |
+| Report builder: tell Jimmy in plain words what report you want, when, and PDF or CSV; he emails it to you once or on a schedule. Edit, Send now, Delete on each. See [report-builder.md](report-builder.md) | People with Prompt Permission, own reports only |
 | Each car page's History has the same search box | Everyone who opens the car page |
 | Owner settings: who can sign in, everyone's page links with "New link", sign-in log, sign out every device | Owners |
 
@@ -35,7 +36,7 @@ Five sections instead of one long row (Marc, Dec 13: "shorten the menu ... clean
 |---|---|
 | Home | Owner home (owners) |
 | Cars | Recon board, Map, Auction list, Underwater |
-| Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy (Prompt Permission) |
+| Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy and Report builder (Prompt Permission) |
 | Team | My list, Team asks, Covering |
 | Settings | People, History log (owners), Owner settings (owners) |
 
