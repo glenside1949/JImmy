@@ -182,3 +182,60 @@ def test_owner_hides_fields_from_vehicle_details_and_search(site):
     assert "8500" not in search._hay(car) and "ex-l" in search._hay(car)
     assert "Fields shown in All vehicle details (2 of 3)" in c.get("/dashboard/owner").text
     search.HIDDEN = set()
+
+
+def test_auction_sheet_page_pdf_and_settings_owner_only(site):
+    j, c, roles = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/auction-sheet?sale=2026-12-18")
+    assert page.status_code == 200 and "Auction sheet for Fri 12/18/2026" in page.text and "Sold Price" in page.text
+    assert "class=dnav" in page.text and "/dashboard/car/" in page.text
+    pdf = c.get("/dashboard/auction-sheet.pdf?sale=2026-12-18")
+    assert pdf.content[:4] == b"%PDF" and "12-18-26 Auction Sheet.pdf" in pdf.headers["content-disposition"]
+    r = c.post("/dashboard/auction-sheet", data={"action": "to", "to": "a@example.com, b@example.com",
+                                                 "read_only_ok": "1"}, follow_redirects=False)
+    assert r.status_code == 303 and "Saved" in r.headers["location"].replace("%20", " ")
+    assert "a@example.com, b@example.com" in c.get("/dashboard/auction-sheet").text
+    c.post("/dashboard/auction-sheet", data={"action": "send_me", "sale": "2026-12-18"})
+    assert any(to == "boss@example.com" and "Auction sheet" in s for to, s, _ in j.email.sent)
+    mgr = roles.get("manager")
+    if mgr is not None:
+        c.post("/dashboard/logout")
+        c.cookies.clear()
+        sign_in(j, c, mgr.email)
+        assert c.get("/dashboard/auction-sheet").status_code == 404
+
+
+def test_menu_is_grouped_and_owner_pages_stay_owner_only():
+    from types import SimpleNamespace as N
+    from jimmy.dashboard import MENU, NAV, User, nav, visible
+    assert [name for name, _ in MENU] == ["Home", "Cars", "Reports", "Team", "Settings"]
+    reports = dict(MENU)["Reports"]
+    assert ("/auction-sheet", "Auction sheet", True) in reports  # Marc, Dec 13: auction sheet under Reports
+    assert len({p for p, _, _ in NAV}) == len(NAV)  # every page once
+    owner = User("o@x.com", N(name="Olive"), "Owner", True, prompt=True)
+    mgr = User("m@x.com", N(name="Max"), "Manager", True, prompt=False)
+    assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings"]
+    assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team", "Settings"]  # no Home
+    assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["People"]
+    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["People", "History log", "Owner settings"]
+    assert "/search" not in {p for p, _, _ in NAV}  # Find a car is the search box in the blue bar
+    bar = nav(mgr, "")
+    for owner_only in ("/dashboard/home", "/dashboard/owner", "/dashboard/activity", "/dashboard/auction-sheet",
+                       "/dashboard/ask"):
+        assert f"href='{owner_only}'" not in bar
+    bar = nav(owner, "/auction-sheet")
+    assert "<div class='grp on'><a href='/dashboard/auction-sheet'" in bar  # Reports is the open section
+    assert "<div class=sub>" in bar and "<h4>Reports</h4>" in bar and "<span class=cur>Auction sheet</span>" in bar
+    assert bar.count("href='/dashboard/owner'") == 2  # desktop drop-down + phone
+    assert "<span class=cur>Find a car</span>" in nav(mgr, "/search")
+
+
+def test_find_a_car_box_in_blue_bar(site):
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    for path in ("/dashboard", "/dashboard/map", "/dashboard/auction-sheet", "/dashboard/people"):
+        page = c.get(path).text
+        head = page[page.index("<header"):page.index("</header>")]
+        assert head.startswith("<header class=has-ds") and "class=dsearch action='/dashboard/search'" in head, path
+    assert "Find a car" in c.get("/dashboard/search?q=body").text

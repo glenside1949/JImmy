@@ -60,11 +60,24 @@ CODE_TRIES = 5
 CODES_PER_HOUR = 5
 ROLES = ("owner", "manager")
 
-# (path under /dashboard, nav label, owners only)
-NAV = [("/home", "Owner home", True), ("/ask", "Ask Jimmy", False), ("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
-       ("/vendors", "Vendors", False), ("/people", "People", False), ("/cover", "Covering", False),
-       ("/auction", "Auction list", False), ("/asks", "Team asks", False), ("/my", "My list", False),
-       ("/activity", "History log", True), ("/owner", "Owner settings", True)]
+# The menu, in sections (Marc, Dec 13: "shorten the menu ... clean this up for growth"; then
+# "find a car should be a small search box that expands in the top blue bar", People and History log
+# under Settings).
+# A new page = one line in the section it belongs to. Each page: (path under /dashboard, label, owners only).
+# The bar shows only the section names; the open section's pages sit on a second row, and every
+# section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
+MENU = [
+    ("Home", [("/home", "Owner home", True)]),
+    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
+              ("/underwater", "Underwater", False)]),
+    ("Reports", [("/auction-sheet", "Auction sheet", True), ("/vendors", "Vendor scorecard", False),
+                 ("/ask", "Ask Jimmy", False)]),
+    ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
+    ("Settings", [("/people", "People", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
+]
+# Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
+OFF_MENU = {"/search": ("Cars", "Find a car")}
+NAV = [item for _, items in MENU for item in items]  # flat list, same shape as before
 
 
 # ---- who may sign in -----------------------------------------------------------------
@@ -246,18 +259,42 @@ def sign_out(j: "Jimmy", u: User, everywhere: bool = False) -> None:
 
 # ---- turning a private-link page into a dashboard page ---------------------------------
 CSS = """
-.dnav{position:sticky;top:0;z-index:2000;display:flex;align-items:center;gap:0;background:#111;
- border-bottom:3px solid #c62828;overflow-x:auto;white-space:nowrap;font-family:-apple-system,system-ui,sans-serif;
- -webkit-overflow-scrolling:touch;scrollbar-width:none}.dnav::-webkit-scrollbar{display:none}
-.dnav a{color:#e6e6e6;text-decoration:none;padding:12px 9px 10px;font-size:14px;font-weight:600;
- border-bottom:3px solid transparent;margin-bottom:-3px}
-.dnav a:hover{color:#fff;background:#222}.dnav a.on{color:#fff;border-bottom-color:#fff;background:#c62828}
-.dnav a.own{color:#ffcdd2}.dnav .ra{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
+.dnav{position:sticky;top:0;z-index:2000;background:#111;border-bottom:3px solid #c62828;
+ font-family:-apple-system,system-ui,sans-serif}
+.dnav .top{display:flex;align-items:stretch;padding:0 12px}
+.dnav a{color:#e6e6e6;text-decoration:none;font-weight:600;white-space:nowrap}
+.dnav .grp{position:relative}
+.dnav .grp>a{display:block;padding:12px 14px 10px;font-size:15px;border-bottom:3px solid transparent;margin-bottom:-3px}
+.dnav .grp>a:hover,.dnav .grp:focus-within>a{color:#fff;background:#222}
+.dnav .grp.on>a{color:#fff;background:#c62828;border-bottom-color:#fff}
+.dnav .grp>a .car{font-size:10px;opacity:.7;margin-left:5px}
+.dnav .dd{display:none;position:absolute;left:0;top:100%;min-width:190px;background:#1b1b1b;border:1px solid #333;
+ border-radius:0 0 10px 10px;padding:6px 0;box-shadow:0 8px 20px rgba(0,0,0,.35);z-index:2001}
+.dnav .grp:hover .dd,.dnav .grp:focus-within .dd{display:block}
+.dnav .dd a{display:block;padding:9px 16px;font-size:14px}.dnav .dd a:hover{background:#2a2a2a;color:#fff}
+.dnav .dd a.on{color:#fff;background:#3a1414}
+.dnav .sub{display:flex;flex-wrap:wrap;gap:4px;padding:6px 24px 8px;background:#1b1b1b;border-top:1px solid #2a2a2a}
+.dnav .sub a{padding:5px 12px;border-radius:14px;font-size:13.5px;color:#ccc}
+.dnav .sub a:hover{background:#2a2a2a;color:#fff}.dnav .sub a.on{background:#fff;color:#111}
+.dnav a.own{color:#ffcdd2}.dnav .sub a.own.on{color:#b71c1c}
+.dnav .ra{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
 .dnav .who{color:#bbb;font-size:13px;padding:0 8px 0 12px}
-.dnav form{display:inline;margin:0 8px 0 0}.dnav button{background:none;border:1px solid #555;color:#ddd;
+.dnav form{display:inline;margin:0}.dnav button{background:none;border:1px solid #555;color:#ddd;
  border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
-@media(min-width:900px){.dnav{padding:0 12px;flex-wrap:wrap;white-space:normal}.dnav a{white-space:nowrap}}
+/* Find a car: small box in the blue header that widens when tapped (Marc, Dec 13) */
+header{position:relative}header.has-ds{padding-right:200px !important}
+.dsearch{position:absolute;right:16px;top:50%;transform:translateY(-50%);margin:0;z-index:5}
+.dsearch input{width:170px;box-sizing:border-box;border:1px solid rgba(255,255,255,.35);border-radius:20px;
+ background:rgba(255,255,255,.14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E") no-repeat 12px 50%;
+ color:#fff;padding:8px 12px 8px 36px;font-size:14px;font-family:inherit;outline:none;transition:width .2s,background-color .2s;
+ -webkit-appearance:none;appearance:none}
+.dsearch input::placeholder{color:rgba(255,255,255,.8)}
+.dsearch input:focus{width:min(420px,70vw);background-color:#fff;color:#111;border-color:#fff;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E")}
+.dsearch input:focus::placeholder{color:#888}
+.dsearch button{display:none}
 .dnav-m{display:none}
+@media print{.dsearch{display:none}}
 @media print{.dnav,.dnav-m{display:none}}
 """ + """
 /* phones (Marc, Dec 12: "not a good mobile view") */
@@ -269,11 +306,19 @@ CSS = """
   font-weight:700;cursor:pointer}.dnav-m summary::-webkit-details-marker{display:none}
  .dnav-m .burger{display:inline-block;border:1px solid #666;border-radius:8px;padding:4px 10px;font-size:15px;color:#eee}
  .dnav-m .cur{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .dnav-m .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px 12px 12px;max-height:75vh;overflow:auto}
- .dnav-m .grid a{display:block;background:#222;color:#eee;text-decoration:none;padding:13px 12px;border-radius:10px;
+ .dnav-m .grid{padding:0 12px 12px;max-height:75vh;overflow:auto}
+ .dnav-m .grid h4{margin:8px 2px 5px;color:#999;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+ .dnav-m .grid .row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .dnav-m .grid a{display:block;background:#222;color:#eee;text-decoration:none;padding:11px 12px;border-radius:10px;
   font-size:15px;font-weight:600}.dnav-m .grid a.on{background:#c62828;color:#fff}.dnav-m .grid a.own{color:#ffcdd2}
  .dnav-m .foot{display:flex;align-items:center;justify-content:space-between;padding:0 14px 14px;color:#bbb;font-size:14px}
  .dnav-m .foot button{background:none;border:1px solid #666;color:#eee;border-radius:8px;padding:8px 14px;font-size:14px}
+ header.has-ds{padding-right:62px !important}
+ .dsearch{right:10px;top:12px;transform:none}
+ .dsearch input{width:42px;height:42px;padding:0 0 0 40px;background-position:13px 50%;font-size:16px !important}
+ .dsearch input::placeholder{color:transparent}
+ .dsearch input:focus{width:calc(100vw - 20px);padding:0 14px 0 38px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+ .dsearch input:focus::placeholder{color:#888}
  body{-webkit-text-size-adjust:100%}
  header{padding:10px 12px !important}header h1{font-size:18px !important;line-height:1.25}
  header img{width:36px !important;height:36px !important}
@@ -307,26 +352,49 @@ CSS = """
 """
 
 
+def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
+    """The menu sections and pages this person may open (owner-only pages stay owner-only)."""
+    out = []
+    for name, items in MENU:
+        keep = [(path, label, own) for path, label, own in items
+                if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
+                and not (path == "/ask" and not u.prompt)]
+        if keep:
+            out.append((name, keep, len(items) == 1))
+    return out
+
+
 def nav(u: User, active: str) -> str:
-    items = []
-    current = "Jimmy"
-    for path, label, own in NAV:
-        if own and not u.owner:
-            continue
-        if path == "/my" and not u.on_sheet:
-            continue
-        if path == "/ask" and not u.prompt:
-            continue
+    def link(path: str, label: str, own: bool) -> str:
         on = " on" if path == active else ""
-        items.append(f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{label}</a>")
-        if path == active:
-            current = label
-    out = (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'>{''.join(items)}"
+        return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{escape(label)}</a>"
+
+    secs = visible(u)
+    here, current = OFF_MENU.get(active, (None, "Jimmy"))
+    for name, items, _one in secs:
+        for path, label, _own in items:
+            if path == active:
+                current, here = label, name
+    tops, sub, phone = [], "", []
+    for name, items, one in secs:
+        on = " on" if name == here else ""
+        links = "".join(link(*it) for it in items)
+        if one:  # a one-page section (Home, Settings): the section name is the link
+            path, label, own = items[0]
+            tops.append(f"<div class='grp{on}'><a class='{'own' if own else ''}' href='/dashboard{path}' "
+                        f"title='{escape(label)}'>{escape(name)}</a></div>")
+        else:
+            tops.append(f"<div class='grp{on}'><a href='/dashboard{items[0][0]}' aria-haspopup=true>{escape(name)}"
+                        f"<span class=car>&#9660;</span></a><div class=dd>{links}</div></div>")
+            if on:
+                sub = f"<div class=sub>{links}</div>"
+        phone.append(f"<h4>{escape(name)}</h4><div class=row>{links}</div>")
+    out = (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'><div class=top>{''.join(tops)}"
            f"<span class=ra><span class=who title='{u.role}'>{escape(u.name)}</span>"
-           f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></nav>")
-    # phones: one bar with the page name; tap Menu for every page
+           f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></div>{sub}</nav>")
+    # phones: one bar with the page name; tap Menu for every page, by section
     return out + (f"<details class=dnav-m><summary><span class=burger>&#9776; Menu</span>"
-                  f"<span class=cur>{escape(current)}</span></summary><div class=grid>{''.join(items)}</div>"
+                  f"<span class=cur>{escape(current)}</span></summary><div class=grid>{''.join(phone)}</div>"
                   f"<div class=foot><span>{escape(u.name)} · {u.role}</span><form method=post action='/dashboard/logout'>"
                   f"<button>Sign out</button></form></div></details>")
 
@@ -353,6 +421,12 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
                 f"color:#6d4c00;font-size:14px'>{escape(NOTICE)}</p>")
     i = html.find("</header>")
     if i >= 0:
+        box = ("<form class=dsearch action='/dashboard/search' role=search><input type=search name=q "
+               "placeholder='Find a car' title='Stock, VIN, model, or plain words' aria-label='Find a car' enterkeyhint=search>"
+               "<button>Find</button></form>")
+        h = html.rfind("<header", 0, i)
+        html = html[:h] + html[h:i].replace("<header", "<header class=has-ds", 1) + box + html[i:]
+        i = html.find("</header>")
         return html[:i + 9] + bar + html[i + 9:]
     i = html.find("<body>")
     return html[:i + 6] + bar + html[i + 6:] if i >= 0 else bar + html
@@ -504,7 +578,8 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
 
 
 FIELD_LABELS = {"stock": "Stock #", "vin": "VIN", "year": "Year", "make": "Make", "model": "Model & trim",
-                "color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer"}
+                "color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer",
+                "purchase_price": "Purchase price", "mmr": "MMR at purchase"}
 
 
 def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
@@ -812,6 +887,42 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = None
         return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else ""), u, "/auction")
 
+    @app.get("/dashboard/auction-sheet", response_class=H)
+    def auction_sheet_get(req: Request, sale: str = "", msg: str = "") -> str:
+        """Thursday 8 PM auction sheet (Marc, Dec 13): owners only (buy prices, floor)."""
+        from . import auctionsheet
+        snap, u = need(req, owner=True)
+        try:
+            day = date.fromisoformat(sale) if sale else None
+        except ValueError:
+            day = None
+        sheet = auctionsheet.build(j, snap, day)
+        flash = f"<p class=flash>{escape(msg)}</p>" if msg else ""
+        return adapt(j, page(sheet.title, "Glenside Auto Sales · emailed Thursdays at 8 PM",
+                             flash + auctionsheet.page_body(j, snap, sheet, u.owner)), u, "/auction-sheet")
+
+    @app.get("/dashboard/auction-sheet.pdf")
+    def auction_sheet_pdf(req: Request, sale: str = "") -> Response:
+        from . import auctionsheet
+        snap, u = need(req, owner=True)
+        try:
+            day = date.fromisoformat(sale) if sale else None
+        except ValueError:
+            day = None
+        sheet = auctionsheet.build(j, snap, day)
+        return Response(auctionsheet.pdf(sheet, j.cfg), media_type="application/pdf",
+                        headers={"Content-Disposition": f'inline; filename="{sheet.filename}"'})
+
+    @app.post("/dashboard/auction-sheet")
+    async def auction_sheet_post(req: Request) -> Response:
+        from . import auctionsheet
+        snap, u = need(req, owner=True)
+        form = await form_of(req)
+        edited(u, "auction-sheet", form, req)
+        msg = auctionsheet.act(j, snap, form, u.name, u.email or u.person.email)
+        sale = form.get("sale", "")
+        return go("/dashboard/auction-sheet" + (f"?sale={quote(sale)}" if sale else ""), msg)
+
     @app.get("/dashboard/asks", response_class=H)
     def asks_get(req: Request) -> str:
         snap, u = need(req)
@@ -861,6 +972,20 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     from . import askpage
     askpage.register(app, j, need, go, edited)
+
+    @app.get("/dashboard/underwater", response_class=H)
+    def underwater_get(req: Request, msg: str = "") -> str:
+        from . import underwater
+        snap, u = need(req)
+        return adapt(j, underwater.render(j, snap, msg), u, "/underwater")
+
+    @app.post("/dashboard/underwater")
+    async def underwater_post(req: Request) -> Response:
+        from . import underwater
+        snap, u = need(req)
+        form = await form_of(req)
+        edited(u, "underwater", form, req)
+        return go("/dashboard/underwater", underwater.save(j, snap, u.name, form.get("mmrs", "")))
 
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
