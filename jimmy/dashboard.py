@@ -60,11 +60,21 @@ CODE_TRIES = 5
 CODES_PER_HOUR = 5
 ROLES = ("owner", "manager")
 
-# (path under /dashboard, nav label, owners only)
-NAV = [("/home", "Owner home", True), ("/ask", "Ask Jimmy", False), ("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
-       ("/vendors", "Vendors", False), ("/people", "People", False), ("/cover", "Covering", False),
-       ("/auction", "Auction list", False), ("/auction-sheet", "Auction sheet", True), ("/asks", "Team asks", False), ("/my", "My list", False),
-       ("/activity", "History log", True), ("/owner", "Owner settings", True)]
+# The menu, in sections (Marc, Dec 13: "shorten the menu ... clean this up for growth").
+# A new page = one line in the section it belongs to. Each page: (path under /dashboard, label, owners only).
+# The bar shows only the section names; the open section's pages sit on a second row, and every
+# section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
+MENU = [
+    ("Home", [("/home", "Owner home", True)]),
+    ("Cars", [("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
+              ("/auction", "Auction list", False)]),
+    ("Reports", [("/auction-sheet", "Auction sheet", True), ("/vendors", "Vendor scorecard", False),
+                 ("/ask", "Ask Jimmy", False), ("/activity", "History log", True)]),
+    ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/people", "People", False),
+              ("/cover", "Covering", False)]),
+    ("Settings", [("/owner", "Owner settings", True)]),
+]
+NAV = [item for _, items in MENU for item in items]  # flat list, same shape as before
 
 
 # ---- who may sign in -----------------------------------------------------------------
@@ -246,17 +256,28 @@ def sign_out(j: "Jimmy", u: User, everywhere: bool = False) -> None:
 
 # ---- turning a private-link page into a dashboard page ---------------------------------
 CSS = """
-.dnav{position:sticky;top:0;z-index:2000;display:flex;align-items:center;gap:0;background:#111;
- border-bottom:3px solid #c62828;overflow-x:auto;white-space:nowrap;font-family:-apple-system,system-ui,sans-serif;
- -webkit-overflow-scrolling:touch;scrollbar-width:none}.dnav::-webkit-scrollbar{display:none}
-.dnav a{color:#e6e6e6;text-decoration:none;padding:12px 9px 10px;font-size:14px;font-weight:600;
- border-bottom:3px solid transparent;margin-bottom:-3px}
-.dnav a:hover{color:#fff;background:#222}.dnav a.on{color:#fff;border-bottom-color:#fff;background:#c62828}
-.dnav a.own{color:#ffcdd2}.dnav .ra{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
+.dnav{position:sticky;top:0;z-index:2000;background:#111;border-bottom:3px solid #c62828;
+ font-family:-apple-system,system-ui,sans-serif}
+.dnav .top{display:flex;align-items:stretch;padding:0 12px}
+.dnav a{color:#e6e6e6;text-decoration:none;font-weight:600;white-space:nowrap}
+.dnav .grp{position:relative}
+.dnav .grp>a{display:block;padding:12px 14px 10px;font-size:15px;border-bottom:3px solid transparent;margin-bottom:-3px}
+.dnav .grp>a:hover,.dnav .grp:focus-within>a{color:#fff;background:#222}
+.dnav .grp.on>a{color:#fff;background:#c62828;border-bottom-color:#fff}
+.dnav .grp>a .car{font-size:10px;opacity:.7;margin-left:5px}
+.dnav .dd{display:none;position:absolute;left:0;top:100%;min-width:190px;background:#1b1b1b;border:1px solid #333;
+ border-radius:0 0 10px 10px;padding:6px 0;box-shadow:0 8px 20px rgba(0,0,0,.35);z-index:2001}
+.dnav .grp:hover .dd,.dnav .grp:focus-within .dd{display:block}
+.dnav .dd a{display:block;padding:9px 16px;font-size:14px}.dnav .dd a:hover{background:#2a2a2a;color:#fff}
+.dnav .dd a.on{color:#fff;background:#3a1414}
+.dnav .sub{display:flex;flex-wrap:wrap;gap:4px;padding:6px 24px 8px;background:#1b1b1b;border-top:1px solid #2a2a2a}
+.dnav .sub a{padding:5px 12px;border-radius:14px;font-size:13.5px;color:#ccc}
+.dnav .sub a:hover{background:#2a2a2a;color:#fff}.dnav .sub a.on{background:#fff;color:#111}
+.dnav a.own{color:#ffcdd2}.dnav .sub a.own.on{color:#b71c1c}
+.dnav .ra{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
 .dnav .who{color:#bbb;font-size:13px;padding:0 8px 0 12px}
-.dnav form{display:inline;margin:0 8px 0 0}.dnav button{background:none;border:1px solid #555;color:#ddd;
+.dnav form{display:inline;margin:0}.dnav button{background:none;border:1px solid #555;color:#ddd;
  border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
-@media(min-width:900px){.dnav{padding:0 12px;flex-wrap:wrap;white-space:normal}.dnav a{white-space:nowrap}}
 .dnav-m{display:none}
 @media print{.dnav,.dnav-m{display:none}}
 """ + """
@@ -269,8 +290,10 @@ CSS = """
   font-weight:700;cursor:pointer}.dnav-m summary::-webkit-details-marker{display:none}
  .dnav-m .burger{display:inline-block;border:1px solid #666;border-radius:8px;padding:4px 10px;font-size:15px;color:#eee}
  .dnav-m .cur{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .dnav-m .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px 12px 12px;max-height:75vh;overflow:auto}
- .dnav-m .grid a{display:block;background:#222;color:#eee;text-decoration:none;padding:13px 12px;border-radius:10px;
+ .dnav-m .grid{padding:0 12px 12px;max-height:75vh;overflow:auto}
+ .dnav-m .grid h4{margin:8px 2px 5px;color:#999;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+ .dnav-m .grid .row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .dnav-m .grid a{display:block;background:#222;color:#eee;text-decoration:none;padding:11px 12px;border-radius:10px;
   font-size:15px;font-weight:600}.dnav-m .grid a.on{background:#c62828;color:#fff}.dnav-m .grid a.own{color:#ffcdd2}
  .dnav-m .foot{display:flex;align-items:center;justify-content:space-between;padding:0 14px 14px;color:#bbb;font-size:14px}
  .dnav-m .foot button{background:none;border:1px solid #666;color:#eee;border-radius:8px;padding:8px 14px;font-size:14px}
@@ -307,26 +330,49 @@ CSS = """
 """
 
 
+def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
+    """The menu sections and pages this person may open (owner-only pages stay owner-only)."""
+    out = []
+    for name, items in MENU:
+        keep = [(path, label, own) for path, label, own in items
+                if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
+                and not (path == "/ask" and not u.prompt)]
+        if keep:
+            out.append((name, keep, len(items) == 1))
+    return out
+
+
 def nav(u: User, active: str) -> str:
-    items = []
-    current = "Jimmy"
-    for path, label, own in NAV:
-        if own and not u.owner:
-            continue
-        if path == "/my" and not u.on_sheet:
-            continue
-        if path == "/ask" and not u.prompt:
-            continue
+    def link(path: str, label: str, own: bool) -> str:
         on = " on" if path == active else ""
-        items.append(f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{label}</a>")
-        if path == active:
-            current = label
-    out = (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'>{''.join(items)}"
+        return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{escape(label)}</a>"
+
+    secs = visible(u)
+    current, here = "Jimmy", None
+    for name, items, _one in secs:
+        for path, label, _own in items:
+            if path == active:
+                current, here = label, name
+    tops, sub, phone = [], "", []
+    for name, items, one in secs:
+        on = " on" if name == here else ""
+        links = "".join(link(*it) for it in items)
+        if one:  # a one-page section (Home, Settings): the section name is the link
+            path, label, own = items[0]
+            tops.append(f"<div class='grp{on}'><a class='{'own' if own else ''}' href='/dashboard{path}' "
+                        f"title='{escape(label)}'>{escape(name)}</a></div>")
+        else:
+            tops.append(f"<div class='grp{on}'><a href='/dashboard{items[0][0]}' aria-haspopup=true>{escape(name)}"
+                        f"<span class=car>&#9660;</span></a><div class=dd>{links}</div></div>")
+            if on:
+                sub = f"<div class=sub>{links}</div>"
+        phone.append(f"<h4>{escape(name)}</h4><div class=row>{links}</div>")
+    out = (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'><div class=top>{''.join(tops)}"
            f"<span class=ra><span class=who title='{u.role}'>{escape(u.name)}</span>"
-           f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></nav>")
-    # phones: one bar with the page name; tap Menu for every page
+           f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></div>{sub}</nav>")
+    # phones: one bar with the page name; tap Menu for every page, by section
     return out + (f"<details class=dnav-m><summary><span class=burger>&#9776; Menu</span>"
-                  f"<span class=cur>{escape(current)}</span></summary><div class=grid>{''.join(items)}</div>"
+                  f"<span class=cur>{escape(current)}</span></summary><div class=grid>{''.join(phone)}</div>"
                   f"<div class=foot><span>{escape(u.name)} · {u.role}</span><form method=post action='/dashboard/logout'>"
                   f"<button>Sign out</button></form></div></details>")
 
