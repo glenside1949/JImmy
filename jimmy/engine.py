@@ -162,7 +162,10 @@ class Jimmy:
         started = self.now()
         self.writes = 0
         self.out.count = 0
-        self.db.log("run_start", local_time=local(self.cfg, started).isoformat(), test_mode=self.cfg.test_mode)
+        from .readonly import load as _load_read_only
+        _load_read_only(self.cfg, self.db)
+        self.db.log("run_start", local_time=local(self.cfg, started).isoformat(), test_mode=self.cfg.test_mode,
+                    read_only=self.cfg.read_only)
         if self.db.get("halted") == "1":
             res.halted, res.skipped = True, "halted; waiting for RESUME from Marc"
             self.db.log("run_end", skipped=res.skipped)
@@ -181,6 +184,13 @@ class Jimmy:
                 self.db.log("mirror_sync", **mirror.sync(self.db, snap, self.now()))
             except Exception as e:  # noqa: BLE001  (reports must never stop the chasing)
                 self.db.log("mirror_failed", error=repr(e))
+            if self.cfg.read_only:
+                # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending.
+                res.skipped = "read-only mode: cars copied in, nothing written or sent"
+                blocked = getattr(self.k, "blocked", 0)
+                self.db.log("run_end", sent=0, kintone_writes=0, kintone_writes_blocked=blocked, errors=[],
+                            read_only=True, seconds=(self.now() - started).total_seconds())
+                return res
             self.bookkeeping(snap)
             if self.open_hours():
                 self.flush_queue(snap)

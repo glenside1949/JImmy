@@ -1,0 +1,92 @@
+"""Read-only mode (Marc, Dec 13: "i just want to import the records not edit yet").
+
+Marc (Dec 13) wanted it as a switch in Jimmy itself, so it's on the dashboard:
+Owner settings, "Kintone and messages", one button. The choice is saved in
+Jimmy's database and every part of Jimmy (web pages, hourly run, reports)
+follows it from the next click or run. Until an owner presses the button the
+Render env JIMMY_READ_ONLY decides, and it defaults to ON, so switching
+JIMMY_FAKE to 0 can never start writing or texting by surprise.
+
+While read-only is on, Jimmy:
+  * reads the real cars and recon steps from Kintone into its own database
+    (the hourly run copies them into cars_current / steps_current, see
+    mirror.py) so they show on the dashboard, recon board, map and car pages;
+  * never writes to Kintone or to the Jimmy Lists sheet (every write is
+    dropped here and logged as kintone_write_blocked);
+  * never texts or emails anyone: the Outbox keeps each message in the
+    History log as "held" instead of sending it (dashboard sign-in codes are
+    the one exception, so owners can still sign in);
+  * skips all chasing in the hourly run (no asks, morning lists, alerts...),
+    so nothing is marked "already sent" before Jimmy goes live;
+  * turns off every button that changes something on the web pages
+    (app.py blocks those POSTs).
+
+Reading cars does not depend on the Jimmy Lists sheet: if the sheet can't be
+read (not shared yet, tabs still blank) Jimmy shows the Kintone cars anyway,
+just without vendors and team.
+
+Turn it off from Owner settings when Marc is ready for Jimmy to write and send.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .models import Snapshot
+
+WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_date_change",
+          "attach_invoice", "reorder_steps", "add_step", "write_vendor_stats")
+
+# POSTs that still work in read-only mode: signing in/out, and asking Jimmy a question.
+POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask",
+                "/dashboard/owner", "/admin/run")
+KEY = "setting:read_only"
+
+NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn't change anything "
+          "or send any texts or emails yet.")
+
+
+def load(cfg: Any, db: Any) -> bool:
+    """Apply the owner's saved choice (if any) to cfg.read_only."""
+    v = db.get(KEY)
+    if v in ("0", "1"):
+        cfg.read_only = v == "1"
+    return cfg.read_only
+
+
+def switch(cfg: Any, db: Any, on: bool, by: str) -> None:
+    db.put(KEY, "1" if on else "0")
+    cfg.read_only = on
+    db.log("read_only_changed", person=by, actor=by, read_only=on)
+
+
+class ReadOnlyStore:
+    """Wraps the store Jimmy normally uses. While read-only is on, reads pass
+    through and writes are dropped; while it's off, everything passes through."""
+
+    def __init__(self, cfg: Any, db: Any, inner: Any, cars_only: Any = None):
+        self.cfg, self.db, self.inner, self.cars_only = cfg, db, inner, cars_only
+        self.blocked = 0
+
+    def snapshot(self) -> Snapshot:
+        try:
+            return self.inner.snapshot()
+        except Exception as e:  # noqa: BLE001
+            if self.cars_only is None or not self.cfg.read_only:
+                raise
+            # The Jimmy Lists sheet isn't ready: show the Kintone cars anyway.
+            self.db.log("sheet_skipped", reason=f"{e.__class__.__name__}: {e}"[:300])
+            return self.cars_only.snapshot()
+
+    def _blocked(self, name: str) -> Any:
+        def drop(*args: Any, **kw: Any) -> Any:
+            self.blocked += 1
+            ids = [a for a in args if isinstance(a, str)][:2]
+            fields = sorted(next((a for a in args if isinstance(a, dict)), {}).keys())
+            self.db.log("kintone_write_blocked", write=name, ids=ids, fields=fields)
+            return "" if name == "add_step" else None
+        return drop
+
+    def __getattr__(self, name: str) -> Any:
+        if name in WRITES and self.cfg.read_only:
+            return self._blocked(name)
+        return getattr(self.inner, name)

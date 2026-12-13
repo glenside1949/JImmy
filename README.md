@@ -68,6 +68,10 @@ https://jimmy.glensideauto.com/dashboard: sign in with an emailed code (no passw
 remembered for 30 days. Owners get an Owner home with the KPIs, an activity and audit
 log and owner settings; managers get everything else. See docs/dashboard.md.
 
+**Read-only switch.** Owner settings has a "Kintone and messages" switch. Jimmy starts read-only: it reads the
+real cars from Kintone and shows them, but writes nothing to Kintone and sends no texts or emails until an owner
+presses Go live. See docs/read-only.md.
+
 ## Ask Jimmy (questions and scheduled reports)
 People with Prompt Permission (owners by default; owners turn it on for others on the People page or the Team tab)
 ask Jimmy questions on the dashboard, by text or by email ("Ask which cars could miss Friday?"), and schedule reports

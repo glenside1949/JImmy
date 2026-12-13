@@ -1,0 +1,119 @@
+"""JIMMY_READ_ONLY=1 (Marc, Dec 13): import the real cars, change nothing, send nothing."""
+import importlib
+
+from sqlalchemy import select
+
+from jimmy import mirror
+from jimmy.kintone import FakeKintone
+from jimmy.readonly import ReadOnlyStore
+from tests.conftest import FIX
+
+
+def test_hourly_run_copies_cars_but_writes_and_sends_nothing(make):
+    j = make(read_only=True)
+    inner = j.k
+    j.k = ReadOnlyStore(j.cfg, j.db, inner)
+    j.out.kintone = j.k
+    r = j.run()
+    assert not r.errors and r.sent == 0 and "read-only" in r.skipped
+    assert inner.writes == [] and inner.message_log == []
+    assert j.sms.sent == [] and j.email.sent == []
+    with j.db.engine.connect() as c:
+        rows = c.execute(select(mirror.cars_current)).fetchall()
+    assert len(rows) == len(inner.cars) > 0
+    end = j.db.events("run_end")[-1]
+    assert end["data"]["read_only"] is True if "data" in end else True
+
+
+def test_messages_are_held_not_sent(make):
+    j = make(read_only=True)
+    ok = j.out.send(person="Mike Mechanic", channel="sms", to="+17175550101", body="hi")
+    assert ok is False and j.sms.sent == []
+    m = j.db.messages()[-1]
+    assert m["status"].startswith("held") and m["actual_to"] == ""
+    j.alert("something broke")
+    assert j.sms.sent == [] and j.email.sent == []
+
+
+def test_store_drops_every_write_and_falls_back_without_the_sheet(tmp_path):
+    from jimmy.db import DB
+    db = DB(f"sqlite:///{tmp_path}/r.db")
+    db.create_all()
+    k = FakeKintone.from_file(FIX)
+    car = k.cars[0]
+
+    class BrokenSheet:
+        def snapshot(self):
+            raise RuntimeError("Team tab is missing or empty")
+
+    from jimmy.config import Config
+    cfg = Config()
+    cfg.read_only = True
+    ro = ReadOnlyStore(cfg, db, BrokenSheet(), cars_only=k)
+    ro.update_car(car.id, {"current_location": "Somewhere"})
+    ro.update_step(car.steps[0].id, {"status": "Done"})
+    assert ro.add_step(car.id, {"type": "Body"}) == ""
+    ro.write_vendor_stats(None, None, None)
+    assert k.writes == [] and ro.blocked == 4
+    assert len(db.events("kintone_write_blocked")) == 4
+    snap = ro.snapshot()
+    assert len(snap.cars) == len(k.cars)
+    assert db.events("sheet_skipped")
+    cfg.read_only = False  # live: writes go through again
+    ReadOnlyStore(cfg, db, k).update_car(car.id, {"current_location": "Shop"})
+    assert len(k.writes) == 1
+
+
+def test_starts_read_only_and_owner_switch_is_saved(tmp_path, monkeypatch):
+    monkeypatch.delenv("JIMMY_READ_ONLY", raising=False)
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/s.db")
+    from jimmy import wiring
+    from jimmy.readonly import switch
+    j = wiring.build(fake=True)
+    assert j.cfg.read_only is True  # safe by default
+    switch(j.cfg, j.db, False, "Marc")
+    j2 = wiring.build(fake=True)  # the hourly run / reports build their own Jimmy
+    assert j2.cfg.read_only is False
+    monkeypatch.setenv("JIMMY_READ_ONLY", "1")  # the saved choice beats the env
+    assert wiring.build(fake=True).cfg.read_only is False
+
+
+def test_build_wraps_real_kintone_without_calling_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/w.db")
+    monkeypatch.setenv("JIMMY_READ_ONLY", "1")
+    monkeypatch.setenv("KINTONE_DOMAIN", "example.invalid")
+    monkeypatch.delenv("JIMMY_SHEET_ID", raising=False)
+    from jimmy import wiring
+    j = wiring.build(fake=False)
+    assert isinstance(j.k, ReadOnlyStore) and j.cfg.read_only
+    j.k.update_car("1", {"current_location": "x"})  # would raise on a network call
+    assert j.k.blocked == 1
+
+
+def test_web_buttons_off_but_sign_in_and_inbound_ok(tmp_path, monkeypatch):
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("JIMMY_READ_ONLY", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/a.db")
+    monkeypatch.setenv("JIMMY_INBOUND_EMAIL_SECRET", "e")
+    monkeypatch.delenv("TWILIO_AUTH_TOKEN", raising=False)
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    c = TestClient(appmod.app)
+    assert c.get("/health").json()["read_only"] is True
+    r = c.post("/car/x/VIN/act", data={"action": "approve"})
+    assert r.status_code == 403 and "Nothing was changed" in r.text
+    assert c.post("/dashboard/act", data={}).status_code == 403
+    r = c.post("/twilio/sms", data={"From": "+17175550101", "Body": "4821 yes", "NumMedia": "0"})
+    assert r.status_code == 200 and "<Response>" in r.text
+    assert appmod.jimmy.db.events("inbound_ignored")
+    assert c.post("/email/inbound?token=e", json={"From": "a@b.c", "TextBody": "x"}).status_code == 200
+    assert c.post("/dashboard/login", data={"email": "nobody@example.com"}).status_code == 200
+    from jimmy.readonly import switch
+    before = len(appmod.jimmy.db.events("inbound_ignored"))
+    switch(appmod.jimmy.cfg, appmod.jimmy.db, False, "Marc")  # owner presses Go live
+    assert c.get("/health").json()["read_only"] is False
+    r = c.post("/twilio/sms", data={"From": "+17175550101", "Body": "4821 yes", "NumMedia": "0"})
+    assert len(appmod.jimmy.db.events("inbound_ignored")) == before
+    monkeypatch.setenv("JIMMY_READ_ONLY", "0")
+    importlib.reload(appmod)
