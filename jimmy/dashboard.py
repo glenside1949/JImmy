@@ -636,52 +636,86 @@ FIELD_LABELS = {"stock": "Stock #", "vin": "VIN", "year": "Year", "make": "Make"
                 "purchase_price": "Purchase price", "mmr": "MMR at purchase"}
 
 
-def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
-    """Which Kintone Inventory field each car detail comes from (Marc, Dec 13). Jimmy
-    guesses by name; an owner can pick the right one here."""
+def field_list(j: "Jimmy", snap: Snapshot) -> list[str]:
+    """Every Inventory field an owner can pick or hide. It never goes empty once Jimmy has seen
+    the fields (Marc, Dec 13): the app's form, codes on records read, codes on cars in the
+    snapshot, and the last list saved in Jimmy's database."""
+    import json as _json
     raw = getattr(j, "kintone_raw", None)
-    codes = [c for c in (getattr(raw, "codes", []) or []) if c in getattr(raw, "sample", {c: ""})]
-    if raw is None or not codes:
-        return ("<div class=card id=fields><h3 style='margin-top:0'>Inventory fields</h3><p class=muted>Jimmy hasn't read "
-                "any cars from your Inventory app since it last started, so there are no fields to pick yet. Open the "
-                "Recon board once, then come back here.</p></div>")
+    if raw is not None:
+        try:
+            raw.labels()
+        except Exception:  # noqa: BLE001
+            pass
+    saved = _json.loads(j.db.get("setting:field_codes") or "[]")
+    codes = set(saved) | set(getattr(raw, "form_codes", []) or []) | set(getattr(raw, "codes", []) or [])
+    for c in snap.cars:
+        codes |= set((c.details or {}).keys())
+    codes = {c for c in codes if c and not c.startswith("$")}
+    out = sorted(codes)
+    if out != sorted(saved):
+        j.db.put("setting:field_codes", _json.dumps(out))
+    return out
+
+
+def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
+    """Which Kintone Inventory field each car detail comes from, and which fields show in All
+    vehicle details (Marc, Dec 13). Always pickable; one Apply saves and re-reads the cars."""
+    raw = getattr(j, "kintone_raw", None)
+    codes = field_list(j, snap)
     try:
-        names = raw.labels()
+        names = raw.labels() if raw is not None else {}
     except Exception:  # noqa: BLE001
         names = {}
-    sample = getattr(raw, "sample", {})
+    sample = dict(getattr(raw, "sample", {}) or {})
+    for c in snap.cars:
+        for k, v in (c.details or {}).items():
+            sample.setdefault(k, str(v)[:30])
 
     def opt_text(c: str) -> str:
         nm = names.get(c, "")
         ex = sample.get(c, "")
         return (f"{nm} ({c})" if nm and nm != c else c) + (f": {ex}" if ex else "")
+    if not codes:
+        return ("<div class=card id=fields><h3 style='margin-top:0'>Inventory fields</h3><p class=muted>Jimmy couldn't get "
+                "the list of fields from your Inventory app yet. Tap Reload to ask Kintone again.</p>"
+                "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
+                "<button>Reload fields from Kintone</button></form></div>")
+    used_map = getattr(raw, "used", {}) or {}
+    order = sorted(codes, key=lambda c: (names.get(c) or c).lower())
     rows = []
     for name, label in FIELD_LABELS.items():
-        used = raw.used.get(name, "")
+        used = used_map.get(name, "")
         vals = [str(getattr(c, name)) for c in snap.cars if getattr(c, name) not in (None, "")]
         ex = ", ".join(list(dict.fromkeys(vals))[:3])
         picked = j.cfg.field_picks.get(name, "")
         opts = "<option value=''>Let Jimmy find it</option>" + "".join(
             f"<option value='{escape(c, quote=True)}'{' selected' if c == picked else ''}>{escape(opt_text(c))}</option>"
-            for c in codes)
+            for c in order)
         state = (f"from <code>{escape(names.get(used) or used)}</code> · {len(vals)} of {len(snap.cars)} cars filled"
-                 + (f" · e.g. {escape(ex)}" if ex else "")) if used else "<span class='tag late'>not found</span>"
+                 + (f" · e.g. {escape(ex)}" if ex else "")) if used else (
+            f"picked <code>{escape(names.get(picked) or picked)}</code>, applies on the next read" if picked
+            else "<span class='tag late'>not found</span>")
         rows.append(f"<tr><td><b>{label}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
     hidden = j.cfg.hidden_fields
     boxes = "".join(
         f"<label style='display:block;margin:4px 0'><input type=checkbox name=show value='{escape(c, quote=True)}'"
-        f"{'' if c in hidden else ' checked'}> {escape(opt_text(c))}</label>" for c in sorted(codes, key=lambda c: (names.get(c) or c).lower()))
+        f"{'' if c in hidden else ' checked'}> {escape(opt_text(c))}</label>" for c in order)
     shown = sum(1 for c in codes if c not in hidden)
-    fields_form = ("<details style='margin-top:14px'><summary style='cursor:pointer;font-weight:600'>Fields shown in All vehicle "
-                   f"details ({shown} of {len(codes)})</summary><p class=muted>Untick a field to remove it from the car "
-                   "page's All vehicle details and from search. This only hides it in Jimmy: nothing is deleted or "
-                   "changed in your Inventory app, and you can tick it again any time.</p>"
-                   "<form method=post action='/dashboard/owner'><input type=hidden name=action value=hide_fields>"
-                   f"{boxes}<button>Save</button></form></details>")
-    return ("<div class=card id=fields><h3 style='margin-top:0'>Inventory fields</h3><p class=muted>Where Jimmy reads each detail in your "
-            "Inventory app. If one says not found or shows the wrong thing, pick the right field and Save.</p><form method=post action='/dashboard/owner'><input type=hidden name=action value=fields>"
+    mmr_used = used_map.get("mmr") or j.cfg.field_picks.get("mmr", "")
+    peek = f"MMR at purchase: {escape(names.get(mmr_used) or mmr_used) if mmr_used else 'not found'}"
+    return ("<details class=card id=fields><summary style='cursor:pointer'><b style='font-size:17px'>Inventory fields</b> "
+            f"<span class=muted style='font-size:13px'>{len(codes)} fields · {peek} · tap to open</span></summary>"
+            "<p class=muted>Where Jimmy reads each "
+            "detail in your Inventory app, and which fields show on car pages. Change anything, then tap Apply: Jimmy "
+            "saves it and reads the cars again right away.</p>"
+            "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
             f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"
-            f"<button>Save</button></form>{fields_form}</div>")
+            "<details style='margin-top:14px'><summary style='cursor:pointer;font-weight:600'>Fields shown in All vehicle "
+            f"details ({shown} of {len(codes)})</summary><p class=muted>Untick a field to remove it from the car "
+            "page's All vehicle details and from search. This only hides it in Jimmy: nothing is deleted or "
+            f"changed in your Inventory app, and you can tick it again any time.</p>{boxes}</details>"
+            "<p><button>Apply</button></p></form></details>")
 
 
 def _what(e: dict) -> str:
@@ -1081,11 +1115,41 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             switch(j.cfg, j.db, on, u.name)
             return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
                       else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
+        if form.get("action") == "apply_fields":
+            import json as _json
+            from .readonly import PICKS, load
+            data = await req.form()
+            raw = getattr(j, "kintone_raw", None)
+            if raw is not None and hasattr(raw, "refresh_fields"):
+                raw.refresh_fields()
+            ok = set(field_list(j, snap))
+            picks = {}
+            if "show" in data or any(n in data for n in PICKS):
+                for n in PICKS:
+                    v = str(data.get(n, ""))
+                    j.db.put(f"setting:field:{n}", v if v in ok else "")
+                    picks[n] = v if v in ok else ""
+                show = {str(x) for x in data.getlist("show")}
+                hide = sorted(c for c in ok if c not in show)
+                j.db.put("setting:hidden_fields", _json.dumps(hide))
+                j.db.log("dash_fields_picked", person=u.name, actor=u.name, picks=picks, hidden=hide)
+            load(j.cfg, j.db)
+            try:
+                fresh = j.k.snapshot()  # re-read the cars with the new picks
+            except Exception as e:  # noqa: BLE001
+                return go("/dashboard/owner", f"Saved, but Kintone couldn't be read just now ({e.__class__.__name__}). "
+                          "It applies on the next read.")
+            n = len(fresh.cars)
+            got = {lbl: sum(1 for c in fresh.cars if getattr(c, k) not in (None, "")) for k, lbl in
+                   (("mmr", "MMR at purchase"), ("purchase_price", "Purchase price"))}
+            field_list(j, fresh)
+            return go("/dashboard/owner", f"Applied. Read {n} cars: " + ", ".join(f"{v} have {k}" for k, v in got.items())
+                      + ".")
         if form.get("action") == "hide_fields":
             import json as _json
             from .readonly import load
             raw = getattr(j, "kintone_raw", None)
-            codes = list(getattr(raw, "codes", []) or [])
+            codes = field_list(j, snap)
             data = await req.form()
             show = set(data.getlist("show"))
             hide = sorted(c for c in codes if c not in show)
@@ -1097,7 +1161,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if form.get("action") == "fields":
             from .readonly import PICKS, load
             raw = getattr(j, "kintone_raw", None)
-            ok = set(getattr(raw, "codes", []) or [])
+            ok = set(field_list(j, snap))
             for n in PICKS:
                 v = form.get(n, "")
                 j.db.put(f"setting:field:{n}", v if v in ok else "")

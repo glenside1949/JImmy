@@ -269,3 +269,20 @@ def test_every_setting_lives_on_owner_settings(site):
     assert r.headers["location"].startswith("/dashboard/owner")
     r = c.post("/dashboard/ask/settings", data={"cap": "75", "back": "owner"}, follow_redirects=False)
     assert r.headers["location"].startswith("/dashboard/owner")
+
+
+def test_inventory_fields_always_pickable_and_apply(site):
+    from types import SimpleNamespace as N
+    j, c, _ = site
+    calls = []
+    j.kintone_raw = N(codes=[], used={}, sample={}, form_codes=["MMR_at_Purchase", "Purchase_Price"],
+                      labels=lambda: {"MMR_at_Purchase": "MMR at Purchase"}, refresh_fields=lambda: calls.append(1))
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/owner").text
+    assert "<details class=card id=fields>" in page and "MMR at Purchase (MMR_at_Purchase)" in page
+    r = c.post("/dashboard/owner", data={"action": "apply_fields", "mmr": "MMR_at_Purchase",
+                                         "show": ["MMR_at_Purchase", "Purchase_Price"]}, follow_redirects=False)
+    assert r.status_code == 303 and "Applied" in r.headers["location"].replace("%20", " ") and calls
+    assert j.cfg.field_picks["mmr"] == "MMR_at_Purchase" and j.cfg.hidden_fields == set()
+    j.kintone_raw.form_codes = []  # Kintone unreachable later: the saved list still shows
+    assert "MMR_at_Purchase" in c.get("/dashboard/owner").text
