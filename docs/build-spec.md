@@ -1,0 +1,199 @@
+# Jimmy build spec
+
+*As of December 13, 2026. Shared copy: [Jimmy build spec](https://claude.ai/artifact/8FSZao8ypVofQi2KcHmK7e)*
+
+## What Jimmy is
+
+Jimmy is Glenside Auto Sales' inventory and process manager. His job is to cut purchase-to-sale time from about 26 to 28 days toward 12. He does it by chasing vendors, departments and drivers by text and email, keeping Kintone current, and giving everyone a short daily to-do page.
+
+Jimmy never approves a bill, prices or sells a car, stops a purchase, or picks a vendor on his own. People decide; Jimmy reminds, records and ranks.
+
+**How it runs, end to end:**
+
+1. Every hour, Jimmy reads every open car and its Recon Steps from the Kintone Inventory app, and the vendor, team and settings lists from the "Jimmy Lists" Google Sheet.
+2. He works out what is due, late or off track against each car's Target Run Date (the Friday sale it is aimed at; done by 6 PM the night before).
+3. He sends only the texts and emails that are needed, inside texting hours, through Twilio (texts) and Postmark (email).
+4. Replies come back to Jimmy's web service. Claude (the AI) reads them and updates the car, step and Kintone.
+5. Everything is logged in Jimmy's own database, copied to reporting tables, and backed up every night offsite.
+6. Owners and managers see it all on the dashboard at jimmy.glensideauto.com/dashboard. Staff and vendors each get a personal page link.
+
+Today Jimmy reads the real Kintone cars in **read-only** mode: he writes nothing and sends nothing until an owner presses Go live in Owner settings.
+
+## Services and tools
+
+Jimmy runs on about a dozen outside services. The running cost is roughly **$100 to $200 a month** at pilot volume, most of it texts and AI. Prices below were checked Dec 13, 2026 on each company's pricing page; usage figures are estimates.
+
+| Service | What it does for Jimmy | Why we chose it | Cost (approx.) | Settings it needs |
+| --- | --- | --- | --- | --- |
+| **Render** (web service) | Hosts Jimmy's website: dashboard, car pages, to-do pages, and the doors that receive texts and emails | Simple hosting that deploys straight from GitHub, no server to manage; picked Dec 9 | $7/mo (Starter, 512 MB) | Set up from `render.yaml` |
+| **Render** (3 scheduled jobs) | Hourly run (5 past every hour), reports run every 15 minutes, nightly backup 2:30 AM | Same account, billed by the minute | About $1 to $3/mo total | Same settings group |
+| **Render Postgres** | Jimmy's own database: full history log, messages, estimates, reporting tables | Kept next to the app, daily snapshots by Render | $6/mo (256 MB) | `DATABASE_URL` (automatic) |
+| **Twilio** (A2P 10DLC) | Sends and receives texts on Jimmy's number (717) 899-9707 | Standard US business texting; campaign approved Dec 10 | Each text about $0.012 incl. carrier fees ($0.0083 + $0.0035 to $0.005). Number $1.15/mo. 10DLC: \~$44 brand + $15 vetting one-time, plus a small monthly campaign fee. Est. $30 to $60/mo at pilot volume | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `TWILIO_FROM_NUMBER` |
+| **Postmark** | Sends Jimmy's email (sign-in codes, reports, auction sheet) and receives replies to jimmy@glensideauto.com | Reliable delivery for system email, handles inbound mail too | $15/mo for 10,000 emails in and out | `POSTMARK_SERVER_TOKEN`, `JIMMY_EMAIL_FROM`, `JIMMY_INBOUND_EMAIL_SECRET` |
+| **Claude API** (Anthropic, Opus 5.5) | Reads text and email replies, sorts photos, plain-English search, Ask Jimmy, Report builder | Best at understanding loose replies like "need 2 more days for parts"; separate Glenside Console account | $4 per million tokens read, $20 per million written (a million tokens is about 750,000 words). Replies est. $10 to $40/mo; Ask Jimmy and reports capped at $100/mo | `ANTHROPIC_API_KEY`, `JIMMY_AI_MONTHLY_CAP`, `JIMMY_MODEL` (optional) |
+| **Kintone** (Inventory app) | The system of record for cars and Recon Steps. Jimmy reads every hour and writes a few lean fields | Glenside already runs on it; only Jimmy writes, so no extra seats | Existing subscription, no new seats | `KINTONE_DOMAIN`, `KINTONE_CAR_APP_ID`, `KINTONE_API_TOKEN` |
+| **Google Sheet "Jimmy Lists"** | Vendors, Team, Price Book, Locations, Step Templates, Settings, Goals, Vendor Stats tabs | Easy for people to edit; avoided new Kintone apps (Marc, Dec 10) | Free | `JIMMY_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` |
+| **Grok sync** | Fills Purchase Price, Floored Date and Date We Paid in Kintone; weekly NextGear audit (V2) | Already in place at Glenside | Existing | None. Jimmy reads these fields and is blocked from writing them |
+| **Backblaze B2** | Nightly offsite backup and repair photos, locked 90 days so nothing can be deleted | A separate company from Render; very cheap | First 10 GB free, then $6.95 per TB a month. Expect under $1/mo | `BACKUP_BUCKET`, `BACKUP_S3_ENDPOINT` (with https://), `BACKUP_KEY_ID`, `BACKUP_APP_KEY` |
+| **GitHub** (glenside1949/jimmy, private) | Holds the code; Render deploys each merged change | Version history and reviewable changes | Free | None |
+| **Leaflet + OpenStreetMap** | The inventory map and car-page map, loaded in the browser | Free and needs no account or key | Free | Coordinates on the Locations and Vendors tabs |
+| **jimmy.glensideauto.com** | Jimmy's web address (CNAME at Glenside's DNS to Render) | Links in texts look like Glenside, matching the Twilio samples | Existing domain | `JIMMY_PUBLIC_URL` |
+
+Reports are made into PDFs inside Jimmy (ReportLab), and Ask Jimmy's lookups are safety-checked before they run (sqlglot). Both are free code libraries, not services.
+
+Sources: [Render pricing](https://render.com/pricing), [Twilio US SMS pricing](https://www.twilio.com/en-us/sms/pricing/us), [Postmark pricing](https://postmarkapp.com/pricing), [Backblaze B2 pricing](https://www.backblaze.com/cloud-storage/pricing). Claude prices from Anthropic's published model rates.
+
+## Render settings (keys and switches)
+
+All settings live in Render under Environment Groups, then **jimmy-settings**, shared by the web service and all three jobs. Keys and tokens go only there, never in chat, email or a document.
+
+**Filled in automatically by Render (leave alone):** `DATABASE_URL`, `JIMMY_ADMIN_TOKEN`, `JIMMY_INBOUND_EMAIL_SECRET`, `JIMMY_LINK_SECRET`.
+
+| Setting | What it controls | Current value or source |
+| --- | --- | --- |
+| `JIMMY_FAKE` | 1 = sample cars, 0 = real Kintone cars | 0 since Dec 13 |
+| `JIMMY_TEST_MODE` | true = every text and email goes only to Marc, labeled with who it was for | true until the pilot |
+| `JIMMY_READ_ONLY` | Starting value of the read-only switch; the Owner settings button wins | Starts read-only |
+| `JIMMY_TEST_PHONE`, `JIMMY_TEST_EMAIL` | Where test-mode messages go | Marc |
+| `JIMMY_ALERT_PHONE`, `JIMMY_ALERT_EMAIL` | Who gets "something broke" alerts | Marc |
+| `JIMMY_ALLOW_LIST` | Pilot phone numbers allowed to get texts once test mode is off | Blank until pilot |
+| `JIMMY_PUBLIC_URL` | Address used in every link | https://jimmy.glensideauto.com |
+| `JIMMY_OWNER_EMAILS` | Emails that always sign in to the dashboard as Owner | Owners |
+| `JIMMY_OWNER_PHONES` | Owner phones for Ask Jimmy by text before the Team tab is filled | Owners |
+| `JIMMY_EMAIL_FROM` | Jimmy's sending address | jimmy@glensideauto.com |
+| `JIMMY_DEPARTMENTS` | Who runs Parts and Detail | Parts = Joey; Detail = Detail manager |
+| `JIMMY_DISPATCHER` | Optional single person who gets all driver moves | Blank = every driver |
+| `JIMMY_AI_MONTHLY_CAP` | Starting monthly AI spend cap for Ask Jimmy and reports | $100 |
+| `KINTONE_DOMAIN`, `KINTONE_CAR_APP_ID`, `KINTONE_API_TOKEN` | Kintone Inventory app access | Set Dec 10 |
+| `JIMMY_KINTONE_CAR_FIELDS`, `JIMMY_KINTONE_STEP_FIELDS` | Which lean fields Jimmy may write to Kintone | Optional; adding a name later backfills |
+| `JIMMY_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` | Jimmy Lists sheet access | Needed when the sheet is ready |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `TWILIO_FROM_NUMBER` | Texting | Auth token added Dec 11; number +17178999707 |
+| `POSTMARK_SERVER_TOKEN` | Email in and out | Postmark server token |
+| `ANTHROPIC_API_KEY` | Claude | Added Dec 11 |
+| `BACKUP_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_KEY_ID`, `BACKUP_APP_KEY` | Backblaze backup and photos | Endpoint must start with https:// |
+
+**Optional tuning (defaults are built in, change only if needed):** texting hours (`JIMMY_HOURS_START`, `JIMMY_HOURS_END_BY_DAY`, `JIMMY_TZ`), daily text limit per person (`JIMMY_TEAM_DAILY_LIMIT`, default 5), approval round and morning-list times (`JIMMY_APPROVAL_HOURS`, `JIMMY_DIGEST_HOURS`, `JIMMY_DRIVER_DIGEST_HOURS`, `JIMMY_VENDOR_DIGEST_HOURS`), runaway stop (`JIMMY_MAX_MESSAGES_PER_RUN`), second quote threshold (`JIMMY_SECOND_QUOTE_OVER`, $1,000), escalation people (`JIMMY_ESCALATION_OWNER` = Ben, `JIMMY_ESCALATION_BACKUP` = Marc), car-total owner limit (`JIMMY_CAR_TOTAL_OWNER_LIMIT`, $2,500), day cost (`JIMMY_DAILY_OVERHEAD_COST` $20, `JIMMY_DAILY_INTEREST_COST` $7), auction (`JIMMY_AUCTION_LOCATION` = Manheim Auto Auction), home lot (`JIMMY_HOME_LOCATION`), steps with no estimate (`JIMMY_NO_ESTIMATE_TYPES`: Detail, Parts, Transport), inspection settings (`JIMMY_INSPECTIONS_START`, `JIMMY_INSPECTION_STEP_TYPES`), and AI model (`JIMMY_MODEL`, default Claude Opus 5.5). Most of these can also be set on the Settings tab of the Jimmy Lists sheet.
+
+## Every feature and where it lives
+
+Jimmy has four places people meet him: the **dashboard** (owners and managers), **personal pages** (everyone, by link), **texts and emails**, and **scheduled jobs** that run on their own. Everything below is merged into main unless marked pending.
+
+### Dashboard: jimmy.glensideauto.com/dashboard
+
+Sign in with an emailed 6-digit code or one-tap link; no passwords; the device stays signed in 30 days. A **Find a car** search box sits in the blue bar on every page: stock, last 6 of VIN, year, make, model, vendor, location, or plain English ("blue Chevy truck from JL Freed last Tuesday"), with AI suggestions when nothing matches.
+
+| Menu section | Page | What it does | Who |
+| --- | --- | --- | --- |
+| Home | Owner home | Days purchase to sale vs the 12-day goal, recon by stage, off-track cars, this Friday's run and slips, holding cost ($27 per car per day), recon spend per car vs $1,220, estimates waiting, second-quote compliance, vendor highlights, team items by person, Goals, weekly partner numbers, underwater tile, V2 money and title placeholder | Owners |
+| Cars | Recon board | Every off-track car, top priorities right now, cars waiting for check-in or final inspection, overdue team asks | Owners, managers |
+| Cars | Map | Manheim-area map: every lot, vendor and the auction as a pin with its car count; tap for the cars; filter by off track and status | Owners, managers |
+| Cars | Auction list | This Thursday's run list: stock, VIN, car, where it is now, ready or not, what's left, walkaround video, driver notes; printable | Owners, managers |
+| Cars | Underwater | Cost so far (purchase + recon + $27/day) vs MMR at purchase; MMR from Kintone or typed in, never guessed | Owners, managers |
+| Cars | Car page | Steps, vendors, estimates, photos, dates, location, map, team notes and @asks, inspections, all vehicle details, searchable history. Managers can reorder steps, change vendors, edit Target Run Date, location, due dates and notes | Owners, managers (staff view only, no prices) |
+| Reports | Auction sheet | Thursday 8 PM sheet: recipients, column sources, download PDF, next week, email me now | Owners |
+| Reports | Vendor scorecard | Spend, turnaround vs target, cars held, holding cost, a score and advice per vendor type | Owners, managers |
+| Reports | Ask Jimmy | Ask questions in plain English (type or mic); answers with tables and "how Jimmy got this"; save as a scheduled report; starter reports | Prompt Permission (owners by default) |
+| Reports | Report builder | Describe a report in plain words; emailed as PDF or CSV once or on a schedule; Edit, Send now, Delete | Prompt Permission, own reports only |
+| Reports | Where the days go (**pending, PR 32**) | Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, detail, final check, waiting for sale) to find the bottleneck; card on each car page | Owners, managers |
+| Team | My list | Your own to-do list inside the dashboard | Anyone on the Team tab |
+| Team | Team asks | Every open @ask, who owes it, due date, overdue | Owners, managers |
+| Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
+| Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
+| Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
+| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail | Owners |
+
+**Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
+
+### Personal pages (no login, private link)
+
+- **Daily to-do page** for every team member and vendor at a permanent link (jimmy.glensideauto.com/t/code). Order: teammate @asks first, then items someone else is waiting on (by dollars held up, with who is waiting), then the rest. Only the top 10 show, the rest behind "Show more". Tap an item done and it disappears. Opens with a role-worded "Do this next".
+- **Automatic prioritization:** ranked by what waiting costs Glenside ($27 a car per day; a missed Friday sale is about 7 days, $189), per minute of effort. Each item shows a short "why". Vendors never see dollars or other vendors' names.
+- **Car page** for each car (jimmy.glensideauto.com/car/code/VIN), linked from Kintone's Jimmy Page field. Edit controls only through a person's own list; the Kintone link is view only.
+- **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link.
+- **Photo page** for each car's before and after photos.
+- **Mic button** on every text box for speech to text.
+- Pages for search, board, map, people, cover, auction list and vendor scorecard also open from a team member's link, with the same role rules.
+
+### Texts (Twilio) and email (Postmark)
+
+| What | When | To |
+| --- | --- | --- |
+| Morning link to the to-do page, plus one later only if something new | 8 AM (drivers 8, 11 and 2) | Each team member and vendor |
+| Approval round: every estimate waiting, reply "12Y 13N" | 10 AM, 1 PM, end of day | Approvers |
+| Estimate request with before photos; completed photos when done | When a car reaches a vendor; when they say done | Vendor |
+| Off-track or late alerts, one text each | As it happens | Step manager; Ben at 5 days late |
+| Escalation over $1,000, over price book by 10%, car total over $2,500, or flagged vendor | As it happens | Ben, Marc as backup |
+| Second quote over $1,000 | Photos to a second vendor; both quotes to Ben after 1 business day | Vendors, Ben |
+| Overdue @ask | Once | The person who owes it |
+| Auction list preview and final | Thursday noon and 5 PM | Drivers, managers, owners |
+| Auction sheet email (PDF + table) | Thursday 8 PM | Owners (list set on the page) |
+| Ask Jimmy by text or email: start with "Ask"; "Send me ... every Monday 8am"; "My reports"; "Stop report 3" | Any time; answers wait for texting hours | People with Prompt Permission |
+| Dashboard sign-in code | On request | Owners and managers |
+| Something broke, or a run was missed | As it happens | Marc |
+
+**Rules for every text:** texting hours 8 AM to 5 PM Mon to Wed, 6 PM Thu, 3 PM Fri, no weekends. At most 5 texts per person per day. One text per vendor per run. STOP, START and HELP honored; opted-out people get email. Reply codes: Y12 yes, N12 no, CALL12, Q12 second quote. Only the approver's own phone counts. A runaway stop pauses all texting if one run tries to send too many; Marc texts RESUME. Claude reads every reply; anything unclear goes to a person.
+
+### Rules Jimmy enforces
+
+- Estimate and before photos first; no work until approved. Detail, Parts and Transport skip the estimate. Changes need approval before work.
+- Manager approves up to $1,000; above that Ben, with Marc as backup. Joey orders parts without approval.
+- **Ready to Pay** when approved estimate, before photos and completed photos are all in; Pay By is 15 days later (NET15). Jimmy does not chase invoices.
+- Every car's last stop is Manheim Auto Auction; done by 6 PM the night before its Target Run Date. Jimmy never sets or moves that date; he flags it and counts a Friday Slip.
+- Only a driver's tap at the right spot (phone GPS) moves a car.
+
+### Scheduled jobs (Render)
+
+| Job | When | What it does |
+| --- | --- | --- |
+| jimmy-hourly | 5 minutes past every hour | Reads Kintone and the sheet, updates reporting tables, plans steps, sends due texts, writes lean Kintone fields |
+| jimmy-reports | Every 15 minutes | Scheduled Ask Jimmy and Report builder reports; Thursday 8 PM auction sheet |
+| jimmy-nightly-backup | 2:30 AM Eastern | Kintone records and the day's history to Backblaze |
+
+## Who sees what
+
+Roles come from the Team tab of the Jimmy Lists sheet (plus `JIMMY_OWNER_EMAILS` for owners). Access is checked on every click, so changing a role or marking someone Inactive takes effect at once.
+
+| Role | Dashboard | Prices | Can edit | Ask Jimmy and reports |
+| --- | --- | --- | --- | --- |
+| Owner (Ben, Marc, Rob) | Everything, including Owner home, Auction sheet, History log, Owner settings | Yes | Everything, plus who signs in and the Go live switch | Yes by default |
+| Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, approvals up to $1,000 | Only if an owner turns on Prompt Permission |
+| Staff (Parts, Detail, drivers, title clerk) | No; personal page only | No | Check off their own items, inspections if they hold an inspector role, notes and @asks | Only with Prompt Permission |
+| Vendor | No; personal page only, their own cars | Their own estimates only | Estimates, photos, done | Never |
+
+Every edit is logged with the person's name and time.
+
+## Data, logs and backups
+
+Everything Jimmy sees or does is kept, as Marc asked, so later questions can be answered from history.
+
+- **History log:** every message in and out, field change, date change, location move, estimate, approval, page tap and sign-in, with who and when. It can't be edited or deleted.
+- **Reporting tables**, refreshed every hour: cars\_current, steps\_current, people\_current, plus messages, estimates, photos, transport\_jobs and team asks. Metabase or Looker Studio can connect with a read-only login (see docs/analytics.md).
+- **Kintone stays lean:** Jimmy writes only the fields people act on (Target Run Date, current location, location type, step status, estimate, estimate status, approved estimate, photos link, Ready to Pay, Pay By, and the Jimmy Page link). He never writes the Grok fields.
+- **Photos** are stored in Backblaze, not Kintone; Kintone gets counts and a private link.
+- **Nightly backup** of the Kintone records and the day's history to Backblaze, locked for 90 days. Render also snapshots the database.
+- **Read-only mode** keeps all of this running while sending nothing; held messages show in the log as "held (read-only)".
+
+## Status and what's next
+
+**Built and merged:** PRs 1 to 31 and 34 (car pages, lean Kintone, to-do pages, prioritization, search, team asks, covering, vendor scorecard, dashboard, inspections, Ask Jimmy, report builder, auction sheet, underwater, read-only mode, sectioned menu). Real Kintone cars have loaded on the dashboard in read-only mode since Dec 13.
+
+**Pending review:** PR 32 (Where the days go) and PR 33 (approval wait and 2-hour reminders).
+
+**Left before go-live:**
+
+- [ ] Fill the Jimmy Lists sheet (mobiles, emails, step types, coordinates) and connect it (`JIMMY_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`)
+- [ ] Confirm the domain in Render and set `JIMMY_PUBLIC_URL`
+- [ ] Point Twilio incoming texts and Postmark inbound email at Jimmy
+- [ ] Collect signed text consents from pilot vendors and staff
+- [ ] Confirm the real Kintone field codes under Owner settings, Car details
+- [ ] Press Go live, then turn test mode off for the pilot list
+
+**Roadmap:**
+
+| When | What |
+| --- | --- |
+| Week of Dec 21 | Pilot with a few vendors and staff |
+| Jan 4 | All vendors on |
+| Jan 15 | V2: money and title (title clerk, NextGear, payments, payoff audit, cash-car pay-seller-by date) and purchase and sale verification |
+| Later | Bill.com matching: match vendor bills to the approved estimate and mark clear to pay |
+| Later | Pre-approval at price-book rates (needs owner sign-off); Monday partner scorecard |

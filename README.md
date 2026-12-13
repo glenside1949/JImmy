@@ -2,6 +2,8 @@
 
 Jimmy is Glenside Auto Sales' inventory and process manager. He works by text and email: he chases recon vendors, in-house departments and drivers, reads their replies, and keeps Kintone up to date. He never approves a bill, prices or sells a car, stops a purchase or changes a vendor.
 
+**Owner overview:** [docs/build-spec.md](docs/build-spec.md) lists every service Jimmy uses, why, what it costs, the Render settings it needs, and every feature and where it lives.
+
 ## Safety switches (read first)
 
 | Switch | Default | What it does |
