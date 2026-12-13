@@ -733,6 +733,8 @@ def field_list(j: "Jimmy", snap: Snapshot) -> list[str]:
     for c in snap.cars:
         codes |= set((c.details or {}).keys())
     codes = {c for c in codes if c and not c.startswith("$")}
+    if not codes and raw is not None and hasattr(raw, "probe_fields"):
+        codes = set(raw.probe_fields())  # last resort: one record's field codes
     out = sorted(codes)
     if out != sorted(saved):
         j.db.put("setting:field_codes", _json.dumps(out))
@@ -757,14 +759,34 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
         nm = names.get(c, "")
         ex = sample.get(c, "")
         return (f"{nm} ({c})" if nm and nm != c else c) + (f": {ex}" if ex else "")
+    import json as _json
+    from datetime import datetime as _dt
+    try:
+        lr = _json.loads(j.db.get("setting:fields_last") or "{}")
+        fresh_result = (j.now() - _dt.fromisoformat(lr["at"])).total_seconds() < 120
+    except (ValueError, KeyError, TypeError):
+        lr, fresh_result = {}, False
+    last = lr.get("msg", "")
+    last_html = f"<p class=flash>{escape(last)}</p>" if last else ""
     if not codes:
-        return ("<div class=card id=fields><h3 style='margin-top:0'>Inventory fields</h3><p class=muted>Jimmy couldn't get "
-                "the list of fields from your Inventory app yet. Tap Reload to ask Kintone again.</p>"
-                + (f"<p class=muted style='font-size:13px'>Kintone's answer: {escape(getattr(raw, 'form_error', ''))}. "
-                   "Check that KINTONE_CAR_APP_ID is the Inventory app and that the Jimmy API token can view records "
-                   "(Kintone: App settings &gt; API Token).</p>" if getattr(raw, "form_error", "") else "")
-                + "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
-                "<button>Reload fields from Kintone</button></form></div>")
+        why = []
+        if raw is None:
+            why.append("Jimmy isn't connected to Kintone (JIMMY_FAKE is on, or Kintone settings are missing in Render)")
+        else:
+            app_id = getattr(getattr(raw, "cfg", None), "kintone_car_app", "") or "blank"
+            why.append(f"Inventory app id: {app_id}")
+            why.append(f"open cars read just now: {len(snap.cars)}")
+            if getattr(raw, "form_error", ""):
+                why.append(f"field list: {raw.form_error}")
+            if getattr(raw, "probe_error", ""):
+                why.append(f"reading one record: {raw.probe_error}")
+        return ("<div class=card id=fields><h3 style='margin-top:0'>Inventory fields</h3>" + last_html
+                + "<p class=muted>Jimmy couldn't get the list of fields from your Inventory app. What Jimmy saw:</p><ul>"
+                + "".join(f"<li>{escape(w)}</li>" for w in why) + "</ul><p class=muted style='font-size:13px'>Usually "
+                "this means KINTONE_CAR_APP_ID in Render isn't the Inventory app, or the Jimmy API token can't view "
+                "its records (Kintone: Inventory app &gt; App settings &gt; API Token, tick View records, Save, then "
+                "Update App).</p><form method=post action='/dashboard/owner'><input type=hidden name=action "
+                "value=apply_fields><button>Reload fields from Kintone</button></form></div>")
     used_map = getattr(raw, "used", {}) or {}
     order = sorted(codes, key=lambda c: (names.get(c) or c).lower())
     rows = []
@@ -794,9 +816,9 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
               "(Kintone: App settings &gt; API Token)." if err else "") + "</p>")
     mmr_used = used_map.get("mmr") or j.cfg.field_picks.get("mmr", "")
     peek = f"MMR at purchase: {escape(names.get(mmr_used) or mmr_used) if mmr_used else 'not found'}"
-    return ("<details class=card id=fields><summary style='cursor:pointer'><b style='font-size:17px'>Inventory fields</b> "
+    return (f"<details class=card id=fields{' open' if fresh_result else ''}><summary style='cursor:pointer'><b style='font-size:17px'>Inventory fields</b> "
             f"<span class=muted style='font-size:13px'>{len(codes)} fields · {peek} · tap to open</span></summary>"
-            "<p class=muted>Where Jimmy reads each "
+            + last_html + "<p class=muted>Where Jimmy reads each "
             "detail in your Inventory app, and which fields show on car pages. Change anything, then tap Apply: Jimmy "
             "saves it and reads the cars again right away.</p>"
             "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
@@ -1238,14 +1260,18 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             try:
                 fresh = j.k.snapshot()  # re-read the cars with the new picks
             except Exception as e:  # noqa: BLE001
-                return go("/dashboard/owner", f"Saved, but Kintone couldn't be read just now ({e.__class__.__name__}). "
-                          "It applies on the next read.")
+                j.db.put("setting:fields_last", _json.dumps({"msg": f"Saved, but Kintone couldn't be read just now "
+                         f"({e.__class__.__name__}: {str(e)[:150]}). It applies on the next read.", "at": j.now().isoformat()}))
+                return go("/dashboard/owner#fields", "")
             n = len(fresh.cars)
             got = {lbl: sum(1 for c in fresh.cars if getattr(c, k) not in (None, "")) for k, lbl in
                    (("mmr", "MMR at purchase"), ("purchase_price", "Purchase price"))}
-            field_list(j, fresh)
-            return go("/dashboard/owner", f"Applied. Read {n} cars: " + ", ".join(f"{v} have {k}" for k, v in got.items())
-                      + ".")
+            nf = len(field_list(j, fresh))
+            msg = (f"Applied {j.now():%-I:%M %p}. Found {nf} fields. Read {n} cars: "
+                   + ", ".join(f"{v} have {k}" for k, v in got.items()) + "."
+                   if nf else f"Tried {j.now():%-I:%M %p}: Kintone still gave Jimmy no fields. See what Jimmy saw below.")
+            j.db.put("setting:fields_last", _json.dumps({"msg": msg, "at": j.now().isoformat()}))
+            return go("/dashboard/owner#fields", "")
         if form.get("action") == "hide_fields":
             import json as _json
             from .readonly import load

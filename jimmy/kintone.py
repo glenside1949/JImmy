@@ -335,6 +335,31 @@ class RealKintone:
         self._labels: dict[str, str] | None = None
         self.form_codes: list[str] = []  # every field on the Inventory app's form (from labels())
         self.form_error = ""  # why the form's field list couldn't be read, shown on Owner settings
+        self.probe_error = ""  # why the one-record field probe failed (probe_fields)
+
+    def probe_fields(self) -> list[str]:
+        """Read ONE Inventory record (any status) just to learn its field codes, for when the
+        form can't be read and no open cars have been read yet. Needs only view-records permission."""
+        self.probe_error = ""
+        try:
+            r = self.http.get("/k/v1/records.json", params={"app": self.cfg.kintone_car_app, "query": "limit 1"})
+        except Exception as e:  # noqa: BLE001
+            self.probe_error = f"{e.__class__.__name__}: {e}"[:200]
+            return []
+        if r.status_code >= 400:
+            self.probe_error = f"Kintone said {r.status_code}: {r.text[:160]}"
+            return []
+        recs = r.json().get("records", [])
+        if not recs:
+            self.probe_error = f"the app (id {self.cfg.kintone_car_app or 'blank'}) has no records"
+            return []
+        rec = recs[0]
+        codes = sorted(k for k, f in rec.items() if not k.startswith("$") and isinstance(f, dict)
+                       and f.get("type") not in self.SKIP_TYPES)
+        if not self.codes:
+            self.codes = codes
+            self.sample = {k: str(self._v(rec, k))[:30] for k in codes}
+        return codes
 
     def refresh_fields(self) -> None:
         """Forget found codes and the form, so the next read picks up new fields and new picks."""

@@ -311,7 +311,29 @@ def test_inventory_fields_always_pickable_and_apply(site):
     assert "<details class=card id=fields>" in page and "MMR at Purchase (MMR_at_Purchase)" in page
     r = c.post("/dashboard/owner", data={"action": "apply_fields", "mmr": "MMR_at_Purchase",
                                          "show": ["MMR_at_Purchase", "Purchase_Price"]}, follow_redirects=False)
-    assert r.status_code == 303 and "Applied" in r.headers["location"].replace("%20", " ") and calls
+    assert r.status_code == 303 and r.headers["location"].endswith("#fields") and calls
+    page = c.get("/dashboard/owner").text
+    assert "Applied" in page and "Found 2 fields" in page and "<details class=card id=fields open>" in page
     assert j.cfg.field_picks["mmr"] == "MMR_at_Purchase" and j.cfg.hidden_fields == set()
     j.kintone_raw.form_codes = []  # Kintone unreachable later: the saved list still shows
     assert "MMR_at_Purchase" in c.get("/dashboard/owner").text
+
+
+def test_fields_found_from_one_record_when_form_refused(tmp_path):
+    import httpx
+    from jimmy.config import Config
+    from jimmy.kintone import RealKintone
+
+    def handler(req):
+        if req.url.path == "/k/v1/app/form/fields.json":
+            return httpx.Response(403, json={"message": "no permission"})
+        if "limit 1" in req.url.params.get("query", "") and "status" not in req.url.params.get("query", ""):
+            return httpx.Response(200, json={"records": [{"$id": {"value": "9"}, "MMR_at_Purchase": {"type": "NUMBER", "value": "9000"},
+                                                          "Stock": {"type": "SINGLE_LINE_TEXT", "value": "S9"}}]})
+        return httpx.Response(200, json={"records": []})
+    cfg = Config()
+    cfg.kintone_car_app, cfg.kintone_steps_app = "7", ""
+    k = RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid", transport=httpx.MockTransport(handler)))
+    k.labels()
+    assert "403" in k.form_error and k.form_codes == []
+    assert k.probe_fields() == ["MMR_at_Purchase", "Stock"] and k.sample["MMR_at_Purchase"] == "9000"
