@@ -43,6 +43,26 @@ Reports are made into PDFs inside Jimmy (ReportLab), and Ask Jimmy's lookups are
 
 Sources: [Render pricing](https://render.com/pricing), [Twilio US SMS pricing](https://www.twilio.com/en-us/sms/pricing/us), [Postmark pricing](https://postmarkapp.com/pricing), [Backblaze B2 pricing](https://www.backblaze.com/cloud-storage/pricing). Claude prices from Anthropic's published model rates.
 
+## What it's written in
+
+Jimmy is written in **Python 3.13**. His web pages are plain HTML built by the server, with a little JavaScript for the map, the mic button and phone GPS. There is no separate phone app; every page works in a phone's browser.
+
+| Piece | What it does | Why |
+| --- | --- | --- |
+| Python 3.13 | The language for all of Jimmy's logic | The most widely known language, easy to hire for, and first-class support from every service we use |
+| FastAPI + Uvicorn | The web server: dashboard, pages, and the doors for incoming texts and emails | Fast, simple and standard for Python web services; runs well on Render |
+| PostgreSQL (SQLAlchemy, psycopg) | Jimmy's database and reporting tables | Reliable, free, and readable by Metabase or Looker Studio |
+| Anthropic Python SDK | Talks to Claude | Anthropic's official library |
+| httpx, requests | Talk to Kintone, Twilio and Postmark | Standard web-request libraries |
+| google-auth | Signs in to the Jimmy Lists sheet | Google's official library |
+| boto3 | Uploads backups and photos to Backblaze (it speaks the Amazon S3 format) | The standard S3 library |
+| ReportLab | Builds the PDF reports and the auction sheet | Mature, free PDF maker |
+| sqlglot | Checks every Ask Jimmy lookup is read-only before it runs | Catches anything that could change data |
+| Leaflet (JavaScript) | Draws the maps in the browser | Free, light, no key needed |
+| pytest | The automated tests Claude runs on every change | Python's standard test tool |
+
+The code lives in the private GitHub repo glenside1949/jimmy, mostly in the `jimmy/` folder, one file per feature (for example `dashboard.py`, `todo.py`, `auctionsheet.py`).
+
 ## Render settings (keys and switches)
 
 All settings live in Render under Environment Groups, then **jimmy-settings**, shared by the web service and all three jobs. Keys and tokens go only there, never in chat, email or a document.
