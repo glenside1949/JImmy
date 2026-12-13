@@ -220,16 +220,22 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
     """Score every item and sort the list, most money first. Sets t.score,
     t.why and t.rank on each item. p = whose list it is: items matching their
     role's watch-fors (People page) move up and say "Your focus: ..."."""
-    from . import people
+    from . import blocking, people
     for t in tasks:
         s = score(j, snap, t)
         lift, focus = people.boost(j, p, t, s)
         if focus and s.dollars:
             s.why += f". Your focus: {focus.lower()}"
         t.score, t.why, t.minutes, t.when = s.dollars, s.why, s.minutes, s.when
-        # items with nothing to tap ("waiting on Glenside", FYIs) go last and get no number
-        # a teammate's ask always sits at the top (Marc, Dec 11); asks are ranked among themselves by dollars
-        t._key = (not t.actions, t.group != ASK_GROUP, -s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
+        _, t.waiting, t.waiting_vendor = blocking.waiting(j, snap, t, p)
+        # items with nothing to tap ("waiting on Glenside", FYIs) go last and get no number.
+        # A teammate's ask always sits at the top (Marc, Dec 11), then anything someone else
+        # is waiting on (Marc, Dec 13); both ranked by the dollars they hold up. Then the rest,
+        # by dollars per hour of the person's time.
+        tier = 0 if t.group == ASK_GROUP else 1 if t.waiting else 2
+        rest = (-s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
+        t._key = (not t.actions, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
+        t._board_key = (not t.actions,) + rest  # on the recon board everything competes on dollars per hour
     tasks.sort(key=lambda t: t._key)
     for i, t in enumerate([t for t in tasks if t.actions], 1):
         t.rank = i
@@ -247,7 +253,7 @@ def everyone(j: "Jimmy", snap: Snapshot, limit: int = 15) -> list[tuple[str, "Ta
                 continue
             seen.add(t.id)
             rows.append((p.name, t))
-    rows.sort(key=lambda r: r[1]._key[:1] + r[1]._key[2:])  # on the board, asks compete on dollars alone
+    rows.sort(key=lambda r: r[1]._board_key)  # on the board, asks and blockers compete on dollars alone
     return rows[:limit]
 
 
@@ -373,6 +379,10 @@ def next_html(j: "Jimmy", p: Any, tasks: list["Task"]) -> str:
     why = top.why if p.kind == "team" else (top.when or "")
     out = [f"<div class=next><div class=r>{escape(ROLE_LINE.get(role_of(j, p, top), ROLE_LINE['staff']))}</div>"
            f"<div class=a>{escape(action_line(top))}</div>"]
+    from . import blocking
+    waits = blocking.tag(top, p)
+    if waits:
+        out.append(f"<div class=w style='background:#ef6c00'>&#9203; {escape(waits)}</div><br>")
     if why:
         out.append(f"<div class=w>{escape(why)}</div>")
     if then:
