@@ -83,7 +83,7 @@ def _free_port() -> int:
     return port
 
 
-def shoot(out_dir: str) -> list[pathlib.Path]:
+def shoot(out_dir: str, phone_only: bool = False) -> list[pathlib.Path]:
     import uvicorn
     from fastapi import FastAPI
     from fastapi.responses import Response
@@ -143,6 +143,25 @@ def shoot(out_dir: str) -> list[pathlib.Path]:
             pg.screenshot(path=str(f), full_page=full)
             files.append(f)
 
+        from . import carpage
+        if phone_only:  # every dashboard page at phone size, full length
+            phone = b.new_context(**pw.devices["iPhone 13"])
+            pg = login(phone, "marc@example.com")
+            car = j.k.snapshot().car("c4904")
+            for path, name in (("/dashboard/home", "home"), ("/dashboard/ask", "ask"), ("/dashboard", "board"),
+                               ("/dashboard/search?q=body", "search"), ("/dashboard" + carpage.path(j.cfg, car), "car"),
+                               ("/dashboard/map", "map"), ("/dashboard/vendors", "vendors"), ("/dashboard/people", "people"),
+                               ("/dashboard/cover", "cover"), ("/dashboard/auction", "auction"), ("/dashboard/asks", "asks"),
+                               ("/dashboard/my", "my"), ("/dashboard/activity", "history"), ("/dashboard/owner", "owner")):
+                snap(pg, path, f"phone-{name}", wait=1500 if name == "map" else 0)
+            pg.goto(base + "/dashboard/home")
+            pg.click(".dnav-m summary")
+            f = out / "phone-menu-open.png"
+            pg.screenshot(path=str(f))
+            files.append(f)
+            b.close()
+            server.should_exit = True
+            return files
         desk = b.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=2)
         pg = login(desk, "marc@example.com", shots=True)
         snap(pg, "/dashboard/home", "03-owner-home")
@@ -174,5 +193,5 @@ def shoot(out_dir: str) -> list[pathlib.Path]:
 
 
 if __name__ == "__main__":
-    for f in shoot(sys.argv[1] if len(sys.argv) > 1 else "dashboard-shots"):
+    for f in shoot(sys.argv[1] if len(sys.argv) > 1 else "dashboard-shots", phone_only="--phone" in sys.argv):
         print(f)
