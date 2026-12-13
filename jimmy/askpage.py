@@ -51,7 +51,34 @@ def _status(r: dict) -> str:
             "refused": "<span class='tag late'>not answered</span>", "error": "<span class='tag late'>error</span>"}.get(s, s)
 
 
-def main_page(j: "Jimmy", u: "User", flash: str = "", q: str = "", everyone: bool = False) -> str:
+def check_card(j: "Jimmy", here: str) -> str:
+    c = A.texting_check(j, here)
+
+    def ok(b: bool, good: str, bad: str) -> str:
+        return f"<span class='tag on'>✓ {escape(good)}</span>" if b else f"<span class='tag late'>✗ {escape(bad)}</span>"
+    rows = [
+        ("Twilio account", ok(c["account_sid"] and c["auth_token"], "TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN set",
+                              "add TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN in Render")),
+        ("Sends from", ok(bool(c["sender"]), c["sender"], "add TWILIO_MESSAGING_SERVICE_SID (or TWILIO_FROM_NUMBER) in Render")),
+        ("Phones Jimmy knows as owners", escape(", ".join(f"{n}: {p}" for n, p in c["owners"])) or
+         "<span class='tag late'>✗ none: add JIMMY_OWNER_PHONES in Render, e.g. Marc Rubino=609-313-8042</span>"),
+        ("Twilio webhook", "In Twilio, (717) 899-9707 → Messaging → “A message comes in”: Webhook, HTTP POST, one of:<br>"
+         + "<br>".join(f"<code>{escape(w)}</code>" for w in c["webhooks"])),
+    ]
+    if c["bad_signature"]:
+        rows.append(("Last rejected text", "<span class='tag late'>Twilio's signature didn't match "
+                     + escape(_t(j, c["bad_signature"]["ts"])) + "</span> Use the first webhook address above."))
+    trs = "".join(f"<tr><td><b>{a}</b></td><td>{b}</td></tr>" for a, b in rows)
+    tx = "".join(f"<tr><td><small>{_t(j, t['ts'])}</small></td><td>{escape(t['from'])}</td><td>{escape(t['body'])}</td>"
+                 f"<td><small>{escape(' → '.join(t['then']))}</small></td></tr>" for t in c["texts"])
+    return (f"<div class=card><h3 style='margin-top:0'>Ask Jimmy by text: check <small class=muted>(owners only)</small></h3>"
+            f"<div class=tw><table>{trs}</table></div><p class=fl style='margin-top:10px'>Texts Jimmy received (last 2 days)</p>"
+            + (f"<div class=tw><table><tr><th>When</th><th>From</th><th>Text</th><th>What happened</th></tr>{tx}</table></div>"
+               if tx else "<p class=muted>None. If you texted Jimmy, Twilio isn't reaching him: check the webhook above "
+                          "and Twilio Console → Monitor → Logs → Messaging for an error.</p>") + "</div>")
+
+
+def main_page(j: "Jimmy", u: "User", flash: str = "", q: str = "", everyone: bool = False, here: str = "") -> str:
     from .dashboard import page
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     box = (f"<div class='card ask'><form class=askf method=post action='/dashboard/ask'>"
@@ -120,6 +147,8 @@ def main_page(j: "Jimmy", u: "User", flash: str = "", q: str = "", everyone: boo
                f"the 1st or until you raise it. You get a text at 80%.</p>"
                f"<p style='font-size:14px'><b>Prompt Permission:</b> {escape(who)}. Change it on the "
                f"<a href='/dashboard/people'>People page</a> or the Team tab's Prompt Permission column.</p></div>")
+    if u.owner:
+        own += check_card(j, here)
     body = f"{CSS}{f}{box}<h3>Starter reports</h3><div class=tpls>{tpls}</div>{reps}{hist}{own}{SPEECH_JS}{BUSY_JS}"
     return page("Ask Jimmy", "Questions and reports from Jimmy's records · read-only", body)
 
@@ -250,7 +279,9 @@ def register(app: "FastAPI", j: "Jimmy", need: Callable, go: Callable, edited: C
     @app.get("/dashboard/ask", response_class=HTMLResponse)
     def ask_home(req: Request, msg: str = "", q: str = "", all: int = 0) -> str:  # noqa: A002
         snap, u = asker(req)
-        return adapt(j, main_page(j, u, msg, q, bool(all) and u.owner), u, "/ask")
+        proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
+        here = f"{proto}://{req.headers.get('x-forwarded-host') or req.headers.get('host') or req.url.netloc}"
+        return adapt(j, main_page(j, u, msg, q, bool(all) and u.owner, here), u, "/ask")
 
     @app.post("/dashboard/ask")
     async def ask_post(req: Request) -> Response:

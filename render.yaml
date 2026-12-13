@@ -60,6 +60,8 @@ envVarGroups:
         sync: false
       - key: TWILIO_MESSAGING_SERVICE_SID
         sync: false
+      - key: TWILIO_FROM_NUMBER
+        value: "+17178999707"
       - key: POSTMARK_SERVER_TOKEN
         sync: false
       - key: ANTHROPIC_API_KEY

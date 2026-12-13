@@ -341,3 +341,29 @@ def test_read_only_web_lets_ask_texts_through(tmp_path, monkeypatch):
     assert r.status_code == 200 and len(A.runs(appmod.jimmy)) == 2
     monkeypatch.setenv("JIMMY_READ_ONLY", "0")
     importlib.reload(appmod)
+
+
+def test_owner_reply_skips_test_mode_reroute_with_live_twilio(make, monkeypatch):
+    import jimmy.channels as ch
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(ch, "TwilioSms", _Twilio)
+    _Twilio.sent = []
+    j = make(test_mode=True)
+    j.ask_sync = True
+    j.cfg.test_phone = ""
+    j.cfg.twilio_account_sid, j.cfg.twilio_auth_token, j.cfg.twilio_messaging_service_sid = "AC1", "tok", "MG1"
+    j.cfg.owner_phones = {"609-313-8042": "Marc Rubino"}
+    j.handle_inbound("sms", "+16093138042", "Ask which cars are aging?")
+    assert [b for to, b in _Twilio.sent if to == "+16093138042" and "Jimmy:" in b]
+
+
+def test_texting_check_card(j, site):
+    j.cfg.owner_phones = {"609-313-8042": "Marc Rubino"}
+    j.handle_inbound("sms", "+16093138042", "Ask which cars are aging?")
+    chk = A.texting_check(j, "https://jimmy-web.onrender.com")
+    assert ("Marc Rubino", "+16093138042") in chk["owners"]
+    assert chk["texts"] and chk["texts"][0]["from"] == "+16093138042"
+    assert "https://jimmy-web.onrender.com/twilio/sms" in chk["webhooks"]
+    sign_in(j, site, "ben@example.com")
+    page = site.get("/dashboard/ask")
+    assert "Ask Jimmy by text: check" in page.text and "+16093138042" in page.text

@@ -53,6 +53,11 @@ Screenshots with fictional data and sample answers: `python -m jimmy.ask_mock /t
 - Twilio's "A message comes in" webhook must be `https://<Jimmy's Render address>/twilio/sms` (HTTP POST). Jimmy checks
   Twilio's signature against that address or `JIMMY_PUBLIC_URL`; a rejected one shows in the History log as
   "twilio bad signature". `/health` shows `sample_data` and `ask_jimmy_replies_live`.
+- Test mode and the allow list don't apply to Ask Jimmy answers: they go back to the owner who asked, not to
+  `JIMMY_TEST_PHONE`. Scheduled reports still follow test mode.
+- Owners see an **Ask Jimmy by text: check** card on the Ask Jimmy page: whether Twilio is set up in Render, which
+  owner phones Jimmy knows, the webhook address to paste into Twilio, and the last texts that came in with what
+  happened to each. If Twilio isn't set up, the History log shows "askjimmy send failed".
 
 ## Render
 - `ANTHROPIC_API_KEY` (already set). Without it, Ask Jimmy shows sample answers.

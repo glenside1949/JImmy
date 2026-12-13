@@ -869,31 +869,41 @@ def bootstrap_owner(j: "Jimmy", from_addr: str) -> "Person | None":
     return None
 
 
-def live_outbox(j: "Jimmy") -> Any:
-    """Ask Jimmy answers go back to the person who asked even in read-only mode and while
-    Jimmy runs on sample data (JIMMY_FAKE=1), the same way dashboard sign-in codes do.
-    Ask Jimmy only reads, and only team members with Prompt Permission get answers.
-    Everything else Jimmy sends still follows read-only and sample-data mode."""
+def live_outbox(j: "Jimmy", direct: bool = True) -> Any:
+    """How Ask Jimmy sends. Answers go back to the person who asked even in read-only mode
+    and while Jimmy runs on sample data (JIMMY_FAKE=1), the same way dashboard sign-in codes
+    do: Ask Jimmy only reads, and only team members with Prompt Permission get answers.
+    direct=True (the answer to someone who just asked): straight back to them, also in test
+    mode and past the pilot allow-list. direct=False (scheduled reports): test mode and the
+    allow-list still apply. Everything else Jimmy sends follows read-only and sample-data mode."""
     import copy
 
     from .channels import FakeSms, Outbox, PostmarkEmail, TwilioSms
     fake = isinstance(j.out.sms, FakeSms)
-    if not fake and not j.cfg.read_only:
+    if not fake and not j.cfg.read_only and not (direct and (j.cfg.test_mode or j.cfg.allow_list)):
         return j.out
-    ob = getattr(j, "_ask_outbox", None)
+    key = "_ask_outbox_direct" if direct else "_ask_outbox"
+    ob = getattr(j, key, None)
     if ob is None:
         cfg = copy.copy(j.cfg)
         cfg.read_only = False
+        if direct:
+            cfg.test_mode, cfg.allow_list = False, []
         sms, email = j.out.sms, j.out.email
         if fake:
-            if cfg.twilio_account_sid and cfg.twilio_auth_token and (cfg.twilio_messaging_service_sid or cfg.twilio_from_number):
+            if twilio_ready(cfg):
                 sms = TwilioSms(cfg)
             if cfg.postmark_token and cfg.email_from:
                 email = PostmarkEmail(cfg)
         ob = Outbox(cfg, j.db, sms, email, None)
         ob.clock = j.out.clock
-        j._ask_outbox = ob
+        setattr(j, key, ob)
     return ob
+
+
+def twilio_ready(cfg: Any) -> bool:
+    return bool(cfg.twilio_account_sid and cfg.twilio_auth_token
+                and (cfg.twilio_messaging_service_sid or cfg.twilio_from_number))
 
 
 def sample_note(j: "Jimmy") -> str:
@@ -902,11 +912,17 @@ def sample_note(j: "Jimmy") -> str:
         not isinstance(live_outbox(j).sms, FakeSms) else ""
 
 
-def _reply(j: "Jimmy", p: "Person", channel: str, to: str, body: str, subject: str) -> None:
+def _reply(j: "Jimmy", p: "Person", channel: str, to: str, body: str, subject: str, direct: bool = True) -> None:
     if body.startswith("Jimmy: ") and channel == "sms":
         body = "Jimmy: " + sample_note(j) + body[len("Jimmy: "):]
+    from .channels import FakeSms
+    ob = live_outbox(j, direct)
+    if channel == "sms" and isinstance(ob.sms, FakeSms) and isinstance(j.out.sms, FakeSms) and not twilio_ready(j.cfg):
+        j.db.log("askjimmy_send_failed", person=p.name, channel=channel,
+                 error="Twilio isn't set up in Render: needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and "
+                       "TWILIO_MESSAGING_SERVICE_SID (or TWILIO_FROM_NUMBER)")
     try:
-        live_outbox(j).send(person=p.name, channel=channel, to=to, body=body, subject=subject, kind="ask_jimmy",
+        ob.send(person=p.name, channel=channel, to=to, body=body, subject=subject, kind="ask_jimmy",
                    count_toward_cap=False)
     except Exception as e:  # noqa: BLE001
         j.db.log("askjimmy_send_failed", person=p.name, channel=channel, error=repr(e)[:300])
@@ -974,13 +990,13 @@ def send_report(j: "Jimmy", snap: "Snapshot", rep: dict, ans: Answer) -> None:
                     + (f"On the dashboard (and every past run): {link}\n\n" if can_sign_in(p) else "")
                     + f"You get this {when_text(rep)}. Change or stop it on the Ask Jimmy page, or text Jimmy "
                       f"\"stop report {rep['id']}\".\n\nJimmy\nGlenside Auto Sales · Since 1949!")
-            _reply(j, p, "email", p.email, body, f"Jimmy report: {rep['title']} ({when})")
+            _reply(j, p, "email", p.email, body, f"Jimmy report: {rep['title']} ({when})", direct=False)
             sent.append("email")
         if rep["text"] and p.mobile:
             tail = f"\n{link}" if can_sign_in(p) else ("\nFull report in your email." if rep["email"] and p.email else "")
             body = f"Jimmy report, {rep['title']}: {summary(ans.text)[:300]}{tail}"
             if j.open_hours():
-                _reply(j, p, "sms", p.mobile, body, "Jimmy report")
+                _reply(j, p, "sms", p.mobile, body, "Jimmy report", direct=False)
                 sent.append("text")
             elif j.cfg.read_only:  # the queue isn't sent until go-live: skip the text
                 sent.append("no text (outside texting hours, read-only)")
@@ -1112,3 +1128,44 @@ class FakeClaude:
         return (f"{len(old)} car{'s have' if len(old) != 1 else ' has'} been in stock over 21 days; the oldest is "
                 f"{car(top[0]) if top else '-'} at {days(top[0]) if top else 0} days.\n\n### Oldest cars in stock\n"
                 f"| Stock | Car | Days | Holding cost | Missed sales |\n|---|---|---|---|---|\n{tbl}")
+
+
+# ---- texting check (owners, on the Ask Jimmy page) ---------------------------------------
+WATCH = ("message_received", "twilio_bad_signature", "unknown_sender", "inbound_ignored", "askjimmy_question",
+         "askjimmy_denied", "askjimmy_send_failed", "askjimmy_error", "message_sent", "message_blocked",
+         "message_failed", "message_held")
+
+
+def texting_check(j: "Jimmy", here: str) -> dict:
+    """What Ask Jimmy by text needs, and what happened to the last texts that came in."""
+    from .channels import FakeSms
+    from .util import norm_phone
+    cfg = j.cfg
+    owners = [(name, norm_phone(num) or f"{num} (not a phone number)") for num, name in cfg.owner_phones.items()]
+    for label, num in (("alert phone", cfg.alert_phone), ("test phone", cfg.test_phone)):
+        if norm_phone(num):
+            owners.append((f"{cfg.escalation_backup or 'Marc'} ({label})", norm_phone(num)))
+    since = j.now() - timedelta(days=2)
+    evs = [e for e in j.db.events(since=since) if e["kind"] in WATCH]
+    texts = []
+    for i, e in enumerate(evs):
+        d = e.get("data") or {}
+        if e["kind"] == "message_received" and (e.get("channel") or d.get("channel")) == "sms":
+            after = []
+            for f in evs[i + 1:i + 8]:
+                if f["kind"] == "message_received":
+                    break
+                fd = f.get("data") or {}
+                after.append(f["kind"].replace("_", " ") + (f": {fd.get('error') or fd.get('reason') or fd.get('status') or ''}"
+                                                            if fd.get("error") or fd.get("reason") else ""))
+            texts.append({"ts": e["ts"], "from": d.get("from_addr", ""), "body": (d.get("body") or "")[:80],
+                          "then": after or ["nothing else happened"]})
+    bad_sig = [e for e in evs if e["kind"] == "twilio_bad_signature"][-1:]
+    return {
+        "account_sid": bool(cfg.twilio_account_sid), "auth_token": bool(cfg.twilio_auth_token),
+        "sender": ("Messaging Service" if cfg.twilio_messaging_service_sid else
+                   f"number {cfg.twilio_from_number}" if cfg.twilio_from_number else ""),
+        "sample_data": isinstance(j.out.sms, FakeSms), "read_only": cfg.read_only, "test_mode": cfg.test_mode,
+        "owners": owners, "texts": texts[-6:][::-1], "bad_signature": bad_sig[0] if bad_sig else None,
+        "webhooks": sorted({here.rstrip("/") + "/twilio/sms", cfg.public_base_url.rstrip("/") + "/twilio/sms"}),
+    }
