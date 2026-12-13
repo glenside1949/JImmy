@@ -334,6 +334,7 @@ class RealKintone:
         self.sample: dict[str, str] = {}  # one example value per code, so the owner can tell fields apart
         self._labels: dict[str, str] | None = None
         self.form_codes: list[str] = []  # every field on the Inventory app's form (from labels())
+        self.form_error = ""  # why the form's field list couldn't be read, shown on Owner settings
 
     def refresh_fields(self) -> None:
         """Forget found codes and the form, so the next read picks up new fields and new picks."""
@@ -345,12 +346,13 @@ class RealKintone:
             self._labels = {}
             try:
                 r = self.http.get("/k/v1/app/form/fields.json", params={"app": self.cfg.kintone_car_app})
+                self.form_error = "" if r.status_code < 400 else f"Kintone said {r.status_code}: {r.text[:160]}"
                 if r.status_code < 400:
                     props = r.json().get("properties", {})
                     self._labels = {c: str(f.get("label", "")) for c, f in props.items()}
                     self.form_codes = sorted(c for c, f in props.items() if f.get("type") not in self.SKIP_TYPES)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                self.form_error = f"{e.__class__.__name__}: {e}"[:200]
         return self._labels
 
     # ---- low level ----------------------------------------------------------
