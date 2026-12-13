@@ -849,9 +849,64 @@ def handle_message(j: "Jimmy", p: "Person", channel: str, from_addr: str, body: 
     return []
 
 
+def bootstrap_owner(j: "Jimmy", from_addr: str) -> "Person | None":
+    """An owner listed in JIMMY_OWNER_PHONES or JIMMY_OWNER_EMAILS (Render), for asking
+    by text or email before the Team tab has their mobile or email."""
+    from .models import Person
+    from .util import norm_phone
+    ph = norm_phone(from_addr)
+    if ph:
+        for num, name in j.cfg.owner_phones.items():
+            if norm_phone(num) == ph:
+                return Person(id=f"owner:{ph}", name=name, kind="team", mobile=ph, role="Owner")
+    cfg = j.cfg
+    if ph and ph in {norm_phone(cfg.alert_phone), norm_phone(cfg.test_phone)} - {""}:
+        return Person(id=f"owner:{ph}", name=cfg.escalation_backup or "Marc", kind="team", mobile=ph, role="Owner")
+    e = (from_addr or "").strip().lower()
+    if e and (e in cfg.owner_emails or e in {cfg.alert_email.lower(), cfg.test_email.lower()} - {""}):
+        name = e.split("@")[0].replace(".", " ").replace("_", " ").title()
+        return Person(id=f"owner:{e}", name=name, kind="team", email=e, role="Owner")
+    return None
+
+
+def live_outbox(j: "Jimmy") -> Any:
+    """Ask Jimmy answers go back to the person who asked even in read-only mode and while
+    Jimmy runs on sample data (JIMMY_FAKE=1), the same way dashboard sign-in codes do.
+    Ask Jimmy only reads, and only team members with Prompt Permission get answers.
+    Everything else Jimmy sends still follows read-only and sample-data mode."""
+    import copy
+
+    from .channels import FakeSms, Outbox, PostmarkEmail, TwilioSms
+    fake = isinstance(j.out.sms, FakeSms)
+    if not fake and not j.cfg.read_only:
+        return j.out
+    ob = getattr(j, "_ask_outbox", None)
+    if ob is None:
+        cfg = copy.copy(j.cfg)
+        cfg.read_only = False
+        sms, email = j.out.sms, j.out.email
+        if fake:
+            if cfg.twilio_account_sid and cfg.twilio_auth_token and (cfg.twilio_messaging_service_sid or cfg.twilio_from_number):
+                sms = TwilioSms(cfg)
+            if cfg.postmark_token and cfg.email_from:
+                email = PostmarkEmail(cfg)
+        ob = Outbox(cfg, j.db, sms, email, None)
+        ob.clock = j.out.clock
+        j._ask_outbox = ob
+    return ob
+
+
+def sample_note(j: "Jimmy") -> str:
+    from .channels import FakeSms
+    return "(sample data until Jimmy goes live) " if isinstance(j.out.sms, FakeSms) and \
+        not isinstance(live_outbox(j).sms, FakeSms) else ""
+
+
 def _reply(j: "Jimmy", p: "Person", channel: str, to: str, body: str, subject: str) -> None:
+    if body.startswith("Jimmy: ") and channel == "sms":
+        body = "Jimmy: " + sample_note(j) + body[len("Jimmy: "):]
     try:
-        j.out.send(person=p.name, channel=channel, to=to, body=body, subject=subject, kind="ask_jimmy",
+        live_outbox(j).send(person=p.name, channel=channel, to=to, body=body, subject=subject, kind="ask_jimmy",
                    count_toward_cap=False)
     except Exception as e:  # noqa: BLE001
         j.db.log("askjimmy_send_failed", person=p.name, channel=channel, error=repr(e)[:300])
@@ -926,10 +981,13 @@ def send_report(j: "Jimmy", snap: "Snapshot", rep: dict, ans: Answer) -> None:
             body = f"Jimmy report, {rep['title']}: {summary(ans.text)[:300]}{tail}"
             if j.open_hours():
                 _reply(j, p, "sms", p.mobile, body, "Jimmy report")
+                sent.append("text")
+            elif j.cfg.read_only:  # the queue isn't sent until go-live: skip the text
+                sent.append("no text (outside texting hours, read-only)")
             else:  # texting hours: goes out at the next run in hours
                 j.db.queue_message(channel="sms", person=p.name, intended_to=p.mobile, subject="Jimmy report",
                                    body=body, car_ids=[], step_ids=[], provider_id="ask_report")
-            sent.append("text" if j.open_hours() else "text (queued for texting hours)")
+                sent.append("text (queued for texting hours)")
         j.db.log("askjimmy_report_sent", person=p.name, report_id=rep["id"], run_id=ans.run_id, title=rep["title"],
                  how=sent, status=ans.status)
 
