@@ -170,7 +170,8 @@ def test_owner_hides_fields_from_vehicle_details_and_search(site):
     j.kintone_raw = N(codes=["Trim", "Purchase_Price", "Keys"], used={}, sample={"Trim": "EX-L", "Purchase_Price": "8500",
                                                                                   "Keys": "2"}, labels=lambda: {})
     sign_in(j, c, "boss@example.com")
-    page = c.get("/dashboard/owner").text
+    assert "/dashboard/car-details" in c.get("/dashboard/owner").text
+    page = c.get("/dashboard/car-details").text
     assert "Fields shown in All vehicle details (3 of 3)" in page and "nothing is deleted" in page
     r = c.post("/dashboard/owner", data={"action": "hide_fields", "show": ["Trim", "Keys"]}, follow_redirects=False)
     assert r.status_code == 303
@@ -180,7 +181,8 @@ def test_owner_hides_fields_from_vehicle_details_and_search(site):
     html = carpage.vehicle_details(j, car, None)
     assert "EX-L" in html and "8500" not in html
     assert "8500" not in search._hay(car) and "ex-l" in search._hay(car)
-    assert "Fields shown in All vehicle details (2 of 3)" in c.get("/dashboard/owner").text
+    assert r.headers["location"].startswith("/dashboard/car-details")
+    assert "Fields shown in All vehicle details (2 of 3)" in c.get("/dashboard/car-details").text
     search.HIDDEN = set()
 
 
@@ -218,7 +220,7 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings"]
     assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team", "Settings"]  # no Home
     assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["People"]
-    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["People", "History log", "Owner settings"]
+    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["People", "History log", "Car details", "Owner settings"]
     assert "/search" not in {p for p, _, _ in NAV}  # Find a car is the search box in the blue bar
     bar = nav(mgr, "")
     for owner_only in ("/dashboard/home", "/dashboard/owner", "/dashboard/activity", "/dashboard/auction-sheet",
@@ -239,3 +241,13 @@ def test_find_a_car_box_in_blue_bar(site):
         head = page[page.index("<header"):page.index("</header>")]
         assert head.startswith("<header class=has-ds") and "class=dsearch action='/dashboard/search'" in head, path
     assert "Find a car" in c.get("/dashboard/search?q=body").text
+
+
+def test_owner_email_wins_over_team_tab_role(site):
+    j, c, roles = site
+    mgr = roles.get("manager") or next(iter(roles.values()))
+    mgr.role = "Manager"
+    j.cfg.owner_emails = [mgr.email]
+    sign_in(j, c, mgr.email)
+    assert c.get("/dashboard/owner").status_code == 200
+    assert c.get("/dashboard/car-details").status_code == 200

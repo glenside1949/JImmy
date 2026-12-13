@@ -74,7 +74,8 @@ MENU = [
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
-    ("Settings", [("/people", "People", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
+    ("Settings", [("/people", "People", False), ("/activity", "History log", True), ("/car-details", "Car details", True),
+                  ("/owner", "Owner settings", True)]),
 ]
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
 OFF_MENU = {"/search": ("Cars", "Find a car")}
@@ -117,7 +118,9 @@ def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     if not e or "@" not in e:
         return None
     row = next((p for p in snap.team if _norm(p.email) == e and p.contact_status != "Inactive"), None)
-    if row is not None and row.role.lower() in ROLES:
+    # JIMMY_OWNER_EMAILS in Render always means Owner, even when the Team tab row says Manager
+    # or something else (Marc, Dec 13: couldn't see Owner settings).
+    if e not in j.cfg.owner_emails and row is not None and row.role.lower() in ROLES:
         return User(e, row, row.role.strip().title(), True)
     if e in j.cfg.owner_emails:  # bootstrap (Render JIMMY_OWNER_EMAILS)
         if row is not None:
@@ -609,7 +612,8 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
               "<p>Jimmy writes to Kintone and sends texts and emails.</p>"
               "<form method=post action='/dashboard/owner'><input type=hidden name=action value=read_only_on>"
               "<button class=sec>Switch to read-only</button></form></div>")
-    ro += _fields_card(j, snap)
+    ro += ("<div class=card><b>Car details</b> (which Inventory field is Purchase Price, MMR at purchase, miles...) "
+           "has its own page now: <a href='/dashboard/car-details'>Settings &gt; Car details</a>.</div>")
     body = (f"{f}{ro}<h3>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
             f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role on the Team tab and it applies on their next click.</p>"
             f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
@@ -635,7 +639,9 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
     raw = getattr(j, "kintone_raw", None)
     codes = [c for c in (getattr(raw, "codes", []) or []) if c in getattr(raw, "sample", {c: ""})]
     if raw is None or not codes:
-        return ""
+        return ("<div class=card id=car-details><h3 style='margin-top:0'>Car details</h3><p class=muted>Jimmy hasn't read "
+                "any cars from your Inventory app since it last started, so there are no fields to pick yet. Open the "
+                "Recon board once, then come back here.</p></div>")
     try:
         names = raw.labels()
     except Exception:  # noqa: BLE001
@@ -669,7 +675,7 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
                    "changed in your Inventory app, and you can tick it again any time.</p>"
                    "<form method=post action='/dashboard/owner'><input type=hidden name=action value=hide_fields>"
                    f"{boxes}<button>Save</button></form></details>")
-    return ("<div class=card><h3 style='margin-top:0'>Car details</h3><p class=muted>Where Jimmy reads each detail in your "
+    return ("<div class=card id=car-details><h3 style='margin-top:0'>Car details</h3><p class=muted>Where Jimmy reads each detail in your "
             "Inventory app. If one says not found or shows the wrong thing, pick the right field and Save.</p><form method=post action='/dashboard/owner'><input type=hidden name=action value=fields>"
             f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"
             f"<button>Save</button></form>{fields_form}</div>")
@@ -1041,6 +1047,13 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         edited(u, "underwater", form, req)
         return go("/dashboard/underwater", underwater.save(j, snap, u.name, form.get("mmrs", "")))
 
+    @app.get("/dashboard/car-details", response_class=H)
+    def car_details_get(req: Request, msg: str = "") -> str:
+        snap, u = need(req, owner=True)
+        f = f"<p class=flash>{escape(msg)}</p>" if msg else ""
+        return adapt(j, page("Car details", "Glenside Auto Sales · owners only · which Inventory field Jimmy reads for each detail",
+                             f + _fields_card(j, snap)), u, "/car-details")
+
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
         snap, u = need(req, owner=True)
@@ -1074,7 +1087,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             j.db.put("setting:hidden_fields", _json.dumps(hide))
             load(j.cfg, j.db)
             j.db.log("dash_fields_hidden", person=u.name, actor=u.name, hidden=hide)
-            return go("/dashboard/owner", f"Saved. {len(hide)} field{'s' if len(hide) != 1 else ''} hidden in Jimmy "
+            return go("/dashboard/car-details", f"Saved. {len(hide)} field{'s' if len(hide) != 1 else ''} hidden in Jimmy "
                       "(nothing changed in your Inventory app).")
         if form.get("action") == "fields":
             from .readonly import PICKS, load
@@ -1086,7 +1099,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             load(j.cfg, j.db)
             j.db.log("dash_fields_picked", person=u.name, actor=u.name,
                      picks={n: j.cfg.field_picks.get(n, "") for n in PICKS})
-            return go("/dashboard/owner", "Saved. Car details now come from the fields you picked.")
+            return go("/dashboard/car-details", "Saved. Car details now come from the fields you picked.")
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:
