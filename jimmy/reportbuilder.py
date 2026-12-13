@@ -21,7 +21,7 @@ from fastapi import Request
 from fastapi.responses import Response
 
 from . import askjimmy as A
-from .util import SPEECH_JS, local
+from .util import SPEECH_JS, fmt_time, local
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -394,7 +394,7 @@ if(!window.confirm('Delete this report? Past copies stay in your email.'))e.prev
 
 
 def _t(j: "Jimmy", ts: datetime | None, fmt: str = "%a %-m/%-d %-I:%M %p") -> str:
-    return local(j.cfg, ts).strftime(fmt) if ts else "-"
+    return fmt_time(j.cfg, ts, fmt) or "-"
 
 
 def _acts(rep: dict, edit: bool = True) -> str:

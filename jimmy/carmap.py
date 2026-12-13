@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import board, todo
 from .models import PENDING, IN_STOCK, Snapshot
-from .util import AVATAR, FOOTER, fmt_date
+from .util import AVATAR, FOOTER, fmt_date, fmt_time
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -72,7 +72,7 @@ def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
         if place and not fresh_gps:
             places[place["name"]]["cars"].append(item)
         elif c.gps_lat is not None:
-            item.update(lat=c.gps_lat, lng=c.gps_lng, gps=f"GPS {c.gps_by}, {c.gps_at:%m/%d %I:%M %p}"
+            item.update(lat=c.gps_lat, lng=c.gps_lng, gps=f"GPS {c.gps_by}, {fmt_time(j.cfg, c.gps_at, '%m/%d %-I:%M %p')}"
                         if c.gps_at else "GPS")
             gps_cars.append(item)
         else:

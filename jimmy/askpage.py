@@ -9,7 +9,7 @@ from fastapi import Request
 from fastapi.responses import Response
 
 from . import askjimmy as A
-from .util import SPEECH_JS, local
+from .util import SPEECH_JS, fmt_time, local
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -42,7 +42,7 @@ f.classList.add('busy');var b=f.querySelector('button[type=submit]');if(b){b.dis
 
 
 def _t(j: "Jimmy", ts: datetime | None, fmt: str = "%a %-m/%-d %-I:%M %p") -> str:
-    return local(j.cfg, ts).strftime(fmt) if ts else "-"
+    return fmt_time(j.cfg, ts, fmt) or "-"
 
 
 def _status(r: dict) -> str:

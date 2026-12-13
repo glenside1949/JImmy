@@ -381,3 +381,12 @@ def test_work_done_without_approval_goes_to_ben(make):
     j.run()
     j.handle_inbound("sms", BODY, "4821 done")
     assert any("no estimate was approved" in b for b in texts_to(j, BEN))
+
+
+def test_fmt_time_shows_eastern():
+    from datetime import datetime, timezone
+    from jimmy.config import Config
+    from jimmy.util import fmt_time
+    assert fmt_time(Config(), datetime(2026, 12, 13, 21, 54, tzinfo=timezone.utc), "%-I:%M %p") == "4:54 PM"
+    assert fmt_time(Config(), datetime(2026, 12, 13, 21, 54), "%-I:%M %p") == "4:54 PM"  # naive = UTC
+    assert fmt_time(Config(), None) == ""
