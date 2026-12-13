@@ -333,6 +333,11 @@ class RealKintone:
         self.codes: list[str] = []  # every field code on an Inventory record (Owner settings shows them)
         self.sample: dict[str, str] = {}  # one example value per code, so the owner can tell fields apart
         self._labels: dict[str, str] | None = None
+        self.form_codes: list[str] = []  # every field on the Inventory app's form (from labels())
+
+    def refresh_fields(self) -> None:
+        """Forget found codes and the form, so the next read picks up new fields and new picks."""
+        self._found, self._labels, self.codes, self.sample = {}, None, [], {}
 
     def labels(self) -> dict[str, str]:
         """Field code -> its name in Kintone, when the token may read the form (best effort)."""
@@ -341,7 +346,9 @@ class RealKintone:
             try:
                 r = self.http.get("/k/v1/app/form/fields.json", params={"app": self.cfg.kintone_car_app})
                 if r.status_code < 400:
-                    self._labels = {c: str(f.get("label", "")) for c, f in r.json().get("properties", {}).items()}
+                    props = r.json().get("properties", {})
+                    self._labels = {c: str(f.get("label", "")) for c, f in props.items()}
+                    self.form_codes = sorted(c for c, f in props.items() if f.get("type") not in self.SKIP_TYPES)
             except Exception:  # noqa: BLE001
                 pass
         return self._labels
