@@ -60,20 +60,22 @@ CODE_TRIES = 5
 CODES_PER_HOUR = 5
 ROLES = ("owner", "manager")
 
-# The menu, in sections (Marc, Dec 13: "shorten the menu ... clean this up for growth").
+# The menu, in sections (Marc, Dec 13: "shorten the menu ... clean this up for growth"; then
+# "find a car should be a small search box that expands in the top blue bar", People and History log
+# under Settings).
 # A new page = one line in the section it belongs to. Each page: (path under /dashboard, label, owners only).
 # The bar shows only the section names; the open section's pages sit on a second row, and every
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    ("Cars", [("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
-              ("/auction", "Auction list", False)]),
+    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False)]),
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/vendors", "Vendor scorecard", False),
-                 ("/ask", "Ask Jimmy", False), ("/activity", "History log", True)]),
-    ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/people", "People", False),
-              ("/cover", "Covering", False)]),
-    ("Settings", [("/owner", "Owner settings", True)]),
+                 ("/ask", "Ask Jimmy", False)]),
+    ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
+    ("Settings", [("/people", "People", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
 ]
+# Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
+OFF_MENU = {"/search": ("Cars", "Find a car")}
 NAV = [item for _, items in MENU for item in items]  # flat list, same shape as before
 
 
@@ -278,7 +280,20 @@ CSS = """
 .dnav .who{color:#bbb;font-size:13px;padding:0 8px 0 12px}
 .dnav form{display:inline;margin:0}.dnav button{background:none;border:1px solid #555;color:#ddd;
  border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+/* Find a car: small box in the blue header that widens when tapped (Marc, Dec 13) */
+header{position:relative}header.has-ds{padding-right:200px !important}
+.dsearch{position:absolute;right:16px;top:50%;transform:translateY(-50%);margin:0;z-index:5}
+.dsearch input{width:170px;box-sizing:border-box;border:1px solid rgba(255,255,255,.35);border-radius:20px;
+ background:rgba(255,255,255,.14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E") no-repeat 12px 50%;
+ color:#fff;padding:8px 12px 8px 36px;font-size:14px;font-family:inherit;outline:none;transition:width .2s,background-color .2s;
+ -webkit-appearance:none;appearance:none}
+.dsearch input::placeholder{color:rgba(255,255,255,.8)}
+.dsearch input:focus{width:min(420px,70vw);background-color:#fff;color:#111;border-color:#fff;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E")}
+.dsearch input:focus::placeholder{color:#888}
+.dsearch button{display:none}
 .dnav-m{display:none}
+@media print{.dsearch{display:none}}
 @media print{.dnav,.dnav-m{display:none}}
 """ + """
 /* phones (Marc, Dec 12: "not a good mobile view") */
@@ -297,6 +312,12 @@ CSS = """
   font-size:15px;font-weight:600}.dnav-m .grid a.on{background:#c62828;color:#fff}.dnav-m .grid a.own{color:#ffcdd2}
  .dnav-m .foot{display:flex;align-items:center;justify-content:space-between;padding:0 14px 14px;color:#bbb;font-size:14px}
  .dnav-m .foot button{background:none;border:1px solid #666;color:#eee;border-radius:8px;padding:8px 14px;font-size:14px}
+ header.has-ds{padding-right:62px !important}
+ .dsearch{right:10px;top:12px;transform:none}
+ .dsearch input{width:42px;height:42px;padding:0 0 0 40px;background-position:13px 50%;font-size:16px !important}
+ .dsearch input::placeholder{color:transparent}
+ .dsearch input:focus{width:calc(100vw - 20px);padding:0 14px 0 38px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+ .dsearch input:focus::placeholder{color:#888}
  body{-webkit-text-size-adjust:100%}
  header{padding:10px 12px !important}header h1{font-size:18px !important;line-height:1.25}
  header img{width:36px !important;height:36px !important}
@@ -348,7 +369,7 @@ def nav(u: User, active: str) -> str:
         return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{escape(label)}</a>"
 
     secs = visible(u)
-    current, here = "Jimmy", None
+    here, current = OFF_MENU.get(active, (None, "Jimmy"))
     for name, items, _one in secs:
         for path, label, _own in items:
             if path == active:
@@ -399,6 +420,12 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
                 f"color:#6d4c00;font-size:14px'>{escape(NOTICE)}</p>")
     i = html.find("</header>")
     if i >= 0:
+        box = ("<form class=dsearch action='/dashboard/search' role=search><input type=search name=q "
+               "placeholder='Find a car' title='Stock, VIN, model, or plain words' aria-label='Find a car' enterkeyhint=search>"
+               "<button>Find</button></form>")
+        h = html.rfind("<header", 0, i)
+        html = html[:h] + html[h:i].replace("<header", "<header class=has-ds", 1) + box + html[i:]
+        i = html.find("</header>")
         return html[:i + 9] + bar + html[i + 9:]
     i = html.find("<body>")
     return html[:i + 6] + bar + html[i + 6:] if i >= 0 else bar + html

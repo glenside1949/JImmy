@@ -152,6 +152,13 @@ def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> li
                 f = out / f"menu-desktop-{who}.png"
                 pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 1280, "height": 330})
                 files.append(f)
+                pg.click(".dsearch input")
+                pg.keyboard.type("blue chevy truck")
+                pg.wait_for_timeout(300)
+                f = out / f"menu-desktop-{who}-search.png"
+                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 1280, "height": 330})
+                files.append(f)
+                pg.locator(".dsearch input").blur()
                 if pg.locator(".dnav .grp:not(.on) .dd").count():  # one section's drop-down, on hover
                     pg.hover(".dnav .grp:not(.on):has(.dd) > a")
                     pg.wait_for_timeout(200)
@@ -162,6 +169,16 @@ def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> li
                 pg = login(phone, email)
                 pg.goto(base + "/dashboard/auction-sheet" if who == "owner" else base + "/dashboard")
                 pg.wait_for_load_state("networkidle")
+                f = out / f"menu-phone-{who}-closed.png"
+                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 390, "height": 300})
+                files.append(f)
+                pg.click(".dsearch input")
+                pg.keyboard.type("blue chevy truck")
+                pg.wait_for_timeout(300)
+                f = out / f"menu-phone-{who}-search.png"
+                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 390, "height": 300})
+                files.append(f)
+                pg.locator(".dsearch input").blur()
                 pg.click(".dnav-m summary")
                 pg.wait_for_timeout(200)
                 f = out / f"menu-phone-{who}.png"
