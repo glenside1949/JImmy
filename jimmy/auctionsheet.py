@@ -479,7 +479,7 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
                 for c in sorted(codes, key=lambda c: (names.get(c) or c).lower()))
             rows.append(f"<tr><td><b>{escape(label)}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
         out.append(
-            "<div class=card><h3 style='margin-top:0'>Who gets it</h3>"
+            "<div class=card><h3 style='margin-top:0'>Send to</h3>"
             "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=to>"
             f"<input name=to style='width:100%' value='{escape(', '.join(to), quote=True)}' "
             "placeholder='marc@glensideauto.com, ben@glensideauto.com'>"
