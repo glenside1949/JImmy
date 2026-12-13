@@ -36,16 +36,17 @@ from .models import Snapshot
 WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_date_change",
           "attach_invoice", "reorder_steps", "add_step", "write_vendor_stats")
 
-# POSTs that still work in read-only mode: signing in/out, and asking Jimmy a question.
+# POSTs that still work in read-only mode: signing in/out, asking Jimmy a question, owner settings, typed MMRs.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask",
-                "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run")
+                "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
+                "/dashboard/underwater")  # MMRs are saved in Jimmy's own database, never in Kintone
 KEY = "setting:read_only"
 
 NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn't change anything "
           "or send any texts or emails yet.")
 
 
-PICKS = ("stock", "vin", "year", "make", "model", "color", "miles", "source", "buyer")  # car details whose Kintone field an owner can pick
+PICKS = ("stock", "vin", "year", "make", "model", "color", "miles", "source", "buyer", "purchase_price", "mmr")  # car details whose Kintone field an owner can pick
 
 
 def load(cfg: Any, db: Any) -> bool:

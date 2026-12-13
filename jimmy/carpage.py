@@ -88,7 +88,7 @@ SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "l
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status", "checkin_inspection", "final_inspection", "walkaround_video"}
 MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
-SKIP_EVENTS = {"inspection_rejected", "history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+SKIP_EVENTS = {"mmr_entered", "inspection_rejected", "history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
 
 
 def _fmt_val(v: Any) -> str:
@@ -202,7 +202,7 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
     return "".join(out)
 
 
-MONEY = ("price", "cost", "acv", "payoff", "profit", "bid", "amount", "floor", "invoice", "gross", "$", "value",
+MONEY = ("price", "cost", "acv", "mmr", "payoff", "profit", "bid", "amount", "floor", "invoice", "gross", "$", "value",
          "paid", "fee", "nextgear", "loan")
 
 

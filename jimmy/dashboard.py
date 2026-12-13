@@ -68,7 +68,8 @@ ROLES = ("owner", "manager")
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False)]),
+    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
+              ("/underwater", "Underwater", False)]),
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
@@ -577,7 +578,8 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
 
 
 FIELD_LABELS = {"stock": "Stock #", "vin": "VIN", "year": "Year", "make": "Make", "model": "Model & trim",
-                "color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer"}
+                "color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer",
+                "purchase_price": "Purchase price", "mmr": "MMR at purchase"}
 
 
 def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
@@ -970,6 +972,20 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     from . import askpage
     askpage.register(app, j, need, go, edited)
+
+    @app.get("/dashboard/underwater", response_class=H)
+    def underwater_get(req: Request, msg: str = "") -> str:
+        from . import underwater
+        snap, u = need(req)
+        return adapt(j, underwater.render(j, snap, msg), u, "/underwater")
+
+    @app.post("/dashboard/underwater")
+    async def underwater_post(req: Request) -> Response:
+        from . import underwater
+        snap, u = need(req)
+        form = await form_of(req)
+        edited(u, "underwater", form, req)
+        return go("/dashboard/underwater", underwater.save(j, snap, u.name, form.get("mmrs", "")))
 
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
