@@ -23,6 +23,7 @@ Date, else the day it left the open list.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from html import escape
@@ -508,7 +509,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
 
     body = (f"<div class=tiles>{tiles}</div>"
             f"<div class=sec><h3>Days from purchase to sale, by week</h3>{spark(trend, goal)}"
-            f"<p class=muted style='margin:4px 0 0'>Cars that left the open list each week. Hover a point for the count.</p></div>"
+            f"<p class=muted style='margin:4px 0 0'>Cars that left the open list each week. Tap or hover a point for the count.</p></div>"
             f"<div class=grid2>{stage_html}{run_html}</div><div class=grid2>{hold_html}{money_html}</div>"
             f"<div class=grid2>{vend_html}{team_html}</div><div class=grid2>{week_html}{goals_html}</div>{v2_html}")
     return page("Owner home", f"Glenside Auto Sales · {today.strftime('%a')} {today.month}/{today.day}",
@@ -532,7 +533,7 @@ OLD_SHOW = {"texts": "text", "edits": "change", "signins": "signin", "all": ""}
 
 
 def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: int = 7, hq: str = "",
-             start: str = "", end: str = "", actor: str = "") -> str:
+             start: str = "", end: str = "", actor: str = "", limit: int = 150, query: str = "") -> str:
     """The whole history log, searchable (Marc, Dec 11). hq is plain English
     (see logsearch); start/end are YYYY-MM-DD and win over days."""
     from datetime import timezone
@@ -612,7 +613,8 @@ def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: in
     keep.sort(key=lambda r: r[0], reverse=True)
     if not pq.empty or w or start or end:
         j.db.log("activity_search", q=hq, kind=pq.kind, who=w, start=str(d0 or ""), end=str(d1 or ""), found=len(keep))
-    shown = keep[:500]
+    limit = max(50, min(limit, 2000))
+    shown = keep[:limit]
 
     def car_cell(ids: str) -> str:
         from . import carpage
@@ -641,8 +643,11 @@ def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: in
     note = logsearch.note(pq, len(keep), total, "/dashboard/activity") if not pq.empty else (
         f"<p class=lnote>{len(keep)} entries, newest first.</p>")
     from .util import SPEECH_JS
+    rest = re.sub(r"(^|&)limit=\d+", "", query).strip("&")
+    more = (rest + "&" if rest else "") + f"limit={limit + 150}"
     body = (f"{head}{note}<div class=tw><table><tr><th>When</th><th></th><th>Who</th><th>What</th><th>Car</th></tr>"
             f"{tr or '<tr><td colspan=5>Nothing matches. Try fewer words or a longer period.</td></tr>'}</table></div>"
-            + (f"<p class=muted>Showing the newest 500 of {len(keep)}. Narrow the search to see older ones.</p>" if len(keep) > 500 else "")
+            + (f"<p class=muted>Showing the newest {limit} of {len(keep)}. <a href='/dashboard/activity?{escape(more)}'>"
+               f"Show 150 more</a> or narrow the search.</p>" if len(keep) > limit else "")
             + SPEECH_JS)
     return page("History log", "Glenside Auto Sales · every text, change, move, estimate and sign-in", body)

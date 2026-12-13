@@ -1,6 +1,7 @@
 """Text and email senders (Twilio, Postmark) plus fakes for tests.
 
 The `Outbox` sits in front of both and enforces the safety rules:
+  * read-only mode: nothing is sent at all (kept in the log as "held");
   * test mode: everything goes to Marc, labelled with the real recipient;
   * pilot allow-list;
   * opted-out contacts are never texted;
@@ -124,7 +125,17 @@ class Outbox:
         kind: str = "",
         count_toward_cap: bool = True,
     ) -> bool:
-        """Send one message. Returns False if it was blocked (opt-out, allow-list)."""
+        """Send one message. Returns False if it was blocked (opt-out, allow-list, read-only)."""
+        if self.cfg.read_only:
+            # JIMMY_READ_ONLY=1: keep it in the History log, send nothing, mark nothing as sent.
+            self.db.add_message(
+                ts=self.clock(), direction="out", channel=channel, person=person, intended_to=to, actual_to="",
+                from_addr="jimmy", subject=subject if channel == "email" else None, body=body,
+                status="held (read-only)", provider_id="", car_ids=car_ids or [], step_ids=step_ids or [],
+            )
+            self.db.log("message_held", person=person, channel=channel, to=to, body=body, kind=kind,
+                        car_ids=car_ids or [], step_ids=step_ids or [], reason="read-only mode")
+            return False
         if count_toward_cap and self.count >= self.cfg.max_messages_per_run:
             raise SendCapReached(f"over {self.cfg.max_messages_per_run} messages in one run")
         state = self.db.contact(person)

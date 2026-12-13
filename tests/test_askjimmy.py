@@ -308,3 +308,36 @@ def test_twilio_signature_on_render_address(tmp_path, monkeypatch):
     assert appmod.jimmy.db.events("twilio_bad_signature")
     monkeypatch.delenv("TWILIO_AUTH_TOKEN")
     importlib.reload(appmod)
+
+
+def test_ask_by_text_works_in_read_only_mode(j):
+    j.cfg.read_only = True
+    j.handle_inbound("sms", "+17175550201", "Ask which cars are aging?")
+    assert [b for to, b in j.sms.sent if to == "+17175550201" and b.startswith("Jimmy:")]
+    sent = len(j.sms.sent)
+    out = j.handle_inbound("sms", "+17175550101", "4904 done")  # an ordinary vendor reply is not acted on
+    assert out == [] and len(j.sms.sent) == sent and j.db.events("inbound_ignored")
+
+
+def test_read_only_web_lets_ask_texts_through(tmp_path, monkeypatch):
+    import importlib
+
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("JIMMY_READ_ONLY", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/r.db")
+    monkeypatch.setenv("JIMMY_INBOUND_EMAIL_SECRET", "e")
+    monkeypatch.delenv("TWILIO_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    appmod.jimmy.ask_sync = True
+    c = TestClient(appmod.app)
+    c.post("/twilio/sms", data={"From": "+17175550201", "Body": "Ask which cars are aging?", "NumMedia": "0"})
+    assert A.runs(appmod.jimmy) and A.runs(appmod.jimmy)[0]["person"] == "Ben Catanese"
+    c.post("/twilio/sms", data={"From": "+17175550101", "Body": "4904 done", "NumMedia": "0"})
+    assert appmod.jimmy.db.events("inbound_ignored")
+    r = c.post("/email/inbound?token=e", json={"From": "ben@example.com", "Subject": "Ask Jimmy", "TextBody": "aging cars"})
+    assert r.status_code == 200 and len(A.runs(appmod.jimmy)) == 2
+    monkeypatch.setenv("JIMMY_READ_ONLY", "0")
+    importlib.reload(appmod)

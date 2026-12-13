@@ -257,12 +257,59 @@ CSS = """
 .dnav form{display:inline;margin:0 8px 0 0}.dnav button{background:none;border:1px solid #555;color:#ddd;
  border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
 @media(min-width:900px){.dnav{padding:0 12px;flex-wrap:wrap;white-space:normal}.dnav a{white-space:nowrap}}
-@media print{.dnav{display:none}}
+.dnav-m{display:none}
+@media print{.dnav,.dnav-m{display:none}}
+""" + """
+/* phones (Marc, Dec 12: "not a good mobile view") */
+@media screen and (max-width:760px){
+ .dnav{display:none}
+ .dnav-m{display:block;position:sticky;top:0;z-index:2000;background:#111;border-bottom:3px solid #c62828;
+  font-family:-apple-system,system-ui,sans-serif}
+ .dnav-m summary{list-style:none;display:flex;align-items:center;gap:10px;padding:11px 14px;color:#fff;font-size:16px;
+  font-weight:700;cursor:pointer}.dnav-m summary::-webkit-details-marker{display:none}
+ .dnav-m .burger{display:inline-block;border:1px solid #666;border-radius:8px;padding:4px 10px;font-size:15px;color:#eee}
+ .dnav-m .cur{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .dnav-m .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px 12px 12px;max-height:75vh;overflow:auto}
+ .dnav-m .grid a{display:block;background:#222;color:#eee;text-decoration:none;padding:13px 12px;border-radius:10px;
+  font-size:15px;font-weight:600}.dnav-m .grid a.on{background:#c62828;color:#fff}.dnav-m .grid a.own{color:#ffcdd2}
+ .dnav-m .foot{display:flex;align-items:center;justify-content:space-between;padding:0 14px 14px;color:#bbb;font-size:14px}
+ .dnav-m .foot button{background:none;border:1px solid #666;color:#eee;border-radius:8px;padding:8px 14px;font-size:14px}
+ body{-webkit-text-size-adjust:100%}
+ header{padding:10px 12px !important}header h1{font-size:18px !important;line-height:1.25}
+ header img{width:36px !important;height:36px !important}
+ header div,header p{font-size:12.5px !important;line-height:1.5}
+ main{padding:10px !important;max-width:100% !important;box-sizing:border-box}
+ img,video,iframe,svg,canvas{max-width:100%}
+ td,th,li,p,div{overflow-wrap:break-word}
+ input,select,textarea{font-size:16px !important;max-width:100%;box-sizing:border-box}
+ .tw,.sec,.card{overflow-x:auto}
+ .k{gap:8px !important}.k div{min-width:0 !important;flex:1 1 40%;padding:10px 12px !important}.k b{font-size:22px !important}
+ .grid2{grid-template-columns:1fr !important}
+ .tiles{grid-template-columns:1fr 1fr !important;gap:8px !important}.tile .n{font-size:22px !important}
+ .bar{grid-template-columns:110px 1fr 28px !important;font-size:13px !important}
+ .spark text{font-size:17px}
+ /* wide tables become one card per row, each cell labelled */
+ table.rt,table.rt tbody,table.rt tr,table.rt td{display:block;width:auto !important;box-sizing:border-box}
+ table.rt{background:none !important;border:0 !important;box-shadow:none !important}
+ table.rt tr.rh,table.rt thead{display:none}
+ table.rt tr{background:#fff;border:1px solid #e3e6ea !important;border-radius:12px;margin:0 0 8px;padding:6px 12px;
+  box-shadow:0 1px 2px rgba(0,0,0,.05)}
+ table.rt td{border:0 !important;padding:3px 0 3px 36% !important;font-size:14px;position:relative;
+  text-align:left !important;min-height:18px;background:none !important}
+ table.rt td[data-label]::before{content:attr(data-label);float:left;width:52%;margin-left:-56.25%;padding-top:1px;
+  color:#666;font-size:12.5px;font-weight:600;line-height:1.3;text-transform:none;letter-spacing:0}
+ table.rt td::after{content:"";display:table;clear:both}
+ table.rt td[data-label=""],table.rt td[data-label="#"]{padding-left:0 !important}
+ table.rt td[data-label=""]::before,table.rt td[data-label="#"]::before{display:none}
+ table.rt td:empty{display:none}
+ table.rt td>*:not(br){max-width:100%}
+}
 """
 
 
 def nav(u: User, active: str) -> str:
     items = []
+    current = "Jimmy"
     for path, label, own in NAV:
         if own and not u.owner:
             continue
@@ -272,9 +319,16 @@ def nav(u: User, active: str) -> str:
             continue
         on = " on" if path == active else ""
         items.append(f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'>{label}</a>")
-    return (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'>{''.join(items)}"
-            f"<span class=ra><span class=who title='{u.role}'>{escape(u.name)}</span>"
-            f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></nav>")
+        if path == active:
+            current = label
+    out = (f"<style>{CSS}</style><nav class=dnav aria-label='Jimmy dashboard'>{''.join(items)}"
+           f"<span class=ra><span class=who title='{u.role}'>{escape(u.name)}</span>"
+           f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></span></nav>")
+    # phones: one bar with the page name; tap Menu for every page
+    return out + (f"<details class=dnav-m><summary><span class=burger>&#9776; Menu</span>"
+                  f"<span class=cur>{escape(current)}</span></summary><div class=grid>{''.join(items)}</div>"
+                  f"<div class=foot><span>{escape(u.name)} · {u.role}</span><form method=post action='/dashboard/logout'>"
+                  f"<button>Sign out</button></form></div></details>")
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -291,12 +345,49 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = html.replace(f"/t/{me}/board", "/dashboard").replace(f"/t/{me}/", "/dashboard/")
     html = html.replace(f"/t/{me}", "/dashboard/my")
     html = re.sub(r"(?<=['\"])/car/", "/dashboard/car/", html)
+    html = cardify(html)
     bar = nav(u, active)
+    if j.cfg.read_only:
+        from .readonly import NOTICE
+        bar += (f"<p class=readonly style='margin:8px 12px;padding:8px 12px;border-radius:8px;background:#fff8e1;"
+                f"color:#6d4c00;font-size:14px'>{escape(NOTICE)}</p>")
     i = html.find("</header>")
     if i >= 0:
         return html[:i + 9] + bar + html[i + 9:]
     i = html.find("<body>")
     return html[:i + 6] + bar + html[i + 6:] if i >= 0 else bar + html
+
+
+_TAG = re.compile(r"<[^>]+>")
+
+
+def cardify(html: str, min_cols: int = 4) -> str:
+    """Mark wide tables (class rt) and label each cell with its column name, so
+    on a phone every row shows as a card (see CSS). Desktop looks the same."""
+    def one(m: re.Match) -> str:
+        t = m.group(0)
+        rows = re.split(r"(?=<tr[\s>])", t)
+        head_i = next((i for i, r in enumerate(rows) if r.startswith("<tr") and "<th" in r), None)
+        if head_i is None:
+            return t
+        from html import unescape
+        labels = [escape(unescape(_TAG.sub("", x)).strip(), quote=True)
+                  for x in re.findall(r"<th[^>]*>(.*?)(?=<th[\s>]|</tr>|</thead>|$)", rows[head_i], re.S)]
+        if len(labels) < min_cols:
+            return t
+        rows[head_i] = re.sub(r"^<tr", "<tr class=rh", rows[head_i], count=1) if "class=" not in rows[head_i][:20] \
+            else rows[head_i]
+        for i in range(head_i + 1, len(rows)):
+            if not rows[i].startswith("<tr"):
+                continue
+            n = iter(range(10_000))
+            rows[i] = re.sub(r"<td(?=[\s>])", lambda _m: f"<td data-label='{labels[k] if (k := next(n)) < len(labels) else ''}'",
+                             rows[i])
+        t = "".join(rows)
+        if re.match(r"<table[^>]*class=", t):
+            return re.sub(r"class=(['\"]?)", lambda mm: f"class={mm.group(1)}rt ", t, count=1)
+        return t.replace("<table", "<table class=rt", 1)
+    return re.sub(r"<table\b.*?</table>", one, html, flags=re.S)
 
 
 # ---- pages that are only on the dashboard -----------------------------------------------
@@ -379,13 +470,25 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
         + (f"<form method=post action='/dashboard/owner'><input type=hidden name=action value=rotate>"
            f"<input type=hidden name=name value='{escape(name)}'><button class=sec>New link</button></form>" if name else "")
         + "</td></tr>" for label, name, url in links)
-    evs = [e for e in j.db.events(since=_now(j) - timedelta(days=30)) if e["kind"].startswith("dash_")
-           and e["kind"] != "dash_view"][-150:]
+    evs = [e for e in j.db.events(since=_now(j) - timedelta(days=30)) if (e["kind"].startswith("dash_")
+           or e["kind"] == "read_only_changed") and e["kind"] != "dash_view"][-150:]
     erows = "".join(
         f"<tr><td><small>{local(j.cfg, e['ts']).strftime('%a %-m/%-d %-I:%M %p')}</small></td>"
         f"<td>{escape(e['person'] or (e['data'] or {}).get('email', ''))}</td><td>{escape(_what(e))}</td></tr>"
         for e in reversed(evs))
-    body = (f"{f}<h3>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
+    if j.cfg.read_only:
+        ro = ("<div class=card><h3 style='margin-top:0'>Kintone and messages: <span class=tag>Read-only</span></h3>"
+              "<p>Jimmy reads the cars from Kintone and shows them here, but doesn't change anything in Kintone "
+              "and doesn't send any texts or emails (sign-in codes still go out). Buttons that change things are off.</p>"
+              "<form method=post action='/dashboard/owner' onsubmit=\"return confirm('Let Jimmy write to Kintone and "
+              "start texting and emailing people?')\"><input type=hidden name=action value=read_only_off>"
+              "<button>Go live: let Jimmy write and send</button></form></div>")
+    else:
+        ro = ("<div class=card><h3 style='margin-top:0'>Kintone and messages: <span class='tag late'>Live</span></h3>"
+              "<p>Jimmy writes to Kintone and sends texts and emails.</p>"
+              "<form method=post action='/dashboard/owner'><input type=hidden name=action value=read_only_on>"
+              "<button class=sec>Switch to read-only</button></form></div>")
+    body = (f"{f}{ro}<h3>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
             f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role on the Team tab and it applies on their next click.</p>"
             f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
             f"<h3>Sign-ins and edits (last 30 days)</h3><div class=tw><table><tr><th>When</th><th>Who</th><th>What</th></tr>"
@@ -410,6 +513,7 @@ def _what(e: dict) -> str:
         "dash_code_failed": f"code email failed: {d.get('error', '')}",
         "dash_denied": f"not an owner or manager email: {d.get('email', '')}",
         "dash_signout": "signed out",
+        "read_only_changed": "switched Jimmy to " + ("read-only" if d.get("read_only") else "live"),
         "dash_signout_all": "signed out every device",
         "dash_edit": f"{d.get('page', '')}: {d.get('action', '') or 'saved'}"
                      + (f" · car {e['car_id']}" if e.get("car_id") else ""),
@@ -529,10 +633,11 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     @app.get("/dashboard/activity", response_class=H)
     def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",
-                 start: str = "", end: str = "") -> str:
+                 start: str = "", end: str = "", limit: int = 150) -> str:
         from . import owner
         snap, u = need(req, owner=True)
-        return adapt(j, owner.activity(j, snap, htype or show, who, days, hq, start, end), u, "/activity")
+        return adapt(j, owner.activity(j, snap, htype or show, who, days, hq, start, end, limit=limit,
+                                       query=req.url.query), u, "/activity")
 
     @app.get("/dashboard/board")
     def overview_alias() -> RedirectResponse:
@@ -720,6 +825,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                                  status_code=303)
             r.delete_cookie(COOKIE, path="/")
             return r
+        if form.get("action") in ("read_only_on", "read_only_off"):
+            from .readonly import switch
+            on = form["action"] == "read_only_on"
+            switch(j.cfg, j.db, on, u.name)
+            return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
+                      else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:

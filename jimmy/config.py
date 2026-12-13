@@ -27,6 +27,11 @@ class Config:
     # TEST MODE: every outbound text/email goes to Marc only, labelled with who
     # it was meant for. Stays on until Marc turns it off for the pilot.
     test_mode: bool = field(default_factory=lambda: _bool("JIMMY_TEST_MODE", True))
+    # READ-ONLY (Marc, Dec 13): read the real Kintone cars, but never write to
+    # Kintone or the sheet and never text or email anyone (jimmy/readonly.py).
+    # Owners switch it on the dashboard's Owner settings; this is only the
+    # starting value until they do, and it starts ON.
+    read_only: bool = field(default_factory=lambda: _bool("JIMMY_READ_ONLY", True))
     test_phone: str = field(default_factory=lambda: _env("JIMMY_TEST_PHONE"))
     test_email: str = field(default_factory=lambda: _env("JIMMY_TEST_EMAIL"))
     # Phone/email that gets health alerts (Marc).

@@ -146,3 +146,18 @@ def test_safe_next(site):
     r = c.post("/dashboard/login/verify", data={"email": "boss@example.com", "code": code, "next": "//evil.com"},
                follow_redirects=False)
     assert r.headers["location"] == "/dashboard"
+
+
+def test_phone_layout_cards_and_menu(site):
+    from jimmy.dashboard import cardify
+    t = cardify("<table><tr><th>Car</th><th>Model &amp; Trim</th><th>Due</th><th>Why</th></tr>"
+                "<tr><td>4904</td><td class=num>Malibu</td><td></td><td>late</td></tr></table>")
+    assert "class=rt" in t and "<tr class=rh>" in t
+    assert "data-label='Model &amp; Trim' class=num" in t and "data-label='Why'" in t
+    small = "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"
+    assert cardify(small) == small  # narrow tables stay tables
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/auction").text
+    assert "class=dnav-m" in page and "&#9776; Menu" in page and "<span class=cur>Auction list</span>" in page
+    assert "table class" in page or "class=rt" in page
