@@ -169,3 +169,28 @@ def test_kintone_settings_pasted_as_addresses(monkeypatch):
     assert c.kintone_domain == "glenside.kintone.com" and c.kintone_car_app == "12"
     monkeypatch.setenv("KINTONE_CAR_APP_ID", " 12 ")
     assert Config().kintone_car_app == "12"
+
+
+def test_color_found_under_any_field_code():
+    import httpx
+    from jimmy.config import Config
+    from jimmy.kintone import RealKintone
+
+    def rec(i, extra):
+        return {"$id": {"value": str(i)}, "stock": {"value": f"S{i}"}, "status": {"value": "IN STOCK"}, **extra}
+    recs = [rec(1, {"Interior_Color": {"value": "Black"}, "Exterior_Color": {"value": "Silver"},
+                     "Mileage": {"value": "84,512"}, "Purchase_Source": {"value": "JL Freed"},
+                     "Buyer_Name": {"value": [{"code": "marc", "name": "Marc"}]}})]
+
+    def handler(req):
+        return httpx.Response(200, json={"records": recs})
+    cfg = Config()
+    cfg.kintone_car_app = "7"
+    cfg.kintone_steps_app = ""
+    k = RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid", transport=httpx.MockTransport(handler)))
+    car = k.snapshot().cars[0]
+    assert car.color == "Silver" and car.miles == 84512
+    assert car.source == "JL Freed" and car.buyer == "Marc"
+    recs[:] = [rec(2, {"color": {"value": "Red"}})]
+    assert RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid",
+                                                transport=httpx.MockTransport(handler))).snapshot().cars[0].color == "Red"
