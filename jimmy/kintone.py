@@ -42,7 +42,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "source": "source",  # where it was bought (auction / seller)
         "buyer": "buyer",
         "purchase_price": "purchase_price",  # Grok-synced, read only
-        "mmr": "mmr",  # current Manheim Market Report value, read only
+        "mmr": "mmr_at_purchase",  # Manheim Market Report value when we bought the car, read only
         "current_location": "current_location",
         "location_type": "location_type",
         "location_since": "location_since",
@@ -412,7 +412,7 @@ class RealKintone:
             "purchase_price": (("purchase", "price", "cost", "paid"), ("purchase_price", "purchase"),
                                ("date", "sale", "sold", "mmr", "recon", "retail", "list", "asking", "by", "from",
                                 "transport", "fee", "_we_paid")),
-            "mmr": (("mmr",), ("current", "today", "now"), ())}
+            "mmr": (("mmr",), ("purchase", "buy", "bought"), ())}
 
     SKIP_TYPES = {"SUBTABLE", "FILE", "REFERENCE_TABLE", "GROUP", "LABEL", "SPACER", "HR", "RECORD_NUMBER",
                   "__ID__", "__REVISION__", "CREATOR", "MODIFIER", "CREATED_TIME", "UPDATED_TIME", "STATUS_ASSIGNEE",

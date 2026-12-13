@@ -505,7 +505,7 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
 
 FIELD_LABELS = {"stock": "Stock #", "vin": "VIN", "year": "Year", "make": "Make", "model": "Model & trim",
                 "color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer",
-                "purchase_price": "Purchase price", "mmr": "MMR (current)"}
+                "purchase_price": "Purchase price", "mmr": "MMR at purchase"}
 
 
 def _fields_card(j: "Jimmy", snap: Snapshot) -> str:

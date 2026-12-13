@@ -69,4 +69,4 @@ def test_kintone_purchase_price_and_mmr_read():
     k = RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid",
                                              transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"records": recs}))))
     car = k.snapshot().cars[0]
-    assert car.purchase_price == 8500 and car.mmr == 8900
+    assert car.purchase_price == 8500 and car.mmr == 9000  # MMR at purchase, not a later MMR

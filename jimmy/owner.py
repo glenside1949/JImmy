@@ -276,9 +276,9 @@ def _under_tile(j: "Jimmy", snap: Snapshot) -> str:
     from . import underwater
     n, dollars, known, total = underwater.summary(j, snap)
     if not known:
-        return tile("-", "cars underwater", f"<a href='/dashboard/underwater'>no MMRs yet</a> · {total} cars in stock")
+        return tile("-", "cars underwater", f"<a href='/dashboard/underwater'>no purchase MMRs yet</a> · {total} cars in stock")
     return tile(str(n), "cars underwater", f"<a href='/dashboard/underwater'>{_money(dollars)} under</a> · "
-                f"{known} of {total} cars have an MMR")
+                f"{known} of {total} cars have an MMR at purchase")
 
 
 def tile(n: str, label: str, sub: str = "") -> str:

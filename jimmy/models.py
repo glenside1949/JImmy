@@ -135,7 +135,8 @@ class Car:
     source: str = ""  # where it was bought (auction or seller), e.g. JL Freed
     buyer: str = ""
     # read only, for the underwater list (Marc, Dec 13). Purchase Price is Grok-synced;
-    # MMR is the car's current Manheim Market Report value from an Inventory field.
+    # MMR is the Manheim Market Report value at purchase, from an Inventory field
+    # (Marc, Dec 13: "go off of purchase mmr", no depreciation estimate).
     # Jimmy never writes either one.
     purchase_price: Optional[float] = None
     mmr: Optional[float] = None

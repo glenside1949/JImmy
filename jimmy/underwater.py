@@ -8,15 +8,17 @@ A car is underwater when what it has cost us is more than it's worth at auction:
                   (same as the owner home's recon spend)
       holding   = $27 per calendar day since purchase ($20 overhead + $7 interest,
                   both Settings tab values)
-    underwater  = cost so far > MMR
+    underwater  = cost so far > MMR at purchase
+
+Marc (Dec 13): compare against the MMR recorded when we bought the car, as is.
+No depreciation or estimated "today" value.
 
 MMR is never guessed. It comes from, newest choice first:
   1. a value an owner or manager typed or pasted on the Underwater page (kept in
      Jimmy's database with the date and who, logged as mmr_entered); or
-  2. the car's MMR field in the Inventory app (picked on Owner settings, Car details).
+  2. the car's MMR at purchase field in the Inventory app (picked on Owner settings, Car details).
 A car with no MMR or no Purchase Price is listed under "Can't tell yet" and is never
-counted as above or below water. A Manheim MMR API feed can later write into (1)
-without changing this page.
+counted as above or below water.
 
 Owners and managers only (it lives on the dashboard). Vendors and staff pages
 never show it.
@@ -174,7 +176,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
 
     def table(group: list[Row], soon: bool = False) -> str:
         head = ("<tr><th>Car</th><th class=num>Days</th><th class=num>Purchase</th><th class=num>Recon</th>"
-                f"<th class=num>Holding</th><th class=num>Cost so far</th><th class=num>MMR</th><th class=num>"
+                f"<th class=num>Holding</th><th class=num>Cost so far</th><th class=num>MMR at purchase</th><th class=num>"
                 f"{'Cushion' if soon else 'Under by'}</th>{'<th class=num>Underwater in</th>' if soon else ''}</tr>")
         body = "".join(
             f"<tr><td>{link(r.car)}</td><td class=num>{r.days}</td><td class=num>{_m(r.price or 0)}</td>"
@@ -188,12 +190,12 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     total_under = -sum(r.gap for r in under)
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     top = (f"<div class=card><p style='margin:0'><b style='font-size:22px;color:#c62828'>{len(under)}</b> of "
-           f"{len(known)} cars with an MMR are underwater, <b>{_m(total_under)}</b> in all. "
+           f"{len(known)} cars with an MMR at purchase are underwater, <b>{_m(total_under)}</b> in all. "
            f"{len(unknown)} more can't be checked yet.</p><p class=muted style='margin:6px 0 0'>Cost so far = Purchase "
            f"Price + recon (approved estimate, invoice or estimate) + ${per_day:g} a calendar day since purchase. "
-           "Underwater = cost so far is more than the MMR.</p></div>")
+           "Underwater = cost so far is more than the MMR at purchase.</p></div>")
     sec_under = (f"<div class=card><h3 style='margin-top:0'>Underwater ({len(under)})</h3>"
-                 + (table(under) if under else "<p>No cars with an MMR are underwater.</p>") + "</div>")
+                 + (table(under) if under else "<p>No cars with an MMR at purchase are underwater.</p>") + "</div>")
     sec_above = (f"<div class=card><h3 style='margin-top:0'>Above water ({len(above)})</h3><p class=muted>Closest "
                  f"first. Underwater in = days until holding cost eats the cushion, with no more recon.</p>"
                  + table(above, soon=True) + "</div>") if above else ""
@@ -201,12 +203,12 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
         f"<tr><td>{link(r.car)}</td><td>{'missing' if r.price is None else _m(r.price)}</td>"
         f"<td>{'missing' if r.mmr is None else _m(r.mmr)}</td></tr>" for r in unknown)
     sec_unknown = (f"<div class=card><h3 style='margin-top:0'>Can't tell yet ({len(unknown)})</h3><p class=muted>"
-                   "Jimmy needs both a Purchase Price and an MMR. It never guesses either one.</p>"
-                   f"<div class=tw><table><tr><th>Car</th><th>Purchase Price</th><th>MMR</th></tr>{miss}</table></div>"
+                   "Jimmy needs both a Purchase Price and an MMR at purchase. It never guesses either one.</p>"
+                   f"<div class=tw><table><tr><th>Car</th><th>Purchase Price</th><th>MMR at purchase</th></tr>{miss}</table></div>"
                    "</div>") if unknown else ""
-    form = ("<div class=card><h3 style='margin-top:0'>Enter MMRs</h3><p class=muted>One car per line: stock number or "
-            "VIN, then the MMR. Pasting columns from a spreadsheet works. What you enter here is used instead of the "
-            "Inventory app's MMR field and is dated and logged. A 0 clears it.</p>"
+    form = ("<div class=card><h3 style='margin-top:0'>Enter MMRs at purchase</h3><p class=muted>One car per line: stock number or "
+            "VIN, then the MMR at purchase. Pasting columns from a spreadsheet works. What you enter here is used instead of the "
+            "Inventory app's MMR at purchase field and is dated and logged. A 0 clears it.</p>"
             "<form method=post action='/dashboard/underwater'><textarea name=mmrs rows=5 style='width:100%' "
             "placeholder='G1234, 14250&#10;1FTEW1EP5JKD12345, 22100'></textarea><button>Save MMRs</button></form></div>")
     css = ("<style>.num{text-align:right;white-space:nowrap}td,th{padding:7px 8px;border-bottom:1px solid #eee;"
