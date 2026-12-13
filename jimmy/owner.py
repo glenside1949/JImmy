@@ -272,6 +272,15 @@ CSS = """
 """
 
 
+def _under_tile(j: "Jimmy", snap: Snapshot) -> str:
+    from . import underwater
+    n, dollars, known, total = underwater.summary(j, snap)
+    if not known:
+        return tile("-", "cars underwater", f"<a href='/dashboard/underwater'>no MMRs yet</a> · {total} cars in stock")
+    return tile(str(n), "cars underwater", f"<a href='/dashboard/underwater'>{_money(dollars)} under</a> · "
+                f"{known} of {total} cars have an MMR")
+
+
 def tile(n: str, label: str, sub: str = "") -> str:
     return f"<div class=tile><div class=n>{n}</div><div class=l>{label}</div>" + (f"<div class=s>{sub}</div>" if sub else "") + "</div>"
 
@@ -374,6 +383,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
              f"{len(run) - n_ready} not ready · {sum(c.friday_slips for c in live)} Friday slips on cars in stock"),
         tile(_money(hold_total), "holding cost to date", f"{_money(hold_total / len(hold)) if hold else '-'} per car · "
              f"${day_cost(j):g}/car/day"),
+        _under_tile(j, snap),
         tile(_money(spend_now), "recon spend per car", f"baseline {_money(BASELINE_RECON)}" + _arrow(spend_now, BASELINE_RECON, money=True)),
         tile(str(len(pending)), "estimates waiting on approval", _money(pending_amt) + " total"),
         tile(f"{sq_ok}/{sq_n}" if sq_n else "-", f"second quotes on repairs over {_money(j.cfg.second_quote_over)}",
