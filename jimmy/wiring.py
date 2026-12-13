@@ -23,11 +23,13 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
     db.create_all()
     from .readonly import ReadOnlyStore, load
     load(cfg, db)  # an owner's read-only choice on the dashboard wins over JIMMY_READ_ONLY
+    raw = None
     if fake:
         k = FakeKintone.from_file(os.environ.get("JIMMY_FAKE_DATA", FIXTURE))
         sms, email, brain = FakeSms(), FakeEmail(), FakeBrain()
     else:
         k = RealKintone(cfg)
+        raw = k
         sms, email = TwilioSms(cfg), PostmarkEmail(cfg)
         try:
             brain = ClaudeBrain(cfg.anthropic_model)
@@ -55,6 +57,7 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
     k = ReadOnlyStore(cfg, db, k, cars_only=cars_only if k is not cars_only else None)
     out = Outbox(cfg, db, sms, email, k)
     j = Jimmy(cfg, db, k, out, brain, photo_store=store)
+    j.kintone_raw = raw  # the Kintone client itself (Owner settings lists its field codes)
     for p in startup_problems:
         # Jimmy still starts (Marc, Dec 13: a blank sheet must never stop the cars from loading).
         print(f"JIMMY STARTUP PROBLEM: {p}", flush=True)

@@ -316,6 +316,22 @@ class RealKintone:
         )
         self._step_rows: dict[str, tuple[str, str]] = {}  # step_id -> (car_id, row_id) in subtable mode
         self._found: dict[str, str] = {}  # field codes found by name (see _find_code)
+        self.used: dict[str, str] = {}  # the code each found field came from on the last read
+        self.codes: list[str] = []  # every field code on an Inventory record (Owner settings shows them)
+        self.sample: dict[str, str] = {}  # one example value per code, so the owner can tell fields apart
+        self._labels: dict[str, str] | None = None
+
+    def labels(self) -> dict[str, str]:
+        """Field code -> its name in Kintone, when the token may read the form (best effort)."""
+        if self._labels is None:
+            self._labels = {}
+            try:
+                r = self.http.get("/k/v1/app/form/fields.json", params={"app": self.cfg.kintone_car_app})
+                if r.status_code < 400:
+                    self._labels = {c: str(f.get("label", "")) for c, f in r.json().get("properties", {}).items()}
+            except Exception:  # noqa: BLE001
+                pass
+        return self._labels
 
     # ---- low level ----------------------------------------------------------
     def _get_all(self, app: str, query: str = "") -> list[dict]:
@@ -377,6 +393,19 @@ class RealKintone:
             "buyer": (("buyer", "purchased_by", "bought_by"), ("buyer",), ())}
 
     def _find_code(self, rec: dict, name: str, wanted: str) -> str:
+        if not self.codes:
+            self.codes = sorted(k for k in rec if not k.startswith("$"))
+            self.sample = {k: str(self._v(rec, k))[:30] for k in self.codes
+                           if not isinstance((rec.get(k) or {}).get("value"), list)
+                           or (rec[k]["value"] and isinstance(rec[k]["value"][0], dict) and "code" in rec[k]["value"][0])}
+        code = self._pick(rec, name, wanted)
+        self.used[name] = code if code in rec else ""
+        return code
+
+    def _pick(self, rec: dict, name: str, wanted: str) -> str:
+        picked = getattr(self.cfg, "field_picks", {}).get(name)  # chosen on Owner settings
+        if picked:
+            return picked
         if wanted in rec:
             return wanted
         if name not in self._found:

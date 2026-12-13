@@ -83,7 +83,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "")
         there = c.location_type == LOC_AUCTION
         fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + YouTube walkaround link
         rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
-                    f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td><td>{f'{c.miles:,}' if c.miles is not None else ''}</td>"
+                    f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
                     f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>"
                     f"<td>{escape(left)}</td><td class={fin[1]}>{fin[0]}</td>"
@@ -102,7 +102,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "")
             + (f"<p class=noprint style='font-size:14px'>Drivers: tap <b>Picked up</b> and <b>Delivered</b> on "
                f"<a href='{escape(base)}'>your Jimmy list</a> at the car, same as every other move.</p>" if base else "")
             + ("<table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
-               "<th>Model &amp; Trim</th><th>Color</th><th>Miles</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Final check / walkaround video</th>"
+               "<th>Model &amp; Trim</th><th>Color</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Final check / walkaround video</th>"
                "<th>Move to auction</th>"
                f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table>"
                if cars else "<p>No cars have this sale as their Target Run Date.</p>")

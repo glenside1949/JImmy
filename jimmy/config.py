@@ -52,6 +52,8 @@ class Config:
     # Owners switch it on the dashboard's Owner settings; this is only the
     # starting value until they do, and it starts ON.
     read_only: bool = field(default_factory=lambda: _bool("JIMMY_READ_ONLY", True))
+    # Kintone field codes an owner picked for car details (Owner settings), e.g. {"miles": "Odometer"}
+    field_picks: dict = field(default_factory=dict)
     test_phone: str = field(default_factory=lambda: _env("JIMMY_TEST_PHONE"))
     test_email: str = field(default_factory=lambda: _env("JIMMY_TEST_EMAIL"))
     # Phone/email that gets health alerts (Marc).

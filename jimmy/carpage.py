@@ -260,15 +260,19 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
          "<link rel=stylesheet href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
          "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
          f"<style>{CSS}</style></head><body><header>{AVATAR}<h1>{ymm}"
-         f"{''.join(f' <small style=font-weight:400>· {escape(x)}</small>' for x in (car.color, f'{car.miles:,} mi' if car.miles is not None else '') if x)}</h1>"
+         f"{''.join(f' <small style=font-weight:400>· {escape(x)}</small>' for x in (car.color,) if x)}</h1>"
          f"<p>Stock {escape(car.stock)} · VIN {escape(car.vin or '?')} · {escape(car.status)}"
-         f"{' · bought from ' + escape(car.source) if car.source else ''}{' · buyer ' + escape(car.buyer) if car.buyer else ''}"
          f"</p></header><main>"]
 
     # ---- status
     h.append(f"<div class=card>{badge}<div class=kv style='margin-top:10px'>"
              f"<b>Target run</b><span>{fmt_date(car.target_sale) if car.target_sale else 'not set'}</span>"
              f"<b>Projected ready</b><span>{fmt_date(car.est_ready_date) if car.est_ready_date else '?'}</span>")
+    # vehicle details (Marc, Dec 13: color on cards; miles, source and buyer here and in search)
+    for k, v in (("Color", car.color), ("Miles", f"{car.miles:,}" if car.miles is not None else ""),
+                 ("Bought from", car.source), ("Buyer", car.buyer)):
+        if v:
+            h.append(f"<b>{k}</b><span>{escape(str(v))}</span>")
     if car.off_track == "Yes" and car.off_track_reason:
         h.append(f"<b>Why</b><span>{escape(car.off_track_reason)}</span>")
     if car.friday_slips:
