@@ -281,7 +281,9 @@ CSS = """
 .dnav .who{color:#bbb;font-size:13px;padding:0 8px 0 12px}
 .dnav form{display:inline;margin:0}.dnav button{background:none;border:1px solid #555;color:#ddd;
  border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
-/* Find a car: small box in the blue header that widens when tapped (Marc, Dec 13) */
+/* Top bar is gray on every dashboard page, desktop and phone (Marc, Dec 13: was navy blue) */
+@media screen{header{background:#33373d !important}}
+/* Find a car: small box in the gray header that widens when tapped (Marc, Dec 13) */
 header{position:relative}header.has-ds{padding-right:200px !important}
 .dsearch{position:absolute;right:16px;top:50%;transform:translateY(-50%);margin:0;z-index:5}
 .dsearch input{width:170px;box-sizing:border-box;border:1px solid rgba(255,255,255,.35);border-radius:20px;
@@ -296,6 +298,43 @@ header{position:relative}header.has-ds{padding-right:200px !important}
 .dnav-m{display:none}
 @media print{.dsearch{display:none}}
 @media print{.dnav,.dnav-m{display:none}}
+/* Polish pass (Marc, Dec 13: "best in class"): one look on every dashboard page.
+   Charcoal + the G49 red as the only accent; navy blue is swapped out in adapt(). */
+@media screen{
+ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif !important;
+  background:#f3f4f6 !important;color:#1f2328;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+ header{box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)}
+ header h1{font-weight:700;letter-spacing:-.015em}
+ header p,header>div{color:rgba(255,255,255,.78)}
+ main h2,main h3{letter-spacing:-.01em;color:#1f2328}
+ main a:not([class]){color:#1f2328;font-weight:600;text-decoration:underline;text-decoration-color:rgba(198,40,40,.45);
+  text-decoration-thickness:2px;text-underline-offset:3px}
+ main a:not([class]):hover{color:#b3261e;text-decoration-color:#c62828}
+ .card,.tile,.k>div,.k>a>div{border-radius:14px !important;border:1px solid #e6e8ec;
+  box-shadow:0 1px 2px rgba(16,24,40,.04),0 2px 6px rgba(16,24,40,.05) !important}
+ .tile,.k>div,.k>a>div{transition:box-shadow .15s,transform .15s}
+ a .tile:hover,.k>a>div:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(16,24,40,.10) !important}
+ .tile .n,.k b{letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+ .tile .l{color:#5b616b}.tile .s{color:#6b7280}
+ table{font-variant-numeric:tabular-nums;border-radius:12px}
+ td,th{border-bottom-color:#eceef1 !important}
+ tr:first-child>th{background:#f7f8fa !important;color:#5b616b !important;font-size:12px;font-weight:600;
+  text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #e3e6ea !important}
+ tbody tr:hover>td{background:#fafbfc}
+ button,.btn,a.btn{border-radius:10px;transition:filter .15s,box-shadow .15s,background-color .15s}
+ button:hover,.btn:hover,a.btn:hover{filter:brightness(.94)}
+ button:active,.btn:active{filter:brightness(.88)}
+ main input[type=text],main input[type=search],main input[type=email],main input[type=number],main input[type=date],
+ main select,main textarea{border:1px solid #d5d9e0;border-radius:10px;background-color:#fff}
+ main input:focus,main select:focus,main textarea:focus{outline:none;border-color:#9aa1ab;box-shadow:0 0 0 3px rgba(198,40,40,.14)}
+ :focus-visible{outline:2px solid #c62828;outline-offset:2px}
+ .tag,.badge{border-radius:999px;font-weight:600;letter-spacing:.01em}
+ .tag.late,.bad.badge{background:#fdecea;color:#b3261e}
+ .readonly{border:1px solid #f1e2a8}
+ .flash{border:1px solid #cfe8d2}
+ form+.k,.srch+.k{margin-top:14px}
+ footer{opacity:.85}
+}
 """ + """
 /* phones (Marc, Dec 12: "not a good mobile view") */
 @media screen and (max-width:760px){
@@ -399,6 +438,11 @@ def nav(u: User, active: str) -> str:
                   f"<button>Sign out</button></form></div></details>")
 
 
+# Old navy/blue tints on the shared pages, swapped for charcoal and neutral grays on the dashboard.
+RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f1f6fb": "#f5f6f8",
+           "#e3f2fd": "#eceef1", "#0d47a1": "#2b2f36"}
+
+
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     """Point a page's links at the dashboard and add the nav bar under its header."""
     from . import board, todo
@@ -414,6 +458,8 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = html.replace(f"/t/{me}", "/dashboard/my")
     html = re.sub(r"(?<=['\"])/car/", "/dashboard/car/", html)
     html = cardify(html)
+    for old, new in RECOLOR.items():  # navy blue pages -> the dashboard's charcoal + red look
+        html = html.replace(old, new)
     bar = nav(u, active)
     if j.cfg.read_only:
         from .readonly import NOTICE
@@ -465,8 +511,8 @@ def cardify(html: str, min_cols: int = 4) -> str:
 
 
 # ---- pages that are only on the dashboard -----------------------------------------------
-PAGE_CSS = """body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}
-header{background:#14365d;color:#fff;padding:14px 16px;overflow:hidden}header h1{margin:0;font-size:20px}
+PAGE_CSS = """body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;background:#f3f4f6;color:#1f2328}
+header{background:#33373d;color:#fff;padding:14px 16px;overflow:hidden}header h1{margin:0;font-size:20px}
 header p{margin:4px 0 0;opacity:.85;font-size:13px}main{padding:12px;max-width:1100px;margin:auto}
 .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}td,th{padding:8px;border-bottom:1px solid #eee;
@@ -474,7 +520,7 @@ text-align:left;vertical-align:top}th{background:#eef1f5}.tw{overflow-x:auto;bor
 .flash{background:#e8f5e9;border-radius:8px;padding:10px 12px}.err{background:#ffebee}
 input[type=email],input[type=text],input[inputmode=numeric]{font-size:18px;padding:12px;border:1px solid #ccd;border-radius:8px;
 width:100%;box-sizing:border-box}button,.btn{background:#c62828;color:#fff;border:0;border-radius:8px;padding:12px 18px;
-font-size:16px;font-weight:600;cursor:pointer}button.sec{background:#fff;color:#14365d;border:1px solid #14365d;
+font-size:16px;font-weight:600;cursor:pointer}button.sec{background:#fff;color:#2b2f36;border:1px solid #c9cdd3;
 font-size:13px;padding:6px 10px}small,.muted{color:#666}code{font-size:12px;word-break:break-all}
 .login{max-width:420px;margin:28px auto}.login h2{margin-top:0}
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#eef1f5}
