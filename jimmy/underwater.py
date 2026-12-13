@@ -214,5 +214,13 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     css = ("<style>.num{text-align:right;white-space:nowrap}td,th{padding:7px 8px;border-bottom:1px solid #eee;"
            "vertical-align:top}th{text-align:left;font-size:13px;color:#555}textarea{font:inherit;padding:8px;"
            "border:1px solid #ccc;border-radius:8px;box-sizing:border-box}</style>")
-    body = css + fl + top + sec_under + sec_above + sec_unknown + form
+    used = (getattr(getattr(j, "kintone_raw", None), "used", {}) or {})
+    pick = (f"<div class=card><b>Where the numbers come from:</b> MMR at purchase "
+            + (f"from the <code>{escape(used['mmr'])}</code> field" if used.get("mmr") else
+               "<span class='tag late'>no field found yet</span>")
+            + ", Purchase Price "
+            + (f"from <code>{escape(used['purchase_price'])}</code>" if used.get("purchase_price") else
+               "<span class='tag late'>no field found yet</span>")
+            + ". <a href='/dashboard/car-details'>Pick the fields in Settings &gt; Car details</a> (owners).</div>")
+    body = css + fl + top + pick + sec_under + sec_above + sec_unknown + form
     return page("Underwater cars", "Glenside Auto Sales · owners and managers", body)
