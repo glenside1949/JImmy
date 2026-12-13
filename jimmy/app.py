@@ -65,10 +65,13 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
         from . import askjimmy
         raw = await req.body()  # (body(), not form(): Starlette replays it for the endpoint)
         form = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True).items()}
-        if askjimmy.is_ask(str(form.get("Body", ""))):  # Ask Jimmy only reads, so it works in read-only mode
+        # Ask Jimmy only reads, so it works in read-only mode: texts that start with "Ask", and any
+        # text from someone with Prompt Permission
+        if askjimmy.is_ask(str(form.get("Body", ""))) or askjimmy.read_only_asker(jimmy, str(form.get("From", ""))):
             return await call_next(req)
         jimmy.db.log("inbound_ignored", channel="sms", from_addr=str(form.get("From", ""))[:40],
-                     body=str(form.get("Body", ""))[:1600], reason="read-only mode")
+                     body=str(form.get("Body", ""))[:1600],
+                     reason="read-only mode, and the sender isn't a team member with Prompt Permission")
         return Response(EMPTY_TWIML, media_type="application/xml")
     if path == "/email/inbound":
         from . import askjimmy
@@ -77,7 +80,8 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
         except Exception:  # noqa: BLE001
             data = {}
         if askjimmy.is_ask(str(data.get("StrippedTextReply") or data.get("TextBody") or "")) or \
-                re.match(r"\s*(re:\s*)*ask\b", str(data.get("Subject") or ""), re.I):
+                re.match(r"\s*(re:\s*)*ask\b", str(data.get("Subject") or ""), re.I) or \
+                askjimmy.read_only_asker(jimmy, str((data.get("FromFull") or {}).get("Email") or data.get("From") or "")):
             return await call_next(req)
         jimmy.db.log("inbound_ignored", channel="email", reason="read-only mode")
         return Response('{"ok": true, "read_only": true}', media_type="application/json")

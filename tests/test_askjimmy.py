@@ -335,6 +335,8 @@ def test_read_only_web_lets_ask_texts_through(tmp_path, monkeypatch):
     c = TestClient(appmod.app)
     c.post("/twilio/sms", data={"From": "+17175550201", "Body": "Ask which cars are aging?", "NumMedia": "0"})
     assert A.runs(appmod.jimmy) and A.runs(appmod.jimmy)[0]["person"] == "Ben Catanese"
+    c.post("/twilio/sms", data={"From": "+17175550201", "Body": "how many cars are aging?", "NumMedia": "0"})
+    assert len(A.runs(appmod.jimmy)) == 2  # Ben has Prompt Permission: no "Ask" needed while read-only
     c.post("/twilio/sms", data={"From": "+17175550101", "Body": "4904 done", "NumMedia": "0"})
     assert appmod.jimmy.db.events("inbound_ignored")
     chk = A.texting_check(appmod.jimmy, "https://testserver")
@@ -343,7 +345,7 @@ def test_read_only_web_lets_ask_texts_through(tmp_path, monkeypatch):
     assert "webhook is up" in c.get("/twilio/sms").text
     assert A.texting_check(appmod.jimmy, "https://testserver")["webhook_hits"]
     r = c.post("/email/inbound?token=e", json={"From": "ben@example.com", "Subject": "Ask Jimmy", "TextBody": "aging cars"})
-    assert r.status_code == 200 and len(A.runs(appmod.jimmy)) == 2
+    assert r.status_code == 200 and len(A.runs(appmod.jimmy)) == 3
     monkeypatch.setenv("JIMMY_READ_ONLY", "0")
     importlib.reload(appmod)
 
@@ -376,3 +378,22 @@ def test_texting_check_card(j, site):
     j.cfg.twilio_account_sid, j.cfg.twilio_auth_token = "", "tok"
     page = site.get("/dashboard/owner").text
     assert "missing in Render: TWILIO_ACCOUNT_SID (" in page and "Integration" in page
+
+
+@pytest.mark.parametrize("body", ["Ask how many cars", "ask: aging", "“Ask how many cars”", "Hey Jimmy, ask how many",
+                                  "Jimmy ask aging cars", "  ASK JIMMY aging"])
+def test_ask_prefix_is_forgiving(body):
+    assert A.is_ask(body) and A.STRONG_RE.match(body)
+
+
+def test_any_text_from_permitted_owner_in_read_only(make, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    j = make()
+    j.ask_sync = True
+    j.cfg.read_only = True
+    j.cfg.owner_phones = {"609-313-8042": "Marc Rubino"}
+    j.handle_inbound("sms", "+16093138042", "how many cars are aging?")
+    assert A.runs(j) and A.runs(j)[0]["prompt"] == "how many cars are aging?"
+    n = len(A.runs(j))
+    j.handle_inbound("sms", "+17175558888", "hello")  # a stranger: still ignored
+    assert len(A.runs(j)) == n and j.db.events("inbound_ignored")

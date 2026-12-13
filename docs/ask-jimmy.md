@@ -42,6 +42,9 @@ Screenshots with fictional data and sample answers: `python -m jimmy.ask_mock /t
   report and delivery is in the History log (kind *Ask Jimmy*), and every run is kept in `ask_runs`.
 
 ## Texting Jimmy before go-live
+- While Jimmy is read-only, any text or email from a team member with Prompt Permission (or a phone in
+  `JIMMY_OWNER_PHONES`) is an Ask Jimmy question; no "Ask" needed. "Ask", "ask:", "Hey Jimmy, ask ..." and quoted
+  text all count as Ask.
 - Ask Jimmy keeps working in read-only mode (Owner settings): it only reads, so questions by text, email and the
   dashboard are answered and scheduled reports still go out. Every other incoming text is ignored until Go live.
 - While Jimmy runs on sample data (`JIMMY_FAKE=1`) he sends no texts at all, except Ask Jimmy answers: those go back
