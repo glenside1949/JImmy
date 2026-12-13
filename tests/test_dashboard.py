@@ -165,6 +165,10 @@ def test_phone_layout_cards_and_menu(site):
     assert [t for t in ("Home", "Board", "My list", "Asks", "Map", "More") if f"<span>{t}</span>" in tabs] == \
         ["Home", "Board", "Asks", "Map", "More"] and "<a class='on' href='#more'>" in tabs  # owner with no list
     assert "id=more class=dmore" in page and "<h4>Settings</h4>" in page
+    # computer: the sidebar can be minimized to an icon rail, remembered on this device
+    assert "class=dcolt onclick='jimmyCol()'" in page and "localStorage.setItem" in page
+    assert "html.dcol body{padding-left:76px" in page and "@media screen and (min-width:1100px){" in page
+    assert "data-tip='Home'" in page  # one-page section: name shows on hover when minimized
     css = page.split("<style>", 1)[1]
     assert css.index(".dmore,.dmore:target{display:none}") < css.index("@media screen and (max-width:760px)")
     assert "<div class=dsub>" in page and "href='/dashboard/auction' aria-current=page>Auction list</a>" in page
