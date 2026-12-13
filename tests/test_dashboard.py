@@ -216,7 +216,10 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     owner = User("o@x.com", N(name="Olive"), "Owner", True, prompt=True)
     mgr = User("m@x.com", N(name="Max"), "Manager", True, prompt=False)
     assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings"]
-    assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team"]  # no Home / Settings sections
+    assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team", "Settings"]  # no Home
+    assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["People"]
+    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["People", "History log", "Owner settings"]
+    assert "/search" not in {p for p, _, _ in NAV}  # Find a car is the search box in the blue bar
     bar = nav(mgr, "")
     for owner_only in ("/dashboard/home", "/dashboard/owner", "/dashboard/activity", "/dashboard/auction-sheet",
                        "/dashboard/ask"):
@@ -224,4 +227,15 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     bar = nav(owner, "/auction-sheet")
     assert "<div class='grp on'><a href='/dashboard/auction-sheet'" in bar  # Reports is the open section
     assert "<div class=sub>" in bar and "<h4>Reports</h4>" in bar and "<span class=cur>Auction sheet</span>" in bar
-    assert bar.count("href='/dashboard/owner'") == 2  # desktop + phone, as a plain "Settings" link on desktop
+    assert bar.count("href='/dashboard/owner'") == 2  # desktop drop-down + phone
+    assert "<span class=cur>Find a car</span>" in nav(mgr, "/search")
+
+
+def test_find_a_car_box_in_blue_bar(site):
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    for path in ("/dashboard", "/dashboard/map", "/dashboard/auction-sheet", "/dashboard/people"):
+        page = c.get(path).text
+        head = page[page.index("<header"):page.index("</header>")]
+        assert head.startswith("<header class=has-ds") and "class=dsearch action='/dashboard/search'" in head, path
+    assert "Find a car" in c.get("/dashboard/search?q=body").text

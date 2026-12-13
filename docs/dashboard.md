@@ -34,10 +34,13 @@ Five sections instead of one long row (Marc, Dec 13: "shorten the menu ... clean
 | Section | Pages |
 |---|---|
 | Home | Owner home (owners) |
-| Cars | Recon board, Find a car, Map, Auction list |
-| Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy (Prompt Permission), History log (owners) |
-| Team | My list, Team asks, People, Covering |
-| Settings | Owner settings (owners) |
+| Cars | Recon board, Map, Auction list, Underwater |
+| Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy (Prompt Permission) |
+| Team | My list, Team asks, Covering |
+| Settings | People, History log (owners), Owner settings (owners) |
+
+Find a car is a small search box in the top blue bar of every dashboard page (a magnifier on
+phones) that widens when tapped; Enter opens the Find a car results.
 
 On a computer the bar shows only the section names: hover one to drop down its pages, and the
 section you're in lists its pages on a second row. On a phone, Menu opens every page under its
