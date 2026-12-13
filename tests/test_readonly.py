@@ -141,3 +141,31 @@ def test_backblaze_endpoint_without_https_works(monkeypatch):
     cfg = Config()
     cfg.backup_bucket = "b"
     B2PhotoStore(cfg)  # the exact build failure from Dec 13 is gone
+
+
+def test_kintone_errors_say_why(monkeypatch):
+    import httpx
+    import pytest
+    from jimmy.config import Config
+    from jimmy.kintone import KintoneError, RealKintone
+
+    def handler(req):
+        assert "X-Cybozu-API-Token" in req.headers
+        return httpx.Response(400, json={"code": "GAIA_IQ11", "message": "Field 'status' not found."})
+    cfg = Config()
+    cfg.kintone_car_app = "7"
+    k = RealKintone(cfg, client=httpx.Client(base_url="https://x.invalid", transport=httpx.MockTransport(handler),
+                                             headers={"X-Cybozu-API-Token": "SECRET"}))
+    with pytest.raises(KintoneError) as e:
+        k.snapshot()
+    assert "status' not found" in str(e.value) and "SECRET" not in str(e.value)
+
+
+def test_kintone_settings_pasted_as_addresses(monkeypatch):
+    from jimmy.config import Config
+    monkeypatch.setenv("KINTONE_DOMAIN", "https://glenside.kintone.com/k/")
+    monkeypatch.setenv("KINTONE_CAR_APP_ID", "https://glenside.kintone.com/k/12/")
+    c = Config()
+    assert c.kintone_domain == "glenside.kintone.com" and c.kintone_car_app == "12"
+    monkeypatch.setenv("KINTONE_CAR_APP_ID", " 12 ")
+    assert Config().kintone_car_app == "12"

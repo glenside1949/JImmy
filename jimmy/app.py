@@ -24,6 +24,24 @@ jimmy = build()
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 
 
+from .kintone import KintoneError  # noqa: E402
+
+
+@app.exception_handler(KintoneError)
+async def kintone_problem(req: Request, e: KintoneError) -> HTMLResponse:
+    """Show Kintone's own reason instead of "Internal Server Error" (Dec 13)."""
+    jimmy.db.log("kintone_error", where=req.url.path[:200], error=str(e)[:800])
+    from html import escape as _e
+    return HTMLResponse(
+        "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>Jimmy: can't read Kintone"
+        "</title><body style='font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px'>"
+        "<h2>Jimmy can't read Kintone right now</h2>"
+        f"<p style='background:#fff8e1;padding:10px 12px;border-radius:8px'>{_e(str(e))}</p>"
+        "<p>Check KINTONE_DOMAIN (like glenside.kintone.com), KINTONE_CAR_APP_ID (the number in the Inventory app's "
+        "address) and KINTONE_API_TOKEN (the Jimmy token, with View records permission) in Render.</p></body>",
+        status_code=503)
+
+
 @app.middleware("http")
 async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
     """Read-only mode (Owner settings switch): every button that would change something is off

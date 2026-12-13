@@ -34,6 +34,12 @@ def main(argv: list[str]) -> int:
         r = j.run()
         _reports(j)
         print(f"sent={r.sent} writes={r.kintone_writes} errors={len(r.errors)} halted={r.halted} {r.skipped}")
+        for e in r.errors:
+            print(f"ERROR: {e}", flush=True)
+        if j.cfg.read_only:
+            ev = j.db.events("kintone_read")
+            if ev and not r.errors:
+                print(f"read-only: copied {ev[-1].get('data', {}).get('cars', '?')} cars from Kintone", flush=True)
         return 1 if r.errors else 0
     if cmd == "reports":
         j = build()

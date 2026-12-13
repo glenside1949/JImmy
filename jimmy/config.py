@@ -6,6 +6,7 @@ values found there override these at the start of each run (see settings.py).
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,20 @@ def _bool(name: str, default: bool) -> bool:
     if v is None:
         return default
     return v.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _host(v: str) -> str:
+    """glenside.kintone.com, even if pasted as https://glenside.kintone.com/k/ ."""
+    v = (v or "").strip()
+    v = v.split("://", 1)[-1]
+    return v.split("/", 1)[0]
+
+
+def _app_id(v: str) -> str:
+    """The app number, even if the app's address was pasted (…/k/12/)."""
+    v = (v or "").strip()
+    m = re.search(r"/k/(\d+)", v)
+    return m.group(1) if m else v
 
 
 def _url(v: str) -> str:
@@ -166,7 +181,7 @@ class Config:
         default_factory=lambda: [x.strip().lower() for x in _env("JIMMY_OWNER_EMAILS").split(",") if x.strip()]
     )
 
-    kintone_domain: str = field(default_factory=lambda: _env("KINTONE_DOMAIN"))  # e.g. glenside.kintone.com
+    kintone_domain: str = field(default_factory=lambda: _host(_env("KINTONE_DOMAIN")))  # e.g. glenside.kintone.com
     kintone_token: str = field(default_factory=lambda: _env("KINTONE_API_TOKEN"))  # comma-separated if several apps
     # Which of Jimmy's fields go to Kintone (Marc, Dec 10: keep Kintone lean).
     # Everything else Jimmy tracks stays in its own database and shows on the
@@ -180,7 +195,7 @@ class Config:
         x.strip() for x in _env("JIMMY_KINTONE_STEP_FIELDS",
                                 "status,estimate,estimate_status,approved_estimate,photos_link,ready_to_pay,pay_by,"
                                 "vendor,drop_off,due,completed,notes").split(",") if x.strip()])
-    kintone_car_app: str = field(default_factory=lambda: _env("KINTONE_CAR_APP_ID"))
+    kintone_car_app: str = field(default_factory=lambda: _app_id(_env("KINTONE_CAR_APP_ID")))
     kintone_steps_app: str = field(default_factory=lambda: _env("KINTONE_STEPS_APP_ID"))  # blank = steps are a subtable
     kintone_vendors_app: str = field(default_factory=lambda: _env("KINTONE_VENDORS_APP_ID"))
     kintone_team_app: str = field(default_factory=lambda: _env("KINTONE_TEAM_APP_ID"))
