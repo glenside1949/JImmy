@@ -760,7 +760,10 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
     if not codes:
         return ("<div class=card id=fields><h3 style='margin-top:0'>Inventory fields</h3><p class=muted>Jimmy couldn't get "
                 "the list of fields from your Inventory app yet. Tap Reload to ask Kintone again.</p>"
-                "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
+                + (f"<p class=muted style='font-size:13px'>Kintone's answer: {escape(getattr(raw, 'form_error', ''))}. "
+                   "Check that KINTONE_CAR_APP_ID is the Inventory app and that the Jimmy API token can view records "
+                   "(Kintone: App settings &gt; API Token).</p>" if getattr(raw, "form_error", "") else "")
+                + "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
                 "<button>Reload fields from Kintone</button></form></div>")
     used_map = getattr(raw, "used", {}) or {}
     order = sorted(codes, key=lambda c: (names.get(c) or c).lower())
@@ -783,6 +786,12 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
         f"<label style='display:block;margin:4px 0'><input type=checkbox name=show value='{escape(c, quote=True)}'"
         f"{'' if c in hidden else ' checked'}> {escape(opt_text(c))}</label>" for c in order)
     shown = sum(1 for c in codes if c not in hidden)
+    form_n, rec_n = len(getattr(raw, "form_codes", []) or []), len(getattr(raw, "codes", []) or [])
+    err = getattr(raw, "form_error", "") or ""
+    src = (f"<p class=muted style='font-size:12px'>Field list: {form_n} from the Inventory app's form, {rec_n} seen on "
+           f"cars, {len(codes)} in all."
+           + (f" Couldn't read the form: {escape(err)}. Give the Jimmy API token permission to read the app "
+              "(Kintone: App settings &gt; API Token)." if err else "") + "</p>")
     mmr_used = used_map.get("mmr") or j.cfg.field_picks.get("mmr", "")
     peek = f"MMR at purchase: {escape(names.get(mmr_used) or mmr_used) if mmr_used else 'not found'}"
     return ("<details class=card id=fields><summary style='cursor:pointer'><b style='font-size:17px'>Inventory fields</b> "
@@ -796,7 +805,7 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
             f"details ({shown} of {len(codes)})</summary><p class=muted>Untick a field to remove it from the car "
             "page's All vehicle details and from search. This only hides it in Jimmy: nothing is deleted or "
             f"changed in your Inventory app, and you can tick it again any time.</p>{boxes}</details>"
-            "<p><button>Apply</button></p></form></details>")
+            f"<p><button>Apply</button></p></form>{src}</details>")
 
 
 def _what(e: dict) -> str:
