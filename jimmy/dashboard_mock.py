@@ -1,5 +1,6 @@
 """Screenshots of the owner and manager dashboard with fictional sample data:
-python -m jimmy.dashboard_mock /tmp/shots   (needs Playwright + Chromium)."""
+python -m jimmy.dashboard_mock /tmp/shots   (needs Playwright + Chromium).
+--phone: every page at phone size. --mobile: the mobile-first look (sidebar, tab bar, swipe columns, states)."""
 from __future__ import annotations
 
 import pathlib
@@ -122,6 +123,8 @@ def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> li
     def pic() -> Response:
         return Response((pathlib.Path(__file__).parent / "static" / "jimmy.jpg").read_bytes(), media_type="image/jpeg")
     dashboard.register(app, j)
+    from .shell import install_error_pages
+    install_error_pages(app, j.db.log)
     port = _free_port()
     j.cfg.public_base_url = f"http://127.0.0.1:{port}"
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
@@ -168,45 +171,66 @@ def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> li
             pg.screenshot(path=str(f), full_page=full)
             files.append(f)
 
-        if menu_only:  # just the menu: desktop bar (owner + manager) and the phone Menu opened
-            for who, email in (("owner", "marc@example.com"), ("manager", "joey@example.com")):
-                desk = b.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=2)
-                pg = login(desk, email)
-                pg.goto(base + "/dashboard/auction-sheet" if who == "owner" else base + "/dashboard")
-                pg.wait_for_load_state("networkidle")
-                f = out / f"menu-desktop-{who}.png"
-                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 1280, "height": 330})
-                files.append(f)
-                pg.click(".dsearch input")
-                pg.keyboard.type("blue chevy truck")
+        if menu_only:  # mobile-first look (Marc, Dec 13): sidebar, tab bar, swipe columns, cards, skeleton, empty, error
+            from . import carpage, todo
+            car = j.k.snapshot().car("c4904")
+            desk = b.new_context(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            pg = login(desk, "marc@example.com")
+            snap(pg, "/dashboard/home", "desktop-1-owner-home", full=False)
+            snap(pg, "/dashboard", "desktop-2-recon-board-columns", full=False)
+            pg.evaluate("document.querySelector('.cols-h').scrollIntoView()")
+            pg.evaluate("window.scrollBy(0,-70)")
+            f = out / "desktop-3-board-columns.png"
+            pg.screenshot(path=str(f))
+            files.append(f)
+            pg.goto(base + "/dashboard/home")
+            pg.hover(".dnav .g:not(.on):has(.pg) > a")
+            pg.wait_for_timeout(200)
+            f = out / "desktop-4-sidebar-popout.png"
+            pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 760, "height": 520})
+            files.append(f)
+            tab = b.new_context(viewport={"width": 900, "height": 900}, device_scale_factor=2)
+            pg = login(tab, "marc@example.com")
+            snap(pg, "/dashboard/auction", "tablet-1-icon-rail", full=False)
+            phone = b.new_context(**pw.devices["iPhone 13"])
+            pg = login(phone, "marc@example.com")
+            snap(pg, "/dashboard/home", "phone-1-home-tab-bar", full=False)
+            pg.goto(base + "/dashboard")
+            pg.wait_for_load_state("networkidle")
+            pg.evaluate("document.querySelector('.cols-h').scrollIntoView()")
+            pg.evaluate("window.scrollBy(0,-56)")
+            f = out / "phone-2-board-columns.png"
+            pg.screenshot(path=str(f))
+            files.append(f)
+            pg.evaluate("var c=document.querySelector('.cols');c.scrollTo({left:c.firstElementChild.offsetWidth+10})")
+            pg.wait_for_timeout(500)
+            f = out / "phone-3-board-swiped.png"
+            pg.screenshot(path=str(f))
+            files.append(f)
+            snap(pg, "/dashboard/auction", "phone-4-table-as-cards", full=False)
+            snap(pg, "/dashboard/people", "phone-5-settings-chips", full=False)
+            snap(pg, "/dashboard/home#more", "phone-5b-more-sheet", full=False)
+            pg.goto(base + "/dashboard")
+            pg.wait_for_load_state("networkidle")
+            pg.evaluate("document.querySelector('.empty-st').scrollIntoView({block:'center'})")
+            f = out / "phone-6-empty-state.png"
+            pg.screenshot(path=str(f))
+            files.append(f)
+            snap(pg, "/dashboard/car/nope/NOPE", "phone-7-error-page", full=False)
+            pg.goto(base + "/dashboard/home")
+            pg.wait_for_load_state("networkidle")
+            pg.evaluate("document.body.style.setProperty('--skel-top',document.querySelector('header')"
+                        ".getBoundingClientRect().bottom+'px');document.body.classList.add('loading')")
+            f = out / "phone-8-skeleton-loading.png"
+            pg.screenshot(path=str(f))
+            files.append(f)
+            snp = j.k.snapshot()
+            for who, name in (("Joey", "phone-9-staff-list"), ("Sample Body Shop", "phone-10-vendor-list")):
+                p_ = snp.person(who) or next(v for v in snp.vendors)
+                pg.goto(base + "/dashboard/home")
+                pg.set_content(todo.render(j, snp, p_, "/t/x").replace("src='/jimmy.jpg'", f"src='{base}/jimmy.jpg'"))
                 pg.wait_for_timeout(300)
-                f = out / f"menu-desktop-{who}-search.png"
-                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 1280, "height": 330})
-                files.append(f)
-                pg.locator(".dsearch input").blur()
-                if pg.locator(".dnav .grp:not(.on) .dd").count():  # one section's drop-down, on hover
-                    pg.hover(".dnav .grp:not(.on):has(.dd) > a")
-                    pg.wait_for_timeout(200)
-                    f = out / f"menu-desktop-{who}-dropdown.png"
-                    pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 1280, "height": 330})
-                    files.append(f)
-                phone = b.new_context(**pw.devices["iPhone 13"])
-                pg = login(phone, email)
-                pg.goto(base + "/dashboard/auction-sheet" if who == "owner" else base + "/dashboard")
-                pg.wait_for_load_state("networkidle")
-                f = out / f"menu-phone-{who}-closed.png"
-                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 390, "height": 300})
-                files.append(f)
-                pg.click(".dsearch input")
-                pg.keyboard.type("blue chevy truck")
-                pg.wait_for_timeout(300)
-                f = out / f"menu-phone-{who}-search.png"
-                pg.screenshot(path=str(f), clip={"x": 0, "y": 0, "width": 390, "height": 300})
-                files.append(f)
-                pg.locator(".dsearch input").blur()
-                pg.click(".dnav-m summary")
-                pg.wait_for_timeout(200)
-                f = out / f"menu-phone-{who}.png"
+                f = out / f"{name}.png"
                 pg.screenshot(path=str(f))
                 files.append(f)
             b.close()
@@ -223,11 +247,6 @@ def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> li
                                ("/dashboard/cover", "cover"), ("/dashboard/auction", "auction"), ("/dashboard/asks", "asks"),
                                ("/dashboard/my", "my"), ("/dashboard/activity", "history"), ("/dashboard/owner", "owner")):
                 snap(pg, path, f"phone-{name}", wait=1500 if name == "map" else 0)
-            pg.goto(base + "/dashboard/home")
-            pg.click(".dnav-m summary")
-            f = out / "phone-menu-open.png"
-            pg.screenshot(path=str(f))
-            files.append(f)
             b.close()
             server.should_exit = True
             return files
@@ -263,5 +282,5 @@ def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> li
 
 if __name__ == "__main__":
     for f in shoot(sys.argv[1] if len(sys.argv) > 1 else "dashboard-shots", phone_only="--phone" in sys.argv,
-                   menu_only="--menu" in sys.argv):
+                   menu_only="--mobile" in sys.argv):
         print(f)

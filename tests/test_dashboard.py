@@ -159,8 +159,32 @@ def test_phone_layout_cards_and_menu(site):
     j, c, _ = site
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard/auction").text
-    assert "class=dnav-m" in page and "&#9776; Menu" in page and "<span class=cur>Auction list</span>" in page
+    # computer: sidebar with icons and the open page marked; phone: bottom tab bar + chips for the section's pages
+    assert "class=dnav " in page and "<a class='s on' href='/dashboard'" in page
+    tabs = page.split("class=dtabs")[1].split("</nav>")[0]  # phone: most-used pages by role, then More
+    assert [t for t in ("Home", "Board", "My list", "Asks", "Map", "More") if f"<span>{t}</span>" in tabs] == \
+        ["Home", "Board", "Asks", "Map", "More"] and "<a class='on' href='#more'>" in tabs  # owner with no list
+    assert "id=more class=dmore" in page and "<h4>Settings</h4>" in page
+    assert "<div class=dsub>" in page and "href='/dashboard/auction' aria-current=page>Auction list</a>" in page
+    assert "class=skel" in page and "min-height:44px" in page  # skeleton loading + 44px tap targets
     assert "table class" in page or "class=rt" in page
+    # Settings holds sign out on a phone; managers never see owner-only sections
+    assert "class=out method=post action='/dashboard/logout'" in c.get("/dashboard/people").text
+
+
+def test_board_columns_swipe_and_empty_states(site):
+    from jimmy import boardcols, shell
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard").text
+    assert "<div class=cols>" in page and "Cars by step" in page and "scroll-snap-type:x mandatory" in page
+    cols = boardcols.columns(j.k.snapshot())
+    assert cols and all(cars for _, cars in cols)
+    names = [n for n, _ in cols]
+    assert names == sorted(names, key=lambda n: (n == boardcols.READY, boardcols._rank(n)))
+    assert boardcols._initials("Sample Body Shop") == "SB" and boardcols._initials("") == "?"
+    e = shell.empty("check", "All done", "Nothing <b>here</b>", ("Go", "/x?a=1&b=2"), good=True)
+    assert "empty-st good" in e and "&lt;b&gt;" in e and "href='/x?a=1&amp;b=2'" in e
 
 
 def test_owner_hides_fields_from_vehicle_details_and_search(site):
@@ -228,10 +252,13 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
                        "/dashboard/ask"):
         assert f"href='{owner_only}'" not in bar
     bar = nav(owner, "/auction-sheet")
-    assert "<div class='grp on'><a href='/dashboard/auction-sheet'" in bar  # Reports is the open section
-    assert "<div class=sub>" in bar and "<h4>Reports</h4>" in bar and "<span class=cur>Auction sheet</span>" in bar
-    assert bar.count("href='/dashboard/owner'") == 2  # desktop drop-down + phone
-    assert "<span class=cur>Find a car</span>" in nav(mgr, "/search")
+    assert "<div class='g on'><a class='s on' href='/dashboard/auction-sheet'" in bar  # Reports is the open section
+    assert "<div class=dsub>" in bar and "href='/dashboard/auction-sheet' aria-current=page>Auction sheet" in bar
+    assert bar.count("href='/dashboard/owner'") == 2  # sidebar pop-out + the phone's More sheet
+    assert "<div class='g on'><a class='s on' href='/dashboard'" in nav(mgr, "/search")  # Find a car = Cars
+    tabs = nav(mgr, "").split("class=dtabs")[1].split("</nav>")[0]  # manager: no Home, Map moves up
+    assert "<span>Home</span>" not in tabs and "<a class='on' href='/dashboard' aria-current=page>" in tabs
+    assert "<span>Map</span>" in tabs and tabs.count("<a ") == 5
 
 
 def test_find_a_car_box_in_blue_bar(site):

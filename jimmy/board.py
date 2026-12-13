@@ -7,7 +7,7 @@ from collections import Counter
 from html import escape
 from typing import TYPE_CHECKING
 
-from . import carpage, priority, todo
+from . import boardcols, carpage, priority, shell, todo
 from .models import IN_STOCK, Snapshot
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
@@ -64,13 +64,15 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
             f"<div class=warn><a href='#waiting'><b>{n_in}</b></a>waiting for check-in</div>"
             f"<div class=warn><a href='#waiting'><b>{n_fin}</b></a>waiting for final check</div>"
-            f"</div>{priority.board_html(j, snap, q)}<h3>Off track</h3>"
+            f"</div>{boardcols.html(j, snap, q)}{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
-               f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else "<p>Every car is on track.</p>")
+               f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else
+               shell.empty("check", "Every car is on track", "No car is behind its Target Run Date right now.", good=True))
             + f"<div id=waiting>{inspections.board_html(j, snap, q)}</div>"
             + teamasks.board_html(j, snap, q)
             + _out_today(j, me)
-            + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}{SPEECH_JS}</body></html>")
+            + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}{SPEECH_JS}"
+            + shell.staff_extras() + "</body></html>")
 
 
 def _out_today(j: "Jimmy", me: str) -> str:
