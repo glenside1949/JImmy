@@ -67,12 +67,37 @@ def sample() -> dict:
         if second and first is not None:
             db.add_estimate(car_id=cid, step_id=s.id, vendor="Route 309 Body Works", amount=amt + 160,
                             kind="second_quote", second_quote_of=first, status="declined")
+    _approval_waits(j, db, snap)
     for p in k.team:  # two dashboard sign-ins in the log
         if p.name in ("Ben Catanese", "Joey"):
             db.log("dash_signin", person=p.name, actor=p.name, email=p.email, role=p.role, ip="73.12.40.8",
                    ts=j.now() - timedelta(hours=2 if p.name == "Joey" else 20))
     keep["j"] = j
     return keep
+
+
+def _approval_waits(j, db, snap) -> None:
+    """30 days of approval answers (working hours each one waited) and two
+    estimates waiting now, for the owner home's approval speed numbers."""
+    from .approvalwait import WAIT_EVENT
+    rnd = random.Random(13)
+    who = [("Joey", "Manager", 1.1, 14), ("Dee Detail", "Manager", 2.4, 9), ("Ben Catanese", "Owner", 0.9, 8),
+           ("Marc Rubino", "Owner", 0.6, 2)]
+    for name, tier, avg, n in who:
+        for i in range(n):
+            h = round(max(0.1, rnd.gauss(avg, avg * 0.5)), 2)
+            esc = tier == "Manager" and h >= 4
+            db.log(WAIT_EVENT, person=name, ts=j.now() - timedelta(days=rnd.randint(1, 29), hours=rnd.randint(0, 5)),
+                   estimate_id=900 + i, tier=tier, amount=rnd.choice([380, 640, 820, 1240, 1650]),
+                   outcome="escalated" if esc else "approved", hours=min(h, 4.0) if esc else h, nudged=h >= 2)
+    cars = [c for c in snap.cars if c.steps]
+    for car, person, shown_hrs, amt in ((cars[1], "Joey", 2.6, 720.0), (cars[2], "Dee Detail", None, 450.0)):
+        s = car.steps[0]
+        now = j.now()
+        db.add_estimate(ts=now - timedelta(hours=3), car_id=car.id, step_id=s.id, vendor=s.vendor, amount=amt,
+                        kind="original", status="pending", tier="Manager", approver=person,
+                        asked_ts=now - timedelta(hours=shown_hrs or 0.3), ready_ts=now - timedelta(hours=3),
+                        shown_ts=now - timedelta(hours=shown_hrs) if shown_hrs else None)
 
 
 def _free_port() -> int:

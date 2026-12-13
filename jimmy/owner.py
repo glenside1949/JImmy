@@ -281,6 +281,23 @@ def _under_tile(j: "Jimmy", snap: Snapshot) -> str:
                 f"{known} of {total} cars have an MMR at purchase")
 
 
+def _bad(x: Any) -> str:
+    return f"<span class='st bad'>{x}</span>"
+
+
+def _now_cell(r: Any, line: float) -> str:
+    if not r.waiting_now:
+        return ""
+    if r.not_shown == r.waiting_now:
+        return f"{r.waiting_now} <small>(next round)</small>"
+    return f"{r.waiting_now}, oldest {_wait(r.oldest_now, line)}"
+
+
+def _wait(h: float, line: float) -> str:
+    from .approvalwait import fmt_hours
+    return f"<span class='st bad'>{fmt_hours(h)}</span>" if h >= line else fmt_hours(h)
+
+
 def tile(n: str, label: str, sub: str = "") -> str:
     return f"<div class=tile><div class=n>{n}</div><div class=l>{label}</div>" + (f"<div class=s>{sub}</div>" if sub else "") + "</div>"
 
@@ -337,6 +354,7 @@ def _arrow(now: float | None, before: float | None, lower_is_better: bool = True
 
 
 def render(j: "Jimmy", snap: Snapshot) -> str:
+    from . import approvalwait as W
     from . import auction, carpage, scorecard
     from .dashboard import page
     today = j.today()
@@ -367,6 +385,11 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     pending = [e for e in j.db.estimates(status="pending")]
     pending_amt = sum(float(e.get("amount") or 0) for e in pending)
     sq_ok, sq_n, sq_rows = second_quotes(j, snap)
+    waits = W.by_person(j, 30)
+    w_avg, w_n, w_over = W.overall(waits)
+    wait_now = {e["id"]: W.waiting_hours(j, e) for e in pending}
+    oldest = max(wait_now.values(), default=0.0)
+    line = j.cfg.manager_nudge_hours
 
     def car_link(c: Car | None, text: str = "") -> str:
         if c is None:
@@ -385,7 +408,11 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
              f"${day_cost(j):g}/car/day"),
         _under_tile(j, snap),
         tile(_money(spend_now), "recon spend per car", f"baseline {_money(BASELINE_RECON)}" + _arrow(spend_now, BASELINE_RECON, money=True)),
-        tile(str(len(pending)), "estimates waiting on approval", _money(pending_amt) + " total"),
+        tile(W.fmt_hours(w_avg) if w_avg is not None else "-", "avg approval wait",
+             "working hours, 30 days · "
+             f"{len(pending)} waiting now ({_money(pending_amt)})"
+             + (f", oldest {W.fmt_hours(oldest)}" if pending else "")
+             + (f" · <span class='st {'bad' if w_over else 'good'}'>{w_over}% over {line:g} hrs</span>" if w_n else "")),
         tile(f"{sq_ok}/{sq_n}" if sq_n else "-", f"second quotes on repairs over {_money(j.cfg.second_quote_over)}",
              "last 90 days" + (f" · <span class='st {'good' if sq_ok == sq_n else 'bad'}'>{round(100 * sq_ok / sq_n)}%</span>" if sq_n else "")),
     ])
@@ -425,19 +452,40 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
 
     # recon spend + approvals + second quotes
     pend = "".join(f"<tr><td>{car_link(snap.car(e['car_id']), e['car_id'])}</td><td>{escape(e.get('vendor') or '')}</td>"
-                   f"<td class=num>{_money(float(e.get('amount') or 0))}</td><td>{escape(e.get('approver') or '')}</td></tr>"
-                   for e in pending[:10])
+                   f"<td class=num>{_money(float(e.get('amount') or 0))}</td><td>{escape(e.get('approver') or '')}</td>"
+                   f"<td class=num>{_wait(wait_now[e['id']], line) if W.clock_start(e) else '<small>next round</small>'}</td></tr>"
+                   for e in sorted(pending, key=lambda e: -wait_now[e['id']])[:10])
     sqr = "".join(f"<tr><td>{car_link(r['car'], r['step'].car_id)}</td><td>{escape(r['step'].type)} · {escape(r['step'].vendor)}</td>"
                   f"<td class=num>{_money(r['amount'])}</td><td><span class='st {'good' if r['ok'] else 'bad'}'>"
                   f"{'Yes' if r['ok'] else ('Skipped' if r['skipped'] else 'No')}</span></td></tr>" for r in sq_rows[-10:])
     money_html = (f"<div class=sec><h3>Recon spend and approvals</h3><p>Average approved recon per car in stock: "
                   f"<b>{_money(spend_now)}</b> (baseline {_money(BASELINE_RECON)}).</p>"
                   + (f"<h4 style='margin:12px 0 4px'>Waiting on approval ({len(pending)}, {_money(pending_amt)})</h4>"
-                     f"<table><tr><th>Car</th><th>Vendor</th><th class=num>Amount</th><th>Approver</th></tr>{pend}</table>"
+                     f"<table><tr><th>Car</th><th>Vendor</th><th class=num>Amount</th><th>Approver</th><th class=num>Waiting</th></tr>{pend}</table>"
                      if pend else "<p class=muted>No estimates waiting on approval.</p>")
                   + (f"<h4 style='margin:12px 0 4px'>Repairs over {_money(j.cfg.second_quote_over)}: second quote?</h4>"
                      f"<table><tr><th>Car</th><th>Work</th><th class=num>Approved</th><th>2nd quote</th></tr>{sqr}</table>" if sqr else "")
                   + "</div>")
+
+    # approval speed (Marc, Dec 13): working hours each approver kept estimates waiting
+    wr = "".join(
+        f"<tr><td>{escape(r.name)}<br><small>{escape(', '.join(sorted(r.tiers or [])) or '')}</small></td>"
+        f"<td class=num>{r.answered}</td><td class=num>{W.fmt_hours(r.avg) if r.count else '-'}</td>"
+        f"<td class=num>{W.fmt_hours(r.longest) if r.count else '-'}</td>"
+        f"<td class=num>{(f'{r.over} ({r.pct_over}%)' if r.over else '0') if r.count else '-'}</td>"
+        f"<td class=num>{_bad(r.escalated) if r.escalated else ''}</td>"
+        f"<td class=num>{_now_cell(r, line)}</td></tr>"
+        for r in waits)
+    appr_html = (f"<div class=sec><h3>Approval speed, last 30 days</h3>"
+                 f"<p>Estimates waited <b>{W.fmt_hours(w_avg)}</b> on average for an answer"
+                 f" ({w_n} decision{'s' if w_n != 1 else ''}, {w_over}% over {line:g} hours). Working hours only: "
+                 f"{j.cfg.hours_start} AM to closing, Monday to Friday. The clock starts when the approver gets the estimate; "
+                 f"Jimmy reminds them at {line:g} hours and hands it to {escape(j.cfg.escalation_owner.split()[0])} at "
+                 f"{j.cfg.manager_escalate_hours:g}.</p>" if w_n else
+                 "<div class=sec><h3>Approval speed, last 30 days</h3><p class=muted>No approval decisions yet.</p>") + (
+        f"<table><tr><th>Approver</th><th class=num>Answered</th><th class=num>Avg wait</th><th class=num>Longest</th>"
+        f"<th class=num>Over {line:g} hrs</th><th class=num>Passed up</th><th class=num>Waiting now</th></tr>{wr}</table>"
+        if wr else "") + "</div>"
 
     # vendors
     try:
@@ -520,7 +568,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     body = (f"<div class=tiles>{tiles}</div>"
             f"<div class=sec><h3>Days from purchase to sale, by week</h3>{spark(trend, goal)}"
             f"<p class=muted style='margin:4px 0 0'>Cars that left the open list each week. Tap or hover a point for the count.</p></div>"
-            f"<div class=grid2>{stage_html}{run_html}</div><div class=grid2>{hold_html}{money_html}</div>"
+            f"<div class=grid2>{stage_html}{run_html}</div><div class=grid2>{hold_html}{money_html}</div>{appr_html}"
             f"<div class=grid2>{vend_html}{team_html}</div><div class=grid2>{week_html}{goals_html}</div>{v2_html}")
     return page("Owner home", f"Glenside Auto Sales · {today.strftime('%a')} {today.month}/{today.day}",
                 f"<style>{CSS}</style>{body}")

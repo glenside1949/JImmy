@@ -14,6 +14,10 @@ Vendors are not affected. For team members:
   approval, a car missing at the auction, a vendor problem, a car slipping on
   sale-cutoff day, Jimmy health alerts).
 * Answers to someone who just texted Jimmy go straight back.
+* Approval reminders: an estimate that has sat 2 working hours with the
+  approver gets one reminder text (all of that person's overdue estimates in
+  one text), unless they're in Quiet mode, just had an approval round in the
+  last hour, or are at their daily limit. Escalation at 4 hours still runs.
 * Daily limit (default 5 texts a person). Over the limit, urgent texts wait for
   the next digest; only health alerts still go.
 
@@ -24,9 +28,11 @@ Email = digests by email) and Daily Text Limit.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from . import approvals as A
+from . import approvalwait as W
 from . import templates as T
 from .models import Person, Snapshot
 from .util import local
@@ -240,9 +246,14 @@ def _approval_round(j: "Jimmy", snap: Snapshot, p: Person, held: list[dict]) -> 
         car, s = found
         amt = " / ".join(f"{chr(65 + i) + ' ' if len(g) > 1 else ''}{e['vendor']} ${float(e['amount']):,.0f}"
                          for i, e in enumerate(g))
-        lines.append(f"{root}) stock {car.stock} {s.type}: {amt}")
+        start = W.clock_start(g[0])
+        hrs = W.working_hours(j.cfg, start, now) if start else 0.0
+        late = f" (waiting {W.fmt_hours(hrs)})" if hrs >= j.cfg.manager_nudge_hours else ""
+        lines.append(f"{root}) stock {car.stock} {s.type}: {amt}{late}")
         for e in g:
-            j.db.update_estimate(e["id"], asked_ts=now)
+            # asked_ts = last listed; shown_ts (the approval clock) is set once, the first time they get it
+            j.db.update_estimate(e["id"], asked_ts=now, **({} if e.get("shown_ts") else {"shown_ts": now}),
+                                 **({"nudged_ts": now} if late else {}))
     j.db.release([m["id"] for m in held])
     if not lines:
         return False
@@ -251,6 +262,56 @@ def _approval_round(j: "Jimmy", snap: Snapshot, p: Person, held: list[dict]) -> 
             f"{todo.page_link(j.cfg, p.name, j.db)}\n" + "\n".join(lines)
             + f"\nOr reply by text, e.g. {ex} (Y approve, N decline, Q 2nd quote, A/B pick a quote).")
     _text(j, p, body, "approval_round", [], [g[0]["step_id"] for g in groups.values()])
+    j.db.put(f"approval_round_ts:{p.name}", now.isoformat())
+    return True
+
+
+def round_soon(j: "Jimmy", p: Person, minutes: int = 30) -> bool:
+    """True when the person's next approval round is due now or within
+    `minutes` (it will list the estimate with how long it has waited)."""
+    lt = local(j.cfg, j.now())
+    for h in approval_hours(j, p, lt.weekday()):
+        if j.db.already_sent(f"slot:approval:{p.name}:{j.today().isoformat()}:{h}"):
+            continue
+        at = lt.replace(hour=h, minute=0, second=0, microsecond=0)
+        if at - lt <= timedelta(minutes=minutes):
+            return True
+    return False
+
+
+def approval_nudge(j: "Jimmy", snap: Snapshot, name: str, items: list) -> bool:
+    """One reminder for everything that has waited past the nudge line on
+    `name` (items: (estimate, car, step, working hours)). True when handled,
+    False to try again at the next hourly run."""
+    from . import cover, todo
+    n = len(items)
+    lines = [f"{e['id']}) stock {car.stock} {s.type} at {e['vendor']}, ${float(e['amount']):,.0f}, "
+             f"waiting {W.fmt_hours(h)}" for e, car, s, h in items]
+    ex = items[0][0]["id"]
+    body = (f"{T.SIGN}: reminder, {n} estimate{'s' if n != 1 else ''} still waiting on your answer:\n"
+            + "\n".join(lines) + f"\nReply e.g. {ex}Y (Y approve, N decline, CALL, Q 2nd quote).")
+    cars = list({c.id: c for _, c, _, _ in items}.values())
+    steps = [s for _, _, s, _ in items]
+    p = snap.person(name)
+    if not j.cfg.team_batching or p is None or p.kind != "team":
+        return j._send(p, body, kind="approval_nudge", cars=cars, steps=steps)
+    p = snap.person(cover.stand_in(j, name)) or p
+    now = j.now()
+    why = ""
+    last = j.db.get(f"approval_round_ts:{p.name}")
+    if p.text_mode.lower() == "quiet":
+        why = "quiet mode"
+    elif last and now - datetime.fromisoformat(last) < timedelta(hours=1):
+        why = "approval round in the last hour"
+    elif round_soon(j, p):
+        why = "approval round within the hour"
+    elif count_today(j, p.name) >= limit(j, p):
+        why = "daily text limit"
+    if why:
+        j.db.log("approval_nudge_skipped", person=p.name, reason=why, estimates=[e["id"] for e, *_ in items])
+        return why == "quiet mode"  # Quiet: no reminder at all; the others try again next hour
+    _text(j, p, body + f"\nPhotos: {todo.page_link(j.cfg, p.name, j.db)}", "approval_nudge",
+          [c.id for c in cars], [s.id for s in steps])
     return True
 
 

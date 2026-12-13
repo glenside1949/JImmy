@@ -12,8 +12,9 @@ estimate by text (estimate approval flow doc + Marc's rules, Dec 10).
     quotes, with the code number when several are waiting.
   * Any change to an approved estimate (supplement) needs approval before the
     extra work, at the tier for the new step total.
-  * Silence is never a yes: nudge after 2 business hours, Ben after 4, Marc
-    after 2 more.
+  * Silence is never a yes: nudge after 2 working hours, Ben after 4, Marc
+    after 2 more. Hours count only inside texting hours and from when the
+    approver actually got it (their approval round), see approvalwait.py.
   * Ready to Pay (Net 15 starts) only when the approved estimate, before photos
     and completed photos are all in.
 
@@ -25,6 +26,7 @@ import re
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
+from . import approvalwait as W
 from . import photos as P
 from . import templates as T
 from .models import (
@@ -169,9 +171,12 @@ def send_for_approval(j: "Jimmy", snap: Snapshot, car: Car, s: Step, est_ids: li
     j.db.log("approval_tier", car_id=car.id, step_id=s.id, estimates=est_ids, tier=t,
              approver=who.name if who else None, reasons=reasons, step_total=step_total)
     now = j.now()
+    # With approval rounds on, the approver gets it at their next round: their clock starts then.
+    held = bool(j.cfg.team_batching and who and who.kind == "team")
     for e in ests:
         j.db.update_estimate(e["id"], status="pending", tier=t, approver=who.name if who else None, asked_ts=now,
-                             nudged_ts=None, reason_log=reasons)
+                             nudged_ts=None, reason_log=reasons, ready_ts=e.get("ready_ts") or now,
+                             shown_ts=None if held else now)
     j._write_step(car, s, {"estimate_status": EST_PENDING, "approval_tier": t, "waiting_on": "Glenside"},
                   "jimmy", "sent for approval")
     v = snap.person(first["vendor"])
@@ -259,6 +264,9 @@ def _decide(j: "Jimmy", snap: Snapshot, p: Person, word: str, est: dict, group: 
     vendor = snap.person(est["vendor"])
     j.db.log("estimate_decision", car_id=car.id, step_id=s.id, estimate_id=est["id"], decision=word,
              by=p.name, tier=est["tier"], amount=est["amount"])
+    W.log_wait(j, group[0] if group else est, {"y": "approved", "yes": "approved", "n": "declined", "no": "declined",
+                                               "call": "call", "q": "second_quote", "2": "second_quote",
+                                               "a": "approved", "b": "approved"}.get(word, word), by=p.name)
     if word in ("y", "yes"):
         amount = float(est["amount"])
         total = (s.approved_estimate or 0) + amount if est["kind"] == "supplement" else amount
@@ -353,34 +361,41 @@ def chase(j: "Jimmy", snap: Snapshot) -> dict[str, list]:
                 j.db.log("estimate_requested", car_id=car.id, step_id=s.id, vendor=s.vendor)
                 asks.setdefault(s.vendor, []).append((car, s))
                 j.db.mark_sent(k)
-    # pending approvals: nudge / escalate
+    # pending approvals: nudge / escalate (working hours since the approver got it)
+    nudges: dict[str, list[tuple[dict, Car, Step, float]]] = {}
     for e in j.db.estimates(status="pending"):
         found = snap.step(e["step_id"])
         if not found or not e["asked_ts"]:
             continue
-        car, s = found
-        hrs = business_hours_between(j.cfg, e["asked_ts"], now)
-        who = snap.person(e["approver"]) if e["approver"] else None
-        group = [x for x in j.db.estimates(status="pending") if (x["second_quote_of"] or x["id"]) ==
-                 (e["second_quote_of"] or e["id"])]
         if e["kind"] == "second_quote" and e["second_quote_of"]:
             continue  # handled with its first quote
+        start = W.clock_start(e)
+        if start is None:
+            continue  # not in front of the approver yet (waiting for their approval round)
+        car, s = found
+        hrs = W.working_hours(j.cfg, start, now)
+        group = [x for x in j.db.estimates(status="pending") if (x["second_quote_of"] or x["id"]) ==
+                 (e["second_quote_of"] or e["id"])]
         if e["tier"] == "Manager":
             if hrs >= j.cfg.manager_escalate_hours:
+                W.log_wait(j, e, "escalated")
                 j.db.log("approval_escalated", car_id=car.id, step_id=s.id, estimate_id=e["id"], frm=e["approver"],
                          to=j.cfg.escalation_owner, after_hours=hrs)
                 send_for_approval(j, snap, car, s, [x["id"] for x in group], snap.person(j.cfg.escalation_owner),
                                   "Owner", note=f"{e['approver']} didn't answer in {j.cfg.manager_escalate_hours:.0f} hours")
-            elif hrs >= j.cfg.manager_nudge_hours and not e["nudged_ts"]:
-                j.db.update_estimate(e["id"], nudged_ts=now)
-                j._send(who, f"{T.SIGN}: reminder, still waiting on your answer for {car.label} ({s.type}), "
-                             f"{money(float(e['amount']))}. Reply Y{e['id']}, N{e['id']}, CALL{e['id']} or Q{e['id']}.",
-                        kind="approval_nudge", cars=[car], steps=[s])
+            elif hrs >= j.cfg.manager_nudge_hours and not e["nudged_ts"] and e["approver"]:
+                nudges.setdefault(e["approver"], []).append((e, car, s, hrs))
         elif e["tier"] == "Owner" and e["approver"] == j.cfg.escalation_owner and hrs >= j.cfg.owner_escalate_hours:
+            W.log_wait(j, e, "escalated")
             j.db.log("approval_escalated", car_id=car.id, step_id=s.id, estimate_id=e["id"], frm=e["approver"],
                      to=j.cfg.escalation_backup, after_hours=hrs)
             send_for_approval(j, snap, car, s, [x["id"] for x in group], snap.person(j.cfg.escalation_backup),
                               "Owner", note=f"{e['approver']} didn't answer in {j.cfg.owner_escalate_hours:.0f} hours")
+    for name, items in nudges.items():
+        from . import teamtexts as TT
+        if TT.approval_nudge(j, snap, name, items):
+            for e, *_ in items:
+                j.db.update_estimate(e["id"], nudged_ts=now)
     # second quotes that didn't come back in time
     for e in j.db.estimates(status="second_quote"):
         found = snap.step(e["step_id"])
