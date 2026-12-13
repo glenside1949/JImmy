@@ -182,3 +182,25 @@ def test_owner_hides_fields_from_vehicle_details_and_search(site):
     assert "8500" not in search._hay(car) and "ex-l" in search._hay(car)
     assert "Fields shown in All vehicle details (2 of 3)" in c.get("/dashboard/owner").text
     search.HIDDEN = set()
+
+
+def test_auction_sheet_page_pdf_and_settings_owner_only(site):
+    j, c, roles = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/auction-sheet?sale=2026-12-18")
+    assert page.status_code == 200 and "Auction sheet for Fri 12/18/2026" in page.text and "Sold Price" in page.text
+    assert "class=dnav" in page.text and "/dashboard/car/" in page.text
+    pdf = c.get("/dashboard/auction-sheet.pdf?sale=2026-12-18")
+    assert pdf.content[:4] == b"%PDF" and "12-18-26 Auction Sheet.pdf" in pdf.headers["content-disposition"]
+    r = c.post("/dashboard/auction-sheet", data={"action": "to", "to": "a@example.com, b@example.com",
+                                                 "read_only_ok": "1"}, follow_redirects=False)
+    assert r.status_code == 303 and "Saved" in r.headers["location"].replace("%20", " ")
+    assert "a@example.com, b@example.com" in c.get("/dashboard/auction-sheet").text
+    c.post("/dashboard/auction-sheet", data={"action": "send_me", "sale": "2026-12-18"})
+    assert any(to == "boss@example.com" and "Auction sheet" in s for to, s, _ in j.email.sent)
+    mgr = roles.get("manager")
+    if mgr is not None:
+        c.post("/dashboard/logout")
+        c.cookies.clear()
+        sign_in(j, c, mgr.email)
+        assert c.get("/dashboard/auction-sheet").status_code == 404

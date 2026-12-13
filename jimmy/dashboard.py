@@ -63,7 +63,7 @@ ROLES = ("owner", "manager")
 # (path under /dashboard, nav label, owners only)
 NAV = [("/home", "Owner home", True), ("/ask", "Ask Jimmy", False), ("", "Recon board", False), ("/search", "Find a car", False), ("/map", "Map", False),
        ("/vendors", "Vendors", False), ("/people", "People", False), ("/cover", "Covering", False),
-       ("/auction", "Auction list", False), ("/asks", "Team asks", False), ("/my", "My list", False),
+       ("/auction", "Auction list", False), ("/auction-sheet", "Auction sheet", True), ("/asks", "Team asks", False), ("/my", "My list", False),
        ("/activity", "History log", True), ("/owner", "Owner settings", True)]
 
 
@@ -811,6 +811,42 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         except ValueError:
             day = None
         return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else ""), u, "/auction")
+
+    @app.get("/dashboard/auction-sheet", response_class=H)
+    def auction_sheet_get(req: Request, sale: str = "", msg: str = "") -> str:
+        """Thursday 8 PM auction sheet (Marc, Dec 13): owners only (buy prices, floor)."""
+        from . import auctionsheet
+        snap, u = need(req, owner=True)
+        try:
+            day = date.fromisoformat(sale) if sale else None
+        except ValueError:
+            day = None
+        sheet = auctionsheet.build(j, snap, day)
+        flash = f"<p class=flash>{escape(msg)}</p>" if msg else ""
+        return adapt(j, page(sheet.title, "Glenside Auto Sales · emailed Thursdays at 8 PM",
+                             flash + auctionsheet.page_body(j, snap, sheet, u.owner)), u, "/auction-sheet")
+
+    @app.get("/dashboard/auction-sheet.pdf")
+    def auction_sheet_pdf(req: Request, sale: str = "") -> Response:
+        from . import auctionsheet
+        snap, u = need(req, owner=True)
+        try:
+            day = date.fromisoformat(sale) if sale else None
+        except ValueError:
+            day = None
+        sheet = auctionsheet.build(j, snap, day)
+        return Response(auctionsheet.pdf(sheet, j.cfg), media_type="application/pdf",
+                        headers={"Content-Disposition": f'inline; filename="{sheet.filename}"'})
+
+    @app.post("/dashboard/auction-sheet")
+    async def auction_sheet_post(req: Request) -> Response:
+        from . import auctionsheet
+        snap, u = need(req, owner=True)
+        form = await form_of(req)
+        edited(u, "auction-sheet", form, req)
+        msg = auctionsheet.act(j, snap, form, u.name, u.email or u.person.email)
+        sale = form.get("sale", "")
+        return go("/dashboard/auction-sheet" + (f"?sale={quote(sale)}" if sale else ""), msg)
 
     @app.get("/dashboard/asks", response_class=H)
     def asks_get(req: Request) -> str:

@@ -38,7 +38,7 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 
 # POSTs that still work in read-only mode: signing in/out, and asking Jimmy a question.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask",
-                "/dashboard/owner", "/admin/run")
+                "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run")
 KEY = "setting:read_only"
 
 NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn't change anything "
