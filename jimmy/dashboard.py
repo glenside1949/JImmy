@@ -299,6 +299,8 @@ CSS = """
 .dnav button:hover{background:#2a2e34}
 .dsub{display:none}
 .dtabs{display:none}
+/* the phone's More sheet: never on a computer, only when the More tab opens it on a phone */
+.dmore,.dmore:target{display:none}
 @media screen and (min-width:761px){body{padding-left:232px !important;--side:232px}}
 /* tablets and small laptops: a narrow icon rail; the open section's pages sit in a row under the header */
 @media screen and (min-width:761px) and (max-width:1099px){
