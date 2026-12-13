@@ -536,10 +536,21 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
         state = (f"from <code>{escape(names.get(used) or used)}</code> · {len(vals)} of {len(snap.cars)} cars filled"
                  + (f" · e.g. {escape(ex)}" if ex else "")) if used else "<span class='tag late'>not found</span>"
         rows.append(f"<tr><td><b>{label}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
+    hidden = j.cfg.hidden_fields
+    boxes = "".join(
+        f"<label style='display:block;margin:4px 0'><input type=checkbox name=show value='{escape(c, quote=True)}'"
+        f"{'' if c in hidden else ' checked'}> {escape(opt_text(c))}</label>" for c in sorted(codes, key=lambda c: (names.get(c) or c).lower()))
+    shown = sum(1 for c in codes if c not in hidden)
+    fields_form = ("<details style='margin-top:14px'><summary style='cursor:pointer;font-weight:600'>Fields shown in All vehicle "
+                   f"details ({shown} of {len(codes)})</summary><p class=muted>Untick a field to remove it from the car "
+                   "page's All vehicle details and from search. This only hides it in Jimmy: nothing is deleted or "
+                   "changed in your Inventory app, and you can tick it again any time.</p>"
+                   "<form method=post action='/dashboard/owner'><input type=hidden name=action value=hide_fields>"
+                   f"{boxes}<button>Save</button></form></details>")
     return ("<div class=card><h3 style='margin-top:0'>Car details</h3><p class=muted>Where Jimmy reads each detail in your "
             "Inventory app. If one says not found or shows the wrong thing, pick the right field and Save.</p><form method=post action='/dashboard/owner'><input type=hidden name=action value=fields>"
             f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"
-            "<button>Save</button></form></div>")
+            f"<button>Save</button></form>{fields_form}</div>")
 
 
 def _what(e: dict) -> str:
@@ -554,6 +565,7 @@ def _what(e: dict) -> str:
         "dash_denied": f"not an owner or manager email: {d.get('email', '')}",
         "dash_signout": "signed out",
         "dash_fields_picked": "picked fields for car details",
+        "dash_fields_hidden": f"hid {len(d.get('hidden', []))} fields from All vehicle details",
         "read_only_changed": "switched Jimmy to " + ("read-only" if d.get("read_only") else "live"),
         "dash_signout_all": "signed out every device",
         "dash_edit": f"{d.get('page', '')}: {d.get('action', '') or 'saved'}"
@@ -872,6 +884,19 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             switch(j.cfg, j.db, on, u.name)
             return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
                       else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
+        if form.get("action") == "hide_fields":
+            import json as _json
+            from .readonly import load
+            raw = getattr(j, "kintone_raw", None)
+            codes = list(getattr(raw, "codes", []) or [])
+            data = await req.form()
+            show = set(data.getlist("show"))
+            hide = sorted(c for c in codes if c not in show)
+            j.db.put("setting:hidden_fields", _json.dumps(hide))
+            load(j.cfg, j.db)
+            j.db.log("dash_fields_hidden", person=u.name, actor=u.name, hidden=hide)
+            return go("/dashboard/owner", f"Saved. {len(hide)} field{'s' if len(hide) != 1 else ''} hidden in Jimmy "
+                      "(nothing changed in your Inventory app).")
         if form.get("action") == "fields":
             from .readonly import PICKS, load
             raw = getattr(j, "kintone_raw", None)

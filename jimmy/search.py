@@ -217,11 +217,14 @@ def _vendors(car: Car) -> list[str]:
     return [s.vendor for s in car.steps if s.vendor]
 
 
+HIDDEN: set = set()  # fields an owner hid in Owner settings, Car details (readonly.load keeps it current)
+
+
 def _hay(car: Car) -> str:
     return " ".join([car.year, car.make, car.model, car.current_location, car.next_destination,
                      car.status, car.color, car.body, car.source, car.buyer,
                      str(car.miles) if car.miles is not None else ""]
-                    + list((car.details or {}).values())
+                    + [v for k, v in (car.details or {}).items() if k not in HIDDEN]
                     + _vendors(car) + [s.type for s in car.open_steps()]).lower()
 
 

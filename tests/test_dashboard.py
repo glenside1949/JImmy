@@ -161,3 +161,24 @@ def test_phone_layout_cards_and_menu(site):
     page = c.get("/dashboard/auction").text
     assert "class=dnav-m" in page and "&#9776; Menu" in page and "<span class=cur>Auction list</span>" in page
     assert "table class" in page or "class=rt" in page
+
+
+def test_owner_hides_fields_from_vehicle_details_and_search(site):
+    from types import SimpleNamespace as N
+    from jimmy import carpage, search
+    j, c, _ = site
+    j.kintone_raw = N(codes=["Trim", "Purchase_Price", "Keys"], used={}, sample={"Trim": "EX-L", "Purchase_Price": "8500",
+                                                                                  "Keys": "2"}, labels=lambda: {})
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/owner").text
+    assert "Fields shown in All vehicle details (3 of 3)" in page and "nothing is deleted" in page
+    r = c.post("/dashboard/owner", data={"action": "hide_fields", "show": ["Trim", "Keys"]}, follow_redirects=False)
+    assert r.status_code == 303
+    assert j.cfg.hidden_fields == {"Purchase_Price"}
+    car = j.k.snapshot().cars[0]
+    car.details = {"Trim": "EX-L", "Purchase_Price": "8500"}
+    html = carpage.vehicle_details(j, car, None)
+    assert "EX-L" in html and "8500" not in html
+    assert "8500" not in search._hay(car) and "ex-l" in search._hay(car)
+    assert "Fields shown in All vehicle details (2 of 3)" in c.get("/dashboard/owner").text
+    search.HIDDEN = set()
