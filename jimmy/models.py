@@ -128,6 +128,9 @@ class Car:
     # read from Kintone, used by the car search ("blue Chevy truck from JL Freed")
     color: str = ""
     miles: Optional[int] = None  # odometer (Marc, Dec 13)
+    # Every field on the car's Kintone Inventory record, code -> text (Marc, Dec 13:
+    # "all vehicle details ... hidden but could be opened"). Subtables and files left out.
+    details: dict = field(default_factory=dict)
     body: str = ""  # body style: Truck, SUV, Sedan, Van...
     source: str = ""  # where it was bought (auction or seller), e.g. JL Freed
     buyer: str = ""

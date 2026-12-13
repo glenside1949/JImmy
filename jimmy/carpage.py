@@ -202,6 +202,34 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
     return "".join(out)
 
 
+MONEY = ("price", "cost", "acv", "payoff", "profit", "bid", "amount", "floor", "invoice", "gross", "$", "value",
+         "paid", "fee", "nextgear", "loan")
+
+
+def vehicle_details(j: "Jimmy", car: Car, viewer: Any) -> str:
+    """Every field on the car's Inventory record, closed until tapped (Marc, Dec 13).
+    Vendors don't get it; staff who aren't managers don't see money fields."""
+    if not car.details or (viewer is not None and getattr(viewer, "kind", "") == "vendor"):
+        return ""
+    from . import search
+    manager = viewer is None or search.can_edit(j, viewer)
+    raw = getattr(j, "kintone_raw", None)
+    try:
+        names = raw.labels() if raw is not None else {}
+    except Exception:  # noqa: BLE001
+        names = {}
+    rows = []
+    for code, v in car.details.items():
+        label = names.get(code) or code.replace("_", " ").strip().capitalize()
+        if not manager and any(m in f"{code} {label}".lower() for m in MONEY):
+            continue
+        rows.append((label, v))
+    rows.sort(key=lambda x: x[0].lower())
+    kv = "".join(f"<b>{escape(k)}</b><span>{escape(v)}</span>" for k, v in rows)
+    return (f"<details class=card><summary style='cursor:pointer;font-weight:600'>All vehicle details ({len(rows)})"
+            f"</summary><div class=kv style='margin-top:10px'>{kv}</div></details>")
+
+
 def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
     """Managers and owners who opened the car from their own Jimmy list (or
     found it with the search box) can fix the Target Run Date and where the
@@ -269,10 +297,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
              f"<b>Target run</b><span>{fmt_date(car.target_sale) if car.target_sale else 'not set'}</span>"
              f"<b>Projected ready</b><span>{fmt_date(car.est_ready_date) if car.est_ready_date else '?'}</span>")
     # vehicle details (Marc, Dec 13: color on cards; miles, source and buyer here and in search)
-    for k, v in (("Color", car.color), ("Miles", f"{car.miles:,}" if car.miles is not None else ""),
+    for k, v in (("Stock #", car.stock), ("VIN", car.vin), ("Color", car.color),
+                 ("Miles", f"{car.miles:,}" if car.miles is not None else ""),
                  ("Bought from", car.source), ("Buyer", car.buyer)):
-        if v:
-            h.append(f"<b>{k}</b><span>{escape(str(v))}</span>")
+        h.append(f"<b>{k}</b><span>{escape(str(v)) if v else '—'}</span>")
     if car.off_track == "Yes" and car.off_track_reason:
         h.append(f"<b>Why</b><span>{escape(car.off_track_reason)}</span>")
     if car.friday_slips:
@@ -283,6 +311,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     if total:
         h.append(f"<b>Approved recon</b><span>{_m(total)}</span>")
     h.append("</div>")
+    h.append(vehicle_details(j, car, viewer))
     h.append(edit_box(j, car, base, viewer, me))
     h.append("</div>")
     if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):

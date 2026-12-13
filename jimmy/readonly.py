@@ -45,7 +45,7 @@ NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn'
           "or send any texts or emails yet.")
 
 
-PICKS = ("color", "miles", "source", "buyer")  # car details whose Kintone field an owner can pick
+PICKS = ("stock", "vin", "year", "make", "model", "color", "miles", "source", "buyer")  # car details whose Kintone field an owner can pick
 
 
 def load(cfg: Any, db: Any) -> bool:
