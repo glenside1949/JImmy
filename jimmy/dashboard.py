@@ -578,8 +578,8 @@ def asks_page(j: "Jimmy", snap: Snapshot) -> str:
                 f"<p class=muted>Every open @ask, soonest due first. People answer from their own list or the car page.</p>{table}")
 
 
-def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
-    from . import board, carmap, todo
+def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:
+    from . import askpage, auctionsheet, board, carmap, todo
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     who = "".join(f"<tr><td>{escape(r['name'])}</td><td>{escape(r['role'])}</td><td>{escape(r['email'] or '-')}</td>"
                   f"<td><small>{escape(r['how'])}</small></td></tr>" for r in allowed_list(j, snap))
@@ -613,8 +613,10 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
               "<button class=sec>Switch to read-only</button></form></div>")
     ro = ("<div class=card><b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
+          "<a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a></div>"
-          + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + _fields_card(j, snap))
+          + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + _fields_card(j, snap)
+          + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here))
     body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
             f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role on the Team tab and it applies on their next click.</p>"
             f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
@@ -975,6 +977,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         edited(u, "auction-sheet", form, req)
         msg = auctionsheet.act(j, snap, form, u.name, u.email or u.person.email)
         sale = form.get("sale", "")
+        if form.get("back") == "owner":
+            return go("/dashboard/owner", msg)
         return go("/dashboard/auction-sheet" + (f"?sale={quote(sale)}" if sale else ""), msg)
 
     @app.get("/dashboard/asks", response_class=H)
@@ -1056,7 +1060,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
         snap, u = need(req, owner=True)
-        return adapt(j, owner_page(j, snap, msg), u, "/owner")
+        proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
+        here = f"{proto}://{req.headers.get('x-forwarded-host') or req.headers.get('host') or req.url.netloc}"
+        return adapt(j, owner_page(j, snap, msg, here), u, "/owner")
 
     @app.post("/dashboard/owner")
     async def owner_post(req: Request) -> Response:

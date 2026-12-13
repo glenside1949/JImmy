@@ -464,41 +464,52 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
            f"<p><a class=btn href='/dashboard/auction-sheet.pdf{q}'>Download the PDF</a> "
            f"&nbsp;<a href='/dashboard/auction-sheet?sale={(sheet.sale + timedelta(days=7)).isoformat()}'>Next week's sale</a></p></div>"]
     if owner:
-        codes, names = all_codes(j, snap)
-        rows = []
-        for name, (label, _p, _a) in FIELDS.items():
-            used = sheet.codes.get(name, "")
-            picked = j.db.get(KEY_FIELD + name) or ""
-            filled = sum(1 for c in snap.cars if used and (c.details or {}).get(used) not in (None, ""))
-            fallback = " Jimmy's own recon numbers are used instead." if name in ("recon", "estimates") else ""
-            state = (f"from <code>{escape(names.get(used) or used)}</code> · {filled} of {len(snap.cars)} cars filled"
-                     if used else f"<span class='tag late'>not found</span>{fallback}")
-            opts = "<option value=''>Let Jimmy find it</option>" + "".join(
-                f"<option value='{escape(c, quote=True)}'{' selected' if c == picked else ''}>"
-                f"{escape((names.get(c) + ' (' + c + ')') if names.get(c) and names.get(c) != c else c)}</option>"
-                for c in sorted(codes, key=lambda c: (names.get(c) or c).lower()))
-            rows.append(f"<tr><td><b>{escape(label)}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
-        out.append(
-            "<div class=card><h3 style='margin-top:0'>Send to</h3>"
-            "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=to>"
-            f"<input name=to style='width:100%' value='{escape(', '.join(to), quote=True)}' "
-            "placeholder='marc@glensideauto.com, ben@glensideauto.com'>"
-            "<p class=muted>Email addresses, separated by commas. Clear the box and Save to stop the email.</p>"
-            f"<label><input type=checkbox name=read_only_ok value=1{' checked' if read_only_ok(j) else ''}> "
-            "Send it even while Jimmy is read-only (it only reads the cars)</label>"
-            "<p><button>Save</button></p></form>"
-            "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=send_me>"
-            f"<input type=hidden name=sale value='{sheet.sale.isoformat()}'>"
-            "<button>Email this sheet to me now</button></form></div>"
-            "<details class=card><summary style='cursor:pointer;font-weight:600'>Where each column comes from</summary>"
-            "<p class=muted>Jimmy finds each column in your Inventory app by its name. If one says not found or "
-            "shows the wrong numbers, pick the right field and Save. Floor is PAID - ARB + Total Recon + Estimates.</p>"
-            "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=fields>"
-            f"<div class=tw><table><tr><th>Column</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"
-            "<button>Save</button></form></details>")
+        out.append("<div class=card><form method=post action='/dashboard/auction-sheet'>"
+                   "<input type=hidden name=action value=send_me>"
+                   f"<input type=hidden name=sale value='{sheet.sale.isoformat()}'>"
+                   "<button>Email this sheet to me now</button></form><p class=muted style='margin-bottom:0'>Who gets it "
+                   "and where each column comes from: <a href='/dashboard/owner#auction'>Settings &gt; Owner settings</a>."
+                   "</p></div>")
     tbl = html_table(sheet, "") if sheet.rows else "<p>No cars for this sale.</p>"
     out.append(f"<div class=tw style='overflow-x:auto'>{tbl}</div>")
     return "".join(out)
+
+
+def settings_card(j: "Jimmy", snap: Snapshot) -> str:
+    """The auction sheet's settings, shown on Owner settings (Marc, Dec 13: every setting lives under Settings)."""
+    to, saved = recipients(j, snap)
+    codes, names = all_codes(j, snap)
+    used_codes = field_codes(j, snap)
+    rows = []
+    for name, (label, _p, _a) in FIELDS.items():
+        used = used_codes.get(name, "")
+        picked = j.db.get(KEY_FIELD + name) or ""
+        filled = sum(1 for c in snap.cars if used and (c.details or {}).get(used) not in (None, ""))
+        fallback = " Jimmy's own recon numbers are used instead." if name in ("recon", "estimates") else ""
+        state = (f"from <code>{escape(names.get(used) or used)}</code> · {filled} of {len(snap.cars)} cars filled"
+                 if used else f"<span class='tag late'>not found</span>{fallback}")
+        opts = "<option value=''>Let Jimmy find it</option>" + "".join(
+            f"<option value='{escape(c, quote=True)}'{' selected' if c == picked else ''}>"
+            f"{escape((names.get(c) + ' (' + c + ')') if names.get(c) and names.get(c) != c else c)}</option>"
+            for c in sorted(codes, key=lambda c: (names.get(c) or c).lower()))
+        rows.append(f"<tr><td><b>{escape(label)}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
+    return ("<div class=card id=auction><h3 style='margin-top:0'>Auction sheet</h3>"
+            "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=to>"
+            "<input type=hidden name=back value=owner><b>Send to</b> "
+            f"<input name=to style='width:100%' value='{escape(', '.join(to), quote=True)}' "
+            "placeholder='marc@glensideauto.com, ben@glensideauto.com'>"
+            "<p class=muted>Email addresses, separated by commas. Clear the box and Save to stop the email."
+            + ("" if saved else " Until you save a list it goes to the owners.") + "</p>"
+            f"<label><input type=checkbox name=read_only_ok value=1{' checked' if read_only_ok(j) else ''}> "
+            "Send it even while Jimmy is read-only (it only reads the cars)</label>"
+            "<p><button>Save</button></p></form>"
+            "<details><summary style='cursor:pointer;font-weight:600'>Where each column comes from</summary>"
+            "<p class=muted>Jimmy finds each column in your Inventory app by its name. If one says not found or "
+            "shows the wrong numbers, pick the right field and Save. Floor is PAID - ARB + Total Recon + Estimates.</p>"
+            "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=fields>"
+            "<input type=hidden name=back value=owner>"
+            f"<div class=tw><table><tr><th>Column</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"
+            "<button>Save</button></form></details></div>")
 
 
 def act(j: "Jimmy", snap: Snapshot, form: dict, name: str, email: str) -> str:
