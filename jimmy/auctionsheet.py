@@ -99,10 +99,9 @@ def _score(code: str, label: str, phrases: tuple[tuple[str, ...], ...], avoid: t
 
 def all_codes(j: "Jimmy", snap: Snapshot) -> tuple[list[str], dict[str, str]]:
     """Every Inventory field code Jimmy has seen, and its name in Kintone when known."""
+    from .fields import field_list
     raw = getattr(j, "kintone_raw", None)
-    codes = list(getattr(raw, "codes", []) or [])
-    for c in snap.cars:
-        codes += [k for k in c.details if k not in codes]
+    codes = field_list(j, snap)
     try:
         names = raw.labels() if raw is not None else {}
     except Exception:  # noqa: BLE001
@@ -230,10 +229,10 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
             return str(d.get(code, "")).strip() if code else ""
         paid, arb, principal = _num(val("paid")), _num(val("arb")), _num(val("principal"))
         recon, ests = _num(val("recon")), _num(val("estimates"))
-        if not codes.get("recon") or not codes.get("estimates"):
+        if recon is None or ests is None:  # no field, or the field is blank on this car: Jimmy's own numbers
             jr, je = _jimmy_recon(c)
-            recon = recon if codes.get("recon") else jr
-            ests = ests if codes.get("estimates") else je
+            recon = recon if recon is not None else jr
+            ests = ests if ests is not None else je
         parts = [paid, -(arb or 0) if arb else None, recon, ests]
         floor = sum(x for x in parts if x) if any(x is not None for x in parts) else None
         for k, x in (("paid", paid), ("arb", arb), ("recon", recon), ("estimates", ests), ("principal", principal),
