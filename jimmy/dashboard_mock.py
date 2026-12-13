@@ -177,6 +177,15 @@ def shoot(out_dir: str, phone_only: bool = False, menu_only: bool = False) -> li
             desk = b.new_context(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
             pg = login(desk, "marc@example.com")
             snap(pg, "/dashboard/home", "desktop-1-owner-home", full=False)
+            pg.click(".dnav .dcolt")  # minimized menu: icon rail, kept on reload
+            pg.reload()
+            pg.wait_for_load_state("networkidle")
+            pg.hover(".dnav .g:has(.s[data-tip]) .s")
+            pg.wait_for_timeout(200)
+            f = out / "desktop-1b-menu-minimized.png"
+            pg.screenshot(path=str(f))
+            files.append(f)
+            pg.click(".dnav .dcolt")
             snap(pg, "/dashboard", "desktop-2-recon-board-columns", full=False)
             pg.evaluate("document.querySelector('.cols-h').scrollIntoView()")
             pg.evaluate("window.scrollBy(0,-70)")

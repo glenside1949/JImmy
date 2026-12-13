@@ -262,6 +262,26 @@ def sign_out(j: "Jimmy", u: User, everywhere: bool = False) -> None:
 
 
 # ---- turning a private-link page into a dashboard page ---------------------------------
+# The narrow icon rail: always on tablets; on a computer when the person minimizes the sidebar
+# (Marc, Dec 13: "on desktop shouldn't we be able to minimize the side menu"). Remembered per device.
+# "R " is swapped for the selector prefix of each case.
+RAIL = """
+R body{padding-left:76px !important;--side:76px}
+R .dnav{width:76px}R .dnav .brand{flex-direction:column;justify-content:center;padding:14px 0 10px}R .dnav .brand span{display:none}
+R .dnav .secs{padding:8px 6px}
+R .dnav .s{justify-content:center;padding:0;min-height:48px}R .dnav .s span{display:none}
+R .dnav .s.on::before{left:-6px}
+R .dnav .s[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:10px;
+ background:#111;color:#fff;font-size:13px;font-weight:600;padding:6px 10px;border-radius:8px;white-space:nowrap;z-index:2002;
+ box-shadow:0 4px 14px rgba(0,0,0,.3)}
+R .dnav .g.on .pg{display:none}
+R .dnav .g:hover .pg,R .dnav .g:focus-within .pg{display:block !important;position:absolute;left:100%;top:0;margin:0 0 0 6px;
+ padding:8px;min-width:200px;background:#1f2226;border:1px solid #33373d;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:2001}
+R .dnav .g .pg b{display:block;color:#8b9098;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding:4px 10px 6px}
+R .dnav .me{flex-direction:column;padding:10px 4px}R .dnav .who{display:none}R .dnav button span{display:none}
+R .dsub{display:flex}
+"""
+
 CSS = """
 /* Menu (Marc, Dec 13: mobile-first, "like my other build"): computers get a sidebar with icons and a
    red marker on the open page; phones get a bottom tab bar with the same 5 sections. */
@@ -270,7 +290,7 @@ CSS = """
 .dnav a{text-decoration:none}
 .dnav .brand{display:flex;align-items:center;gap:10px;padding:16px 18px 14px;color:#fff;font-weight:800;font-size:18px;
  letter-spacing:-.01em;border-bottom:1px solid #2c3036}
-.dnav .brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #c62828}
+.dnav .brand a{display:flex}.dnav .brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #c62828}
 .dnav .secs{padding:10px 10px;flex:1}
 .dnav .s{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;margin:2px 0;border-radius:10px;
  color:#c9ccd1;font-weight:600;font-size:15px}
@@ -303,19 +323,13 @@ CSS = """
 .dmore,.dmore:target{display:none}
 @media screen and (min-width:761px){body{padding-left:232px !important;--side:232px}}
 /* tablets and small laptops: a narrow icon rail; the open section's pages sit in a row under the header */
-@media screen and (min-width:761px) and (max-width:1099px){
- body{padding-left:84px !important;--side:84px}
- .dnav{width:84px}.dnav .brand{justify-content:center;padding:14px 0}.dnav .brand span{display:none}
- .dnav .secs{padding:8px 6px}
- .dnav .s{flex-direction:column;justify-content:center;gap:3px;padding:8px 2px;font-size:11.5px;text-align:center}
- .dnav .s.on::before{left:-6px}
- .dnav .g.on .pg{display:none}
- .dnav .g:hover .pg,.dnav .g:focus-within .pg{display:block !important;position:absolute;left:100%;top:0;margin:0 0 0 6px;
-  padding:8px;min-width:200px;background:#1f2226;border:1px solid #33373d;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:2001}
- .dnav .g .pg b{display:block;color:#8b9098;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding:4px 10px 6px}
- .dnav .me{flex-direction:column;padding:10px 4px}.dnav .who{display:none}.dnav button span{display:none}
- .dsub{display:flex}
-}
+""" + "@media screen and (min-width:761px) and (max-width:1099px){" + RAIL.replace("R ", "") + "}" \
+    + "@media screen and (min-width:1100px){" + RAIL.replace("R ", "html.dcol ") + "}" + """
+.dnav .dcolt{margin-left:auto;display:flex;align-items:center;justify-content:center;width:32px;height:32px;min-height:0;padding:0;
+ border:1px solid #3a3f46;border-radius:8px;background:none;color:#aeb3ba;cursor:pointer}
+.dnav .dcolt:hover{background:#2a2e34;color:#fff}
+@media screen and (max-width:1099px){.dnav .dcolt{display:none}}
+html.dcol .dnav .dcolt{margin:8px auto 0}html.dcol .dnav .dcolt .ic{transform:rotate(180deg)}
 .dsub{gap:6px;padding:8px 14px;background:#fff;border-bottom:1px solid #e3e6ea;overflow-x:auto;scrollbar-width:none;
  font-family:Inter,-apple-system,system-ui,sans-serif;-webkit-overflow-scrolling:touch}
 .dsub::-webkit-scrollbar{display:none}
@@ -460,6 +474,15 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
     return out
 
 
+# Minimize/expand the computer sidebar; the choice is kept on this device (localStorage). Runs before the
+# page paints so a minimized menu doesn't flash open.
+COLLAPSE_JS = """<script>(function(){var k='jimmy.side',d=document.documentElement;
+try{if(localStorage.getItem(k)==='min')d.classList.add('dcol')}catch(e){}
+function lbl(){var b=document.querySelector('.dnav .dcolt');if(!b)return;var t=d.classList.contains('dcol')?'Expand the menu':'Minimize the menu';
+b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-expanded',d.classList.contains('dcol')?'false':'true')}
+window.jimmyCol=function(){d.classList.toggle('dcol');try{localStorage.setItem(k,d.classList.contains('dcol')?'min':'full')}catch(e){}lbl()};
+document.addEventListener('DOMContentLoaded',lbl)})();</script>"""
+
 SECTION_ICONS = {"Home": "home", "Cars": "car", "Reports": "reports", "Team": "team", "Settings": "settings"}
 # Phone bottom bar, first 4 this person may open (owners: Home first; managers have no Home, so Map moves up).
 PHONE_TABS = ["/home", "", "/my", "/asks", "/map", "/auction"]
@@ -489,7 +512,9 @@ def nav(u: User, active: str) -> str:
         on = " on" if name == here else ""
         first = items[0][0]
         ic = shell.icon(SECTION_ICONS.get(name, "list"))
-        side.append(f"<div class='g{on}'><a class='s{on}' href='/dashboard{first}'{' aria-current=true' if on else ''}>"
+        tip = f" data-tip='{escape(name)}'" if one else ""  # minimized: a one-page section's name shows on hover
+        side.append(f"<div class='g{on}'><a class='s{on}' href='/dashboard{first}'{tip} aria-label='{escape(name)}'"
+                    f"{' aria-current=true' if on else ''}>"
                     f"{ic}<span>{escape(name)}</span></a>"
                     + ("" if one else f"<div class=pg><b>{escape(name)}</b>{''.join(link(*it) for it in items)}</div>")
                     + "</div>")
@@ -514,8 +539,10 @@ def nav(u: User, active: str) -> str:
             f"{sheet}<div class=ft><span>{escape(u.name)} · {u.role}</span>"
             f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></div></div></div>")
     return (f"<style>{CSS}{shell.SKELETON_CSS}{shell.TAP_CSS}</style>"
-            f"<nav class=dnav aria-label='Jimmy dashboard'><a class=brand href='/dashboard'>"
-            f"<img src='{AVATAR_PATH}' alt=''><span>Jimmy</span></a><div class=secs>{''.join(side)}</div>"
+            f"{COLLAPSE_JS}<nav class=dnav aria-label='Jimmy dashboard'><div class=brand><a href='/dashboard'>"
+            f"<img src='{AVATAR_PATH}' alt=''></a><span>Jimmy</span><button type=button class=dcolt "
+            f"onclick='jimmyCol()' title='Minimize the menu' aria-label='Minimize the menu'>"
+            f"{shell.icon('chevleft', 18)}</button></div><div class=secs>{''.join(side)}</div>"
             f"<div class=me><span class=who title='{u.role}'>{escape(u.name)}<small>{u.role}</small></span>{out_form}</div></nav>"
             + (f"<div class=dsub>{sub}</div>" if sub else "")
             + f"<nav class=dtabs aria-label='Jimmy'>{''.join(tabs)}</nav>{more}{shell.SKELETON}{shell.SKELETON_JS}")
