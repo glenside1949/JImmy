@@ -386,7 +386,12 @@ class RealKintone:
     # Fields whose Kintone code Jimmy finds by name (Marc, Dec 13: "we need color",
     # "miles" and "source" in the database). The mapped code wins when the record
     # has it; otherwise the first code with one of the words (preferred words first).
-    FIND = {"color": (("color", "colour"), ("ext",), ("int",)),
+    FIND = {"stock": (("stock",), ("stock",), ()),
+            "vin": (("vin",), ("vin",), ()),
+            "year": (("year",), ("model_year", "year"), ()),
+            "make": (("make",), ("make",), ()),
+            "model": (("model",), ("model",), ("year",)),
+            "color": (("color", "colour"), ("ext",), ("int",)),
             "miles": (("mile", "odometer", "odo"), ("mile",), ()),
             "source": (("source", "purchased_from", "bought_from", "seller"),
                        ("source",), ("auction_date", "sale_date")),
@@ -423,11 +428,11 @@ class RealKintone:
             cid = r["$id"]["value"]
             car = Car(
                 id=cid,
-                stock=str(self._v(r, cf["stock"])),
-                vin=str(self._v(r, cf["vin"])),
-                year=str(self._v(r, cf["year"])),
-                make=str(self._v(r, cf["make"])),
-                model=str(self._v(r, cf["model"])),
+                stock=str(self._v(r, self._find_code(r, "stock", cf["stock"]))),
+                vin=str(self._v(r, self._find_code(r, "vin", cf["vin"]))),
+                year=str(self._v(r, self._find_code(r, "year", cf["year"]))),
+                make=str(self._v(r, self._find_code(r, "make", cf["make"]))),
+                model=str(self._v(r, self._find_code(r, "model", cf["model"]))),
                 status=self._v(r, cf["status"], "IN STOCK"),
                 purchase_date=_d(self._v(r, cf["purchase_date"], None)),
                 sold_date=_d(self._v(r, cf["sold_date"], None)),

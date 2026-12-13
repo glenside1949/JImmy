@@ -269,10 +269,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
              f"<b>Target run</b><span>{fmt_date(car.target_sale) if car.target_sale else 'not set'}</span>"
              f"<b>Projected ready</b><span>{fmt_date(car.est_ready_date) if car.est_ready_date else '?'}</span>")
     # vehicle details (Marc, Dec 13: color on cards; miles, source and buyer here and in search)
-    for k, v in (("Color", car.color), ("Miles", f"{car.miles:,}" if car.miles is not None else ""),
+    for k, v in (("Stock #", car.stock), ("VIN", car.vin), ("Color", car.color),
+                 ("Miles", f"{car.miles:,}" if car.miles is not None else ""),
                  ("Bought from", car.source), ("Buyer", car.buyer)):
-        if v:
-            h.append(f"<b>{k}</b><span>{escape(str(v))}</span>")
+        h.append(f"<b>{k}</b><span>{escape(str(v)) if v else '—'}</span>")
     if car.off_track == "Yes" and car.off_track_reason:
         h.append(f"<b>Why</b><span>{escape(car.off_track_reason)}</span>")
     if car.friday_slips:

@@ -503,7 +503,8 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     return page("Owner settings", "Glenside Auto Sales · owners only", body)
 
 
-FIELD_LABELS = {"color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer"}
+FIELD_LABELS = {"stock": "Stock #", "vin": "VIN", "year": "Year", "make": "Make", "model": "Model & trim",
+                "color": "Color", "miles": "Miles", "source": "Source (bought from)", "buyer": "Buyer"}
 
 
 def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
