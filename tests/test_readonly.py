@@ -117,3 +117,27 @@ def test_web_buttons_off_but_sign_in_and_inbound_ok(tmp_path, monkeypatch):
     assert len(appmod.jimmy.db.events("inbound_ignored")) == before
     monkeypatch.setenv("JIMMY_READ_ONLY", "0")
     importlib.reload(appmod)
+
+
+def test_bad_sheet_or_photo_settings_dont_stop_jimmy_starting(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/b.db")
+    monkeypatch.setenv("JIMMY_SHEET_ID", "abc")
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_JSON", "")  # sheet id in, key not yet
+    monkeypatch.setenv("KINTONE_DOMAIN", "example.invalid")
+    from jimmy import wiring
+    j = wiring.build(fake=False)
+    assert isinstance(j.k, ReadOnlyStore) and j.k.cars_only is None
+    probs = j.db.events("startup_problem")
+    assert probs and "sheet" in str(probs[0])
+
+
+def test_backblaze_endpoint_without_https_works(monkeypatch):
+    from jimmy.config import Config
+    monkeypatch.setenv("BACKUP_S3_ENDPOINT", "s3.us-east-005.backblazeb2.com")
+    assert Config().backup_endpoint == "https://s3.us-east-005.backblazeb2.com"
+    monkeypatch.setenv("BACKUP_S3_ENDPOINT", "https://s3.us-east-005.backblazeb2.com/")
+    assert Config().backup_endpoint == "https://s3.us-east-005.backblazeb2.com"
+    from jimmy.photos import B2PhotoStore
+    cfg = Config()
+    cfg.backup_bucket = "b"
+    B2PhotoStore(cfg)  # the exact build failure from Dec 13 is gone
