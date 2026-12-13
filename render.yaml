@@ -12,8 +12,9 @@ envVarGroups:
       - key: PYTHON_VERSION
         value: "3.13.1"
       - key: JIMMY_FAKE
-        value: "1"             # sample data, nothing sent. Set 0 to read the real Kintone cars; Jimmy starts read-only
-                               # (writes nothing, sends nothing) until an owner presses Go live in Owner settings
+        value: "0"             # real Kintone cars (Marc, Dec 13). Jimmy starts read-only (writes nothing, sends
+                               # nothing) until an owner presses Go live in Owner settings. "1" = sample data.
+                               # Keep this "0": a Blueprint sync copies it over the value set in Render.
       - key: JIMMY_TEST_MODE
         value: "true"          # every message goes only to Marc until the pilot
       - key: JIMMY_EMAIL_FROM
