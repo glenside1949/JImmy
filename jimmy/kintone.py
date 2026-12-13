@@ -41,6 +41,8 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "body": "body_style",
         "source": "source",  # where it was bought (auction / seller)
         "buyer": "buyer",
+        "purchase_price": "purchase_price",  # Grok-synced, read only
+        "mmr": "mmr_at_purchase",  # Manheim Market Report value when we bought the car, read only
         "current_location": "current_location",
         "location_type": "location_type",
         "location_since": "location_since",
@@ -266,6 +268,17 @@ def _car_from_fixture(c: dict) -> Car:
 
 
 # ---------------------------------------------------------------------------
+def _money(v: Any) -> float | None:
+    """A dollar amount from a Number or text field ("$12,500", "12500.00"); None when blank or not a number."""
+    if v in (None, ""):
+        return None
+    try:
+        x = float(str(v).replace("$", "").replace(",", "").strip())
+    except ValueError:
+        return None
+    return x if x > 0 else None
+
+
 def _int(v: Any) -> int | None:
     try:
         return int(float(str(v).replace(",", "").strip())) if v not in (None, "") else None
@@ -395,7 +408,11 @@ class RealKintone:
             "miles": (("mile", "odometer", "odo"), ("mile",), ()),
             "source": (("source", "purchased_from", "bought_from", "seller"),
                        ("source",), ("auction_date", "sale_date")),
-            "buyer": (("buyer", "purchased_by", "bought_by"), ("buyer",), ())}
+            "buyer": (("buyer", "purchased_by", "bought_by"), ("buyer",), ()),
+            "purchase_price": (("purchase", "price", "cost", "paid"), ("purchase_price", "purchase"),
+                               ("date", "sale", "sold", "mmr", "recon", "retail", "list", "asking", "by", "from",
+                                "transport", "fee", "_we_paid")),
+            "mmr": (("mmr",), ("purchase", "buy", "bought"), ())}
 
     SKIP_TYPES = {"SUBTABLE", "FILE", "REFERENCE_TABLE", "GROUP", "LABEL", "SPACER", "HR", "RECORD_NUMBER",
                   "__ID__", "__REVISION__", "CREATOR", "MODIFIER", "CREATED_TIME", "UPDATED_TIME", "STATUS_ASSIGNEE",
@@ -463,6 +480,9 @@ class RealKintone:
                 body=str(self._v(r, cf.get("body", "body_style"))),
                 source=str(self._v(r, self._find_code(r, "source", cf.get("source", "source")))),
                 buyer=str(self._v(r, self._find_code(r, "buyer", cf.get("buyer", "buyer")))),
+                purchase_price=_money(self._v(r, self._find_code(r, "purchase_price",
+                                                                 cf.get("purchase_price", "purchase_price")), None)),
+                mmr=_money(self._v(r, self._find_code(r, "mmr", cf.get("mmr", "mmr")), None)),
                 current_location=self._v(r, cf["current_location"]),
                 location_type=self._v(r, cf["location_type"]),
                 location_since=_dt(self._v(r, cf["location_since"], None)),
