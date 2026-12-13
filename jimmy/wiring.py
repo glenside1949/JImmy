@@ -29,16 +29,34 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
     else:
         k = RealKintone(cfg)
         sms, email = TwilioSms(cfg), PostmarkEmail(cfg)
-        brain = ClaudeBrain(cfg.anthropic_model)
-    store = LocalPhotoStore(cfg) if fake else make_store(cfg)
+        try:
+            brain = ClaudeBrain(cfg.anthropic_model)
+        except Exception as e:  # noqa: BLE001  (no ANTHROPIC_API_KEY yet)
+            print(f"JIMMY STARTUP PROBLEM: Claude (ANTHROPIC_API_KEY): {e.__class__.__name__}: {e}"[:300], flush=True)
+            brain = FakeBrain()
+    startup_problems: list[str] = []
+    try:
+        store = LocalPhotoStore(cfg) if fake else make_store(cfg)
+    except Exception as e:  # noqa: BLE001  (photo storage not set up right: keep photos on the server for now)
+        startup_problems.append(f"photo storage (BACKUP_* settings): {e.__class__.__name__}: {e}"[:300])
+        store = LocalPhotoStore(cfg)
     # Kintone gets only the fields on cfg.kintone_car_fields / kintone_step_fields;
     # the rest stays in Jimmy's database (jimmy/lean.py).
     k = LeanStore(cfg, db, k, files=store)
     cars_only = k
     if cfg.sheet_id and not fake:
         from .sheets import GoogleSheet, SheetBackedStore
-        k = SheetBackedStore(cfg, db, k, GoogleSheet(cfg))
+        try:
+            k = SheetBackedStore(cfg, db, k, GoogleSheet(cfg))
+        except Exception as e:  # noqa: BLE001  (sheet not set up yet: cars from Kintone still load)
+            startup_problems.append(f"Jimmy Lists sheet (JIMMY_SHEET_ID / GOOGLE_SERVICE_ACCOUNT_JSON): "
+                                    f"{e.__class__.__name__}: {e}"[:300])
     # Read-only switch (Owner settings): read Kintone, write nothing, send nothing (jimmy/readonly.py)
     k = ReadOnlyStore(cfg, db, k, cars_only=cars_only if k is not cars_only else None)
     out = Outbox(cfg, db, sms, email, k)
-    return Jimmy(cfg, db, k, out, brain, photo_store=store)
+    j = Jimmy(cfg, db, k, out, brain, photo_store=store)
+    for p in startup_problems:
+        # Jimmy still starts (Marc, Dec 13: a blank sheet must never stop the cars from loading).
+        print(f"JIMMY STARTUP PROBLEM: {p}", flush=True)
+        db.log("startup_problem", problem=p)
+    return j

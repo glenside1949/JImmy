@@ -21,6 +21,11 @@ def _bool(name: str, default: bool) -> bool:
     return v.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _url(v: str) -> str:
+    v = (v or "").strip().rstrip("/")
+    return v if not v or "://" in v else "https://" + v
+
+
 @dataclass
 class Config:
     # --- safety ---------------------------------------------------------
@@ -206,7 +211,8 @@ class Config:
     anthropic_model: str = field(default_factory=lambda: _env("JIMMY_MODEL", "claude-opus-5-5"))
 
     backup_bucket: str = field(default_factory=lambda: _env("BACKUP_BUCKET"))
-    backup_endpoint: str = field(default_factory=lambda: _env("BACKUP_S3_ENDPOINT"))  # B2 S3 endpoint
+    # B2 S3 endpoint; Backblaze shows it without https://, so add it (Dec 13 deploy failed on that)
+    backup_endpoint: str = field(default_factory=lambda: _url(_env("BACKUP_S3_ENDPOINT")))
     backup_key_id: str = field(default_factory=lambda: _env("BACKUP_KEY_ID"))
     backup_key: str = field(default_factory=lambda: _env("BACKUP_APP_KEY"))
     backup_local_dir: str = field(default_factory=lambda: _env("BACKUP_LOCAL_DIR", "backups"))
