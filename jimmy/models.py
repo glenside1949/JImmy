@@ -127,6 +127,7 @@ class Car:
     sold_date: Optional[date] = None
     # read from Kintone, used by the car search ("blue Chevy truck from JL Freed")
     color: str = ""
+    miles: Optional[int] = None  # odometer (Marc, Dec 13)
     body: str = ""  # body style: Truck, SUV, Sedan, Van...
     source: str = ""  # where it was bought (auction or seller), e.g. JL Freed
     buyer: str = ""

@@ -266,6 +266,13 @@ def _car_from_fixture(c: dict) -> Car:
 
 
 # ---------------------------------------------------------------------------
+def _int(v: Any) -> int | None:
+    try:
+        return int(float(str(v).replace(",", "").strip())) if v not in (None, "") else None
+    except ValueError:
+        return None
+
+
 class KintoneError(RuntimeError):
     pass
 
@@ -308,6 +315,7 @@ class RealKintone:
             timeout=30,
         )
         self._step_rows: dict[str, tuple[str, str]] = {}  # step_id -> (car_id, row_id) in subtable mode
+        self._found: dict[str, str] = {}  # field codes found by name (see _find_code)
 
     # ---- low level ----------------------------------------------------------
     def _get_all(self, app: str, query: str = "") -> list[dict]:
@@ -359,6 +367,25 @@ class RealKintone:
             return None
 
     # ---- reads ------------------------------------------------------------------
+    # Fields whose Kintone code Jimmy finds by name (Marc, Dec 13: "we need color",
+    # "miles" and "source" in the database). The mapped code wins when the record
+    # has it; otherwise the first code with one of the words (preferred words first).
+    FIND = {"color": (("color", "colour"), ("ext",), ("int",)),
+            "miles": (("mile", "odometer", "odo"), ("mile",), ()),
+            "source": (("source", "purchased_from", "bought_from", "seller"),
+                       ("source",), ("auction_date", "sale_date")),
+            "buyer": (("buyer", "purchased_by", "bought_by"), ("buyer",), ())}
+
+    def _find_code(self, rec: dict, name: str, wanted: str) -> str:
+        if wanted in rec:
+            return wanted
+        if name not in self._found:
+            words, prefer, avoid = self.FIND[name]
+            codes = [k for k in rec if any(w in k.lower() for w in words) and not any(a in k.lower() for a in avoid)]
+            codes.sort(key=lambda k: (0 if any(p in k.lower() for p in prefer) else 1, len(k)))
+            self._found[name] = codes[0] if codes else ""
+        return self._found[name] or wanted
+
     def snapshot(self) -> Snapshot:
         cf, sf = self.fm["car"], self.fm["step"]
         cars_raw = self._get_all(self.cfg.kintone_car_app, self.OPEN_CAR_QUERY)
@@ -375,10 +402,11 @@ class RealKintone:
                 status=self._v(r, cf["status"], "IN STOCK"),
                 purchase_date=_d(self._v(r, cf["purchase_date"], None)),
                 sold_date=_d(self._v(r, cf["sold_date"], None)),
-                color=str(self._v(r, cf.get("color", "color"))),
+                color=str(self._v(r, self._find_code(r, "color", cf.get("color", "color")))),
+                miles=_int(self._v(r, self._find_code(r, "miles", cf.get("miles", "miles")), None)),
                 body=str(self._v(r, cf.get("body", "body_style"))),
-                source=str(self._v(r, cf.get("source", "source"))),
-                buyer=str(self._v(r, cf.get("buyer", "buyer"))),
+                source=str(self._v(r, self._find_code(r, "source", cf.get("source", "source")))),
+                buyer=str(self._v(r, self._find_code(r, "buyer", cf.get("buyer", "buyer")))),
                 current_location=self._v(r, cf["current_location"]),
                 location_type=self._v(r, cf["location_type"]),
                 location_since=_dt(self._v(r, cf["location_since"], None)),

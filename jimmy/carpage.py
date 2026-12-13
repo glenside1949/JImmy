@@ -259,8 +259,11 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
          f"<title>Jimmy: {ymm} #{escape(car.stock)}</title>"
          "<link rel=stylesheet href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
          "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
-         f"<style>{CSS}</style></head><body><header>{AVATAR}<h1>{ymm}</h1>"
-         f"<p>Stock {escape(car.stock)} · VIN {escape(car.vin or '?')} · {escape(car.status)}</p></header><main>"]
+         f"<style>{CSS}</style></head><body><header>{AVATAR}<h1>{ymm}"
+         f"{''.join(f' <small style=font-weight:400>· {escape(x)}</small>' for x in (car.color, f'{car.miles:,} mi' if car.miles is not None else '') if x)}</h1>"
+         f"<p>Stock {escape(car.stock)} · VIN {escape(car.vin or '?')} · {escape(car.status)}"
+         f"{' · bought from ' + escape(car.source) if car.source else ''}{' · buyer ' + escape(car.buyer) if car.buyer else ''}"
+         f"</p></header><main>"]
 
     # ---- status
     h.append(f"<div class=card>{badge}<div class=kv style='margin-top:10px'>"
