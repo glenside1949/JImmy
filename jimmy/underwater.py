@@ -16,7 +16,7 @@ No depreciation or estimated "today" value.
 MMR is never guessed. It comes from, newest choice first:
   1. a value an owner or manager typed or pasted on the Underwater page (kept in
      Jimmy's database with the date and who, logged as mmr_entered); or
-  2. the car's MMR at purchase field in the Inventory app (picked on Owner settings, Car details).
+  2. the car's MMR at purchase field in the Inventory app (picked on Settings > Owner settings, Inventory fields).
 A car with no MMR or no Purchase Price is listed under "Can't tell yet" and is never
 counted as above or below water.
 
@@ -221,6 +221,6 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
             + ", Purchase Price "
             + (f"from <code>{escape(used['purchase_price'])}</code>" if used.get("purchase_price") else
                "<span class='tag late'>no field found yet</span>")
-            + ". <a href='/dashboard/car-details'>Pick the fields in Settings &gt; Car details</a> (owners).</div>")
+            + ". <a href='/dashboard/owner#fields'>Pick the fields in Settings &gt; Owner settings</a> (owners).</div>")
     body = css + fl + top + pick + sec_under + sec_above + sec_unknown + form
     return page("Underwater cars", "Glenside Auto Sales · owners and managers", body)
