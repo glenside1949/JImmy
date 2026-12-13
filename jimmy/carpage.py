@@ -219,7 +219,10 @@ def vehicle_details(j: "Jimmy", car: Car, viewer: Any) -> str:
     except Exception:  # noqa: BLE001
         names = {}
     rows = []
+    hidden = getattr(j.cfg, "hidden_fields", set())
     for code, v in car.details.items():
+        if code in hidden:
+            continue
         label = names.get(code) or code.replace("_", " ").strip().capitalize()
         if not manager and any(m in f"{code} {label}".lower() for m in MONEY):
             continue

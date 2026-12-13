@@ -54,6 +54,10 @@ def load(cfg: Any, db: Any) -> bool:
     if v in ("0", "1"):
         cfg.read_only = v == "1"
     cfg.field_picks = {n: c for n in PICKS if (c := db.get(f"setting:field:{n}") or "")}
+    import json as _json
+    cfg.hidden_fields = set(_json.loads(db.get("setting:hidden_fields") or "[]"))
+    from . import search
+    search.HIDDEN = cfg.hidden_fields
     return cfg.read_only
 
 
