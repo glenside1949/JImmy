@@ -527,14 +527,8 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
     f = f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>" if flash else ""
     ro = (" Read-only mode is on: consent links still send (one message, only when you press the button) and people "
           "can still sign.") if j.cfg.read_only else ""
-    req = required(j.db)
-    switch = ""
-    if u_owner:
-        switch = (f"<div class=card><b>Only text people who signed:</b> {'On' if req else 'Off'}. "
-                  f"{'Jimmy texts only people with a signed consent here.' if req else 'Jimmy texts anyone whose Text Opt-in is Yes on the Jimmy Lists sheet or who signed here.'}"
-                  f"<form method=post action='/dashboard/consent' style='margin-top:6px'><input type=hidden name=action "
-                  f"value=required><input type=hidden name=on value='{0 if req else 1}'><button class=sec>"
-                  f"{'Turn off' if req else 'Turn on'}</button></form></div>")
+    switch = (f"<div class=card>Only text people who signed: <b>{'On' if required(j.db) else 'Off'}</b> "
+              f"(<a href='/dashboard/owner#consent'>Owner settings</a>)</div>") if u_owner else ""
     body = (f"<style>{LIST_CSS}</style>{f}<div class=card><b>{n_signed} of {len(people)}</b> people signed. "
             f"Press <i>Text the link</i> or <i>Email the link</i>: Jimmy sends that person one message with a private "
             f"link to sign Glenside's text consent (version {CONSENT_VERSION}). The signed copy is kept on their "
@@ -544,6 +538,19 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
             f"<th>Text Opt-in</th><th></th></tr>{''.join(rows) or '<tr><td colspan=6>No one yet.</td></tr>'}</table></div>"
             f"<p><a href='/dashboard/consent.csv'>Download all consents (CSV)</a></p>")
     return dpage("Text consent", "Glenside Auto Sales · signed text-message consents", body)
+
+
+def settings_card(j: "Jimmy") -> str:
+    """Owner settings > Text consent: the "Only text people who signed" switch."""
+    req = required(j.db)
+    return (f"<div class=card id=consent><h3 style='margin-top:0'>Text consent</h3><p><b>Only text people who signed:</b> "
+            f"{'On' if req else 'Off'}. "
+            + ("Jimmy texts only people with a signed consent on <a href='/dashboard/consent'>Text consent</a>."
+               if req else "Jimmy texts anyone whose Text Opt-in is Yes on the Jimmy Lists sheet or who signed on "
+               "<a href='/dashboard/consent'>Text consent</a>.")
+            + f"</p><form method=post action='/dashboard/consent'><input type=hidden name=action value=required>"
+              f"<input type=hidden name=back value='/dashboard/owner'><input type=hidden name=on value='{0 if req else 1}'>"
+              f"<button class=sec>{'Turn off' if req else 'Turn on'}</button></form></div>")
 
 
 def _btn(action: str, who: str, channel: str, label: str, back: str = "") -> str:
@@ -682,7 +689,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, ip_ua: Any) -> None:
         form = {k: str(v) for k, v in (await req.form()).items()}
         act = form.get("action", "")
         back = form.get("back", "")
-        back = back if back.startswith("/dashboard/consent") and "//" not in back else "/dashboard/consent"
+        back = back if back.startswith(("/dashboard/consent", "/dashboard/owner")) and "//" not in back \
+            else "/dashboard/consent"
         if act == "send":
             ok, msg = send(j, snap, u.person, u.role, form.get("who", ""), form.get("channel", ""))
         elif act == "withdraw":

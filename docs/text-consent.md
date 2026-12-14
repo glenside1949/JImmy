@@ -11,7 +11,7 @@ Marc, Dec 14: "the text consent should be a text link from the platform to a hos
 
 The list page shows everyone's status (Not asked, Link texted/emailed, opened, Signed, Withdrawn, texted STOP), a count of who has signed, and a CSV download of every record. Each person has a record page with the signature, details and every link sent.
 
-**Only text people who signed** (owners, on the same page; default Off): when On, anyone without a signed consent counts as Text Opt-in = No.
+**Only text people who signed** (Settings > Owner settings > Text consent; default Off): when On, anyone without a signed consent counts as Text Opt-in = No.
 
 ## The request message (sent before consent exists)
 > Glenside Auto Sales: Hi Ben, we'd like to text you about the cars you work on with us. Please review and sign our text consent: https://jimmy.glensideauto.com/c/… Msg & data rates may apply. Reply HELP for help, STOP to opt out.

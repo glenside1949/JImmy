@@ -148,7 +148,8 @@ def test_withdraw_and_only_signed_switch(site):
     assert len(consent.history(j.db, "Sample Mechanic")) == 2  # nothing overwritten
     # Only text people who signed
     assert j.k.snapshot().person("Sample Body Shop").opted_in is True
-    c.post("/dashboard/consent", data={"action": "required", "on": "1"})
+    assert "Only text people who signed" in c.get("/dashboard/owner").text
+    c.post("/dashboard/consent", data={"action": "required", "on": "1", "back": "/dashboard/owner"})
     assert j.k.snapshot().person("Sample Body Shop").opted_in is False
     c.post("/dashboard/consent", data={"action": "required", "on": "0"})
     assert j.k.snapshot().person("Sample Body Shop").opted_in is True
