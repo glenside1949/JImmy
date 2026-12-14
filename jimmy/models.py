@@ -27,6 +27,7 @@ EST_SECOND = "Second quote requested"
 EST_PENDING = "Pending approval"
 EST_APPROVED = "Approved"
 EST_DECLINED = "Declined"
+EST_PHOTOS = "Waiting on before photos"  # estimate in, held until the vendor sends before photos (Marc, Dec 14)
 
 # Car status
 IN_STOCK = "IN STOCK"
@@ -99,7 +100,7 @@ class Step:
     after_photos: int = 0
     photos_link: str = ""
     # estimate approval (estimate approval flow doc)
-    estimate_status: str = ""  # Awaiting estimate, Second quote requested, Pending approval, Approved, Declined
+    estimate_status: str = ""  # Awaiting estimate, Waiting on before photos, Second quote requested, Pending approval, Approved, Declined
     approved_estimate: float | None = None
     approval_tier: str = ""  # Manager, Owner
     estimate_approved_by: str = ""

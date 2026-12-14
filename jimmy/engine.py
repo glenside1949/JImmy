@@ -850,6 +850,7 @@ class Jimmy:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + "\n".join(decided), p)
 
         car_photos: list[tuple[bytes, str]] = []
+        est_docs: list[tuple[bytes, str]] = []
         if media and p.kind == "team":  # a team member forwarding paperwork (jimmy/bills.py)
             got = self._bills_intake(snap, p, channel, from_addr, body, media)
             return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
@@ -862,16 +863,21 @@ class Jimmy:
                 needs_human.append(f"an image from {p.name}")
                 continue
             if kind == "estimate":
-                line = self._handle_estimate_doc(snap, p, items, blob, ctype, body)
-                (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
+                est_docs.append((blob, ctype))
                 continue
             done_lines += self._bills_intake(snap, p, channel, from_addr, body, [(blob, ctype)], vendor_reply=True)
-        if car_photos:
+        photos_ok = True
+        if car_photos:  # before photos first, so an estimate in the same text can go straight to approval
             line = self._handle_photos(snap, p, body, car_photos)
             if line.startswith("ok:"):
                 done_lines.append(line.removeprefix("ok:").strip())
-            else:  # ask the vendor which car; nothing else to do with this message
-                return self._reply_raw(channel, from_addr, p.name, T.photo_which_car(), p)
+            else:
+                photos_ok = False
+        for blob, ctype in est_docs:
+            line = self._handle_estimate_doc(snap, p, items, blob, ctype, body)
+            (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
+        if not photos_ok:  # ask the vendor which car; nothing else to do with this message
+            return self._reply_raw(channel, from_addr, p.name, T.photo_which_car(), p)
 
         caption_words = {"before", "after", "photo", "photos", "pic", "pics", "picture", "pictures", "for", "of",
                          "completed", "complete", "done", "finished", "estimate", "stock", "the", "and", "here"}
@@ -1108,7 +1114,7 @@ class Jimmy:
             phase = "after"
         elif s.status == DONE or s.done_reported:
             phase = "after"
-        elif s.before_photos == 0 or s.estimate_status in (A.EST_AWAITING, A.EST_PENDING, A.EST_SECOND):
+        elif s.before_photos == 0 or s.estimate_status in (A.EST_AWAITING, A.EST_PHOTOS, A.EST_PENDING, A.EST_SECOND):
             phase = "before"
         else:
             phase = "after"
@@ -1127,6 +1133,8 @@ class Jimmy:
             when = s.done_reported or self.today()
             self._mark_done(car, s, p.name, when)
             msg += f"; {s.type} closed out"
+        if phase == "before":  # estimates held for before photos go to the approver now
+            msg += "".join(f"; {x.split(': ', 1)[-1]}" for x in A.photos_in(self, snap, car, s))
         A.ready_to_pay(self, car, s)
         if phase == "after" and s.bill_status == BILL_RECEIVED:
             self.db.log("invoice_released_photos_in", car_id=car.id, step_id=s.id)
@@ -1151,7 +1159,7 @@ class Jimmy:
                  or (rd.vin_last6 and i["vin_last6"].upper() == rd.vin_last6.upper())
                  or re.search(rf"\b{re.escape(str(i['stock']))}\b", t)]
         if not match:
-            waiting = [i for i in items if i.get("estimate_status") in (A.EST_AWAITING, A.EST_SECOND, "")
+            waiting = [i for i in items if i.get("estimate_status") in (A.EST_AWAITING, A.EST_PHOTOS, A.EST_SECOND, "")
                        and i["status"] in (AT_VENDOR, SCHEDULED)]
             match = waiting if len(waiting) == 1 else []
         if len(match) != 1:

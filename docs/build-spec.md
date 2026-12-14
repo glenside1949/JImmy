@@ -123,7 +123,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
-| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail | Owners |
+| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
 
 **Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
 
@@ -158,8 +158,8 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 
 ### Rules Jimmy enforces
 
-- Estimate and before photos first; no work until approved. Detail, Parts and Transport skip the estimate. Changes need approval before work.
-- Manager approves up to $1,000; above that Ben, with Marc as backup. Joey orders parts without approval.
+- Estimate and before photos first; no work until approved. No approval without before photos: an estimate without them waits ("Waiting on before photos") and the vendor is asked again daily. Detail, Parts and Transport skip the estimate. Changes need approval before work.
+- Estimate approvals (Settings > Owner settings > Estimate approvals, adjustable per buyer): small estimates to a set person if one is set (e.g. Joey up to $1,000), then the car's buyer up to $1,000 or their own limit (the step's manager if the car has no buyer on the Team tab); above that Ben, with Marc as backup. Joey orders parts without approval.
 - **Ready to Pay** when approved estimate, before photos and completed photos are all in; Pay By is 15 days later (NET15). Jimmy does not chase invoices.
 - Every car's last stop is Manheim Auto Auction; done by 6 PM the night before its Target Run Date. Jimmy never sets or moves that date; he flags it and counts a Friday Slip.
 - Only a driver's tap at the right spot (phone GPS) moves a car.
@@ -179,7 +179,8 @@ Roles come from the Team tab of the Jimmy Lists sheet (plus `JIMMY_OWNER_EMAILS`
 | Role | Dashboard | Prices | Can edit | Ask Jimmy and reports |
 | --- | --- | --- | --- | --- |
 | Owner (Ben, Marc, Rob) | Everything, including Owner home, Auction sheet, History log, Owner settings | Yes | Everything, plus who signs in and the Go live switch | Yes by default |
-| Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, approvals up to $1,000 | Only if an owner turns on Prompt Permission |
+| Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, estimate approvals up to $1,000 on cars where they are the buyer, or on their steps when the car has no buyer | Only if an owner turns on Prompt Permission |
+| Buyer (e.g. Ben, Danny) | As their dashboard role allows | Yes | Approves estimates on the cars they bought (Kintone Buyer), up to their Team tab limit or $1,000; nothing is approvable until the vendor's before photos are in | As their role allows |
 | Staff (Parts, Detail, drivers, title clerk) | No; personal page only | No | Check off their own items, inspections if they hold an inspector role, notes and @asks | Only with Prompt Permission |
 | Vendor | No; personal page only, their own cars | Their own estimates only | Estimates, photos, done | Never |
 
