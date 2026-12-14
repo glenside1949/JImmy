@@ -4,9 +4,11 @@ estimate by text (estimate approval flow doc + Marc's rules, Dec 10).
   * The vendor sends an estimate with before photos when the car arrives.
   * Over $1,000 (total for the step): a second quote is requested from another
     vendor first; after 1 business day the quotes go to the approver.
-  * Approver: the car's buyer (Kintone Buyer, matched to the Team tab; Marc,
-    Dec 14) up to their limit ($1,000 default); the step's manager if the car
-    has no buyer on the Team tab. Over the limit: Ben (owner), Marc if Ben
+  * Approver (Owner settings > Estimate approvals, approvalrules.py): a set
+    person for small estimates if one is set (e.g. Joey up to $1,000), else
+    the car's buyer (Kintone Buyer, matched to the Team tab; Marc, Dec 14) up
+    to their limit ($1,000 default); the step's manager if the car has no
+    buyer on the Team tab. Rules can differ per buyer. Over the limit: Ben (owner), Marc if Ben
     doesn't answer. A buyer who is out is covered like anyone else (cover.py). Also the owner if the estimate is
     more than 10% over the vendor's standard price, the car's approved recon
     would pass $2,500, or the vendor is Flagged.
@@ -92,15 +94,27 @@ def buyer_of(j: "Jimmy", snap: Snapshot, car: Car) -> Person | None:
     return hits[0] if len(hits) == 1 else None
 
 
-def first_approver(j: "Jimmy", snap: Snapshot, car: Car, s: Step) -> tuple[Person | None, str]:
-    """Who approves below the owner tier: the buyer, else the step's manager."""
+def first_approver(j: "Jimmy", snap: Snapshot, car: Car, s: Step, step_total: float = 0.0
+                   ) -> tuple[Person | None, str, float]:
+    """Who approves below the owner tier, and up to what (Owner settings >
+    Estimate approvals, approvalrules.py): the small-estimate person when the
+    step total is within their amount, else the buyer, else the step's manager."""
+    from . import approvalrules as R
     b = buyer_of(j, snap, car)
+    rule = R.rule_for(j, b.name if b else None)
+    if rule.get("first") and rule.get("first_upto") is not None and step_total <= rule["first_upto"]:
+        f = snap.person(rule["first"])
+        if f is not None and f.kind == "team":
+            return f, "small-estimate approver", float(rule["first_upto"])
     if b is not None:
-        return b, "buyer"
+        lim = rule.get("buyer_upto")
+        if lim is None:
+            lim = b.approval_limit or j.cfg.default_manager_limit
+        return b, "buyer", float(lim)
     mgr = snap.person(s.owner) if s.owner else None
     if mgr is not None and mgr.kind == "team":
-        return mgr, "step manager"
-    return None, ""
+        return mgr, "step manager", float(mgr.approval_limit or j.cfg.default_manager_limit)
+    return None, "", j.cfg.default_manager_limit
 
 
 # ---------------------------------------------------------------------------
@@ -108,9 +122,8 @@ def tier_for(j: "Jimmy", snap: Snapshot, car: Car, s: Step, step_total: float, v
              ) -> tuple[str, Person | None, list[str]]:
     """One pure decision, logged with its inputs so it can be replayed."""
     reasons: list[str] = []
-    mgr, role = first_approver(j, snap, car, s)
+    mgr, role, limit = first_approver(j, snap, car, s, step_total)
     who = "buyer" if role == "buyer" else "manager"
-    limit = (mgr.approval_limit if mgr and mgr.approval_limit else j.cfg.default_manager_limit)
     v = snap.person(vendor)
     book = v.standard_price.get(s.type) if v else None
     others = sum(x.approved_estimate or 0 for x in car.steps if x.id != s.id)
@@ -264,7 +277,7 @@ def send_for_approval(j: "Jimmy", snap: Snapshot, car: Car, s: Step, est_ids: li
         who = snap.person(j.cfg.escalation_backup)
     role = ""
     if t == "Manager" and who is not None:
-        b, role = first_approver(j, snap, car, s)
+        b, role, _lim = first_approver(j, snap, car, s, step_total)
         role = role if b is not None and b.name == who.name else ""
     j.db.log("approval_tier", car_id=car.id, step_id=s.id, estimates=est_ids, tier=t,
              approver=who.name if who else None, approver_is=role or None, buyer=car.buyer or None,

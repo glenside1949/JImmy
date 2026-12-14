@@ -176,3 +176,93 @@ def test_buyer_out_goes_to_their_cover(make):
     assert any(b.startswith("[For Joey Parts]") and f"Y{e['id']}" in b for b in texts_to(j, SAM))
     j.handle_inbound("sms", SAM, f"Y{e['id']}")
     assert step(j, "s1").estimate_status == "Approved"
+
+
+# ---- adjustable rules (Owner settings > Estimate approvals) -------------------------------
+def _rules(j, form):
+    from jimmy import approvalrules as R
+    return R.save(j, j.k.snapshot(), "Marc Rubino", form)
+
+
+def test_small_estimates_to_set_person_then_buyer(make):
+    j = make()
+    j.run()
+    set_buyer(j, "Ben")
+    has_before_photos(j)
+    assert "saved" in _rules(j, {"first_default": "Joey Parts", "upto_default": "1,000", "buyer_default": ""})
+    j.handle_inbound("sms", BODY, "4821 bumper $640")
+    e = j.db.estimates(step_id="s1", status="pending")[0]
+    assert e["approver"] == "Joey Parts" and e["tier"] == "Manager"
+    assert any(f"Y{e['id']}" in b for b in texts_to(j, JOEY))
+    assert j.db.events("approval_tier")[-1]["data"]["approver_is"] == "small-estimate approver"
+    j.handle_inbound("sms", JOEY, "Y")
+    assert step(j, "s1").estimate_approved_by == "Joey Parts"
+
+
+def test_above_small_amount_goes_to_buyer_with_own_limit(make):
+    j = make()
+    j.run()
+    set_buyer(j, "Joey")
+    j.k.update_car("c1", {"buyer": "Marc"})
+    has_before_photos(j)
+    j.cfg.second_quote_over = 99999
+    _rules(j, {"first_default": "Joey Parts", "upto_default": "500", "buyer_default": "",
+               "name_0": "Marc Rubino", "first_0": "__same__", "upto_0": "", "buyer_0": "3000"})
+    j.handle_inbound("sms", BODY, "4821 bumper $850")  # book is $800: under 10% over, no owner rule
+    e = j.db.estimates(step_id="s1", status="pending")[0]
+    assert e["approver"] == "Marc Rubino" and e["tier"] == "Manager"  # over Joey's $500, buyer Marc approves
+
+
+def test_per_buyer_rule_replaces_all_cars_rule(make):
+    j = make()
+    j.run()
+    set_buyer(j, "Joey Parts")
+    has_before_photos(j)
+    # all cars: Dee up to $1,000; Joey's cars: nobody, Joey approves everything himself
+    _rules(j, {"first_default": "Dee Detail", "upto_default": "1000", "buyer_default": "",
+               "name_0": "Joey Parts", "first_0": "", "upto_0": "", "buyer_0": ""})
+    j.handle_inbound("sms", BODY, "4821 bumper $640")
+    assert j.db.estimates(step_id="s1", status="pending")[0]["approver"] == "Joey Parts"
+
+
+def test_small_estimate_rule_applies_to_cars_without_buyer(make):
+    j = make()
+    j.run()
+    has_before_photos(j)
+    _rules(j, {"first_default": "Joey Parts", "upto_default": "1000", "buyer_default": ""})
+    j.handle_inbound("sms", BODY, "4821 bumper $640")
+    assert j.db.estimates(step_id="s1", status="pending")[0]["approver"] == "Joey Parts"
+
+
+def test_rules_validation_and_log(make):
+    j = make()
+    j.run()
+    assert "amount" in _rules(j, {"first_default": "Joey Parts", "upto_default": ""})
+    assert "Team list" in _rules(j, {"first_default": "Nobody Here", "upto_default": "5"})
+    _rules(j, {"first_default": "Joey Parts", "upto_default": "1000"})
+    assert j.db.events("approval_rules_changed")[-1]["data"]["new"]["default"]["first"] == "Joey Parts"
+
+
+def test_owner_settings_card_saves_rules(make):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from jimmy import dashboard
+    from tests.test_dashboard import sign_in
+    j = make()
+    j.cfg.public_base_url = "https://jimmy.example.com"
+    j.cfg.owner_emails = ["boss@example.com"]
+    set_buyer(j, "Ben")
+    app = FastAPI()
+    dashboard.register(app, j)
+    c = TestClient(app, base_url="https://testserver")
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/owner").text
+    assert "id=approvals" in page and "Estimate approvals" in page and "Ben Catanese" in page
+    r = c.post("/dashboard/owner", data={"action": "approval_rules", "first_default": "Joey Parts",
+                                         "upto_default": "1000", "buyer_default": "", "name_0": "Ben Catanese",
+                                         "first_0": "__same__", "upto_0": "", "buyer_0": "5000"},
+               follow_redirects=False)
+    assert r.status_code == 303 and "#approvals" in r.headers["location"]
+    page = c.get("/dashboard/owner").text
+    assert "Joey Parts approves up to $1,000; above that Ben Catanese up to $5,000" in page

@@ -686,7 +686,7 @@ def asks_page(j: "Jimmy", snap: Snapshot) -> str:
 
 
 def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:
-    from . import askpage, auctionsheet, board, carmap, consent, todo
+    from . import approvalrules, askpage, auctionsheet, board, carmap, consent, todo
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     who = "".join(f"<tr><td>{escape(r['name'])}</td><td>{escape(r['role'])}</td><td>{escape(r['email'] or '-')}</td>"
                   f"<td><small>{escape(r['how'])}</small></td></tr>" for r in allowed_list(j, snap))
@@ -720,9 +720,10 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
               "<button class=sec>Switch to read-only</button></form></div>")
     ro = ("<div class=card><b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · "
+          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a></div>"
           + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + _fields_card(j, snap)
+          + approvalrules.settings_card(j, snap)
           + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j))
     body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
             f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role or email on <a href='/dashboard/people'>People</a> (or the Team tab) "
@@ -1257,6 +1258,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             switch(j.cfg, j.db, on, u.name)
             return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
                       else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
+        if form.get("action") == "approval_rules":
+            from . import approvalrules
+            return go("/dashboard/owner#approvals", approvalrules.save(j, snap, u.name, form))
         if form.get("action") == "apply_fields":
             import json as _json
             from .readonly import PICKS, load

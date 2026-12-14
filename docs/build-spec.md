@@ -123,7 +123,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
-| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail | Owners |
+| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
 
 **Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
 
@@ -159,7 +159,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 ### Rules Jimmy enforces
 
 - Estimate and before photos first; no work until approved. No approval without before photos: an estimate without them waits ("Waiting on before photos") and the vendor is asked again daily. Detail, Parts and Transport skip the estimate. Changes need approval before work.
-- The car's buyer approves up to $1,000 (the step's manager if the car has no buyer on the Team tab); above that Ben, with Marc as backup. Joey orders parts without approval.
+- Estimate approvals (Settings > Owner settings > Estimate approvals, adjustable per buyer): small estimates to a set person if one is set (e.g. Joey up to $1,000), then the car's buyer up to $1,000 or their own limit (the step's manager if the car has no buyer on the Team tab); above that Ben, with Marc as backup. Joey orders parts without approval.
 - **Ready to Pay** when approved estimate, before photos and completed photos are all in; Pay By is 15 days later (NET15). Jimmy does not chase invoices.
 - Every car's last stop is Manheim Auto Auction; done by 6 PM the night before its Target Run Date. Jimmy never sets or moves that date; he flags it and counts a Friday Slip.
 - Only a driver's tap at the right spot (phone GPS) moves a car.
