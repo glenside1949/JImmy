@@ -22,6 +22,7 @@ from typing import Any, Protocol
 import httpx
 
 from .config import Config
+from . import purchase
 from .models import Car, Person, Snapshot, Step
 
 GROK_FIELDS = {"purchase_price", "floored_date", "date_we_paid"}
@@ -336,6 +337,9 @@ class RealKintone:
         self.form_codes: list[str] = []  # every field on the Inventory app's form (from labels())
         self.form_error = ""  # why the form's field list couldn't be read, shown on Owner settings
         self.probe_error = ""  # why the one-record field probe failed (probe_fields)
+        self.form_types: dict[str, str] = {}  # field code -> Kintone field type, from the form
+        self.purchase_codes: dict[str, str] = {}  # purchase item -> field code used on the last read (purchase.py)
+        self.file_codes: list[str] = []  # FILE fields on the Inventory app (pickable for purchase files)
 
     def probe_fields(self) -> list[str]:
         """Read ONE Inventory record (any status) just to learn its field codes, for when the
@@ -364,6 +368,7 @@ class RealKintone:
     def refresh_fields(self) -> None:
         """Forget found codes and the form, so the next read picks up new fields and new picks."""
         self._found, self._labels, self.codes, self.sample = {}, None, [], {}
+        self.purchase_codes = {}
 
     def labels(self) -> dict[str, str]:
         """Field code -> its name in Kintone, when the token may read the form (best effort)."""
@@ -375,6 +380,7 @@ class RealKintone:
                 if r.status_code < 400:
                     props = r.json().get("properties", {})
                     self._labels = {c: str(f.get("label", "")) for c, f in props.items()}
+                    self.form_types = {c: str(f.get("type", "")) for c, f in props.items()}
                     self.form_codes = sorted(c for c, f in props.items() if f.get("type") not in self.SKIP_TYPES)
             except Exception as e:  # noqa: BLE001
                 self.form_error = f"{e.__class__.__name__}: {e}"[:200]
@@ -493,7 +499,34 @@ class RealKintone:
             self._found[name] = codes[0] if codes else ""
         return self._found[name] or wanted
 
+    def _purchase_codes(self, rec: dict) -> dict[str, str]:
+        """Where each Purchase Type item is (purchase.find_codes): found once per read by its
+        name in Kintone; an owner's pick on Owner settings wins."""
+        if not self.purchase_codes:
+            try:
+                names = self.labels()
+            except Exception:  # noqa: BLE001
+                names = {}
+            types = dict(self.form_types)
+            for k, f in rec.items():
+                if isinstance(f, dict) and not k.startswith("$"):
+                    types.setdefault(k, str(f.get("type", "")))
+            self.file_codes = sorted(c for c, t in types.items() if t == "FILE")
+            self.purchase_codes = purchase.find_codes(types, names, getattr(self.cfg, "purchase_picks", {}))
+        return self.purchase_codes
+
+    def download(self, file_key: str) -> tuple[bytes, str] | None:
+        """One file from a Kintone record (CR report, Carfax, photo), read with Jimmy's API token."""
+        try:
+            r = self.http.get("/k/v1/file.json", params={"fileKey": file_key})
+        except httpx.HTTPError:
+            return None
+        if r.status_code >= 400:
+            return None
+        return r.content, r.headers.get("content-type", "application/octet-stream").split(";")[0]
+
     def snapshot(self) -> Snapshot:
+        self.purchase_codes = {}
         cf, sf = self.fm["car"], self.fm["step"]
         cars_raw = self._get_all(self.cfg.kintone_car_app, self.OPEN_CAR_QUERY)
         cars: dict[str, Car] = {}
@@ -538,6 +571,7 @@ class RealKintone:
                 walkaround_video=str(self._v(r, cf.get("walkaround_video", "walkaround_video"))),
             )
             car.details = self._details(r)
+            car.purchase = purchase.extract(r, self._purchase_codes(r))
             cars[cid] = car
             if not self.cfg.kintone_steps_app:
                 rows = r.get(cf["steps_subtable"], {}).get("value", [])

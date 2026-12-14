@@ -131,6 +131,9 @@ class Car:
     # Every field on the car's Kintone Inventory record, code -> text (Marc, Dec 13:
     # "all vehicle details ... hidden but could be opened"). Subtables and files left out.
     details: dict = field(default_factory=dict)
+    # The Inventory app's Purchase Type section (Marc, Dec 14), item -> text, or a list of
+    # files ({name, size, type, key}) for the CR report, Carfax and check-in photos. Read only.
+    purchase: dict = field(default_factory=dict)
     body: str = ""  # body style: Truck, SUV, Sedan, Van...
     source: str = ""  # where it was bought (auction or seller), e.g. JL Freed
     buyer: str = ""
