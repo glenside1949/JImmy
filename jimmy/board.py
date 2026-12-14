@@ -8,7 +8,7 @@ from html import escape
 from typing import TYPE_CHECKING
 
 from . import boardcols, carpage, priority, shell, todo
-from .models import IN_STOCK, Snapshot
+from .models import IN_STOCK, PENDING, Snapshot
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
@@ -28,6 +28,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
+    n_pending = sum(1 for c in snap.cars if c.status == PENDING)  # sold, not paid yet: shown, not in recon
     off = sorted([c for c in cars if c.off_track == "Yes"], key=lambda c: (-c.days_behind, c.stock))
     no_date = [c for c in cars if not c.target_sale]
     by_run = Counter(c.target_sale for c in cars if c.target_sale)
@@ -60,7 +61,8 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
             f"<a style='color:#fff' href='{escape(link(j))}/map'>inventory map</a> · "
             f"<a style='color:#fff' href='{escape(link(j))}/auction'>auction list</a> · "
             f"<a style='color:#fff' href='{escape(base)}/people'>people and roles</a></div></header><main>{search.box(base + '/search')}"
-            f"<div class=k><div><b>{len(cars)}</b>cars in recon</div><div><b>{on}</b>on track</div>"
+            f"<div class=k><div><b>{len(cars)}</b>cars in recon</div>"
+            + (f"<div><b>{n_pending}</b>pending sale</div>" if n_pending else "") + f"<div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
             f"<div class=warn><a href='#waiting'><b>{n_in}</b></a>waiting for check-in</div>"
             f"<div class=warn><a href='#waiting'><b>{n_fin}</b></a>waiting for final check</div>"
