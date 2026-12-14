@@ -69,6 +69,9 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
         # text from someone with Prompt Permission
         if askjimmy.is_ask(str(form.get("Body", ""))) or askjimmy.read_only_asker(jimmy, str(form.get("From", ""))):
             return await call_next(req)
+        from . import help as _h
+        if _h.question_in(str(form.get("Body", ""))) is not None:  # "Help how do I ..." (help.py): reads nothing, changes nothing
+            return await call_next(req)
         if str(form.get("NumMedia", "0")).strip() not in ("", "0"):  # a forwarded invoice photo: kept in Jimmy's DB
             return await call_next(req)
         jimmy.db.log("inbound_ignored", channel="sms", from_addr=str(form.get("From", ""))[:40],
@@ -84,6 +87,9 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
         if askjimmy.is_ask(str(data.get("StrippedTextReply") or data.get("TextBody") or "")) or \
                 re.match(r"\s*(re:\s*)*ask\b", str(data.get("Subject") or ""), re.I) or \
                 askjimmy.read_only_asker(jimmy, str((data.get("FromFull") or {}).get("Email") or data.get("From") or "")):
+            return await call_next(req)
+        from . import help as _h
+        if _h.question_in(str(data.get("StrippedTextReply") or data.get("TextBody") or "")) is not None:
             return await call_next(req)
         if any(str(a.get("ContentType", "")).startswith("image/") or a.get("ContentType") == "application/pdf"
                for a in data.get("Attachments") or [] if isinstance(a, dict)):
@@ -347,6 +353,9 @@ def car_bill_file(c: str, vin: str, doc_id: int) -> Response:
 
 from . import bills as _bills  # noqa: E402
 _bills.register_staff(app, jimmy)
+from . import help as _help  # noqa: E402
+
+_help.register_staff(app, jimmy)
 
 
 # ---- personal to-do pages, recon board and map: https://<jimmy>/t/<code> ----------------

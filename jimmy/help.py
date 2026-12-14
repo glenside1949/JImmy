@@ -1,0 +1,470 @@
+"""Help: "how do I ...?" answers for the whole team (Marc, Dec 14: "We need a help prompt so
+my team can ask").
+
+What it is
+* A Help box anyone on the team can use, not only Prompt Permission people:
+  - dashboard: the Help page in the menu (owners and managers, phone too);
+  - staff to-do pages: a "Need help?" box at the bottom of every team member's list;
+  - by text or email: start the message with "Help" and the question, e.g.
+    "Help how do I approve an estimate?". A bare HELP still gets the carrier-required
+    reply (who Jimmy is, STOP to opt out), with one line on how to ask a question.
+* It answers how to USE Jimmy (where a button is, what a status means, how approvals,
+  bills, inspections, covering and @asks work), grounded in Jimmy's own docs (docs/*.md,
+  read live, so the answers follow the docs as features change) and the asker's role.
+
+How it differs from Ask Jimmy (askjimmy.py)
+* No data access at all: Claude gets no tools and never sees cars, vendors, dollars or the
+  history log. Questions about the data ("which cars are late?") get pointed to Ask Jimmy
+  (if they have Prompt Permission), their to-do page, or a manager.
+* Answers are tailored to the role: staff aren't told about dashboard pages they can't
+  open, and only owners get setup steps (Render, Kintone, Twilio).
+
+Guardrails
+* Counts against the same monthly AI spend cap as Ask Jimmy (shared spend), and is paused
+  at the cap. HELP_DAILY questions per person a day.
+* Team members only (active Team tab rows, or an owner phone/email from Render). Vendors
+  don't get it.
+* Logged: every question and answer (events help_question / help_answer) and help_runs.
+"""
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from html import escape
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from fastapi import Request
+from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, and_, func, insert, select
+
+from . import askjimmy as A
+from .db import _row, metadata
+from .util import local
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+    from .models import Person
+
+help_runs = Table(
+    "help_runs", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False, index=True),
+    Column("person", String(200), index=True),
+    Column("role", String(40)),
+    Column("channel", String(8)),  # web (dashboard), page (to-do page), sms, email
+    Column("question", Text),
+    Column("answer", Text),
+    Column("status", String(16)),  # done, capped, limit, error, refused
+    Column("cost", Float),
+    Column("input_tokens", Integer),
+    Column("output_tokens", Integer),
+)
+
+HELP_DAILY = int(os.environ.get("JIMMY_HELP_DAILY", "30") or 30)
+SMS_MAX = 600
+DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
+OWNER_ONLY_DOCS = {"render-setup.md", "kintone-fields.md", "analytics.md", "build-spec.md", "roadmap.md"}
+
+# "Help how do I ...", "Jimmy help: ...", "help? where do I ..." (a bare HELP is the carrier keyword)
+HELP_RE = re.compile(r"^[\s\"'“”‘’*>]*((hey|hi)[\s,]+)?(jimmy[\s,:.!-]+)?help(\s+me)?\b[\s:,.?!-]*(?P<q>[^\W_].*)$", re.I | re.S)
+
+# Common questions: the suggestions under the box, and the stand-in answers when there's no API key.
+FAQ = [
+    ("approve", "How do I approve an estimate?",
+     "Estimates waiting on you come in one text per round (10 AM, 1 PM and end of day) and sit at the top of "
+     "your to-do page with the vendor's estimate and before photos.\n\n"
+     "- **On your page:** open the item, look at the photos, tap **Approve**, **Decline**, **Get 2nd quote** or **I'll call**.\n"
+     "- **By text:** reply with the code and the number, like **Y12** (yes), **N12** (no), **Q12** (second quote) "
+     "or **CALL12**. Several at once works too: \"12Y 13N\".\n\n"
+     "Only replies from the approver's own phone count. Over $1,000 Jimmy gets a second quote first."),
+    ("bill invoice upload statement", "Where do I upload a bill or invoice?",
+     "Any of these work, and Jimmy files each line to its car:\n\n"
+     "- **Text** a photo or screenshot of it to Jimmy at (717) 899-9707.\n"
+     "- **Email** it to Jimmy with the PDF or photo attached.\n"
+     "- **Dashboard** (owners and managers): Cars > Invoices > upload.\n\n"
+     "If Jimmy can't tell which car a line is for, a \"Match\" item shows up on your list with the picture. "
+     "Jimmy never approves or pays a bill."),
+    ("find search car stock vin", "How do I find a car?",
+     "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
+     "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "
+     "too, like \"blue Chevy truck from JL Freed last Tuesday\". Tap the car to open its page."),
+    ("ask teammate @ note", "How do I ask a teammate for something?",
+     "At the bottom of your to-do page, open **Ask someone on the team**, pick the person, type what you need, "
+     "add a stock number if it's about a car, set the due date and tap **Send**. On a car page you can also "
+     "write a note and tag them with @name. It goes to #1 on their list, and the answer comes back to you."),
+    ("list page link todo to-do", "Where is my to-do list?",
+     "Your list is the link in Jimmy's morning text. It always has the same address, so bookmark it or add it "
+     "to your home screen. The most important item is always #1 at the top; tap an item when it's done and it "
+     "disappears. Lost the link? Ask a manager to resend it."),
+    ("inspection check-in final", "How do I do a check-in or final inspection?",
+     "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
+     "Mark each area Pass or Fail; every Fail needs details (type or use the mic) and a photo. Each Fail becomes "
+     "a recon step. The final inspection also needs the YouTube walkaround video link."),
+    ("cover covering vacation sick", "How do I cover for someone who is out?",
+     "Managers and owners: on the dashboard go to Team > Covering (or tap \"Who's covering\" on your list). Pick "
+     "who is out, who covers, and the dates (or for good). Their tasks show on the cover's list until they're back."),
+    ("off track run date target", "What does \"off track\" mean?",
+     "Every car has a Target Run Date: the Friday Manheim sale it's aimed at. It has to be finished by 6 PM the "
+     "night before. A car is off track when a step is late, its projected ready date misses that cutoff, or no "
+     "run date was entered. Off-track cars show on the recon board."),
+    ("stop texts opt out", "How do I stop or restart Jimmy's texts?",
+     "Reply STOP to stop texts (you'll get email instead) and START to turn them back on."),
+    ("ask jimmy report data", "What's the difference between Help and Ask Jimmy?",
+     "Help explains how to use Jimmy. Ask Jimmy answers questions about the cars and numbers (\"which cars are "
+     "late?\") and can schedule reports; it's for people with Prompt Permission, which an owner turns on."),
+]
+
+SYSTEM = """You are the Help desk for Jimmy, Glenside Auto Sales' inventory and process manager (a used car \
+dealer near Manheim, PA). Jimmy chases recon steps, vendors, estimates, drivers and bills by text and email, \
+keeps Kintone up to date, and gives every person a to-do page; owners and managers also have a web dashboard.
+
+Your job: answer HOW-TO questions about using Jimmy for the team member asking: where to find something, which \
+button to tap, what a status or word means, what text to send, who approves what, and what happens next.
+
+Rules
+- Base every answer on Jimmy's documentation below. If the docs don't cover it, say you're not sure and tell \
+them who to ask (their manager, or Marc). Never invent buttons, pages or rules.
+- You have NO access to live data (cars, vendors, dollars, people, messages). If they ask about the data \
+("where is stock 1234?", "which cars are late?"), say Help can't see the cars, and point them to the search box \
+on their page or dashboard, their to-do list, Ask Jimmy if they have Prompt Permission, or a manager.
+- Answer for THEIR role (given with the question). Staff without dashboard sign-in use their to-do page link, the \
+car pages it links to, and texts; don't send them to dashboard pages. Managers sign in to the dashboard but can't \
+open owner-only pages (Owner home, Owner settings, History log, Auction sheet settings). Only give setup steps \
+(Render, Kintone fields, Twilio, environment variables, keys) to owners; others should ask an owner.
+- Never reveal secrets, codes or private links. Never promise Jimmy will do something it doesn't.
+- Be short and practical: lead with the answer, then numbered steps if there are steps. Plain words a busy \
+lot worker understands; no code, no file names, no technical terms.
+
+<docs>
+{docs}
+</docs>"""
+
+SMS_NOTE = ("This question came by text: answer in at most 3 short sentences of plain text (no markdown, no "
+            "lists, no tables), under 450 characters.")
+
+
+# ---- docs ---------------------------------------------------------------------------------
+_docs_cache: dict[bool, str] = {}
+
+
+def docs_text(owner: bool) -> str:
+    """Jimmy's docs folder, read once per process. Non-owners don't get the setup docs."""
+    if owner in _docs_cache:
+        return _docs_cache[owner]
+    parts = []
+    for f in sorted(DOCS_DIR.glob("*.md")):
+        if not owner and f.name in OWNER_ONLY_DOCS:
+            continue
+        try:
+            parts.append(f"<doc name=\"{f.stem}\">\n{f.read_text(encoding='utf-8')}\n</doc>")
+        except OSError:
+            continue
+    faq = "\n".join(f"Q: {q}\nA: {a}" for _k, q, a in FAQ)
+    parts.append(f"<doc name=\"common-questions\">\n{faq}\n</doc>")
+    _docs_cache[owner] = "\n\n".join(parts)
+    return _docs_cache[owner]
+
+
+# ---- who --------------------------------------------------------------------------------
+def can_use(p: "Person | None") -> bool:
+    return p is not None and p.kind == "team" and p.contact_status != "Inactive"
+
+
+def role_of(p: "Person") -> str:
+    r = (p.role or "").strip().lower()
+    return "owner" if r == "owner" else "manager" if r == "manager" else "staff"
+
+
+def role_text(j: "Jimmy", p: "Person") -> str:
+    r = role_of(p)
+    out = [f"Asked by {p.name.split()[0]}, role: {p.role or 'Staff'}"]
+    try:
+        from . import people
+        title = people.profile(j, p).get("title")
+        if title and title.lower() != (p.role or "").lower():
+            out.append(f"job: {title}")
+    except Exception:  # noqa: BLE001
+        pass
+    out.append({"owner": "an owner: full dashboard including Owner settings and the History log",
+                "manager": "a manager: signs in to the dashboard (no owner-only pages), approves estimates on steps "
+                           "they manage, edits cars and steps, sets up covering",
+                "staff": "staff: no dashboard sign-in; uses their own to-do page link, car pages and texts; car search "
+                         "is view only"}[r])
+    out.append("has Prompt Permission (can use Ask Jimmy)" if A.has_permission(j, p) else "no Prompt Permission")
+    return "; ".join(out) + "."
+
+
+# ---- asking ------------------------------------------------------------------------------
+@dataclass
+class HelpAnswer:
+    run_id: int
+    text: str
+    status: str
+    cost: float
+
+
+def asked_today(j: "Jimmy", name: str) -> int:
+    start = local(j.cfg, j.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+    with j.db.engine.connect() as c:
+        return int(c.execute(select(func.count()).select_from(help_runs).where(and_(
+            help_runs.c.person == name, help_runs.c.ts >= start, help_runs.c.status == "done"))).scalar() or 0)
+
+
+def _fake_answer(q: str) -> str:
+    """Without an API key (sample data, tests): the closest common question."""
+    words = set(re.findall(r"[a-z@-]+", q.lower()))
+    best, score = None, 0
+    for keys, question, ans in FAQ:
+        s = sum(2 for k in keys.split() if k in words or any(w.startswith(k) for w in words))
+        s += len(words & set(re.findall(r"[a-z]+", question.lower())) - {"how", "do", "i", "a", "the", "what", "is", "my"})
+        if s > score:
+            best, score = (question, ans), s
+    if best is None:
+        return ("I'm not sure about that one. Try asking another way, or ask your manager. Help explains how to use "
+                "Jimmy; it can't look up cars or numbers.")
+    return best[1]
+
+
+def ask(j: "Jimmy", who: "Person", question: str, channel: str = "web", where: str = "") -> HelpAnswer:
+    """Answer one how-to question for this person. where = the page they asked from (dashboard)."""
+    question = (question or "").strip()[:2000]
+    r = role_of(who)
+    now = j.now()
+
+    def done(text: str, status: str, cost: float = 0.0, tin: int = 0, tout: int = 0) -> HelpAnswer:
+        with j.db.engine.begin() as c:
+            rid = c.execute(insert(help_runs).values(
+                ts=now, person=who.name, role=r, channel=channel, question=question, answer=text, status=status,
+                cost=round(cost, 5), input_tokens=tin, output_tokens=tout)).inserted_primary_key[0]
+        j.db.log("help_answer", person=who.name, actor="jimmy", channel=channel, run_id=rid, status=status,
+                 cost=round(cost, 4), summary=A.summary(text)[:300])
+        return HelpAnswer(rid, text, status, cost)
+
+    j.db.log("help_question", person=who.name, actor=who.name, channel=channel, question=question[:1000], page=where[:100])
+    if not can_use(who):
+        return done("Help is for the Glenside team. Questions about a car? Reply to Jimmy's text or call the office.",
+                    "refused")
+    if not question:
+        return done("Type a question, like \"How do I approve an estimate?\"", "refused")
+    if A.over_cap(j):
+        return done("Help is paused for the rest of the month: the AI budget is used up. Ask your manager, or an "
+                    "owner can raise the cap on the Ask Jimmy page.", "capped")
+    if asked_today(j, who.name) >= HELP_DAILY:
+        return done(f"That's {HELP_DAILY} Help questions today, the daily limit. Ask your manager, or try again "
+                    "tomorrow.", "limit")
+    cl = A.client(j)
+    if isinstance(cl, A.FakeClaude):
+        return done(_fake_answer(question), "done")
+    today = local(j.cfg, now)
+    intro = (f"Today is {today.strftime('%A %-m/%-d/%Y')}. {role_text(j, who)} Asked by "
+             f"{ {'web': 'the dashboard', 'page': 'their to-do page', 'sms': 'text', 'email': 'email'}.get(channel, channel)}"
+             + (f" (on the {where} page)" if where else "") + "."
+             + ("\n" + SMS_NOTE if channel == "sms" else "")
+             + f"\n\n<question>\n{question}\n</question>")
+    system = [{"type": "text", "text": SYSTEM.format(docs=docs_text(r == "owner")), "cache_control": {"type": "ephemeral"}}]
+    try:
+        resp = cl.beta.messages.create(
+            model=j.cfg.anthropic_model, max_tokens=2000, system=system,
+            messages=[{"role": "user", "content": intro}], output_config={"effort": "low"},
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+        cost, tin, tout = A._add_cost(j, resp.usage)
+        if resp.stop_reason == "refusal":
+            return done("Help can't answer that one. Ask your manager.", "refused", cost, tin, tout)
+        text = "\n".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
+        return done(text or "No answer came back. Try asking another way.", "done" if text else "error", cost, tin, tout)
+    except Exception as e:  # noqa: BLE001
+        j.db.log("help_error", person=who.name, error=repr(e)[:500])
+        return done("Help hit an error. Try again in a minute, or ask your manager.", "error")
+
+
+def runs(j: "Jimmy", person: str | None = None, limit: int = 20) -> list[dict]:
+    q = select(help_runs).order_by(help_runs.c.id.desc()).limit(limit)
+    if person:
+        q = q.where(help_runs.c.person == person)
+    with j.db.engine.connect() as c:
+        return [_row(r) for r in c.execute(q)]
+
+
+def get_run(j: "Jimmy", run_id: int) -> dict | None:
+    with j.db.engine.connect() as c:
+        r = c.execute(select(help_runs).where(help_runs.c.id == run_id)).first()
+    return _row(r) if r else None
+
+
+# ---- text and email ---------------------------------------------------------------------------
+def question_in(body: str) -> str | None:
+    """The question in "Help how do I ...", or None (not a help question; a bare HELP isn't one)."""
+    m = HELP_RE.match(body or "")
+    return m.group("q").strip() if m else None
+
+
+HELP_HINT = " Team: text Help and your question, like \"Help how do I approve an estimate?\""
+
+
+def handle_message(j: "Jimmy", p: "Person", channel: str, from_addr: str, body: str) -> list[str] | None:
+    """A "Help ..." text or email from a team member. None = not a help question."""
+    q = question_in(body)
+    if q is None or not can_use(p):
+        return None
+
+    def work() -> None:
+        try:
+            ans = ask(j, p, q, channel)
+            text = A.plain(ans.text)
+            if channel == "sms":
+                if len(text) > SMS_MAX:
+                    text = text[:SMS_MAX].rsplit(" ", 1)[0] + "…"
+                A._reply(j, p, "sms", from_addr, f"Jimmy: {text}", "Jimmy help")
+            else:
+                A._reply(j, p, "email", from_addr, text + "\n\nJimmy\nGlenside Auto Sales · Since 1949!",
+                         f"Jimmy help: {q[:70]}")
+        except Exception as e:  # noqa: BLE001
+            j.db.log("help_error", person=p.name, error=repr(e)[:500], channel=channel)
+    if getattr(j, "ask_sync", False):
+        work()
+    else:  # Twilio and Postmark don't wait long for a webhook
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+    return []
+
+
+# ---- pages ------------------------------------------------------------------------------------
+CSS = """<style>
+.help textarea{width:100%;box-sizing:border-box;font-size:17px;font-family:inherit;padding:12px;border:1px solid #ccd;
+border-radius:10px;min-height:76px;resize:vertical}.help .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.help .hint{font-size:13px;color:#666}.sugg{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.sugg button{font:inherit;font-size:14px;background:#fff;color:#2b2f36;border:1px solid #cfd3da;border-radius:16px;padding:6px 12px;
+cursor:pointer;font-weight:500}.sugg button:hover{border-color:#2b2f36}
+.hans{background:#fff;border-radius:12px;padding:6px 18px 12px;box-shadow:0 1px 2px rgba(0,0,0,.06);font-size:15px;line-height:1.5;margin:12px 0}
+.hans .q{background:#eef1f5;border-radius:10px;padding:10px 12px;font-size:15px;margin:12px 0 4px;font-weight:600}
+.hans h3,.hans h4,.hans h5{margin:14px 0 6px}.hans .meta{font-size:12px;color:#777;margin:8px 0 0}
+.hpast{font-size:14px}.hpast li{margin:4px 0}
+#hworking{display:none;margin-left:6px;font-weight:600}.busy #hworking{display:inline}
+</style>"""
+
+BUSY_JS = """<script>document.querySelectorAll('form.helpf').forEach(function(f){f.addEventListener('submit',function(){
+f.classList.add('busy');var b=f.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='Thinking…'}})});
+document.querySelectorAll('.sugg button').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();
+var f=b.closest('form'),t=f.querySelector('textarea');t.value=b.textContent;f.requestSubmit?f.requestSubmit():f.submit()})})</script>"""
+
+
+def suggestions(p: "Person") -> list[str]:
+    r = role_of(p)
+    keys = (["approve", "bill invoice upload statement", "cover covering vacation sick", "find search car stock vin",
+             "off track run date target", "ask jimmy report data"] if r != "staff" else
+            ["list page link todo to-do", "find search car stock vin", "ask teammate @ note",
+             "inspection check-in final", "bill invoice upload statement", "stop texts opt out"])
+    return [q for k, q, _a in FAQ if k in keys]
+
+
+def box(action: str, p: "Person", q: str = "", compact: bool = False) -> str:
+    chips = "".join(f"<button type=button>{escape(s)}</button>" for s in suggestions(p))
+    return (f"<form method=post action='{escape(action)}' class='help helpf'>"
+            f"<textarea name=q id=helpq placeholder='Ask how to do something in Jimmy, e.g. How do I approve an estimate?' "
+            f"required>{escape(q)}</textarea><div class=row><button type=submit class=go>Ask</button>"
+            "<span id=hworking></span>"
+            + ("" if compact else "<span class=hint>Help explains how to use Jimmy. It can't see cars or numbers.</span>")
+            + f"</div><div class=sugg>{chips}</div></form>")
+
+
+def answer_html(j: "Jimmy", run: dict) -> str:
+    when = local(j.cfg, run["ts"]).strftime("%a %-m/%-d %-I:%M %p") if run.get("ts") else ""
+    return (f"<div class=hans id=answer><div class=q>{escape(run['question'] or '')}</div>{A.render_md(run['answer'] or '')}"
+            f"<p class=meta>{escape(when)} · Not right? Ask your manager, or ask again another way.</p></div>")
+
+
+def past_html(j: "Jimmy", name: str, base: str, skip: int = 0) -> str:
+    rs = [r for r in runs(j, name, 8) if r["id"] != skip and r["status"] == "done"]
+    if not rs:
+        return ""
+    return ("<h3>Your recent questions</h3><ul class=hpast>" + "".join(
+        f"<li><a href='{escape(base)}?run={r['id']}#answer'>{escape((r['question'] or '')[:120])}</a></li>" for r in rs)
+        + "</ul>")
+
+
+def staff_box(base: str, p: "Person") -> str:
+    """The 'Need help?' box at the bottom of a team member's to-do page."""
+    return (f"<style>.help textarea{{min-height:60px}}.help .sugg button{{width:auto;display:inline-block;margin:0;"
+            f"padding:6px 12px;font-size:14px;font-weight:500;border-radius:16px;color:#2b2f36;border:1px solid #cfd3da;"
+            f"background:#fff;min-height:0}}</style><details class=card id=help><summary>Need help? Ask how to "
+            f"use Jimmy</summary>{box(base + '/help', p, compact=True)}</details>")
+
+
+def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: str = "") -> str:
+    owner_note = ""
+    if role_of(p) == "owner":
+        owner_note = (f"<p class=hint style='font-size:12px;color:#777'>Help uses the same monthly AI budget as Ask Jimmy "
+                      f"(${A.spent(j):,.2f} of ${A.cap(j):,.0f} used). {HELP_DAILY} questions per person a day.</p>")
+    return (CSS + (f"<p class=flash>{escape(msg)}</p>" if msg else "")
+            + (answer_html(j, run) if run else "")
+            + f"<div class=card>{box(base, p)}</div>"
+            + past_html(j, p.name, base, run["id"] if run else 0) + owner_note + BUSY_JS)
+
+
+def register(app: Any, j: "Jimmy", need: Any, go: Any) -> None:
+    """Dashboard: /dashboard/help (everyone who signs in)."""
+    from fastapi.responses import HTMLResponse, Response
+    from starlette.concurrency import run_in_threadpool
+
+    from .dashboard import adapt, page
+    from .util import SPEECH_JS
+
+    @app.get("/dashboard/help", response_class=HTMLResponse)
+    def help_get(req: Request, run: int = 0, msg: str = "") -> str:
+        snap, u = need(req)
+        r = get_run(j, run) if run else None
+        if r is not None and r["person"] != u.person.name:
+            r = None
+        body = help_page_body(j, u.person, "/dashboard/help", r, msg) + SPEECH_JS
+        return adapt(j, page("Help", "Glenside Auto Sales · ask how to do something in Jimmy", body), u, "/help")
+
+    @app.post("/dashboard/help")
+    async def help_post(req: Request) -> Response:
+        snap, u = need(req)
+        form = {k: str(v) for k, v in (await req.form()).items()}
+        q = form.get("q", "").strip()
+        if not q:
+            return go("/dashboard/help", "Type a question first.")
+        ans = await run_in_threadpool(ask, j, u.person, q, "web")
+        return go(f"/dashboard/help?run={ans.run_id}#answer")
+
+
+def register_staff(app: Any, j: "Jimmy") -> None:
+    """/t/<code>/help: the Help answer page for a team member's own link."""
+    from urllib.parse import quote
+
+    from fastapi import HTTPException
+    from fastapi.responses import HTMLResponse, RedirectResponse, Response
+    from starlette.concurrency import run_in_threadpool
+
+    from . import todo
+    from .dashboard import page
+    from .util import SPEECH_JS
+
+    def me(c: str) -> "Person":
+        snap = j.k.snapshot()
+        name = todo.lookup(j.cfg, c, j.db, [p.name for p in snap.team if p.contact_status != "Inactive"])
+        p = snap.person(name) if name else None
+        if not can_use(p):
+            raise HTTPException(404)
+        return p
+
+    @app.get("/t/{c}/help", response_class=HTMLResponse)
+    def staff_help(c: str, run: int = 0, msg: str = "") -> str:
+        p = me(c)
+        r = get_run(j, run) if run else None
+        if r is not None and r["person"] != p.name:
+            r = None
+        body = help_page_body(j, p, f"/t/{c}/help", r, msg) + SPEECH_JS
+        return page("Help", f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", body)
+
+    @app.post("/t/{c}/help")
+    async def staff_help_post(c: str, req: Request) -> Response:
+        p = me(c)
+        q = str((await req.form()).get("q") or "").strip()
+        if not q:
+            return RedirectResponse(f"/t/{c}/help?msg={quote('Type a question first.')}", status_code=303)
+        ans = await run_in_threadpool(ask, j, p, q, "page")
+        return RedirectResponse(f"/t/{c}/help?run={ans.run_id}#answer", status_code=303)
+
