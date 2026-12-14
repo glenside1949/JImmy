@@ -52,12 +52,12 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
     """Read-only mode (Owner settings switch): every button that would change something is off
     (jimmy/readonly.py). Sign-in, sign-out and asking Jimmy a question still work.
     Texts and emails that come in are kept in the History log, not acted on."""
-    from .readonly import NOTICE, POST_ALLOWED, POST_ALLOWED_PREFIXES, load
+    from .readonly import BILL_PAGE, NOTICE, POST_ALLOWED, POST_ALLOWED_PREFIXES, load
     load(jimmy.cfg, jimmy.db)  # the Owner settings switch, saved in Jimmy's database
     if not jimmy.cfg.read_only or req.method != "POST":
         return await call_next(req)
     path = req.url.path.rstrip("/") or "/"
-    if path in POST_ALLOWED or path.startswith(POST_ALLOWED_PREFIXES):
+    if path in POST_ALLOWED or path.startswith(POST_ALLOWED_PREFIXES) or re.match(BILL_PAGE, path):
         return await call_next(req)
     if path == "/twilio/sms":
         from urllib.parse import parse_qs
@@ -68,6 +68,8 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
         # Ask Jimmy only reads, so it works in read-only mode: texts that start with "Ask", and any
         # text from someone with Prompt Permission
         if askjimmy.is_ask(str(form.get("Body", ""))) or askjimmy.read_only_asker(jimmy, str(form.get("From", ""))):
+            return await call_next(req)
+        if str(form.get("NumMedia", "0")).strip() not in ("", "0"):  # a forwarded invoice photo: kept in Jimmy's DB
             return await call_next(req)
         jimmy.db.log("inbound_ignored", channel="sms", from_addr=str(form.get("From", ""))[:40],
                      body=str(form.get("Body", ""))[:1600],
@@ -83,6 +85,9 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
                 re.match(r"\s*(re:\s*)*ask\b", str(data.get("Subject") or ""), re.I) or \
                 askjimmy.read_only_asker(jimmy, str((data.get("FromFull") or {}).get("Email") or data.get("From") or "")):
             return await call_next(req)
+        if any(str(a.get("ContentType", "")).startswith("image/") or a.get("ContentType") == "application/pdf"
+               for a in data.get("Attachments") or [] if isinstance(a, dict)):
+            return await call_next(req)  # a forwarded invoice: kept in Jimmy's DB
         jimmy.db.log("inbound_ignored", channel="email", reason="read-only mode")
         return Response('{"ok": true, "read_only": true}', media_type="application/json")
     jimmy.db.log("edit_blocked", path=path[:200], reason="read-only mode")
@@ -327,6 +332,21 @@ def car_estimate_file(c: str, vin: str, est_id: int) -> Response:
         raise HTTPException(404)
     ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
     return Response(jimmy.photo_store.get(est["file_key"]), media_type=ctype)
+
+
+@app.get("/car/{c}/{vin}/bill/{doc_id}")
+def car_bill_file(c: str, vin: str, doc_id: int) -> Response:
+    """A forwarded invoice filed to this car (jimmy/bills.py)."""
+    from . import bills
+    _, car = _car(c, vin)
+    got = bills.file_for_car(jimmy, car, doc_id)
+    if got is None:
+        raise HTTPException(404)
+    return Response(got[0], media_type=got[1])
+
+
+from . import bills as _bills  # noqa: E402
+_bills.register_staff(app, jimmy)
 
 
 # ---- personal to-do pages, recon board and map: https://<jimmy>/t/<code> ----------------

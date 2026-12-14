@@ -69,7 +69,7 @@ ROLES = ("owner", "manager")
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
-              ("/underwater", "Underwater", False)]),
+              ("/underwater", "Underwater", False), ("/bills", "Invoices", False)]),
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
@@ -1038,6 +1038,15 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         ctype = "application/pdf" if est["file_key"].endswith(".pdf") else "image/jpeg"
         return Response(j.photo_store.get(est["file_key"]), media_type=ctype)
 
+    @app.get("/dashboard/car/{c}/{vin}/bill/{doc_id}")
+    def car_bill(req: Request, c: str, vin: str, doc_id: int) -> Response:
+        from . import bills
+        snap, _ = need(req)
+        got = bills.file_for_car(j, car_of(snap, c, vin), doc_id)
+        if got is None:
+            raise HTTPException(404)
+        return Response(got[0], media_type=got[1])
+
     @app.get("/dashboard/map", response_class=H)
     def inv_map(req: Request) -> str:
         snap, u = need(req)
@@ -1196,6 +1205,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     reportbuilder.register(app, j, need, go, edited)
     from . import consent
     consent.register(app, j, need, go, ip_ua)
+    from . import bills
+    bills.register(app, j, need, go, edited)
 
     @app.get("/dashboard/days", response_class=H)
     def days_get(req: Request, days: int = 0) -> str:

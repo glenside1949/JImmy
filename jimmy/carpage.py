@@ -88,7 +88,7 @@ SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "l
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status", "checkin_inspection", "final_inspection", "walkaround_video"}
 MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
-SKIP_EVENTS = {"mmr_entered", "inspection_rejected", "history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+SKIP_EVENTS = {"bill_received", "bill_read", "bill_line_action", "mmr_entered", "inspection_rejected", "history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
 
 
 def _fmt_val(v: Any) -> str:
@@ -445,6 +445,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
             if e["description"]:
                 h.append(f"<tr><td></td><td colspan=4 style='color:#555'>{escape(e['description'][:300])}</td></tr>")
         h.append("</table></div>")
+
+    # ---- forwarded invoices and bills (Marc, Dec 14), each with a copy of the paper
+    from . import bills
+    h.append(bills.car_section(j, car, base))
 
     # ---- photos
     pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final")]  # those show under Inspections

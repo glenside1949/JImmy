@@ -90,6 +90,7 @@ class Task:
     urgent: bool = False
     for_name: str = ""  # set when it is someone else's item, shown to the person covering for them
     href: str = ""  # the task is done on another page (an inspection on the car page): one big link button
+    images: list[str] = field(default_factory=list)  # picture URLs shown on the card (a forwarded bill)
     # automatic prioritization (jimmy/priority.py): set by priority.rank
     score: float = 0.0  # dollars it costs if this waits
     why: str = ""
@@ -272,6 +273,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # cars waiting for a check-in or final inspection (Check-in Inspector / Final Inspector roles)
     from . import inspections
     out.extend(inspections.tasks(j, snap, p))
+    # forwarded invoices with cars Jimmy couldn't match, and bills over the estimate (jimmy/bills.py)
+    from . import bills
+    out.extend(bills.tasks(j, snap, p))
     # notices Jimmy held instead of texting
     for m in j.db.held():
         if m["person"] == p.name and m["provider_id"] not in COVERED_KINDS:
@@ -384,6 +388,9 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
         return verdict  # a move whose GPS doesn't match: not applied, flagged for review
     from . import cover
     names = {p.name} | set(cover.covering(j, p.name)) if p.kind == "team" else {p.name}
+    if kind in ("bill", "billflag") and p.kind == "team":
+        from . import bills
+        return bills.todo_act(j, p, kind, ref, action)
     if action == "seen":
         if kind == "note":
             j.db.release([int(ref)])
@@ -678,6 +685,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                     src = j.photo_store.url(ph["storage_key"]) or f"{base}/photo/{ph['id']}"
                     html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' alt='{ph['phase']}'></a>")
                 html.append("</div>")
+            if t.images:
+                html.append("<div class=pics>" + "".join(
+                    f"<a href='{escape(u)}'><img src='{escape(u)}' alt='the paper'></a>" for u in t.images[:4]) + "</div>")
             car = _task_car(j, snap, t) if p.kind == "team" else None
             if car is not None and not t.href:
                 from . import carpage
