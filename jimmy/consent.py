@@ -1,0 +1,704 @@
+"""Signed text consent (Marc, Dec 14: "the text consent should be a text link from the
+platform to a hosted page they sign and it's kept on their profile". Pilot task:
+collect signed text consents from each pilot vendor and staff member; owner: Connor).
+
+How it works
+  * On Settings > Text consent (or a person's card on People), an owner or manager
+    presses "Text the link" or "Email the link". Jimmy sends ONE message with a private
+    link: /c/<token>. The token is random, works for 14 days, and is for one person.
+  * The link opens a hosted page with Glenside's consent wording (CONSENT_VERSION),
+    the person's name and masked mobile. They type their full name, sign with a finger
+    or mouse (optional: the typed name is their signature) and tick "I agree".
+  * Jimmy keeps the signed record in its own database, forever, with: typed name,
+    drawn signature (PNG), time (UTC, shown in Eastern), IP address, browser, the exact
+    wording they saw and its SHA-256, the consent version, the phone and email it
+    covers, and who sent the link, when and how. Nothing is overwritten: signing again
+    or withdrawing adds a new entry.
+  * A signed consent sets Text Opt-in = Yes for that person. Jimmy lays it over the
+    Jimmy Lists sheet every time it reads it (apply(), like teamedits), so it works in
+    read-only mode too; once Jimmy is live it also writes Yes to the sheet's Text Opt-In.
+    A withdrawal sets Text Opt-in = No. STOP by text still wins over everything.
+
+Compliance calls (state them to Marc):
+  * The request text goes out before consent exists, so it is a single, one-off,
+    person-initiated transactional message: business name, why, the link, "Msg & data
+    rates may apply", HELP and STOP. No reminders by text: Jimmy never re-sends on its own.
+  * Text limits: one consent text per person per 24 hours, at most 3 unsigned consent
+    texts per person in 30 days, and only 8 AM to 8 PM Eastern, Monday to Saturday.
+    Email has no hour limit.
+  * Never texted to a number that replied STOP (the Outbox refuses it): use email.
+  * Read-only mode: consent links still send (an owner or manager pressed the button
+    for one person, and it changes nothing in Kintone) and people can still sign.
+    Test mode and the pilot allow-list still apply to the text.
+"""
+from __future__ import annotations
+
+import base64
+import csv
+import hashlib
+import io
+import json
+import re
+import secrets
+from datetime import datetime, timedelta
+from html import escape
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
+
+from fastapi import Request
+
+from .util import AVATAR, FOOTER, fmt_time, local, norm_phone
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+    from .models import Person, Snapshot
+
+CONSENT_VERSION = "2026-12-14"
+BUSINESS = "Glenside Auto Sales"
+JIMMY_NUMBER = "(717) 899-9707"
+LINK_DAYS = 14
+TEXT_GAP = timedelta(hours=24)
+TEXTS_PER_30_DAYS = 3
+TEXT_HOURS = (8, 20)  # 8 AM to 8 PM Eastern
+TEXT_DAYS = (0, 1, 2, 3, 4, 5)  # Monday to Saturday
+SIG_MAX = 300_000  # bytes of the drawn-signature data URL
+
+REQ = "consentreq:"
+REC = "consent:"
+REQUIRED_KEY = "setting:consent_required"
+
+
+def wording(support_line: str) -> list[str]:
+    """The consent wording, one paragraph per item. Change CONSENT_VERSION whenever this changes."""
+    return [
+        f"I agree that {BUSINESS} and its staff, including its assistant \"Jimmy\", may send text messages to the mobile number shown above from {JIMMY_NUMBER}.",
+        "The texts are about the work I do with or for Glenside Auto Sales: the vehicles and repair steps "
+        "assigned to me, estimates, photos and approvals, pickups and drop-offs, schedules and due dates, "
+        "payment status, and a daily link to my to-do page. They are not marketing.",
+        "Message frequency varies. Message and data rates may apply. Carriers are not liable for delayed "
+        "or undelivered messages.",
+        f"I can reply STOP at any time to stop all texts, and START to turn them back on. Reply HELP for help. "
+        f"{support_line}, or call 215-784-7052.",
+        "Agreeing to texts is not a condition of doing business with Glenside Auto Sales: I can ask to be "
+        "contacted by email or phone instead.",
+        "Glenside Auto Sales does not sell or share my mobile number or my text-message consent with "
+        "anyone for their marketing. Privacy policy: https://glensideauto.com/privacy. "
+        "Text terms: https://glensideauto.com/sms-terms.",
+        "I agree that typing my name and tapping \"I agree and sign\" is my electronic signature, with the "
+        "same effect as signing on paper.",
+    ]
+
+
+def wording_hash(paras: list[str]) -> str:
+    return hashlib.sha256("\n\n".join(paras).encode()).hexdigest()
+
+
+# ---- records ---------------------------------------------------------------------------
+def _rkey(name: str) -> str:
+    return REC + name.strip().lower()
+
+
+def history(db: Any, name: str) -> list[dict]:
+    """Every signed consent and withdrawal for this person, oldest first."""
+    try:
+        return json.loads(db.get(_rkey(name)) or "[]")
+    except ValueError:
+        return []
+
+
+def current(db: Any, name: str) -> dict | None:
+    """The latest signed consent or withdrawal, or None if they never signed."""
+    h = history(db, name)
+    return h[-1] if h else None
+
+
+def signed(db: Any, name: str) -> bool:
+    c = current(db, name)
+    return bool(c and c.get("type") == "signed")
+
+
+def _add(db: Any, name: str, entry: dict) -> None:
+    h = history(db, name)
+    h.append(entry)
+    db.put(_rkey(name), json.dumps(h))
+
+
+def required(db: Any) -> bool:
+    return db.get(REQUIRED_KEY) == "1"
+
+
+def apply(db: Any, snap: "Snapshot") -> "Snapshot":
+    """Lay signed consents over Text Opt-in (sheet or fake data). A signed consent = Yes,
+    a withdrawal = No. With "Only text people who signed" on, no record = No as well."""
+    recs = db.get_prefix(REC)
+    must = required(db)
+    if not recs and not must:
+        return snap
+    from dataclasses import replace
+
+    def fix(p: "Person") -> "Person":
+        raw = recs.get(_rkey(p.name))
+        last = None
+        if raw:
+            try:
+                h = json.loads(raw)
+                last = h[-1] if h else None
+            except ValueError:
+                last = None
+        if last is not None:
+            return replace(p, opted_in=last.get("type") == "signed")
+        return replace(p, opted_in=False) if must else p
+    snap.team = [fix(p) for p in snap.team]
+    snap.vendors = [fix(p) for p in snap.vendors]
+    return snap
+
+
+# ---- requests (the link) ----------------------------------------------------------------
+def _requests(db: Any) -> list[dict]:
+    out = []
+    for raw in db.get_prefix(REQ).values():
+        try:
+            out.append(json.loads(raw))
+        except ValueError:
+            continue
+    return sorted(out, key=lambda r: r.get("sent_at", ""))
+
+
+def requests_for(db: Any, name: str) -> list[dict]:
+    n = name.strip().lower()
+    return [r for r in _requests(db) if r.get("name", "").lower() == n]
+
+
+def get_request(db: Any, token: str) -> dict | None:
+    if not token or not re.fullmatch(r"[A-Za-z0-9_-]{10,64}", token):
+        return None
+    raw = db.get(REQ + token)
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
+def _save_request(db: Any, r: dict) -> None:
+    db.put(REQ + r["token"], json.dumps(r))
+
+
+def link(j: "Jimmy", token: str) -> str:
+    return f"{j.cfg.public_base_url.rstrip('/')}/c/{token}"
+
+
+def _ts(dt: datetime) -> str:
+    return dt.isoformat()
+
+
+def _dt(s: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(s)
+    except (TypeError, ValueError):
+        return None
+
+
+def greet(name: str, kind: str) -> str:
+    """First name for a team member; the whole business name for a vendor ("Hi Sample Body Shop")."""
+    return name if kind == "vendor" else name.split()[0]
+
+
+def can_send(u_role: str) -> bool:
+    return (u_role or "").strip().lower() in ("owner", "manager")
+
+
+def text_body(first: str, url: str) -> str:
+    return (f"{BUSINESS}: Hi {first}, we'd like to text you about the cars you work on with us. "
+            f"Please review and sign our text consent: {url} Msg & data rates may apply. "
+            f"Reply HELP for help, STOP to opt out.")
+
+
+def email_body(j: "Jimmy", first: str, url: str) -> tuple[str, str]:
+    subject = f"{BUSINESS}: please sign our text-message consent"
+    body = (f"Hi {first},\n\nGlenside Auto Sales would like to send you work texts from {JIMMY_NUMBER} about the "
+            f"cars you work on with us (repair steps, estimates and approvals, pickups, schedules, payment status).\n\n"
+            f"Please read and sign our text consent here (takes a minute, works on a phone):\n{url}\n\n"
+            f"The link is just for you and works for {LINK_DAYS} days. You can say no and we'll keep using email "
+            f"or phone. Once you sign you can reply STOP to any text to stop them.\n\n"
+            f"Questions: {j.cfg.support_line} or 215-784-7052.\n\nGlenside Auto Sales · Since 1949!")
+    return subject, body
+
+
+def send(j: "Jimmy", snap: "Snapshot", sender: "Person", sender_role: str, name: str, channel: str) -> tuple[bool, str]:
+    """Send one consent link by text ('sms') or email. Owners and managers only.
+    Returns (ok, message for the page)."""
+    if not can_send(sender_role):
+        raise PermissionError("owners and managers only")
+    p = snap.person(name)
+    if p is None:
+        return False, f"No one named {name}."
+    first = greet(p.name, p.kind)
+    now = j.now()
+    if channel == "sms":
+        to = norm_phone(p.mobile)
+        if not to:
+            return False, f"{p.name} has no mobile number yet. Add it first (People, or the Jimmy Lists sheet), or email the link."
+        if j.db.contact(p.name).get("opted_out"):
+            return False, (f"{p.name} replied STOP to Jimmy's texts, so Jimmy can't text them. Email the link instead, "
+                           f"or ask them to text START to {JIMMY_NUMBER}.")
+        lt = local(j.cfg, now)
+        if lt.weekday() not in TEXT_DAYS or not (TEXT_HOURS[0] <= lt.hour < TEXT_HOURS[1]):
+            return False, ("Consent texts go out 8 AM to 8 PM Eastern, Monday to Saturday. Email the link now, "
+                           "or text it then.")
+        texts = [r for r in requests_for(j.db, p.name) if r.get("channel") == "sms"]
+        last = _dt(texts[-1]["sent_at"]) if texts else None
+        if last and now - last < TEXT_GAP:
+            return False, (f"Jimmy texted {first} a consent link {fmt_time(j.cfg, last)}. One text per person per day: "
+                           f"email it, or try again tomorrow.")
+        recent = [r for r in texts if (d := _dt(r["sent_at"])) and now - d < timedelta(days=30)]
+        if not signed(j.db, p.name) and len(recent) >= TEXTS_PER_30_DAYS:
+            return False, (f"{first} got {len(recent)} consent texts in 30 days without signing. Jimmy won't text "
+                           f"another: call them, or email the link.")
+    elif channel == "email":
+        to = (p.email or "").strip()
+        if not to:
+            return False, f"{p.name} has no email yet. Add it first, or text the link."
+    else:
+        return False, "Pick text or email."
+    token = secrets.token_urlsafe(12)
+    url = link(j, token)
+    r = {"token": token, "name": p.name, "kind": p.kind, "channel": channel, "to": to, "sent_by": sender.name,
+         "sent_at": _ts(now), "expires": _ts(now + timedelta(days=LINK_DAYS)), "used_at": "", "status": ""}
+    from .askjimmy import live_outbox
+    ob = live_outbox(j, direct=False)  # sends in read-only mode; test mode and the pilot list still apply
+    try:
+        if channel == "sms":
+            ok = ob.send(person=p.name, channel="sms", to=to, body=text_body(first, url), kind="consent_request",
+                         count_toward_cap=False)
+        else:
+            subject, body = email_body(j, first, url)
+            ok = ob.send(person=p.name, channel="email", to=to, body=body, subject=subject, kind="consent_request",
+                         count_toward_cap=False)
+    except Exception as e:  # noqa: BLE001
+        r["status"] = "failed"
+        _save_request(j.db, r)
+        j.db.log("consent_request_failed", person=p.name, actor=sender.name, channel=channel, to=to, error=str(e)[:600])
+        return False, f"The {'text' if channel == 'sms' else 'email'} to {first} didn't go out: {str(e)[:200]}"
+    if not ok:
+        r["status"] = "blocked"
+        _save_request(j.db, r)
+        j.db.log("consent_request_blocked", person=p.name, actor=sender.name, channel=channel, to=to)
+        return False, (f"Jimmy didn't send it: {first} isn't on the pilot list, or has no address. See the History log.")
+    r["status"] = "sent"
+    _save_request(j.db, r)
+    j.db.log("consent_request_sent", person=p.name, actor=sender.name, channel=channel, to=to, token=token[:6],
+             expires=r["expires"], read_only=bool(j.cfg.read_only), test_mode=bool(j.cfg.test_mode))
+    how = "texted" if channel == "sms" else "emailed"
+    extra = " (test mode: it went to the test phone/email)" if j.cfg.test_mode else ""
+    return True, f"Jimmy {how} {first} a consent link{extra}. It works for {LINK_DAYS} days."
+
+
+def withdraw(j: "Jimmy", snap: "Snapshot", by: "Person", by_role: str, name: str, reason: str) -> tuple[bool, str]:
+    """Record that a person took back their consent some other way (said so on the phone, by email...)."""
+    if not can_send(by_role):
+        raise PermissionError("owners and managers only")
+    p = snap.person(name)
+    if p is None:
+        return False, f"No one named {name}."
+    reason = " ".join(reason.split())[:300]
+    if not reason:
+        return False, "Say how they asked (for example: called Connor on 12/14)."
+    now = j.now()
+    _add(j.db, p.name, {"type": "withdrawn", "at": _ts(now), "by": by.name, "reason": reason})
+    j.db.log("consent_withdrawn", person=p.name, actor=by.name, reason=reason)
+    try:
+        j.k.update_person(p, {"opted_in": False})
+    except Exception as e:  # noqa: BLE001
+        j.db.log("kintone_error", where="consent_withdraw", error=str(e)[:300])
+    return True, f"Recorded: {p.name} withdrew text consent. Text Opt-in is No; Jimmy won't text them."
+
+
+def set_required(j: "Jimmy", by: "Person", on: bool) -> str:
+    j.db.put(REQUIRED_KEY, "1" if on else "0")
+    j.db.log("consent_required_changed", person=by.name, actor=by.name, on=on)
+    return ("Jimmy now texts only people who signed consent." if on
+            else "Jimmy texts people whose Text Opt-in is Yes (sheet or signed consent).")
+
+
+# ---- the hosted page --------------------------------------------------------------------
+PAGE_CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d1d1f}"
+            "header{background:#2b2f36;color:#fff;padding:14px 16px;border-bottom:4px solid #c8102e}"
+            "header h1{margin:0;font-size:20px}header p{margin:2px 0 0;font-size:14px;opacity:.85}"
+            "main{padding:14px;max-width:640px;margin:auto}.card{background:#fff;border-radius:10px;padding:14px;"
+            "margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.08)}.who{font-size:15px}.terms p{font-size:15px;"
+            "line-height:1.45;margin:0 0 10px}.sm{font-size:12px;color:#666}label{display:block;font-weight:600;"
+            "margin:12px 0 4px}input[type=text]{width:100%;font-size:17px;padding:10px;box-sizing:border-box;"
+            "border:1px solid #bbb;border-radius:8px}canvas{width:100%;height:160px;border:1px dashed #888;"
+            "border-radius:8px;background:#fff;touch-action:none}.agree{display:flex;gap:10px;align-items:flex-start;"
+            "font-weight:600;margin:14px 0}.agree input{width:24px;height:24px;flex:none}button{font-size:17px;"
+            "padding:12px 18px;border-radius:8px;border:1px solid #c8102e;background:#c8102e;color:#fff;width:100%}"
+            "button.sec{background:#fff;color:#2b2f36;border-color:#888;width:auto;font-size:14px;padding:6px 12px}"
+            ".bad{background:#fdecea;color:#8a1c12;padding:10px;border-radius:8px}.ok{background:#e8f5e9;"
+            "color:#1b5e20;padding:12px;border-radius:8px;font-weight:600}")
+
+
+def _shell(title: str, body: str) -> str:
+    return (f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport "
+            f"content='width=device-width,initial-scale=1'><meta name=robots content='noindex,nofollow'>"
+            f"<title>{escape(title)}</title><style>{PAGE_CSS}</style></head><body><header>{AVATAR}"
+            f"<h1>{escape(BUSINESS)}</h1><p>Text-message consent</p></header><main>{body}</main>{FOOTER}</body></html>")
+
+
+def mask(phone: str) -> str:
+    d = re.sub(r"\D", "", phone or "")[-10:]
+    return f"(•••) •••-{d[-4:]}" if len(d) == 10 else "no mobile on file"
+
+
+def _state(j: "Jimmy", r: dict | None) -> str:
+    """'' if the link can be signed, else why not."""
+    if r is None or r.get("status") not in ("sent", "signed"):
+        return "missing"
+    if r.get("used_at"):
+        return "used"
+    exp = _dt(r.get("expires", ""))
+    if exp is None or j.now() > exp:
+        return "expired"
+    return ""
+
+
+def _gone(j: "Jimmy", r: dict | None, why: str) -> str:
+    if why == "used" and r:
+        c = current(j.db, r["name"])
+        when = fmt_time(j.cfg, _dt(c["at"])) if c and c.get("at") else ""
+        return _shell("Already signed", f"<div class=card><p class=ok>Thanks, {escape(greet(r['name'], r.get('kind', '')))}: you "
+                      f"already signed{' on ' + escape(when) + ' (Eastern)' if when else ''}.</p><p>Reply STOP to any "
+                      f"text from {JIMMY_NUMBER} to stop texts at any time.</p></div>")
+    msg = ("This link has expired. Ask Glenside Auto Sales for a new one." if why == "expired"
+           else "This link isn't valid. Ask Glenside Auto Sales for a new one.")
+    return _shell("Link not valid", f"<div class=card><p class=bad>{msg}</p><p class=sm>{escape(BUSINESS)} · "
+                  f"215-784-7052</p></div>")
+
+
+SIG_JS = """<script>(function(){var c=document.getElementById('sig'),x=c.getContext('2d'),d=false,used=false,
+f=document.getElementById('sigdata');function fit(){var r=c.getBoundingClientRect(),s=window.devicePixelRatio||1;
+c.width=r.width*s;c.height=r.height*s;x.setTransform(s,0,0,s,0,0);x.lineWidth=2.5;x.lineCap='round';x.lineJoin='round';
+x.strokeStyle='#111';used=false;f.value=''}fit();
+function p(e){var r=c.getBoundingClientRect(),t=e.touches?e.touches[0]:e;return[t.clientX-r.left,t.clientY-r.top]}
+function down(e){e.preventDefault();d=true;var q=p(e);x.beginPath();x.moveTo(q[0],q[1])}
+function move(e){if(!d)return;e.preventDefault();var q=p(e);x.lineTo(q[0],q[1]);x.stroke();used=true}
+function up(){if(d&&used)f.value=c.toDataURL('image/png');d=false}
+c.addEventListener('mousedown',down);c.addEventListener('mousemove',move);window.addEventListener('mouseup',up);
+c.addEventListener('touchstart',down,{passive:false});c.addEventListener('touchmove',move,{passive:false});
+c.addEventListener('touchend',up);document.getElementById('clr').onclick=function(){fit()};})();</script>"""
+
+
+def page(j: "Jimmy", token: str, err: str = "") -> str:
+    r = get_request(j.db, token)
+    why = _state(j, r)
+    if why:
+        return _gone(j, r, why)
+    assert r is not None
+    snap = j.k.snapshot()
+    p = snap.person(r["name"])
+    phone = p.mobile if p else ""
+    paras = wording(j.cfg.support_line)
+    if not r.get("viewed_at"):
+        r["viewed_at"] = _ts(j.now())
+        _save_request(j.db, r)
+    j.db.log("consent_page_viewed", person=r["name"], token=token[:6])
+    body = (f"<div class=card><div class=who><b>For:</b> {escape(r['name'])}"
+            f"{' (vendor)' if r.get('kind') == 'vendor' else ''}<br><b>Mobile:</b> {escape(mask(phone))}</div>"
+            f"<p class=sm>Not your number, or not you? Don't sign: call 215-784-7052.</p></div>"
+            + (f"<p class=bad>{escape(err)}</p>" if err else "")
+            + "<div class='card terms'><h2 style='margin-top:0;font-size:18px'>Text messages from Glenside Auto Sales</h2>"
+            + "".join(f"<p>{escape(t)}</p>" for t in paras)
+            + f"<p class=sm>Version {CONSENT_VERSION}</p></div>"
+            f"<form class=card method=post action='/c/{escape(token)}'>"
+            f"<label for=nm>Your full name</label><input id=nm type=text name=name autocomplete=name required "
+            f"maxlength=80 placeholder='First and last name'>"
+            f"<label>Sign here <span class=sm>(finger or mouse; optional, your typed name is your signature)</span></label>"
+            f"<canvas id=sig aria-label='Signature box'></canvas><input type=hidden name=sig id=sigdata>"
+            f"<div style='text-align:right;margin-top:4px'><button type=button class=sec id=clr>Clear</button></div>"
+            f"<label class=agree><input type=checkbox name=agree value=1 required> I agree to get texts from "
+            f"Glenside Auto Sales as described above.</label><button>I agree and sign</button>"
+            f"<p class=sm>Jimmy keeps a copy of what you signed, with the time and your device's internet address. "
+            f"You can reply STOP to any text to stop them.</p></form>{SIG_JS}")
+    return _shell("Text consent", body)
+
+
+def sign(j: "Jimmy", token: str, form: dict[str, str], ip: str, ua: str) -> tuple[bool, str]:
+    """Store the signed consent. Returns (ok, html)."""
+    r = get_request(j.db, token)
+    why = _state(j, r)
+    if why:
+        return False, _gone(j, r, why)
+    assert r is not None
+    typed = " ".join(str(form.get("name", "")).split())[:80]
+    if not typed or len(typed) < 3:
+        return False, page(j, token, "Type your full name.")
+    if str(form.get("agree", "")) != "1":
+        return False, page(j, token, "Tick \"I agree\" to sign.")
+    sig = str(form.get("sig", ""))
+    if sig and (len(sig) > SIG_MAX or not sig.startswith("data:image/png;base64,")):
+        sig = ""
+    if sig:
+        try:
+            base64.b64decode(sig.split(",", 1)[1], validate=True)
+        except Exception:  # noqa: BLE001
+            sig = ""
+    snap = j.k.snapshot()
+    p = snap.person(r["name"])
+    now = j.now()
+    paras = wording(j.cfg.support_line)
+    rec = {"type": "signed", "at": _ts(now), "typed_name": typed, "signature_png": sig, "ip": ip[:64],
+           "user_agent": ua[:300], "version": CONSENT_VERSION, "wording": paras, "wording_sha256": wording_hash(paras),
+           "phone": norm_phone(p.mobile) if p else "", "email": (p.email if p else "") or "",
+           "kind": r.get("kind", ""), "token": token[:6],
+           "request": {k: r.get(k, "") for k in ("channel", "to", "sent_by", "sent_at", "viewed_at")}}
+    _add(j.db, r["name"], rec)
+    r["used_at"] = _ts(now)
+    r["status"] = "signed"
+    _save_request(j.db, r)
+    j.db.set_contact(r["name"], opted_out=0)  # signing is a fresh yes (Twilio still needs START after a STOP)
+    j.db.log("consent_signed", person=r["name"], actor=r["name"], typed_name=typed, ip=ip[:64], version=CONSENT_VERSION,
+             drawn=bool(sig), channel=r.get("channel"), sent_by=r.get("sent_by"))
+    if p is not None:
+        try:
+            j.k.update_person(p, {"opted_in": True})  # read-only mode drops (and logs) this; apply() covers it
+        except Exception as e:  # noqa: BLE001
+            j.db.log("kintone_error", where="consent_sign", error=str(e)[:300])
+    first = greet(r["name"], r.get("kind", ""))
+    html = _shell("Signed", f"<div class=card><p class=ok>Thanks, {escape(first)}. You're signed up for work texts "
+                  f"from Glenside Auto Sales at {escape(JIMMY_NUMBER)}.</p><p>Signed {escape(fmt_time(j.cfg, now))} "
+                  f"Eastern as <b>{escape(typed)}</b>.</p><p>Reply STOP to any text to stop them, HELP for help. If you "
+                  f"ever texted STOP to that number before, text START to it once so texts can reach you.</p></div>"
+                  "<div class='card terms'><b>What you agreed to</b>" + "".join(f"<p>{escape(t)}</p>" for t in paras)
+                  + f"<p class=sm>Version {CONSENT_VERSION}</p></div>")
+    return True, html
+
+
+# ---- dashboard -------------------------------------------------------------------------
+def status(j: "Jimmy", p: "Person") -> tuple[str, str]:
+    """(short status, css tag class) for the list and the People page."""
+    c = current(j.db, p.name)
+    stopped = j.db.contact(p.name).get("opted_out")
+    if c and c.get("type") == "signed":
+        s = f"Signed {fmt_time(j.cfg, _dt(c['at']))}"
+        return (s + " · texted STOP since", "late") if stopped else (s, "ok")
+    if c and c.get("type") == "withdrawn":
+        return f"Withdrawn {fmt_time(j.cfg, _dt(c['at']))}", "late"
+    reqs = [r for r in requests_for(j.db, p.name) if r.get("status") == "sent"]
+    if reqs:
+        r = reqs[-1]
+        how = "texted" if r["channel"] == "sms" else "emailed"
+        seen = " · opened" if r.get("viewed_at") else ""
+        exp = _dt(r.get("expires", ""))
+        if exp and j.now() > exp:
+            return f"Link {how} {fmt_time(j.cfg, _dt(r['sent_at']))} · expired", "warn"
+        return f"Link {how} {fmt_time(j.cfg, _dt(r['sent_at']))}{seen} · not signed", "warn"
+    return ("Not asked · texted STOP" if stopped else "Not asked"), ""
+
+
+def people_line(j: "Jimmy", p: "Person") -> str:
+    """One line on the person's People card."""
+    s, _ = status(j, p)
+    return (f"<div class=ct>✍️ Text consent: {escape(s)} · <a href='/dashboard/consent/view?who="
+            f"{quote(p.name)}'>{'view or send' if s.startswith('Signed') else 'send the link'}</a></div>")
+
+
+LIST_CSS = (".tag.ok{background:#e8f5e9;color:#1b5e20}.tag.warn{background:#fff4e5;color:#a15c00}"
+            ".cx td form{display:inline}.cx button{font-size:13px;padding:4px 9px;margin:2px}.sigimg{max-width:min(100%,420px);"
+            "background:#fff;border:1px solid #ddd;border-radius:6px}.kv td:first-child{color:#666;white-space:nowrap;"
+            "padding-right:12px}.terms p{font-size:14px}")
+
+
+def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad: bool = False) -> str:
+    from .dashboard import page as dpage
+    people = [p for p in snap.team if p.contact_status != "Inactive"] + \
+             [p for p in snap.vendors if p.contact_status != "Inactive"]
+    n_signed = sum(1 for p in people if signed(j.db, p.name))
+    rows = []
+    for p in people:
+        s, cls = status(j, p)
+        acts = ""
+        if p.mobile:
+            acts += _btn("send", p.name, "sms", "Text the link")
+        if p.email:
+            acts += _btn("send", p.name, "email", "Email the link")
+        rows.append(f"<tr><td><a href='/dashboard/consent/view?who={quote(p.name)}'>{escape(p.name)}</a></td>"
+                    f"<td>{'Vendor' if p.kind == 'vendor' else escape(p.role or 'Staff')}</td>"
+                    f"<td>{escape(_pretty(p.mobile)) or '-'}</td><td><span class='tag {cls}'>{escape(s)}</span></td>"
+                    f"<td>{'Yes' if p.opted_in else 'No'}</td><td>{acts or '<small>add a mobile or email</small>'}</td></tr>")
+    f = f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>" if flash else ""
+    ro = (" Read-only mode is on: consent links still send (one message, only when you press the button) and people "
+          "can still sign.") if j.cfg.read_only else ""
+    switch = (f"<div class=card>Only text people who signed: <b>{'On' if required(j.db) else 'Off'}</b> "
+              f"(<a href='/dashboard/owner#consent'>Owner settings</a>)</div>") if u_owner else ""
+    body = (f"<style>{LIST_CSS}</style>{f}<div class=card><b>{n_signed} of {len(people)}</b> people signed. "
+            f"Press <i>Text the link</i> or <i>Email the link</i>: Jimmy sends that person one message with a private "
+            f"link to sign Glenside's text consent (version {CONSENT_VERSION}). The signed copy is kept on their "
+            f"record and sets their Text Opt-in to Yes. Texts go out 8 AM to 8 PM Eastern, Monday to Saturday, at "
+            f"most one a day per person.{ro}</div>{switch}"
+            f"<div class=tw><table class=cx><tr><th>Name</th><th>Role</th><th>Mobile</th><th>Consent</th>"
+            f"<th>Text Opt-in</th><th></th></tr>{''.join(rows) or '<tr><td colspan=6>No one yet.</td></tr>'}</table></div>"
+            f"<p><a href='/dashboard/consent.csv'>Download all consents (CSV)</a></p>")
+    return dpage("Text consent", "Glenside Auto Sales · signed text-message consents", body)
+
+
+def settings_card(j: "Jimmy") -> str:
+    """Owner settings > Text consent: the "Only text people who signed" switch."""
+    req = required(j.db)
+    return (f"<div class=card id=consent><h3 style='margin-top:0'>Text consent</h3><p><b>Only text people who signed:</b> "
+            f"{'On' if req else 'Off'}. "
+            + ("Jimmy texts only people with a signed consent on <a href='/dashboard/consent'>Text consent</a>."
+               if req else "Jimmy texts anyone whose Text Opt-in is Yes on the Jimmy Lists sheet or who signed on "
+               "<a href='/dashboard/consent'>Text consent</a>.")
+            + f"</p><form method=post action='/dashboard/consent'><input type=hidden name=action value=required>"
+              f"<input type=hidden name=back value='/dashboard/owner'><input type=hidden name=on value='{0 if req else 1}'>"
+              f"<button class=sec>{'Turn off' if req else 'Turn on'}</button></form></div>")
+
+
+def _btn(action: str, who: str, channel: str, label: str, back: str = "") -> str:
+    return (f"<form method=post action='/dashboard/consent'><input type=hidden name=action value={action}>"
+            f"<input type=hidden name=who value='{escape(who)}'><input type=hidden name=channel value={channel}>"
+            + (f"<input type=hidden name=back value='{escape(back)}'>" if back else "")
+            + f"<button class=sec>{escape(label)}</button></form>")
+
+
+def _pretty(ph: str) -> str:
+    from .teamedits import pretty
+    return pretty(ph) if ph else ""
+
+
+def view_page(j: "Jimmy", snap: "Snapshot", name: str, flash: str = "", bad: bool = False) -> str:
+    from .dashboard import page as dpage
+    p = snap.person(name)
+    if p is None:
+        return dpage("Text consent", "", f"<p>No one named {escape(name)}.</p>")
+    s, cls = status(j, p)
+    back = f"/dashboard/consent/view?who={quote(p.name)}"
+    f = f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>" if flash else ""
+    acts = (_btn("send", p.name, "sms", "Text the link", back) if p.mobile else "") + \
+           (_btn("send", p.name, "email", "Email the link", back) if p.email else "")
+    out = [f"<style>{LIST_CSS}</style>{f}<div class=card><b>{escape(p.name)}</b> · "
+           f"{'Vendor' if p.kind == 'vendor' else escape(p.role or 'Staff')} · {escape(_pretty(p.mobile)) or 'no mobile'}"
+           f"{' · ' + escape(p.email) if p.email else ''}<br><span class='tag {cls}'>{escape(s)}</span> · "
+           f"Text Opt-in: <b>{'Yes' if p.opted_in else 'No'}</b><div style='margin-top:8px' class=cx>{acts}</div></div>"]
+    for e in reversed(history(j.db, p.name)):
+        when = fmt_time(j.cfg, _dt(e.get("at", "")))
+        if e.get("type") == "withdrawn":
+            out.append(f"<div class=card><b>Withdrawn</b> {escape(when)} Eastern · recorded by {escape(e.get('by', ''))}"
+                       f"<br>{escape(e.get('reason', ''))}</div>")
+            continue
+        rq = e.get("request") or {}
+        sent = _dt(rq.get("sent_at", ""))
+        rows = [("Signed", f"{when} Eastern ({e.get('at', '')} UTC)"), ("Typed name", e.get("typed_name", "")),
+                ("Mobile covered", _pretty(e.get("phone", ""))), ("Email on file", e.get("email", "")),
+                ("Consent version", e.get("version", "")), ("Wording SHA-256", e.get("wording_sha256", "")),
+                ("IP address", e.get("ip", "")), ("Browser", e.get("user_agent", "")),
+                ("Link sent", f"{fmt_time(j.cfg, sent) if sent else ''} by {rq.get('sent_by', '')} "
+                              f"({'text' if rq.get('channel') == 'sms' else 'email'} to {rq.get('to', '')})")]
+        sig = e.get("signature_png", "")
+        out.append("<div class=card><h3 style='margin-top:0'>Signed consent</h3><table class=kv>"
+                   + "".join(f"<tr><td>{escape(k)}</td><td>{escape(str(v))}</td></tr>" for k, v in rows) + "</table>"
+                   + (f"<p><b>Signature</b><br><img class=sigimg alt='Signature' src='{escape(sig)}'></p>" if sig
+                      else "<p class=muted>No drawn signature: the typed name is the signature.</p>")
+                   + "<details><summary>Wording they signed</summary><div class=terms>"
+                   + "".join(f"<p>{escape(t)}</p>" for t in e.get("wording", [])) + "</div></details></div>")
+    reqs = requests_for(j.db, p.name)
+    if reqs:
+        out.append("<h3>Links sent</h3><div class=tw><table><tr><th>Sent (Eastern)</th><th>How</th><th>By</th>"
+                   "<th>Opened</th><th>Result</th></tr>" + "".join(
+                       f"<tr><td>{escape(fmt_time(j.cfg, _dt(r['sent_at'])))}</td>"
+                       f"<td>{'Text' if r['channel'] == 'sms' else 'Email'} to {escape(r.get('to', ''))}</td>"
+                       f"<td>{escape(r.get('sent_by', ''))}</td>"
+                       f"<td>{escape(fmt_time(j.cfg, _dt(r['viewed_at']))) if r.get('viewed_at') else '-'}</td>"
+                       f"<td>{escape(r.get('status', ''))}</td></tr>" for r in reversed(reqs)) + "</table></div>")
+    if signed(j.db, p.name):
+        out.append(f"<details class=card><summary>They asked to stop texts another way (phone call, email...)</summary>"
+                   f"<form method=post action='/dashboard/consent'><input type=hidden name=action value=withdraw>"
+                   f"<input type=hidden name=who value='{escape(p.name)}'><input type=hidden name=back value='{escape(back)}'>"
+                   f"<input type=text name=reason required placeholder='How they asked, e.g. called Connor 12/14' "
+                   f"style='width:100%;padding:8px;margin:6px 0'><button class=sec>Record withdrawal</button></form></details>")
+    out.append("<p><a href='/dashboard/consent'>All text consents</a></p>")
+    return dpage(f"Text consent: {p.name}", "Glenside Auto Sales · signed record, kept by Jimmy", "".join(out))
+
+
+def csv_export(j: "Jimmy", snap: "Snapshot") -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Name", "Kind", "Entry", "When (Eastern)", "When (UTC)", "Typed name", "Mobile", "Email", "Version",
+                "Wording SHA-256", "IP", "Browser", "Link sent by", "Link sent via", "Withdrawal reason"])
+    for raw_key, raw in sorted(j.db.get_prefix(REC).items()):
+        try:
+            h = json.loads(raw)
+        except ValueError:
+            continue
+        for e in h:
+            name = raw_key[len(REC):]
+            p = snap.person(name)
+            rq = e.get("request") or {}
+            at = _dt(e.get("at", ""))
+            w.writerow([p.name if p else name.title(), e.get("kind") or (p.kind if p else ""), e.get("type", ""),
+                        local(j.cfg, at).strftime("%Y-%m-%d %I:%M %p") if at else "", e.get("at", ""),
+                        e.get("typed_name", ""), e.get("phone", ""), e.get("email", ""), e.get("version", ""),
+                        e.get("wording_sha256", ""), e.get("ip", ""), e.get("user_agent", ""),
+                        rq.get("sent_by", "") or e.get("by", ""), rq.get("channel", ""), e.get("reason", "")])
+    return buf.getvalue()
+
+
+# ---- routes ----------------------------------------------------------------------------
+def register(app: Any, j: "Jimmy", need: Any, go: Any, ip_ua: Any) -> None:
+    from fastapi import HTTPException
+    from fastapi.responses import HTMLResponse, Response
+
+    from .dashboard import adapt
+
+    def sender(req: Request):
+        snap, u = need(req)
+        if not can_send(u.role):
+            raise HTTPException(404)
+        return snap, u
+
+    @app.get("/c/{token}", response_class=HTMLResponse)
+    def consent_page(token: str) -> str:
+        return page(j, token)
+
+    @app.post("/c/{token}", response_class=HTMLResponse)
+    async def consent_sign(token: str, req: Request) -> HTMLResponse:
+        form = {k: str(v) for k, v in (await req.form()).items()}
+        ip, ua = ip_ua(req)
+        ok, html = sign(j, token, form, ip, ua)
+        return HTMLResponse(html, status_code=200 if ok else 400)
+
+    @app.get("/dashboard/consent", response_class=HTMLResponse)
+    def consent_list(req: Request, msg: str = "", bad: int = 0) -> str:
+        snap, u = sender(req)
+        return adapt(j, list_page(j, snap, u.owner, msg, bool(bad)), u, "/consent")
+
+    @app.get("/dashboard/consent/view", response_class=HTMLResponse)
+    def consent_view(req: Request, who: str = "", msg: str = "", bad: int = 0) -> str:
+        snap, u = sender(req)
+        return adapt(j, view_page(j, snap, who, msg, bool(bad)), u, "/consent")
+
+    @app.get("/dashboard/consent.csv")
+    def consent_csv(req: Request) -> Response:
+        snap, u = sender(req)
+        j.db.log("consent_export", person=u.name, actor=u.name)
+        return Response(csv_export(j, snap), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=text-consents.csv"})
+
+    @app.post("/dashboard/consent")
+    async def consent_post(req: Request) -> Response:
+        snap, u = sender(req)
+        form = {k: str(v) for k, v in (await req.form()).items()}
+        act = form.get("action", "")
+        back = form.get("back", "")
+        back = back if back.startswith(("/dashboard/consent", "/dashboard/owner")) and "//" not in back \
+            else "/dashboard/consent"
+        if act == "send":
+            ok, msg = send(j, snap, u.person, u.role, form.get("who", ""), form.get("channel", ""))
+        elif act == "withdraw":
+            ok, msg = withdraw(j, snap, u.person, u.role, form.get("who", ""), form.get("reason", ""))
+        elif act == "required":
+            if not u.owner:
+                raise HTTPException(404)
+            ok, msg = True, set_required(j, u.person, form.get("on") == "1")
+        else:
+            raise HTTPException(400)
+        return go(back + ("" if ok else ("&" if "?" in back else "?") + "bad=1"), msg)

@@ -74,7 +74,7 @@ MENU = [
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
-    ("Settings", [("/people", "People", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
+    ("Settings", [("/people", "People", False), ("/consent", "Text consent", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
 ]
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
 OFF_MENU = {"/search": ("Cars", "Find a car")}
@@ -686,7 +686,7 @@ def asks_page(j: "Jimmy", snap: Snapshot) -> str:
 
 
 def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:
-    from . import askpage, auctionsheet, board, carmap, todo
+    from . import askpage, auctionsheet, board, carmap, consent, todo
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     who = "".join(f"<tr><td>{escape(r['name'])}</td><td>{escape(r['role'])}</td><td>{escape(r['email'] or '-')}</td>"
                   f"<td><small>{escape(r['how'])}</small></td></tr>" for r in allowed_list(j, snap))
@@ -720,10 +720,10 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
               "<button class=sec>Switch to read-only</button></form></div>")
     ro = ("<div class=card><b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · "
+          "<a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a></div>"
           + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + _fields_card(j, snap)
-          + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here))
+          + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j))
     body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
             f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role or email on <a href='/dashboard/people'>People</a> (or the Team tab) "
             f"and it applies on their next click.</p>"
@@ -1194,6 +1194,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from . import askpage, reportbuilder
     askpage.register(app, j, need, go, edited)
     reportbuilder.register(app, j, need, go, edited)
+    from . import consent
+    consent.register(app, j, need, go, ip_ua)
 
     @app.get("/dashboard/days", response_class=H)
     def days_get(req: Request, days: int = 0) -> str:

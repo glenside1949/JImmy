@@ -579,7 +579,8 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
 EDIT_KINDS = {"page_action", "field_change", "profile_edit", "cover_set", "cover_ended", "cover_page_action",
               "estimate_decision", "vendor_assigned", "steps_reordered", "date_change", "move_override",
               "team_ask_created", "team_ask_answered", "comment_posted", "link_rotated", "dash_edit",
-              "dash_link_rotated", "person_update", "contact_update", "opt_out", "opt_in"}
+              "dash_link_rotated", "person_update", "contact_update", "opt_out", "opt_in",
+              "consent_request_sent", "consent_signed", "consent_withdrawn", "consent_required_changed"}
 SIGNIN_KINDS = {"dash_signin", "dash_signout", "dash_signout_all", "dash_code_sent", "dash_code_rejected",
                 "dash_denied", "dash_code_limited", "dash_code_failed"}
 

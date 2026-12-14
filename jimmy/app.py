@@ -52,12 +52,12 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
     """Read-only mode (Owner settings switch): every button that would change something is off
     (jimmy/readonly.py). Sign-in, sign-out and asking Jimmy a question still work.
     Texts and emails that come in are kept in the History log, not acted on."""
-    from .readonly import NOTICE, POST_ALLOWED, load
+    from .readonly import NOTICE, POST_ALLOWED, POST_ALLOWED_PREFIXES, load
     load(jimmy.cfg, jimmy.db)  # the Owner settings switch, saved in Jimmy's database
     if not jimmy.cfg.read_only or req.method != "POST":
         return await call_next(req)
     path = req.url.path.rstrip("/") or "/"
-    if path in POST_ALLOWED or path.startswith(("/dashboard/ask/", "/dashboard/reports/builder")):
+    if path in POST_ALLOWED or path.startswith(POST_ALLOWED_PREFIXES):
         return await call_next(req)
     if path == "/twilio/sms":
         from urllib.parse import parse_qs

@@ -141,7 +141,7 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
            owner: bool = False, bad: bool = False) -> str:
     """The People page. editor = a manager or owner (can edit) or None (view only, the board link).
     owner=True (dashboard Owners): add people and edit their phone, email and role (jimmy/teamedits.py)."""
-    from . import askjimmy, teamedits, todo
+    from . import askjimmy, consent, teamedits, todo
     out = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
            f"<title>Jimmy: people and roles</title><style>{CSS}</style></head><body><header>{AVATAR}"
            f"<h1>People and roles</h1><div>Glenside Auto Sales · <a style='color:#fff' href='{escape(base)}"
@@ -179,7 +179,8 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                    + "".join(f"<span class=insp>{escape(d)}</span>" for d in duties)
                    + ("<span class=askp>Ask Jimmy</span>" if askjimmy.has_permission(j, p) else "") + "</div>"
                    + (f"<div class=notes>{escape(pr['notes'])}</div>" if pr["notes"] else "")
-                   + (_contact_line(j, p) if editor else ""))
+                   + (_contact_line(j, p) if editor else "")
+                   + (consent.people_line(j, p) if editor and consent.can_send(editor.role) else ""))
         if editor and (editor.role or "").strip().lower() == "owner":  # only owners grant Prompt Permission
             on = askjimmy.has_permission(j, p)
             out.append(f"<form method=post action='{escape(base)}/people' class=pp><input type=hidden name=who "
