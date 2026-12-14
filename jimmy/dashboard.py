@@ -809,6 +809,7 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
             f"picked <code>{escape(names.get(picked) or picked)}</code>, applies on the next read" if picked
             else "<span class='tag late'>not found</span>")
         rows.append(f"<tr><td><b>{label}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
+    prow = _purchase_rows(j, snap, raw, names, order, opt_text)
     hidden = j.cfg.hidden_fields
     boxes = "".join(
         f"<label style='display:block;margin:4px 0'><input type=checkbox name=show value='{escape(c, quote=True)}'"
@@ -829,11 +830,38 @@ def _fields_card(j: "Jimmy", snap: Snapshot) -> str:
             "saves it and reads the cars again right away.</p>"
             "<form method=post action='/dashboard/owner'><input type=hidden name=action value=apply_fields>"
             f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"
+            "<h4 id=purchase-fields style='margin:16px 0 4px'>Purchase info (check-in, final inspection and car page)</h4>"
+            "<p class=muted style='margin-top:0'>The Purchase Type section of your Inventory app. Jimmy finds each one by "
+            "its name; pick a field if it found the wrong one. Read only: Jimmy never changes these. Vendors never see them.</p>"
+            f"<div class=tw><table><tr><th>Detail</th><th>Now</th><th>Field</th></tr>{prow}</table></div>"
             "<details style='margin-top:14px'><summary style='cursor:pointer;font-weight:600'>Fields shown in All vehicle "
             f"details ({shown} of {len(codes)})</summary><p class=muted>Untick a field to remove it from the car "
             "page's All vehicle details and from search. This only hides it in Jimmy: nothing is deleted or "
             f"changed in your Inventory app, and you can tick it again any time.</p>{boxes}</details>"
             f"<p><button>Apply</button></p></form>{src}</details>")
+
+
+def _purchase_rows(j: "Jimmy", snap: Snapshot, raw: Any, names: dict, order: list[str], opt_text: Any) -> str:
+    """One row per Purchase Type item (purchase.py): where Jimmy reads it now, how many cars have it, a picker."""
+    from . import purchase
+    used = getattr(raw, "purchase_codes", {}) or {}
+    files = sorted(set(getattr(raw, "file_codes", []) or []), key=lambda c: (names.get(c) or c).lower())
+    rows = []
+    for key, label, is_file, *_ in purchase.ITEMS:
+        picked = j.cfg.purchase_picks.get(key, "")
+        code = used.get(key, "") or picked
+        n = sum(1 for c in snap.cars if (c.purchase or {}).get(key))
+        state = (f"from <code>{escape(names.get(code) or code)}</code> · {n} of {len(snap.cars)} cars filled"
+                 if code else "<span class='tag late'>not found</span>")
+        choices = files if is_file else order
+        if picked and picked not in choices:
+            choices = [picked] + list(choices)
+        opts = "<option value=''>Let Jimmy find it</option>" + "".join(
+            f"<option value='{escape(c, quote=True)}'{' selected' if c == picked else ''}>{escape(opt_text(c))}</option>"
+            for c in choices)
+        rows.append(f"<tr><td><b>{escape(label)}</b>{' <small class=muted>(file)</small>' if is_file else ''}</td>"
+                    f"<td>{state}</td><td><select name='p_{key}'>{opts}</select></td></tr>")
+    return "".join(rows)
 
 
 def _what(e: dict) -> str:
@@ -1027,6 +1055,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if not row:
             raise HTTPException(404)
         return Response(j.photo_store.get(row["storage_key"]), media_type=row["content_type"])
+
+    @app.get("/dashboard/car/{c}/{vin}/kfile/{item}/{idx}")
+    def car_kfile(req: Request, c: str, vin: str, item: str, idx: int) -> Response:
+        from . import purchase
+        snap, _ = need(req)
+        return purchase.response(purchase.file_for(j, car_of(snap, c, vin), item, idx))
 
     @app.get("/dashboard/car/{c}/{vin}/est/{est_id}")
     def car_est(req: Request, c: str, vin: str, est_id: int) -> Response:
@@ -1271,6 +1305,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                     v = str(data.get(n, ""))
                     j.db.put(f"setting:field:{n}", v if v in ok else "")
                     picks[n] = v if v in ok else ""
+                from .purchase import KEYS as PKEYS
+                pok = ok | set(getattr(raw, "file_codes", []) or [])
+                for n in PKEYS:
+                    v = str(data.get(f"p_{n}", ""))
+                    j.db.put(f"setting:pfield:{n}", v if v in pok else "")
+                    picks[f"purchase:{n}"] = v if v in pok else ""
                 show = {str(x) for x in data.getlist("show")}
                 hide = sorted(c for c in ok if c not in show)
                 j.db.put("setting:hidden_fields", _json.dumps(hide))

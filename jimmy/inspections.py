@@ -462,6 +462,9 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
          "<label class=lb style='font-weight:400'><input type=checkbox name=car_absent value=1 style='width:auto'> "
          "The car isn't here (photos not required)</label>"
          "<div class=rule>Every Fail needs details, and a photo unless the car isn't here.</div>"]
+    # what was known at purchase: light, CR, Carfax, pre-existing conditions (Marc, Dec 14)
+    from . import purchase
+    h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
     if kind == FINAL:
         h.append("<label class=lb>Walkaround video (YouTube link, required)</label>"
                  "<input type=url name=video inputmode=url placeholder='https://youtu.be/...' required>"
