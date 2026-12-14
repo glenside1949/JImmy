@@ -75,6 +75,7 @@ MENU = [
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
     ("Settings", [("/people", "People", False), ("/consent", "Text consent", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
+    ("Help", [("/help", "Help", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
 ]
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
 OFF_MENU = {"/search": ("Cars", "Find a car")}
@@ -483,7 +484,7 @@ b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-expanded',d.classL
 window.jimmyCol=function(){d.classList.toggle('dcol');try{localStorage.setItem(k,d.classList.contains('dcol')?'min':'full')}catch(e){}lbl()};
 document.addEventListener('DOMContentLoaded',lbl)})();</script>"""
 
-SECTION_ICONS = {"Home": "home", "Cars": "car", "Reports": "reports", "Team": "team", "Settings": "settings"}
+SECTION_ICONS = {"Home": "home", "Cars": "car", "Reports": "reports", "Team": "team", "Settings": "settings", "Help": "help"}
 # Phone bottom bar, first 4 this person may open (owners: Home first; managers have no Home, so Map moves up).
 PHONE_TABS = ["/home", "", "/my", "/asks", "/map", "/auction"]
 PHONE_TAB_LOOK = {"/home": ("home", "Home"), "": ("car", "Board"), "/my": ("check", "My list"),
@@ -1242,6 +1243,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     consent.register(app, j, need, go, ip_ua)
     from . import bills
     bills.register(app, j, need, go, edited)
+    from . import help as help_
+    help_.register(app, j, need, go)
 
     @app.get("/dashboard/days", response_class=H)
     def days_get(req: Request, days: int = 0) -> str:

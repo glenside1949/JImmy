@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
+from . import help as help_
 from . import templates as T
 from . import transport
 from . import carpage
@@ -755,8 +756,8 @@ class Jimmy:
             m = re.match(r"\s*as\s+(.+?):\s*(.*)$", body, re.S | re.I)
             if m:
                 acting_as, body = m.group(1), m.group(2).strip()
-            elif self._is_ask(body):  # Marc asking Jimmy himself, not answering as someone else
-                acting_as = None
+            elif self._is_ask(body) or help_.question_in(body) is not None:  # Marc asking Jimmy himself,
+                acting_as = None  # not answering as someone else
             else:
                 acting_as = self.db.get("test_last_recipient")
                 dm = A.DECISION_RE.match(body) or A.YALL_RE.match(body)
@@ -786,7 +787,16 @@ class Jimmy:
                 self.k.update_person(p, {"opted_in": True})
             return []
         if word in HELP_WORDS:
-            return self._reply_raw(channel, from_addr, p.name if p else from_addr, T.help_text(self.cfg.support_line))
+            hint = help_.HELP_HINT if help_.can_use(p) else ""  # team members can ask a how-to question (help.py)
+            return self._reply_raw(channel, from_addr, p.name if p else from_addr,
+                                   T.help_text(self.cfg.support_line) + hint)
+        if not media and help_.question_in(body) is not None:  # "Help how do I ...": how-to answers, any team member
+            from . import askjimmy
+            helper = p if help_.can_use(p) else askjimmy.bootstrap_owner(self, from_addr)
+            if helper is not None:
+                handled = help_.handle_message(self, helper, channel, from_addr, body)
+                if handled is not None:
+                    return handled
 
         if media and (self.cfg.read_only or p is None) and not (p is not None and p.kind == "vendor"
                                                                   and not self.cfg.read_only):

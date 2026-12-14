@@ -761,6 +761,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         nout = len(cover.active(j))
         html.append(f"<p style='text-align:center'><a href='{base}/cover'>Who's covering"
                     f"{f': {nout} out today' if nout else ''}</a> (sick day, vacation, new role)</p>")
+    if p.kind == "team":  # "how do I ...?" (help.py)
+        from . import help as help_
+        html.append(help_.staff_box(base, p))
     if p.kind == "team":
         html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
                     f"{fmt_date(j.friday_for(j.today()))}</a></p>")

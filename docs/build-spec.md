@@ -83,7 +83,8 @@ All settings live in Render under Environment Groups, then **jimmy-settings**, s
 | `JIMMY_EMAIL_FROM` | Jimmy's sending address | jimmy@glensideauto.com |
 | `JIMMY_DEPARTMENTS` | Who runs Parts and Detail | Parts = Joey; Detail = Detail manager |
 | `JIMMY_DISPATCHER` | Optional single person who gets all driver moves | Blank = every driver |
-| `JIMMY_AI_MONTHLY_CAP` | Starting monthly AI spend cap for Ask Jimmy and reports | $100 |
+| `JIMMY_AI_MONTHLY_CAP` | Starting monthly AI spend cap for Ask Jimmy, reports and Help | $100 |
+| `JIMMY_HELP_DAILY` | Help questions per person a day | 30 |
 | `KINTONE_DOMAIN`, `KINTONE_CAR_APP_ID`, `KINTONE_API_TOKEN` | Kintone Inventory app access | Set Dec 10 |
 | `JIMMY_KINTONE_CAR_FIELDS`, `JIMMY_KINTONE_STEP_FIELDS` | Which lean fields Jimmy may write to Kintone | Optional; adding a name later backfills |
 | `JIMMY_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` | Jimmy Lists sheet access | Needed when the sheet is ready |
@@ -124,6 +125,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
 | Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
+| Help | Help | Ask how to use Jimmy ("How do I approve an estimate?"); answers from Jimmy's docs for your role, with common questions to tap; can't see cars or numbers | Everyone who signs in |
 
 **Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
 
@@ -135,6 +137,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Owner settings > Inventory fields > Purchase info.
 - **Photo page** for each car's before and after photos.
 - **Mic button** on every text box for speech to text.
+- **Need help?** box at the bottom of every team member's list: ask how to use Jimmy and get an answer for your role (not on vendor pages).
 - Pages for search, board, map, people, cover, auction list and vendor scorecard also open from a team member's link, with the same role rules.
 
 ### Texts (Twilio) and email (Postmark)
@@ -151,6 +154,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Auction list preview and final | Thursday noon and 5 PM | Drivers, managers, owners |
 | Auction sheet email (PDF + table) | Thursday 8 PM | Owners (list set on the page) |
 | Ask Jimmy by text or email: start with "Ask"; "Send me ... every Monday 8am"; "My reports"; "Stop report 3" | Any time; answers wait for texting hours | People with Prompt Permission |
+| Help by text or email: start with "Help" and the question ("Help how do I find a car?"). A bare HELP still gets the required opt-out reply, plus how to ask | Any time | Anyone on the team |
 | Dashboard sign-in code | On request | Owners and managers |
 | Something broke, or a run was missed | As it happens | Marc |
 

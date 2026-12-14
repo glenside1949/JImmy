@@ -263,14 +263,14 @@ def test_auction_sheet_page_pdf_and_settings_owner_only(site):
 def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     from types import SimpleNamespace as N
     from jimmy.dashboard import MENU, NAV, User, nav, visible
-    assert [name for name, _ in MENU] == ["Home", "Cars", "Reports", "Team", "Settings"]
+    assert [name for name, _ in MENU] == ["Home", "Cars", "Reports", "Team", "Settings", "Help"]
     reports = dict(MENU)["Reports"]
     assert ("/auction-sheet", "Auction sheet", True) in reports  # Marc, Dec 13: auction sheet under Reports
     assert len({p for p, _, _ in NAV}) == len(NAV)  # every page once
     owner = User("o@x.com", N(name="Olive"), "Owner", True, prompt=True)
     mgr = User("m@x.com", N(name="Max"), "Manager", True, prompt=False)
-    assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings"]
-    assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team", "Settings"]  # no Home
+    assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings", "Help"]
+    assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team", "Settings", "Help"]  # no Home, Help for everyone
     assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["People", "Text consent"]
     assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["People", "Text consent", "History log", "Owner settings"]
     assert "/search" not in {p for p, _, _ in NAV}  # Find a car is the search box in the blue bar
