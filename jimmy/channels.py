@@ -63,15 +63,54 @@ class TwilioSms:
             timeout=30,
         )
 
+    # Twilio errors that mean the Messaging Service itself is the problem: try the plain From number
+    SERVICE_CODES = {21701, 21702, 21703, 21704, 21705, 21706, 21707, 21709, 21710, 21711, 21712, 21714, 21606}
+
+    def _post(self, data: dict) -> httpx.Response:
+        return self.http.post(f"/2010-04-01/Accounts/{self.cfg.twilio_account_sid}/Messages.json", data=data)
+
     def send(self, to: str, body: str) -> str:
         data = {"To": to, "Body": body}
         if self.cfg.twilio_messaging_service_sid:
             data["MessagingServiceSid"] = self.cfg.twilio_messaging_service_sid
         else:
             data["From"] = self.cfg.twilio_from_number
-        r = self.http.post(f"/2010-04-01/Accounts/{self.cfg.twilio_account_sid}/Messages.json", data=data)
-        r.raise_for_status()
+        r = self._post(data)
+        if r.status_code >= 400 and "MessagingServiceSid" in data and self.cfg.twilio_from_number \
+                and twilio_error(r)[0] in self.SERVICE_CODES:
+            first = twilio_error(r)
+            data.pop("MessagingServiceSid")
+            data["From"] = self.cfg.twilio_from_number
+            r = self._post(data)
+            if r.status_code < 400:
+                return r.json()["sid"]
+            raise TwilioError(*twilio_error(r), extra=f"(Messaging Service first: {first[0]} {first[1]})")
+        if r.status_code >= 400:
+            raise TwilioError(*twilio_error(r))
         return r.json()["sid"]
+
+
+class TwilioError(RuntimeError):
+    HINTS = {21610: "this phone texted STOP: text START to (717) 899-9707 to turn texts back on",
+             21211: "the To phone number isn't valid", 21614: "the To number can't get texts (landline?)",
+             21408: "texting this country isn't enabled in Twilio", 21617: "the text was too long",
+             21703: "TWILIO_MESSAGING_SERVICE_SID in Render isn't right (copy the MG... SID again)",
+             21704: "the Messaging Service has no phone number: add (717) 899-9707 to its Sender Pool",
+             21606: "the From number isn't a number on this Twilio account",
+             20003: "TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN don't match"}
+
+    def __init__(self, code: int, message: str, extra: str = ""):
+        self.code = code
+        hint = self.HINTS.get(code, "")
+        super().__init__(f"Twilio {code or ''}: {message}" + (f" — {hint}" if hint else "") + (f" {extra}" if extra else ""))
+
+
+def twilio_error(r: httpx.Response) -> tuple[int, str]:
+    try:
+        j = r.json()
+        return int(j.get("code") or 0), str(j.get("message") or r.text)[:300]
+    except Exception:  # noqa: BLE001
+        return 0, f"HTTP {r.status_code}: {r.text[:300]}"
 
 
 def twilio_signature_ok(auth_token: str, url: str, params: dict[str, str], signature: str) -> bool:
@@ -165,7 +204,7 @@ class Outbox:
         if not self.cfg.test_mode and not self._allowed(actual):
             self.db.log("message_blocked", person=person, channel=channel, reason="not on pilot list", body=body)
             return False
-        status = "sent"
+        status, err = "sent", ""
         try:
             if channel == "sms":
                 pid = self.sms.send(actual, out_body)
@@ -173,7 +212,7 @@ class Outbox:
                 extra = {k: v for k, v in (("html", html), ("attachments", attachments)) if v}
                 pid = self.email.send(actual, subject, out_body, **extra)
         except Exception as e:  # noqa: BLE001
-            pid, status = "", f"error: {e}"[:30]
+            pid, status, err = "", "failed", str(e)[:600]
         if count_toward_cap:
             self.count += 1
         now = self.clock()
@@ -184,7 +223,7 @@ class Outbox:
         )
         self.db.log("message_sent" if status == "sent" else "message_failed", person=person, channel=channel,
                     to=to, actual_to=actual, body=out_body, kind=kind, car_ids=car_ids or [],
-                    step_ids=step_ids or [], provider_id=pid, status=status)
+                    step_ids=step_ids or [], provider_id=pid, status=status, **({"error": err} if err else {}))
         self.db.set_contact(person, last_out_ts=now)
         if self.kintone is not None:
             try:
@@ -195,5 +234,5 @@ class Outbox:
             except Exception as e:  # noqa: BLE001
                 self.db.log("kintone_error", where="message_log", error=str(e))
         if status != "sent":
-            raise RuntimeError(status)
+            raise RuntimeError(err or status)
         return True

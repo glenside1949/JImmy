@@ -213,10 +213,10 @@ class Config:
     kintone_message_log_app: str = field(default_factory=lambda: _env("KINTONE_MESSAGE_LOG_APP_ID"))
     kintone_date_log_app: str = field(default_factory=lambda: _env("KINTONE_DATE_LOG_APP_ID"))
 
-    twilio_account_sid: str = field(default_factory=lambda: _env("TWILIO_ACCOUNT_SID"))
-    twilio_auth_token: str = field(default_factory=lambda: _env("TWILIO_AUTH_TOKEN"))
-    twilio_messaging_service_sid: str = field(default_factory=lambda: _env("TWILIO_MESSAGING_SERVICE_SID"))
-    twilio_from_number: str = field(default_factory=lambda: _env("TWILIO_FROM_NUMBER"))
+    twilio_account_sid: str = field(default_factory=lambda: _env("TWILIO_ACCOUNT_SID").strip().strip('"'))
+    twilio_auth_token: str = field(default_factory=lambda: _env("TWILIO_AUTH_TOKEN").strip().strip('"'))
+    twilio_messaging_service_sid: str = field(default_factory=lambda: _env("TWILIO_MESSAGING_SERVICE_SID").strip().strip('"'))
+    twilio_from_number: str = field(default_factory=lambda: _env("TWILIO_FROM_NUMBER").strip().strip('"'))
 
     postmark_token: str = field(default_factory=lambda: _env("POSTMARK_SERVER_TOKEN"))
     email_from: str = field(default_factory=lambda: _env("JIMMY_EMAIL_FROM", "jimmy@glensideauto.com"))
