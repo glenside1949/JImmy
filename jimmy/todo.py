@@ -301,6 +301,11 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                                 "Send the estimate and a few BEFORE photos. No work until Glenside approves. "
                                 + _vneed(s, today),
                                 [("estimate", "Send estimate")], form="estimate"))
+            elif s.is_open and needs_est and s.estimate_status == A.EST_PHOTOS:
+                out.append(Task(tid, "Before photos needed", f"{car.label}, {s.type}",
+                                "We have your estimate. Add a few BEFORE photos of the car: Glenside can't approve "
+                                "it without them. No work until it's approved.",
+                                [("before", "Send before photos")], form="before", urgent=True))
             elif s.is_open and needs_est and s.estimate_status == A.EST_PENDING:
                 out.append(Task(tid, "Waiting on Glenside", f"{car.label}, {s.type}",
                                 "Estimate received. Please don't start until it's approved."))
@@ -474,6 +479,10 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
             car, s = snap.step(ref)
         lines.append(A.receive(j, snap, p, car, s, amount, form.get("note", ""), key))
         return " ".join(lines)
+    if action == "before":
+        if not pics:
+            return "Please add at least one photo."
+        return j._handle_photos(snap, p, f"{car.stock} before", pics).removeprefix("ok:").strip()
     if action in ("done", "after"):
         if pics:
             return j._handle_photos(snap, p, f"{car.stock} after", pics).removeprefix("ok:").strip()
@@ -709,7 +718,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                                 + (" and on the car" if car is not None else "") + ")'></textarea>")
                 elif t.form:
                     label = {"estimate": "Send estimate", "done": "Done or new date", "photos": "Add photos",
-                             "order": "Mark ordered"}[t.form]
+                             "before": "Add before photos", "order": "Mark ordered"}[t.form]
                     html.append(f"<details{' open' if len(tasks) <= 3 else ''}><summary>{label}</summary>")
                 if t.form == "estimate":
                     html.append("<input name=amount inputmode=decimal placeholder='Estimate total $' required>"
@@ -718,6 +727,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                                 "<input type=file name=estimate_file accept='image/*,application/pdf'>"
                                 "<label>Before photos</label>"
                                 "<input type=file name=files accept='image/*' multiple>")
+                elif t.form == "before":
+                    html.append("<label>Before photos</label>"
+                                "<input type=file name=files accept='image/*' multiple required>")
                 elif t.form in ("done", "photos"):
                     html.append("<label>Completed photos</label>"
                                 "<input type=file name=files accept='image/*' multiple>")

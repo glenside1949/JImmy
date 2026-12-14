@@ -260,6 +260,7 @@ def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
 
 from .inspections import CSS as INSPECT_CSS  # noqa: E402
 from .teamasks import CSS as TEAMASK_CSS  # noqa: E402
+from .purchase import CSS as PURCHASE_CSS  # noqa: E402
 
 CSS = TODO_CSS + """
 main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
@@ -269,7 +270,7 @@ main{max-width:760px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12p
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px 5px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
 th{color:#555;font-weight:600}.step{border-left:4px solid #14365d}.step.done{border-left-color:#2e7d32;opacity:.75}
 .step.late{border-left-color:#c62828}.hist li{margin:4px 0;font-size:13px}.hist small{color:#777;margin-right:6px}
-.pics img{height:90px}""" + TEAMASK_CSS + INSPECT_CSS
+.pics img{height:90px}""" + TEAMASK_CSS + INSPECT_CSS + PURCHASE_CSS
 
 
 def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, me: str = "",
@@ -317,6 +318,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(vehicle_details(j, car, viewer))
     h.append(edit_box(j, car, base, viewer, me))
     h.append("</div>")
+    # ---- purchase info from Kintone's Purchase Type section (Marc, Dec 14); never for vendors
+    from . import purchase
+    h.append(purchase.car_card(car, base, viewer))
     if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):
         h.append(f"<p class=flash id=iflash>{escape(flash)}</p>")
         flash = ""

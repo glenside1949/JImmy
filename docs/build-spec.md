@@ -112,8 +112,8 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Cars | Map | Manheim-area map: every lot, vendor and the auction as a pin with its car count; tap for the cars; filter by off track and status | Owners, managers |
 | Cars | Auction list | This Thursday's run list: stock, VIN, car, where it is now, ready or not, what's left, walkaround video, driver notes; printable | Owners, managers |
 | Cars | Underwater | Cost so far (purchase + recon + $27/day) vs MMR at purchase; MMR from Kintone or typed in, never guessed | Owners, managers |
-| Cars | Invoices | Forwarded invoices, estimates and statements (text, email or upload): every car on the paper filed to its car with a copy, never twice; lines Jimmy can't match go on the sender's list; bills over the estimate flagged. Jimmy never approves a bill. See docs/bills.md | Owners, managers |
-| Cars | Car page | Steps, vendors, estimates, photos, dates, location, map, team notes and @asks, inspections, all vehicle details, searchable history. Managers can reorder steps, change vendors, edit Target Run Date, location, due dates and notes | Owners, managers (staff view only, no prices) |
+| Cars | Invoices | Forwarded invoices, estimates and statements (text, email or upload): Jimmy always asks which vendor (never trusts the letterhead), then every car on the paper filed to its car with a copy, never twice; lines Jimmy can't match go on the sender's list; bills over the estimate flagged. Jimmy never approves a bill. See docs/bills.md | Owners, managers |
+| Cars | Car page | Steps, vendors, estimates, photos, dates, location, map, team notes and @asks, purchase info from Kintone (Red/Green Light, CR score and report, Carfax, last service, check-in notes, pre-existing conditions, check-in photos, purchase ARB; not for vendors), inspections, all vehicle details, searchable history. Managers can reorder steps, change vendors, edit Target Run Date, location, due dates and notes | Owners, managers (staff view only, no prices) |
 | Reports | Auction sheet | Thursday 8 PM sheet: recipients, column sources, download PDF, next week, email me now | Owners |
 | Reports | Vendor scorecard | Spend, turnaround vs target, cars held, holding cost, a score and advice per vendor type | Owners, managers |
 | Reports | Ask Jimmy | Ask questions in plain English (type or mic); answers with tables and "how Jimmy got this"; save as a scheduled report; starter reports | Prompt Permission (owners by default) |
@@ -124,7 +124,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
-| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail | Owners |
+| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
 | Help | Help | Ask how to use Jimmy ("How do I approve an estimate?"); answers from Jimmy's docs for your role, with common questions to tap; can't see cars or numbers | Everyone who signs in |
 
 **Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
@@ -134,7 +134,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Daily to-do page** for every team member and vendor at a permanent link (jimmy.glensideauto.com/t/code). Order: teammate @asks first, then items someone else is waiting on (by dollars held up, with who is waiting), then the rest. Only the top 10 show, the rest behind "Show more". Tap an item done and it disappears. Opens with a role-worded "Do this next".
 - **Automatic prioritization:** ranked by what waiting costs Glenside ($27 a car per day; a missed Friday sale is about 7 days, $189), per minute of effort. Each item shows a short "why". Vendors never see dollars or other vendors' names.
 - **Car page** for each car (jimmy.glensideauto.com/car/code/VIN), linked from Kintone's Jimmy Page field. Edit controls only through a person's own list; the Kintone link is view only.
-- **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link.
+- **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Owner settings > Inventory fields > Purchase info.
 - **Photo page** for each car's before and after photos.
 - **Mic button** on every text box for speech to text.
 - **Need help?** box at the bottom of every team member's list: ask how to use Jimmy and get an answer for your role (not on vendor pages).
@@ -162,8 +162,8 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 
 ### Rules Jimmy enforces
 
-- Estimate and before photos first; no work until approved. Detail, Parts and Transport skip the estimate. Changes need approval before work.
-- Manager approves up to $1,000; above that Ben, with Marc as backup. Joey orders parts without approval.
+- Estimate and before photos first; no work until approved. No approval without before photos: an estimate without them waits ("Waiting on before photos") and the vendor is asked again daily. Detail, Parts and Transport skip the estimate. Changes need approval before work.
+- Estimate approvals (Settings > Owner settings > Estimate approvals, adjustable per buyer): small estimates to a set person if one is set (e.g. Joey up to $1,000), then the car's buyer up to $1,000 or their own limit (the step's manager if the car has no buyer on the Team tab); above that Ben, with Marc as backup. Joey orders parts without approval.
 - **Ready to Pay** when approved estimate, before photos and completed photos are all in; Pay By is 15 days later (NET15). Jimmy does not chase invoices.
 - Every car's last stop is Manheim Auto Auction; done by 6 PM the night before its Target Run Date. Jimmy never sets or moves that date; he flags it and counts a Friday Slip.
 - Only a driver's tap at the right spot (phone GPS) moves a car.
@@ -183,7 +183,8 @@ Roles come from the Team tab of the Jimmy Lists sheet (plus `JIMMY_OWNER_EMAILS`
 | Role | Dashboard | Prices | Can edit | Ask Jimmy and reports |
 | --- | --- | --- | --- | --- |
 | Owner (Ben, Marc, Rob) | Everything, including Owner home, Auction sheet, History log, Owner settings | Yes | Everything, plus who signs in and the Go live switch | Yes by default |
-| Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, approvals up to $1,000 | Only if an owner turns on Prompt Permission |
+| Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, estimate approvals up to $1,000 on cars where they are the buyer, or on their steps when the car has no buyer | Only if an owner turns on Prompt Permission |
+| Buyer (e.g. Ben, Danny) | As their dashboard role allows | Yes | Approves estimates on the cars they bought (Kintone Buyer), up to their Team tab limit or $1,000; nothing is approvable until the vendor's before photos are in | As their role allows |
 | Staff (Parts, Detail, drivers, title clerk) | No; personal page only | No | Check off their own items, inspections if they hold an inspector role, notes and @asks | Only with Prompt Permission |
 | Vendor | No; personal page only, their own cars | Their own estimates only | Estimates, photos, done | Never |
 

@@ -330,6 +330,17 @@ def car_photo(c: str, vin: str, photo_id: int) -> Response:
     return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
 
 
+@app.get("/car/{c}/{vin}/kfile/{item}/{idx}")
+def car_purchase_file(c: str, vin: str, item: str, idx: int, me: str = "") -> Response:
+    """CR report, Carfax or a check-in photo, downloaded from Kintone with Jimmy's token (purchase.py).
+    Same rule as the car page's purchase info: vendors can't open them."""
+    from . import purchase
+    snap, car = _car(c, vin)
+    if not purchase.visible(_viewer(snap, me)):
+        raise HTTPException(403)
+    return purchase.response(purchase.file_for(jimmy, car, item, idx))
+
+
 @app.get("/car/{c}/{vin}/est/{est_id}")
 def car_estimate_file(c: str, vin: str, est_id: int) -> Response:
     _, car = _car(c, vin)

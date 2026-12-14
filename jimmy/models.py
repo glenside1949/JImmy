@@ -27,6 +27,7 @@ EST_SECOND = "Second quote requested"
 EST_PENDING = "Pending approval"
 EST_APPROVED = "Approved"
 EST_DECLINED = "Declined"
+EST_PHOTOS = "Waiting on before photos"  # estimate in, held until the vendor sends before photos (Marc, Dec 14)
 
 # Car status
 IN_STOCK = "IN STOCK"
@@ -99,7 +100,7 @@ class Step:
     after_photos: int = 0
     photos_link: str = ""
     # estimate approval (estimate approval flow doc)
-    estimate_status: str = ""  # Awaiting estimate, Second quote requested, Pending approval, Approved, Declined
+    estimate_status: str = ""  # Awaiting estimate, Waiting on before photos, Second quote requested, Pending approval, Approved, Declined
     approved_estimate: float | None = None
     approval_tier: str = ""  # Manager, Owner
     estimate_approved_by: str = ""
@@ -131,6 +132,9 @@ class Car:
     # Every field on the car's Kintone Inventory record, code -> text (Marc, Dec 13:
     # "all vehicle details ... hidden but could be opened"). Subtables and files left out.
     details: dict = field(default_factory=dict)
+    # The Inventory app's Purchase Type section (Marc, Dec 14), item -> text, or a list of
+    # files ({name, size, type, key}) for the CR report, Carfax and check-in photos. Read only.
+    purchase: dict = field(default_factory=dict)
     body: str = ""  # body style: Truck, SUV, Sedan, Van...
     source: str = ""  # where it was bought (auction or seller), e.g. JL Freed
     buyer: str = ""

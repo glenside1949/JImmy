@@ -4,10 +4,19 @@ estimate by text (estimate approval flow doc + Marc's rules, Dec 10).
   * The vendor sends an estimate with before photos when the car arrives.
   * Over $1,000 (total for the step): a second quote is requested from another
     vendor first; after 1 business day the quotes go to the approver.
-  * Approver: the step's manager up to their limit ($1,000 default); otherwise
-    Ben (owner), Marc if Ben doesn't answer. Also the owner if the estimate is
+  * Approver (Owner settings > Estimate approvals, approvalrules.py): a set
+    person for small estimates if one is set (e.g. Joey up to $1,000), else
+    the car's buyer (Kintone Buyer, matched to the Team tab; Marc, Dec 14) up
+    to their limit ($1,000 default); the step's manager if the car has no
+    buyer on the Team tab. Rules can differ per buyer. Over the limit: Ben (owner), Marc if Ben
+    doesn't answer. A buyer who is out is covered like anyone else (cover.py). Also the owner if the estimate is
     more than 10% over the vendor's standard price, the car's approved recon
     would pass $2,500, or the vendor is Flagged.
+  * No before photos, no approval (Marc, Dec 14): an estimate that comes in
+    without the vendor's before photos is held ("Waiting on before photos"),
+    the vendor is asked for them (again each business day), and it goes to
+    the approver the moment they arrive. Approving (Y, A/B, page button) is
+    refused while the step has none.
   * Replies: Y / N / CALL / 2 (second quote), or A / B to pick between two
     quotes, with the code number when several are waiting.
   * Any change to an approved estimate (supplement) needs approval before the
@@ -30,7 +39,7 @@ from . import approvalwait as W
 from . import photos as P
 from . import templates as T
 from .models import (
-    AT_VENDOR, DONE, EST_APPROVED, EST_AWAITING, EST_DECLINED, EST_PENDING, EST_SECOND, SCHEDULED,
+    AT_VENDOR, DONE, EST_APPROVED, EST_AWAITING, EST_DECLINED, EST_PENDING, EST_PHOTOS, EST_SECOND, SCHEDULED,
     Car, Person, Snapshot, Step,
 )
 from .util import business_days_between, business_hours_between, fmt_date, local, norm_phone
@@ -64,21 +73,65 @@ def money(x: float | None) -> str:
     return f"${x:,.0f}" if x is not None else "?"
 
 
+def missing_before_photos(j: "Jimmy", s: Step) -> bool:
+    """True when this step's work needs before photos and none are in yet."""
+    return j.needs_photos(s) and not (s.before_photos or 0)
+
+
+def buyer_of(j: "Jimmy", snap: Snapshot, car: Car) -> Person | None:
+    """The car's buyer as a Team tab person. Kintone often has a first name only
+    ("Danny", "Ben"): a full-name match wins, then a first name that fits
+    exactly one teammate. None if it can't be pinned to one person."""
+    name = (car.buyer or "").strip()
+    if not name:
+        return None
+    p = snap.person(name)
+    if p is not None:
+        return p if p.kind == "team" else None
+    first = name.split()[0].lower()
+    hits = [t for t in snap.team if t.name.strip().lower().split()[:1] == [first]
+            and (len(name.split()) == 1 or t.name.strip().lower().startswith(name.lower()))]
+    return hits[0] if len(hits) == 1 else None
+
+
+def first_approver(j: "Jimmy", snap: Snapshot, car: Car, s: Step, step_total: float = 0.0
+                   ) -> tuple[Person | None, str, float]:
+    """Who approves below the owner tier, and up to what (Owner settings >
+    Estimate approvals, approvalrules.py): the small-estimate person when the
+    step total is within their amount, else the buyer, else the step's manager."""
+    from . import approvalrules as R
+    b = buyer_of(j, snap, car)
+    rule = R.rule_for(j, b.name if b else None)
+    if rule.get("first") and rule.get("first_upto") is not None and step_total <= rule["first_upto"]:
+        f = snap.person(rule["first"])
+        if f is not None and f.kind == "team":
+            return f, "small-estimate approver", float(rule["first_upto"])
+    if b is not None:
+        lim = rule.get("buyer_upto")
+        if lim is None:
+            lim = b.approval_limit or j.cfg.default_manager_limit
+        return b, "buyer", float(lim)
+    mgr = snap.person(s.owner) if s.owner else None
+    if mgr is not None and mgr.kind == "team":
+        return mgr, "step manager", float(mgr.approval_limit or j.cfg.default_manager_limit)
+    return None, "", j.cfg.default_manager_limit
+
+
 # ---------------------------------------------------------------------------
 def tier_for(j: "Jimmy", snap: Snapshot, car: Car, s: Step, step_total: float, vendor: str
              ) -> tuple[str, Person | None, list[str]]:
     """One pure decision, logged with its inputs so it can be replayed."""
     reasons: list[str] = []
-    mgr = snap.person(s.owner) if s.owner else None
-    limit = (mgr.approval_limit if mgr and mgr.approval_limit else j.cfg.default_manager_limit)
+    mgr, role, limit = first_approver(j, snap, car, s, step_total)
+    who = "buyer" if role == "buyer" else "manager"
     v = snap.person(vendor)
     book = v.standard_price.get(s.type) if v else None
     others = sum(x.approved_estimate or 0 for x in car.steps if x.id != s.id)
     car_total = others + step_total
-    if mgr is None or mgr.kind != "team":
-        reasons.append("no manager on the step")
-    if step_total > limit:
-        reasons.append(f"over the manager's {money(limit)} limit")
+    if mgr is None:
+        reasons.append("no buyer or manager for the car")
+    elif step_total > limit:
+        reasons.append(f"over the {who}'s {money(limit)} limit")
     if book and step_total > book * (1 + j.cfg.over_book_pct_owner / 100):
         reasons.append(f"{(step_total / book - 1) * 100:.0f}% over book")
     if car_total > j.cfg.car_total_owner_limit:
@@ -117,7 +170,7 @@ def receive(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, amount: fl
         return f"{car.label}: quote {money(amount)} received, thank you. We'll let you know."
     kind = "supplement" if s.estimate_status == EST_APPROVED else "original"
     # a new estimate replaces any earlier one still waiting
-    for e in j.db.estimates(step_id=s.id, status=["received", "pending", "second_quote"]):
+    for e in j.db.estimates(step_id=s.id, status=["received", "pending", "second_quote", "needs_photos"]):
         if e["vendor"] == p.name:
             j.db.update_estimate(e["id"], status="superseded")
     eid = j.db.add_estimate(ts=now, car_id=car.id, step_id=s.id, vendor=p.name, amount=amount,
@@ -125,6 +178,19 @@ def receive(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, amount: fl
     j.db.log("estimate_received", car_id=car.id, step_id=s.id, person=p.name, estimate_id=eid, amount=amount,
              kind=kind, description=description)
     j.db.close_asks(p.name, s.id)
+    if missing_before_photos(j, s):
+        hold_for_photos(j, car, s, [eid], "estimate received without before photos")
+        what = "extra work" if kind == "supplement" else "estimate"
+        return (f"{car.label}: {what} {money(amount)} received. Please text a few BEFORE photos of the car "
+                f"for {s.type}; we can't approve it without them. Please don't start yet.")
+    return route(j, snap, car, s, eid)
+
+
+def route(j: "Jimmy", snap: Snapshot, car: Car, s: Step, eid: int) -> str:
+    """An estimate (with its before photos in) goes for a second quote or for approval."""
+    e = j.db.estimates(id=eid)[0]
+    amount, kind, description = float(e["amount"]), e["kind"], e["description"] or ""
+    now = j.now()
     step_total = amount + (s.approved_estimate or 0 if kind == "supplement" else 0)
     ch: dict[str, Any] = {"waiting_on": "Glenside"}
     if kind == "original":
@@ -152,10 +218,51 @@ def receive(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, amount: fl
     return f"{car.label}: estimate {money(amount)} received. Please don't start until we text the approval."
 
 
+def hold_for_photos(j: "Jimmy", car: Car, s: Step, est_ids: list[int], why: str) -> None:
+    """Park estimates until the vendor's before photos are in (Marc, Dec 14)."""
+    for i in est_ids:
+        j.db.update_estimate(i, status="needs_photos")
+    j.db.log("estimate_held_photos", car_id=car.id, step_id=s.id, estimates=est_ids, vendor=s.vendor, reason=why)
+    ch: dict[str, Any] = {"estimate_status": EST_PHOTOS, "waiting_on": "Vendor"}
+    first = j.db.estimates(id=est_ids[0])
+    if first and first[0]["kind"] == "original":
+        ch["estimate"] = float(first[0]["amount"])
+    j._write_step(car, s, ch, "jimmy", why)
+
+
+def photos_in(j: "Jimmy", snap: Snapshot, car: Car, s: Step) -> list[str]:
+    """Before photos arrived: estimates held for them go on (second quote or approval)."""
+    if missing_before_photos(j, s):
+        return []
+    held = j.db.estimates(step_id=s.id, status="needs_photos")
+    if not held:
+        return []
+    groups = _groups(held)
+    out = []
+    for g in groups.values():
+        j.db.log("estimate_released_photos", car_id=car.id, step_id=s.id, estimates=[e["id"] for e in g])
+        if len(g) > 1 or g[0]["approver"]:  # was already in front of an approver: back to them
+            j.db.update_estimate(g[0]["id"], status="received")
+            for e in g[1:]:
+                j.db.update_estimate(e["id"], status="received")
+            send_for_approval(j, snap, car, s, [e["id"] for e in g],
+                              snap.person(g[0]["approver"]) if g[0]["approver"] else None, g[0]["tier"] or None,
+                              note="before photos are in")
+            out.append(f"{car.label}: estimate sent for approval")
+        else:
+            j.db.update_estimate(g[0]["id"], status="received")
+            route(j, snap, car, s, g[0]["id"])
+            out.append(f"{car.label}: estimate sent for approval")
+    return out
+
+
 def send_for_approval(j: "Jimmy", snap: Snapshot, car: Car, s: Step, est_ids: list[int],
                       approver: Person | None = None, tier: str | None = None, note: str = "") -> None:
     ests = [e for e in j.db.estimates(id=est_ids)]
     if not ests:
+        return
+    if missing_before_photos(j, s):
+        hold_for_photos(j, car, s, est_ids, "no before photos yet")
         return
     first = ests[0]
     base = (s.approved_estimate or 0) if first["kind"] == "supplement" else 0
@@ -168,8 +275,13 @@ def send_for_approval(j: "Jimmy", snap: Snapshot, car: Car, s: Step, est_ids: li
         who, t = approver, tier or t
     if who is None:
         who = snap.person(j.cfg.escalation_backup)
+    role = ""
+    if t == "Manager" and who is not None:
+        b, role, _lim = first_approver(j, snap, car, s, step_total)
+        role = role if b is not None and b.name == who.name else ""
     j.db.log("approval_tier", car_id=car.id, step_id=s.id, estimates=est_ids, tier=t,
-             approver=who.name if who else None, reasons=reasons, step_total=step_total)
+             approver=who.name if who else None, approver_is=role or None, buyer=car.buyer or None,
+             reasons=reasons, step_total=step_total)
     now = j.now()
     # With approval rounds on, the approver gets it at their next round: their clock starts then.
     held = bool(j.cfg.team_batching and who and who.kind == "team")
@@ -262,6 +374,14 @@ def _decide(j: "Jimmy", snap: Snapshot, p: Person, word: str, est: dict, group: 
     car, s = found
     now = j.now()
     vendor = snap.person(est["vendor"])
+    if word in ("y", "yes") and missing_before_photos(j, s):
+        j.db.log("approval_refused_no_photos", car_id=car.id, step_id=s.id, estimate_id=est["id"], by=p.name)
+        hold_for_photos(j, car, s, [e["id"] for e in group], f"{p.name} tried to approve; no before photos")
+        if vendor is not None:
+            j._send(vendor, T.vendor_before_photos([(car, s)]), kind="before_photos", cars=[car], steps=[s],
+                    ask=True)
+        return [f"{car.label}: can't approve yet, {est['vendor']} hasn't sent before photos. I've asked them; "
+                f"it comes back to you when they're in."]
     j.db.log("estimate_decision", car_id=car.id, step_id=s.id, estimate_id=est["id"], decision=word,
              by=p.name, tier=est["tier"], amount=est["amount"])
     W.log_wait(j, group[0] if group else est, {"y": "approved", "yes": "approved", "n": "declined", "no": "declined",
@@ -361,6 +481,23 @@ def chase(j: "Jimmy", snap: Snapshot) -> dict[str, list]:
                 j.db.log("estimate_requested", car_id=car.id, step_id=s.id, vendor=s.vendor)
                 asks.setdefault(s.vendor, []).append((car, s))
                 j.db.mark_sent(k)
+    # estimates held for before photos: go on once photos are in (also when added in Kintone), else
+    # ask the vendor again each business day
+    for e in j.db.estimates(status="needs_photos"):
+        found = snap.step(e["step_id"])
+        if not found or (e["kind"] == "second_quote" and e["second_quote_of"]):
+            continue
+        car, s = found
+        if not missing_before_photos(j, s):
+            photos_in(j, snap, car, s)
+            continue
+        if business_days_between(j.cfg, local(j.cfg, e["ts"]).date(), today) >= 1:
+            k = f"est_photos:{s.id}:{today}"
+            v = snap.person(s.vendor)
+            if v is not None and not j.db.already_sent(k):
+                j.db.mark_sent(k)
+                j._send(v, T.vendor_before_photos([(car, s)]), kind="before_photos", cars=[car], steps=[s],
+                        ask=True)
     # pending approvals: nudge / escalate (working hours since the approver got it)
     nudges: dict[str, list[tuple[dict, Car, Step, float]]] = {}
     for e in j.db.estimates(status="pending"):
@@ -377,11 +514,14 @@ def chase(j: "Jimmy", snap: Snapshot) -> dict[str, list]:
         group = [x for x in j.db.estimates(status="pending") if (x["second_quote_of"] or x["id"]) ==
                  (e["second_quote_of"] or e["id"])]
         if e["tier"] == "Manager":
+            # a buyer who is also the escalation owner (Ben) goes up to the backup (Marc)
+            up = (j.cfg.escalation_backup if (e["approver"] or "").lower() == j.cfg.escalation_owner.lower()
+                  else j.cfg.escalation_owner)
             if hrs >= j.cfg.manager_escalate_hours:
                 W.log_wait(j, e, "escalated")
                 j.db.log("approval_escalated", car_id=car.id, step_id=s.id, estimate_id=e["id"], frm=e["approver"],
-                         to=j.cfg.escalation_owner, after_hours=hrs)
-                send_for_approval(j, snap, car, s, [x["id"] for x in group], snap.person(j.cfg.escalation_owner),
+                         to=up, after_hours=hrs)
+                send_for_approval(j, snap, car, s, [x["id"] for x in group], snap.person(up),
                                   "Owner", note=f"{e['approver']} didn't answer in {j.cfg.manager_escalate_hours:.0f} hours")
             elif hrs >= j.cfg.manager_nudge_hours and not e["nudged_ts"] and e["approver"]:
                 nudges.setdefault(e["approver"], []).append((e, car, s, hrs))

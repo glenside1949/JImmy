@@ -57,6 +57,8 @@ class Config:
     # Inventory fields an owner hid from "All vehicle details" and search (Owner settings, Car details).
     # Only hidden in Jimmy; nothing in Kintone changes.
     hidden_fields: set = field(default_factory=set)
+    # Kintone field codes an owner picked for the Purchase Type items (Owner settings, purchase.py)
+    purchase_picks: dict = field(default_factory=dict)
     test_phone: str = field(default_factory=lambda: _env("JIMMY_TEST_PHONE"))
     test_email: str = field(default_factory=lambda: _env("JIMMY_TEST_EMAIL"))
     # Phone/email that gets health alerts (Marc).

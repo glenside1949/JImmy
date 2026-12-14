@@ -72,8 +72,9 @@ HELP_RE = re.compile(r"^[\s\"'“”‘’*>]*((hey|hi)[\s,]+)?(jimmy[\s,:.!-]+)
 # Common questions: the suggestions under the box, and the stand-in answers when there's no API key.
 FAQ = [
     ("approve", "How do I approve an estimate?",
-     "Estimates waiting on you come in one text per round (10 AM, 1 PM and end of day) and sit at the top of "
-     "your to-do page with the vendor's estimate and before photos.\n\n"
+     "Estimates come to the car's buyer (small ones can go to a set person first; big ones go to Ben). They come in "
+     "one text per round (10 AM, 1 PM and end of day) and sit at the top of your to-do page with the vendor's "
+     "estimate and before photos. Nothing can be approved until the before photos are in.\n\n"
      "- **On your page:** open the item, look at the photos, tap **Approve**, **Decline**, **Get 2nd quote** or **I'll call**.\n"
      "- **By text:** reply with the code and the number, like **Y12** (yes), **N12** (no), **Q12** (second quote) "
      "or **CALL12**. Several at once works too: \"12Y 13N\".\n\n"
@@ -187,8 +188,8 @@ def role_text(j: "Jimmy", p: "Person") -> str:
     except Exception:  # noqa: BLE001
         pass
     out.append({"owner": "an owner: full dashboard including Owner settings and the History log",
-                "manager": "a manager: signs in to the dashboard (no owner-only pages), approves estimates on steps "
-                           "they manage, edits cars and steps, sets up covering",
+                "manager": "a manager: signs in to the dashboard (no owner-only pages), approves estimates on cars they "
+                           "bought (or their steps when a car has no buyer), edits cars and steps, sets up covering",
                 "staff": "staff: no dashboard sign-in; uses their own to-do page link, car pages and texts; car search "
                          "is view only"}[r])
     out.append("has Prompt Permission (can use Ask Jimmy)" if A.has_permission(j, p) else "no Prompt Permission")
