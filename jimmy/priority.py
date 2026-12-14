@@ -58,6 +58,7 @@ EFFORT_MIN = {
     "Send estimate": 30, "Jobs": 240, "Completed photos needed": 5, "Waiting on Glenside": 1,
     "Someone needs you": 5,  # a teammate's @ask (jimmy/teamasks.py)
     "Check-in inspection": 30, "Final inspection": 20,  # jimmy/inspections.py
+    "Invoices to file": 5,  # match the cars Jimmy couldn't on a forwarded bill (jimmy/bills.py)
 }
 # A check-in holds up all of a car's recon, so it is needed this many days before the
 # Thursday cutoff (about a week of recon), and never later than today.
@@ -179,6 +180,10 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
         sc.why = "Doesn't hold up a car"
         if t.group == ASK_GROUP:
             sc.why = "Not about a car"
+        elif t.id.startswith("bill:"):
+            sc.why = "Jimmy couldn't tell which car; only a person can"
+        elif t.id.startswith("billflag:"):
+            sc.why = "Jimmy never approves a bill; you decide"
         if size:
             sc.why += f" ({_m(size)} job)"
         return sc
@@ -232,7 +237,9 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
         # A teammate's ask always sits at the top (Marc, Dec 11), then anything someone else
         # is waiting on (Marc, Dec 13); both ranked by the dollars they hold up. Then the rest,
         # by dollars per hour of the person's time.
-        tier = 0 if t.group == ASK_GROUP else 1 if t.waiting else 2
+        # A forwarded bill Jimmy couldn't finish filing counts like a teammate's ask (Marc, Dec 14:
+        # "a to-do to somebody ... they have to figure it out").
+        tier = 0 if t.group == ASK_GROUP or t.id.startswith("bill:") else 1 if t.waiting else 2
         rest = (-s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
         t._key = (not t.actions, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
         t._board_key = (not t.actions,) + rest  # on the recon board everything competes on dollars per hour

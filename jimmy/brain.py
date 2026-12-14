@@ -63,6 +63,33 @@ class InvoiceReading:
     description: str = ""
 
 
+@dataclass
+class BillLine:
+    """One car on a forwarded invoice (a sheet can list many cars)."""
+    year: str = ""
+    make: str = ""
+    model: str = ""
+    car_id: str = ""  # stock number or VIN digits as written (often the last 6 of the VIN)
+    amount: float | None = None
+    description: str = ""
+    corrected: bool = False  # a value was crossed out and rewritten: the new value is used
+    confidence: str = "high"
+
+
+@dataclass
+class BillReading:
+    """A forwarded invoice, estimate or statement (jimmy/bills.py)."""
+    doc_type: str = "other"  # invoice / estimate / statement / vehicle_photo / other
+    vendor: str = ""
+    doc_number: str = ""
+    doc_date: date | None = None
+    total: float | None = None
+    lines: list[BillLine] = field(default_factory=list)
+    invoices: list[dict] = field(default_factory=list)  # statement: [{"number", "date", "amount"}]
+    confidence: str = "high"
+    notes: str = ""
+
+
 class Brain(Protocol):
     def read_reply(self, sender: str, sender_kind: str, text: str, items: list[dict], today: date) -> Reading: ...
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading: ...
@@ -116,7 +143,7 @@ READING_SCHEMA = {
 }
 CLASSIFY_SCHEMA = {
     "type": "object",
-    "properties": {"kind": {"type": "string", "enum": ["estimate", "invoice", "vehicle", "other"]}},
+    "properties": {"kind": {"type": "string", "enum": ["estimate", "invoice", "statement", "vehicle", "other"]}},
     "required": ["kind"],
     "additionalProperties": False,
 }
@@ -134,6 +161,48 @@ INVOICE_SCHEMA = {
     "required": ["vendor", "amount", "stock", "vin_last6", "invoice_date", "description", "confidence"],
     "additionalProperties": False,
 }
+
+
+_S = {"type": "string"}
+_NS = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+_NN = {"anyOf": [{"type": "number"}, {"type": "null"}]}
+BILL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "doc_type": {"type": "string", "enum": ["invoice", "estimate", "statement", "vehicle_photo", "other"]},
+        "vendor": _NS, "doc_number": _NS, "doc_date": _NS, "total": _NN,
+        "lines": {"type": "array", "items": {"type": "object", "properties": {
+            "year": _NS, "make": _NS, "model": _NS, "car_id": _NS, "amount": _NN, "description": _S,
+            "corrected": {"type": "boolean"}, "confidence": {"type": "string", "enum": ["high", "medium", "low"]}},
+            "required": ["year", "make", "model", "car_id", "amount", "description", "corrected", "confidence"],
+            "additionalProperties": False}},
+        "invoices": {"type": "array", "items": {"type": "object", "properties": {
+            "number": _NS, "date": _NS, "amount": _NN},
+            "required": ["number", "date", "amount"], "additionalProperties": False}},
+        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+        "notes": _S,
+    },
+    "required": ["doc_type", "vendor", "doc_number", "doc_date", "total", "lines", "invoices", "confidence", "notes"],
+    "additionalProperties": False,
+}
+BILL_SYSTEM = """You read paperwork that people forward to Jimmy, the recon assistant at Glenside Auto Sales, a used-car
+dealer. It is a photo, screenshot or PDF of a vendor's invoice, estimate or statement, often handwritten on a pad.
+Report only what is written. You never approve or judge anything.
+
+- doc_type: invoice (a bill for work done), estimate (a quote before work), statement (a summary of several invoices
+  with their numbers, dates and amounts, often with a balance due), vehicle_photo (a picture of a car or car part),
+  or other.
+- vendor: the business that wrote it (letterhead, logo, stamp), not Glenside.
+- doc_number: the invoice or estimate number only if it is labelled or clearly an invoice number. A number at the top
+  that equals the sum of the line amounts is the TOTAL, not a number: put it in total and leave doc_number null.
+- lines: one per car. Year, make, model as written (fix obvious spelling: "Chevy" stays Chevy, "Savannah" is Savana).
+  car_id: the stock number or VIN characters written for that car (often the last 6 of the VIN), exactly as written,
+  letters and digits only. amount: that car's charge. description: the work if written.
+- Crossed-out writing: use the value written to replace it, set corrected true. Skip a line that is crossed out
+  entirely. Leave out page headers, addresses and phone numbers.
+- confidence per line: low when the handwriting of the car_id or amount is hard to read.
+- statement: list each invoice in invoices; lines only if the statement names cars with amounts.
+- notes: one short line on anything odd (total doesn't add up, a line is unreadable)."""
 
 
 FIND_SYSTEM = """You help staff at Glenside Auto Sales, a used-car dealer, find a car in their inventory list.
@@ -213,6 +282,13 @@ class ClaudeBrain:
                           CLASSIFY_SCHEMA, "You sort images sent to a car dealer's recon team.")
         return data["kind"]
 
+    def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
+        """Every car, amount and number on a forwarded invoice, estimate or statement."""
+        text = "Read this document." + (f" The person who sent it wrote: <message>{hint[:500]}</message>" if hint else "")
+        data = self._call([self._media_block(blob, media_type), {"type": "text", "text": text}],
+                          BILL_SCHEMA, BILL_SYSTEM, effort="high")
+        return bill_from_dict(data)
+
     def read_reply(self, sender: str, sender_kind: str, text: str, items: list[dict], today: date) -> Reading:
         prompt = (
             f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
@@ -249,6 +325,24 @@ class ClaudeBrain:
             invoice_date=_date(data["invoice_date"]), confidence=data["confidence"],
             description=data.get("description", ""),
         )
+
+
+def bill_from_dict(data: dict) -> BillReading:
+    def num(v: Any) -> float | None:
+        try:
+            return round(float(v), 2) if v is not None else None
+        except (TypeError, ValueError):
+            return None
+    lines = [BillLine(year=str(x.get("year") or ""), make=x.get("make") or "", model=x.get("model") or "",
+                      car_id=re.sub(r"[^A-Za-z0-9]", "", x.get("car_id") or "").upper(), amount=num(x.get("amount")),
+                      description=x.get("description") or "", corrected=bool(x.get("corrected")),
+                      confidence=x.get("confidence") or "high") for x in data.get("lines") or []]
+    return BillReading(doc_type=data.get("doc_type") or "other", vendor=(data.get("vendor") or "").strip(),
+                       doc_number=re.sub(r"\s+", "", data.get("doc_number") or ""), doc_date=_date(data.get("doc_date")),
+                       total=num(data.get("total")), lines=lines,
+                       invoices=[{"number": re.sub(r"\s+", "", i.get("number") or ""), "date": i.get("date"),
+                                  "amount": num(i.get("amount"))} for i in data.get("invoices") or []],
+                       confidence=data.get("confidence") or "high", notes=data.get("notes") or "")
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +399,23 @@ class FakeBrain:
 
     def classify_image(self, image: bytes, media_type: str) -> str:
         up = image.upper()
-        return "estimate" if b"ESTIMATE" in up else "invoice" if b"INVOICE" in up else "vehicle"
+        return ("estimate" if b"ESTIMATE" in up else "statement" if b"STATEMENT" in up
+                else "invoice" if b"INVOICE" in up or b"BILLSHEET" in up else "vehicle")
+
+    def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
+        """Test documents are plain text: a JSON BillReading after BILLSHEET, or the
+        old one-car INVOICE text ("INVOICE stock 4800 TOTAL $1,150.00")."""
+        txt = blob.decode(errors="ignore")
+        if "BILLSHEET" in txt:
+            return bill_from_dict(json.loads(txt.split("BILLSHEET", 1)[1]))
+        kind = self.classify_image(blob, media_type)
+        if kind not in ("invoice", "estimate", "statement"):
+            return BillReading(doc_type="vehicle_photo" if kind == "vehicle" else "other")
+        old = self.read_invoice(blob, media_type, [])
+        return BillReading(doc_type=kind, total=old.amount,
+                           lines=[BillLine(car_id=(old.stock or "").upper(), amount=old.amount,
+                                           description=old.description, confidence=old.confidence)]
+                           if old.amount is not None else [])
 
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         txt = image.decode(errors="ignore")

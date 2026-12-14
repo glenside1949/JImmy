@@ -788,6 +788,15 @@ class Jimmy:
         if word in HELP_WORDS:
             return self._reply_raw(channel, from_addr, p.name if p else from_addr, T.help_text(self.cfg.support_line))
 
+        if media and (self.cfg.read_only or p is None) and not (p is not None and p.kind == "vendor"
+                                                                  and not self.cfg.read_only):
+            # forwarded invoices, estimates and statements (jimmy/bills.py): kept and matched in Jimmy's own
+            # database, so this works in read-only mode and from people not on the lists yet
+            lines = self._bills_intake(snap, p, channel, from_addr, body, media)
+            if p is None:
+                self.alert(f"bill from unknown sender {from_addr}: " + " / ".join(lines)[:300])
+            return self._reply_raw(channel, from_addr, p.name if p else from_addr, f"{T.SIGN}: " + " ".join(lines), p) \
+                if p is not None else []
         if self.cfg.read_only:  # read-only mode: only Ask Jimmy questions are answered (they change nothing)
             from . import askjimmy
             asker = askjimmy.read_only_asker(self, from_addr) or \
@@ -836,6 +845,9 @@ class Jimmy:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + "\n".join(decided), p)
 
         car_photos: list[tuple[bytes, str]] = []
+        if media and p.kind == "team":  # a team member forwarding paperwork (jimmy/bills.py)
+            got = self._bills_intake(snap, p, channel, from_addr, body, media)
+            return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
         for blob, ctype in media:
             kind = self.brain.classify_image(blob, ctype) if p.kind == "vendor" else "other"
             if kind == "vehicle":
@@ -848,8 +860,7 @@ class Jimmy:
                 line = self._handle_estimate_doc(snap, p, items, blob, ctype, body)
                 (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
                 continue
-            line = self._handle_invoice(snap, p, items, blob, ctype)
-            (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
+            done_lines += self._bills_intake(snap, p, channel, from_addr, body, [(blob, ctype)], vendor_reply=True)
         if car_photos:
             line = self._handle_photos(snap, p, body, car_photos)
             if line.startswith("ok:"):
@@ -1018,6 +1029,28 @@ class Jimmy:
         self.db.set_contact(target.name, status="Active", first_unanswered_ts=None, other_channel_ts=None)
         self.db.close_asks(p.name, None)
         return [f"{target.name}: contact updated"]
+
+    def _bills_intake(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str,
+                      media: list[tuple[bytes, str]], vendor_reply: bool = False) -> list[str]:
+        """Forwarded invoices, estimates and statements: read, split into cars, file, never twice."""
+        from . import bills
+        out = []
+        for blob, ctype in media:
+            res = bills.ingest(self, snap, source=channel, blob=blob, ctype=ctype, sender=p, from_addr=from_addr,
+                               message=body)
+            if vendor_reply and res["status"] == "filed" and res["filed"] == 1:
+                ln = next(iter(bills.lines(self, doc_id=res["doc_id"], status="filed")), None)
+                found = snap.step(ln["step_id"]) if ln and ln["step_id"] else None
+                if found:
+                    car, s = found
+                    line = f"{car.label}: invoice ${ln['amount'] or 0:,.2f} received"
+                    if self.needs_photos(s) and s.after_photos == 0:
+                        self.db.log("invoice_held_for_photos", car_id=car.id, step_id=s.id)
+                        line += ". It goes for approval once we have after photos of the work"
+                    out.append(line)
+                    continue
+            out.append(res["reply"][:1].upper() + res["reply"][1:])
+        return out
 
     def _handle_invoice(self, snap: Snapshot, p: Person, items: list[dict], blob: bytes, ctype: str) -> str:
         waiting = [i for i in items if i["bill_status"] in (BILL_AWAITING, BILL_NONE)]

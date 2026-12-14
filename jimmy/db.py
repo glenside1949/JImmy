@@ -217,7 +217,7 @@ class DB:
                 dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     def create_all(self) -> None:
-        from . import askjimmy, mirror, teamasks  # noqa: F401  (registers the analysis, team-ask and Ask Jimmy tables)
+        from . import askjimmy, bills, mirror, teamasks  # noqa: F401  (registers the analysis, team-ask and Ask Jimmy tables)
         metadata.create_all(self.engine)
         self._add_new_columns()
         askjimmy.ensure_views(self.engine)

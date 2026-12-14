@@ -74,6 +74,11 @@ log and owner settings; managers get everything else. See docs/dashboard.md.
 real cars from Kintone and shows them, but writes nothing to Kintone and sends no texts or emails until an owner
 presses Go live. See docs/read-only.md.
 
+## Forwarded invoices and statements
+Text a photo of any invoice, estimate or statement to Jimmy, email it, or upload it under Cars → Invoices. Jimmy
+reads every car on it, files each line to its car (with a copy of the paper on the car page), never files the same
+bill twice, and puts any line he can't match on the sender's list. See [docs/bills.md](docs/bills.md).
+
 ## Report builder
 Reports → Report builder: tell Jimmy what report you want, when, and PDF or CSV; he emails it to you once or on a
 schedule. See [docs/report-builder.md](docs/report-builder.md).
