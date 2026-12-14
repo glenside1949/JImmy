@@ -158,8 +158,8 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 
 ### Rules Jimmy enforces
 
-- Estimate and before photos first; no work until approved. Detail, Parts and Transport skip the estimate. Changes need approval before work.
-- Manager approves up to $1,000; above that Ben, with Marc as backup. Joey orders parts without approval.
+- Estimate and before photos first; no work until approved. No approval without before photos: an estimate without them waits ("Waiting on before photos") and the vendor is asked again daily. Detail, Parts and Transport skip the estimate. Changes need approval before work.
+- The car's buyer approves up to $1,000 (the step's manager if the car has no buyer on the Team tab); above that Ben, with Marc as backup. Joey orders parts without approval.
 - **Ready to Pay** when approved estimate, before photos and completed photos are all in; Pay By is 15 days later (NET15). Jimmy does not chase invoices.
 - Every car's last stop is Manheim Auto Auction; done by 6 PM the night before its Target Run Date. Jimmy never sets or moves that date; he flags it and counts a Friday Slip.
 - Only a driver's tap at the right spot (phone GPS) moves a car.

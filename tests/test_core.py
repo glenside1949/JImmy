@@ -130,6 +130,11 @@ def test_unclear_reply_goes_to_a_person(make):
     assert any("couldn't fully read" in b for b in texts_to(j, SAM))
 
 
+def has_before_photos(j, sid="s1", n=2):
+    """The vendor's before photos are in (no approval without them, Marc Dec 14)."""
+    j.k.update_step(sid, {"before_photos": n})
+
+
 def test_stop_opts_out_and_blocks_texts(make, clock):
     j = make()
     j.handle_inbound("sms", BODY, "STOP")
@@ -145,6 +150,7 @@ def test_test_mode_sends_everything_to_marc_and_reads_his_replies_as_vendor(make
     tos = {to for to, _ in j.sms.sent}
     assert tos == {"+17175559999"}
     assert all(b.startswith("[TEST to ") for _, b in j.sms.sent)
+    has_before_photos(j)
     j.handle_inbound("sms", "+17175559999", "as Sample Body Shop: 4821 rear bumper repaint $640")
     assert step(j, "s1").estimate_status == "Pending approval"
     # the approval text went to Marc too, labelled for Sam; Marc's "Y" is read as Sam's
@@ -319,6 +325,7 @@ def test_estimate_photos_approval_supplement_completion(make):
 def test_over_1000_gets_second_quote_then_owner_picks(make):
     j = make()
     j.run()
+    has_before_photos(j)
     j.handle_inbound("sms", BODY, "4821 front end repair $1,450")
     assert step(j, "s1").estimate_status == "Second quote requested"
     second = "+17175550104"
@@ -338,6 +345,7 @@ def test_over_1000_gets_second_quote_then_owner_picks(make):
 def test_second_quote_times_out_after_one_business_day(make, clock):
     j = make()
     j.run()
+    has_before_photos(j)
     j.handle_inbound("sms", BODY, "4821 front end repair $1,450")
     clock.set(2026, 12, 15, 10)
     j.run()
@@ -349,6 +357,7 @@ def test_second_quote_times_out_after_one_business_day(make, clock):
 def test_approval_nudge_then_ben_then_marc(make, clock):
     j = make()
     j.run()
+    has_before_photos(j)
     j.handle_inbound("sms", BODY, "4821 bumper $640")
     clock.set(2026, 12, 14, 12, 30)
     j.run()
@@ -369,6 +378,7 @@ def test_approval_nudge_then_ben_then_marc(make, clock):
 def test_decline(make):
     j = make()
     j.run()
+    has_before_photos(j)
     j.handle_inbound("sms", BODY, "4821 bumper $640")
     j.handle_inbound("sms", SAM, "N")
     assert step(j, "s1").estimate_status == "Declined"
