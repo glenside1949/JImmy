@@ -1021,7 +1021,7 @@ def _reply(j: "Jimmy", p: "Person", channel: str, to: str, body: str, subject: s
         ob.send(person=p.name, channel=channel, to=to, body=body, subject=subject, kind="ask_jimmy",
                    count_toward_cap=False)
     except Exception as e:  # noqa: BLE001
-        j.db.log("askjimmy_send_failed", person=p.name, channel=channel, error=repr(e)[:300])
+        j.db.log("askjimmy_send_failed", person=p.name, channel=channel, error=str(e)[:600])
 
 
 def deliver_answer(j: "Jimmy", p: "Person", channel: str, to: str, ans: Answer, q: str) -> None:
