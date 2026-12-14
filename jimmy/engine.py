@@ -797,6 +797,11 @@ class Jimmy:
                 self.alert(f"bill from unknown sender {from_addr}: " + " / ".join(lines)[:300])
             return self._reply_raw(channel, from_addr, p.name if p else from_addr, f"{T.SIGN}: " + " ".join(lines), p) \
                 if p is not None else []
+        if p is not None and not media and body:  # the answer to "which vendor is this bill from?" (bills.py)
+            from . import bills
+            got = bills.answer_vendor(self, snap, p, body)
+            if got is not None:
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got[:1].upper() + got[1:], p)
         if self.cfg.read_only:  # read-only mode: only Ask Jimmy questions are answered (they change nothing)
             from . import askjimmy
             asker = askjimmy.read_only_asker(self, from_addr) or \
