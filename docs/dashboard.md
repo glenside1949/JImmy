@@ -25,6 +25,7 @@ on sample data.
 | Recon board, Find a car (car pages with manager edit), Map, Vendor scorecard, People, Covering, Auction list, Team asks, My list | Owners and managers |
 | History log: every text and email, every edit (who changed what), every move, estimate and sign-in. Search it in plain English (with the mic): "keystone estimates last week", "texts to Joey yesterday", "4904"; filter by kind, person and date range | Owners |
 | People (Settings > People): add a person, or change anyone's mobile, email, role or Active switch. Saved in Jimmy's database and used instead of the Team tab ("Use the Team tab again" undoes it). US mobiles only; one phone per person. An Owner's phone set here works for Ask Jimmy by text like JIMMY_OWNER_PHONES, and an email set here can sign in. Every change is logged (team_contact_edit) | Owners |
+| Text consent (Settings > Text consent): text or email a person a private link to sign Glenside's text consent; the signed record (name, drawn signature, time, IP, browser, wording version) is kept on their record and sets Text Opt-in. See [text-consent.md](text-consent.md) | Owners and managers |
 | Ask Jimmy: ask questions about the cars, vendors and history in plain English (with the mic), save any of them as a scheduled report by email or text link, starter reports. See [ask-jimmy.md](ask-jimmy.md) | People with Prompt Permission (owners by default) |
 | Report builder: tell Jimmy in plain words what report you want, when, and PDF or CSV; he emails it to you once or on a schedule. Edit, Send now, Delete on each. See [report-builder.md](report-builder.md) | People with Prompt Permission, own reports only |
 | Each car page's History has the same search box | Everyone who opens the car page |
@@ -39,7 +40,7 @@ Five sections instead of one long row (Marc, Dec 13: "shorten the menu ... clean
 | Cars | Recon board, Map, Auction list, Underwater |
 | Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy and Report builder (Prompt Permission) |
 | Team | My list, Team asks, Covering |
-| Settings | People, History log (owners), Owner settings (owners) |
+| Settings | People, Text consent, History log (owners), Owner settings (owners) |
 
 Find a car is a small search box in the top blue bar of every dashboard page (a magnifier on
 phones) that widens when tapped; Enter opens the Find a car results.

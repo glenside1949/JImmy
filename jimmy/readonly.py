@@ -39,7 +39,10 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 # POSTs that still work in read-only mode: signing in/out, asking Jimmy a question, owner settings, typed MMRs.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
-                "/dashboard/underwater")  # MMRs are saved in Jimmy's own database, never in Kintone
+                "/dashboard/underwater",  # MMRs are saved in Jimmy's own database, never in Kintone
+                "/dashboard/consent")  # text consent links: one message an owner/manager asked for (consent.py)
+POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/reports/builder",
+                         "/c/")  # /c/<token>: a vendor or staff member signing text consent
 KEY = "setting:read_only"
 
 NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn't change anything "
@@ -77,15 +80,15 @@ class ReadOnlyStore:
         self.blocked = 0
 
     def snapshot(self) -> Snapshot:
-        from . import teamedits  # phones, emails and roles set on Settings > People win over the Team tab
+        from . import consent, teamedits  # Settings > People edits win over the Team tab; signed consent sets Text Opt-in
         try:
-            return teamedits.apply(self.db, self.inner.snapshot())
+            return consent.apply(self.db, teamedits.apply(self.db, self.inner.snapshot()))
         except Exception as e:  # noqa: BLE001
             if self.cars_only is None or not self.cfg.read_only:
                 raise
             # The Jimmy Lists sheet isn't ready: show the Kintone cars anyway.
             self.db.log("sheet_skipped", reason=f"{e.__class__.__name__}: {e}"[:300])
-            return teamedits.apply(self.db, self.cars_only.snapshot())
+            return consent.apply(self.db, teamedits.apply(self.db, self.cars_only.snapshot()))
 
     def _blocked(self, name: str) -> Any:
         def drop(*args: Any, **kw: Any) -> Any:

@@ -74,7 +74,7 @@ MENU = [
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
-    ("Settings", [("/people", "People", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
+    ("Settings", [("/people", "People", False), ("/consent", "Text consent", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
 ]
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
 OFF_MENU = {"/search": ("Cars", "Find a car")}
@@ -1194,6 +1194,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from . import askpage, reportbuilder
     askpage.register(app, j, need, go, edited)
     reportbuilder.register(app, j, need, go, edited)
+    from . import consent
+    consent.register(app, j, need, go, ip_ua)
 
     @app.get("/dashboard/days", response_class=H)
     def days_get(req: Request, days: int = 0) -> str:
