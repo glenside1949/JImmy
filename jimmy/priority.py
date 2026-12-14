@@ -181,7 +181,8 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
         if t.group == ASK_GROUP:
             sc.why = "Not about a car"
         elif t.id.startswith("bill:"):
-            sc.why = "Jimmy couldn't tell which car; only a person can"
+            sc.why = ("Nothing is filed until the vendor is named" if t.title.startswith("Which vendor")
+                      else "Jimmy couldn't tell which car; only a person can")
         elif t.id.startswith("billflag:"):
             sc.why = "Jimmy never approves a bill; you decide"
         if size:

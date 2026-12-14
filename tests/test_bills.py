@@ -23,6 +23,14 @@ def sheet(vendor="Mahorsky Group", number=None, total=None, lines=(), doc_type="
     return (f"{tag}BILLSHEET" + json.dumps(data)).encode()
 
 
+def fwd(j, frm, blob, vendor="Mahorsky Group", channel="sms", ctype="image/jpeg", body=""):
+    """Forward a paper, then answer Jimmy's "which vendor is it from?"."""
+    r = j.handle_inbound(channel, frm, body, media=[(blob, ctype)])
+    if r and "Which vendor" in r[0]:
+        return j.handle_inbound(channel, frm, vendor)
+    return r
+
+
 FIVE = [("2019", "Honda", "Accord", "004821", 325.0, "high"),
         ("2018", "Ford", "Escape", "A04790", 350.0, "high"),
         ("2020", "Toyota", "Camry", "OO48OO", 300.0, "high"),  # handwriting: letter O for zero
@@ -32,7 +40,7 @@ FIVE = [("2019", "Honda", "Accord", "004821", 325.0, "high"),
 
 def test_sheet_of_cars_filed_and_the_rest_goes_on_the_senders_list(make):
     j = make()
-    r = j.handle_inbound("sms", DAN, "Jimmy", media=[(sheet(total=1600.0, lines=FIVE), "image/jpeg")])
+    r = fwd(j, DAN, sheet(total=1600.0, lines=FIVE), body="Jimmy")
     d = bills.docs(j)[-1]
     ls = bills.lines(j, doc_id=d["id"])
     assert [x["status"] for x in ls] == ["filed", "filed", "filed", "filed", "review"]
@@ -53,30 +61,28 @@ def test_sheet_of_cars_filed_and_the_rest_goes_on_the_senders_list(make):
 def test_never_filed_twice(make):
     j = make()
     blob = sheet(total=1600.0, lines=FIVE)
-    j.handle_inbound("sms", DAN, "", media=[(blob, "image/jpeg")])
+    fwd(j, DAN, blob, body="")
     n_lines = len(bills.lines(j))
     # 1. the same file again
-    r = j.handle_inbound("sms", SAM, "", media=[(blob, "image/jpeg")])
+    r = fwd(j, SAM, blob, body="")
     assert "already have this one" in r[0].lower() and len(bills.lines(j)) == n_lines
     # 2. another photo of the same sheet (no invoice number): same vendor, total and cars
-    r = j.handle_inbound("sms", SAM, "", media=[(sheet(total=1600.0, lines=FIVE, tag="photo2 "), "image/jpeg")])
+    r = fwd(j, SAM, sheet(total=1600.0, lines=FIVE, tag="photo2 "), body="")
     assert "already filed" in r[0] and len(bills.lines(j)) == n_lines
     assert [d["status"] for d in bills.docs(j)].count("duplicate") == 2
     # 3. a different paper with one car + amount that's already filed: held for a person
-    r = j.handle_inbound("sms", SAM, "", media=[(sheet(number="77", lines=[FIVE[0]]), "image/jpeg")])
+    r = fwd(j, SAM, sheet(number="77", lines=[FIVE[0]]), body="")
     last = bills.lines(j)[-1]
     assert last["status"] == "duplicate" and last["car_id"] == "c1" and "already has $325.00" in last["how"]
     # 4. same vendor + invoice number
-    r = j.handle_inbound("email", "sam@example.com", "fwd", media=[(sheet(number="77", lines=[FIVE[0]], tag="x"),
-                                                                     "application/pdf")])
+    r = fwd(j, "sam@example.com", sheet(number="77", lines=[FIVE[0]], tag="x"), channel="email", ctype="application/pdf", body="fwd")
     assert "already filed" in r[0]
 
 
 def test_invoice_over_estimate_flagged_for_the_step_manager(make):
     j = make()
     j.k.update_step("s1", {"approved_estimate": 300.0})
-    j.handle_inbound("sms", SAM, "", media=[(sheet(vendor="Sample Body Shop", number="A1",
-                                                    lines=[FIVE[0]]), "image/jpeg")])
+    fwd(j, SAM, sheet(vendor="Sample Body Shop", number="A1", lines=[FIVE[0]]), vendor="Sample Body Shop")
     ln = bills.lines(j)[-1]
     assert ln["step_id"] == "s1" and ln["flags"] == ["over_estimate:25.00"]
     snap = j.k.snapshot()
@@ -99,18 +105,16 @@ def test_vendor_invoice_still_lands_on_its_step(make):
 
 def test_year_that_disagrees_goes_to_a_person(make):
     j = make()
-    j.handle_inbound("sms", SAM, "", media=[(sheet(lines=[("2012", "Honda", "Accord", "004821", 99.0, "high")]),
-                                             "image/jpeg")])
+    fwd(j, SAM, sheet(lines=[("2012", "Honda", "Accord", "004821", 99.0, "high")]))
     ln = bills.lines(j)[-1]
     assert ln["status"] == "review" and ln["suggest"] == ["c1"] and "but the paper says 2012" in ln["how"]
 
 
 def test_statement_kept_not_counted(make):
     j = make()
-    j.handle_inbound("sms", SAM, "", media=[(sheet(number="A1", lines=[FIVE[0]]), "image/jpeg")])
-    r = j.handle_inbound("email", "sam@example.com", "", media=[(sheet(doc_type="statement", total=900.0,
-                                                                       invoices=[("A1", 325.0), ("A2", 575.0)]),
-                                                                 "application/pdf")])
+    fwd(j, SAM, sheet(number="A1", lines=[FIVE[0]]))
+    r = fwd(j, "sam@example.com", sheet(doc_type="statement", total=900.0, invoices=[("A1", 325.0), ("A2", 575.0)]),
+            channel="email", ctype="application/pdf")
     d = bills.docs(j)[-1]
     assert d["status"] == "statement" and "1 I don't have yet" in r[0]
     assert [x["have"] is not None for x in bills.statement_check(j, d)] == [True, False]
@@ -132,8 +136,8 @@ def web(make, monkeypatch):
 
 def test_person_matches_the_leftover_line_from_their_list(web):
     j, c = web
-    j.handle_inbound("sms", DAN, "", media=[(sheet(total=1600.0, lines=FIVE[:4] + [
-        ("2015", "Nissan", "Altima", "", 250.0, "high")]), "image/jpeg")])  # no ID written
+    fwd(j, DAN, sheet(total=1600.0, lines=FIVE[:4] + [
+        ("2015", "Nissan", "Altima", "", 250.0, "high")]), body="")  # no ID written
     d = bills.docs(j)[-1]
     left = [x for x in bills.lines(j, doc_id=d["id"]) if x["status"] == "review"][0]
     code = todo.code(j.cfg, "Dan Driver", j.db)
@@ -158,7 +162,7 @@ def test_read_only_keeps_bills_but_writes_nothing_to_kintone(make):
     j.cfg.read_only = True
     from jimmy.readonly import ReadOnlyStore as R
     j.k = R(j.cfg, j.db, j.k)
-    j.handle_inbound("sms", SAM, "", media=[(sheet(vendor="Sample Body Shop", lines=[FIVE[0]]), "image/jpeg")])
+    fwd(j, SAM, sheet(vendor="Sample Body Shop", lines=[FIVE[0]]), vendor="Sample Body Shop")
     ln = bills.lines(j)[-1]
     assert ln["status"] == "filed" and ln["car_id"] == "c1"
     assert j.k.snapshot().step("s1")[1].invoice_amount is None
@@ -170,10 +174,57 @@ def test_dashboard_upload_and_inbox(web):
     code = re.search(r"is (\d{6})", [b for (t, s, b) in j.email.sent if t == "sam@example.com"][-1]).group(1)
     c.post("/dashboard/login/verify", data={"email": "sam@example.com", "code": code})
     r = c.post("/dashboard/bills", files={"file": ("p.jpg", sheet(total=1600.0, lines=FIVE), "image/jpeg")},
-               data={"note": "from the pad"}, follow_redirects=False)
+               data={"note": "from the pad", "vendor": "Mahorsky Group"}, follow_redirects=False)
     assert r.status_code == 303 and "/dashboard/bills/" in r.headers["location"]
     inbox = c.get("/dashboard/bills").text
     assert "Needs a person (1)" in inbox and "4 of 5 filed" in inbox
     d = bills.docs(j)[-1]
     assert d["source"] == "upload" and d["sender"] == "Sam Manager"
     assert c.get(f"/dashboard/bills/{d['id']}/file").content.startswith(b"BILLSHEET")
+
+
+def test_jimmy_always_asks_which_vendor_and_never_trusts_the_letterhead(make):
+    """Marc (Dec 14): Jimmy Shine wrote its bill on a Mahorsky Group pad."""
+    j = make()
+    r = j.handle_inbound("sms", DAN, "Jimmy", media=[(sheet(total=1600.0, lines=FIVE), "image/jpeg")])
+    assert "Which vendor is it from?" in r[0] and "The paper says Mahorsky Group" in r[0]
+    assert "Nothing is filed until I know" in r[0]
+    d = bills.docs(j)[-1]
+    assert d["status"] == "need_vendor" and not bills.lines(j)
+    snap = j.k.snapshot()
+    t = [t for t in todo.tasks_for(j, snap, snap.person("Dan Driver")) if t.id.startswith("bill:")]
+    assert t and t[0].title == "Which vendor is this invoice from?" and t[0].images
+    r = j.handle_inbound("sms", DAN, "Jimmy Shine")
+    assert "invoice from Jimmy Shine" in r[0] and "Filed 4" in r[0]
+    d = bills.doc(j, d["id"])
+    assert d["vendor"] == "Jimmy Shine" and "isn't on the Vendors tab" in d["note"]
+    assert (d["reading"] or {})["vendor"] == "Mahorsky Group"  # what was printed is kept
+    # the next text is an ordinary reply again
+    assert bills.pending_question(j, "Dan Driver") is None
+
+
+def test_yes_takes_the_printed_name_when_it_is_a_vendor(make):
+    j = make()
+    r = j.handle_inbound("sms", SAM, "", media=[(sheet(vendor="Sample Body Shop", lines=[FIVE[0]]), "image/jpeg")])
+    assert "or YES if it is Sample Body Shop" in r[0]
+    r = j.handle_inbound("sms", SAM, "yes")
+    assert "invoice from Sample Body Shop" in r[0] and bills.lines(j)[-1]["step_id"] == "s1"
+
+
+def test_a_vendor_sending_its_own_bill_is_not_asked(make):
+    j = make()
+    j.handle_inbound("sms", BODY, "", media=[(sheet(vendor="Whoever Printed It", lines=[FIVE[0]]), "image/jpeg")])
+    assert bills.docs(j)[-1]["vendor"] == "Sample Body Shop"
+
+
+def test_vendor_named_on_the_page(web):
+    j, c = web
+    j.handle_inbound("sms", DAN, "", media=[(sheet(lines=FIVE[:1]), "image/jpeg")])
+    d = bills.docs(j)[-1]
+    code = todo.code(j.cfg, "Dan Driver", j.db)
+    page = c.get(f"/t/{code}/bills/{d['id']}").text
+    assert "Which vendor is this from?" in page and "doesn't go by the letterhead" in page
+    r = c.post(f"/t/{code}/bills/{d['id']}", data={"action": "vendor", "vendor": "jimmy shine"},
+               follow_redirects=False)
+    assert r.status_code == 303 and bills.doc(j, d["id"])["vendor"] == "jimmy shine"
+    assert bills.doc(j, d["id"])["status"] == "filed"
