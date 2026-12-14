@@ -72,6 +72,9 @@ def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
     if role.lower() == "manager":
         return {"title": "Recon manager", "focus": ["approvals", "late_vendors", "new_cars", "sale_risk"],
                 "notes": "Keep vendors moving and approvals same-day."}
+    if role.lower() == "buyer":  # buyers approve estimates on the cars they bought (Marc, Dec 14)
+        return {"title": "Buyer", "focus": ["approvals", "big_jobs", "sale_risk"],
+                "notes": "Approve estimates on your cars the same day; before photos are always in first."}
     return {"title": role, "focus": ["sale_risk"], "notes": ""}
 
 

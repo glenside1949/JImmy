@@ -179,7 +179,8 @@ Roles come from the Team tab of the Jimmy Lists sheet (plus `JIMMY_OWNER_EMAILS`
 | Role | Dashboard | Prices | Can edit | Ask Jimmy and reports |
 | --- | --- | --- | --- | --- |
 | Owner (Ben, Marc, Rob) | Everything, including Owner home, Auction sheet, History log, Owner settings | Yes | Everything, plus who signs in and the Go live switch | Yes by default |
-| Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, approvals up to $1,000 | Only if an owner turns on Prompt Permission |
+| Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, estimate approvals up to $1,000 on cars where they are the buyer, or on their steps when the car has no buyer | Only if an owner turns on Prompt Permission |
+| Buyer (e.g. Ben, Danny) | As their dashboard role allows | Yes | Approves estimates on the cars they bought (Kintone Buyer), up to their Team tab limit or $1,000; nothing is approvable until the vendor's before photos are in | As their role allows |
 | Staff (Parts, Detail, drivers, title clerk) | No; personal page only | No | Check off their own items, inspections if they hold an inspector role, notes and @asks | Only with Prompt Permission |
 | Vendor | No; personal page only, their own cars | Their own estimates only | Estimates, photos, done | Never |
 

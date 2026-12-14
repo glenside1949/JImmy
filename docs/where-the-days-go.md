@@ -8,7 +8,7 @@ waiting on that day. When two things overlap, the one that holds the car up most
 
 | Bucket | From | To |
 |---|---|---|
-| Waiting on approval | estimate sent to a manager (`estimates.asked_ts`) | decided (`decided_ts`) |
+| Waiting on approval | estimate sent to the approver (the car's buyer, else the step's manager, or Ben) (`estimates.asked_ts`) | decided (`decided_ts`) |
 | Waiting on estimate | `estimate_requested` event | first estimate for that step |
 | Waiting on parts | Parts step first seen by Jimmy | completed |
 | Waiting on driver | transport job created | delivered (also Transport steps) |

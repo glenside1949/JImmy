@@ -52,7 +52,7 @@ Recon board → **people and roles** (`/t/<code>/people`). The top line is every
 sale as fast, as efficiently and as cheaply as we can. Under it, each team member has a role profile: a job title,
 what they watch for (checkboxes Jimmy can act on) and notes. Defaults come from their role or department
 (Parts: parts and cars about to miss their sale; Detail: detail before the sale; Driver: moves and the auction run;
-Manager: approvals, late vendors, new cars; Owner: big repair bills, cars with no run date, off-track cars).
+Manager: approvals, late vendors, new cars; Buyer: estimate approvals on the cars they bought; Owner: big repair bills, cars with no run date, off-track cars).
 
 Items on a person's list that match what they watch for move up THEIR list (1.5x in the ranking) and the why line
 ends "Your focus: ...". The dollars shown don't change. Their page shows "Your role: ... You watch for ...".
