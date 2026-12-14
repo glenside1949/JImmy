@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import json
 import re
 from html import escape
 from typing import TYPE_CHECKING, Any
@@ -287,8 +288,8 @@ def who_fixes(j: "Jimmy", snap: Snapshot, sender: Person | None, cars: list[Car]
 
 
 def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, sender: Person | None = None,
-           from_addr: str = "", message: str = "", by: str = "") -> dict:
-    """One forwarded document, start to finish. Returns
+           from_addr: str = "", message: str = "", by: str = "", vendor: str = "") -> dict:
+    """One forwarded document, start to finish (or up to "which vendor is it from?"). Returns
     {"doc_id", "status", "reply", "filed", "review", "assigned_to"}; reply is one short line
     for the person who sent it."""
     now = j.now()
@@ -324,16 +325,11 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
                "notes": rd.notes}
     j.db.log("bill_read", person=who, sha256=sha, doc_type=rd.doc_type, vendor=rd.vendor, number=rd.doc_number,
              total=rd.total, lines=len(rd.lines), confidence=rd.confidence, notes=rd.notes)
-    vend = find_vendor(snap, rd.vendor) if rd.vendor else None
-    if vend is None and sender is not None and sender.kind == "vendor":
-        vend = sender  # a vendor sending their own paper
-    vname = vend.name if vend else rd.vendor
-    vk = vendor_key(vname) if vname else ""
     lines_total = round(sum(ln.amount or 0 for ln in rd.lines), 2)
     doc_vals = dict(base, storage_key=key, doc_type=rd.doc_type if rd.doc_type in BILL_KINDS else "other",
-                    vendor=vname, vendor_key=vk, doc_number=rd.doc_number, total=rd.total if rd.total is not None
-                    else (lines_total or None), doc_date=rd.doc_date.isoformat() if rd.doc_date else None,
-                    reading=reading)
+                    vendor=None, vendor_key=None, doc_number=rd.doc_number,
+                    total=rd.total if rd.total is not None else (lines_total or None),
+                    doc_date=rd.doc_date.isoformat() if rd.doc_date else None, reading=reading)
     notes = [rd.notes] if rd.notes else []
     if rd.total is not None and rd.lines and abs(lines_total - rd.total) > 0.5 and rd.doc_type != "statement":
         notes.append(f"Lines add up to {_money(lines_total)}, the paper says {_money(rd.total)}")
@@ -344,37 +340,130 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
         return {"doc_id": did, "status": "not_a_bill", "filed": 0, "review": 0, "assigned_to": "",
                 "reply": "that doesn't look like an invoice, estimate or statement, so I didn't file it."}
 
+    # Who the bill is from. Marc (Dec 14): handwritten bills are often on another business's pad
+    # (Jimmy Shine wrote on Mahorsky Group paper), so the letterhead is never trusted: Jimmy asks.
+    # A vendor sending its own bill is the vendor; an upload or Bill.com names it.
+    vname = sender.name if sender is not None and sender.kind == "vendor" else (vendor or "").strip()
+    did = _ins(j, bill_docs, **doc_vals, status="need_vendor", note="; ".join(notes) or None)
+    if not vname:
+        assigned = who_fixes(j, snap, sender, [], "")
+        _upd(j, bill_docs, did, assigned_to=assigned)
+        if sender is not None:
+            j.db.put(ASK_KEY + sender.name.lower(), json.dumps({"doc": did, "at": now.isoformat()}))
+        j.db.log("bill_vendor_asked", person=who, doc_id=did, printed=rd.vendor or None, assigned_to=assigned)
+        what = f"{rd.doc_type}" + (f" ({_money(doc_vals['total'])}, {len(rd.lines)} car{'s' if len(rd.lines) != 1 else ''})"
+                                   if rd.lines else "")
+        guess = find_vendor(snap, rd.vendor) if rd.vendor else None
+        hint = (f" The paper says {rd.vendor}, but that may be someone else's pad." if rd.vendor else "")
+        hint += f" Reply with the vendor's name{' (or YES if it is ' + guess.name + ')' if guess else ''}."
+        return {"doc_id": did, "status": "need_vendor", "filed": 0, "review": 0, "assigned_to": assigned,
+                "reply": f"got the {what}. Which vendor is it from?{hint} Nothing is filed until I know."}
+    return finish(j, snap, did, vname, who)
+
+
+ASK_KEY = "bill_vendor_q:"
+ASK_HOURS = 48
+
+
+def pending_question(j: "Jimmy", name: str) -> int | None:
+    """The paper Jimmy last asked this person "which vendor?" about, if still open (48 hours)."""
+    from datetime import datetime, timedelta
+    raw = j.db.get(ASK_KEY + name.lower())
+    if not raw:
+        return None
+    q = json.loads(raw)
+    d = doc(j, q["doc"])
+    if d is None or d["status"] != "need_vendor" or \
+            datetime.fromisoformat(q["at"]) < j.now() - timedelta(hours=ASK_HOURS):
+        return None
+    return d["id"]
+
+
+def answer_vendor(j: "Jimmy", snap: Snapshot, p: Person, text: str) -> str | None:
+    """A text or email reply to "which vendor is it from?". None when it isn't one."""
+    did = pending_question(j, p.name)
+    t = (text or "").strip()
+    if did is None or not t or len(t) > 80 or re.match(r"\s*ask\b", t, re.I):
+        return None
+    d = doc(j, did)
+    printed = (d.get("reading") or {}).get("vendor") or ""
+    if re.fullmatch(r"(yes|y|yep|yeah|correct|right)\W*", t, re.I):
+        guess = find_vendor(snap, printed) if printed else None
+        if guess is None:
+            return "Which vendor is it from? Reply with the name."
+        name = guess.name
+    else:
+        v = find_vendor(snap, t)
+        name = v.name if v else t
+    j.db.put(ASK_KEY + p.name.lower(), "")
+    res = finish(j, snap, did, name, p.name)
+    return res["reply"]
+
+
+def set_vendor(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, name: str) -> str:
+    """The vendor typed on the paper's page or the to-do card."""
+    d = doc(j, doc_id)
+    name = (name or "").strip()[:200]
+    if d is None or d["status"] != "need_vendor":
+        return "That paper already has its vendor."
+    if not name:
+        return "Type the vendor's name."
+    v = find_vendor(snap, name)
+    j.db.put(ASK_KEY + (d["sender"] or "").lower(), "")
+    res = finish(j, snap, doc_id, v.name if v else name, p.name)
+    return res["reply"][:1].upper() + res["reply"][1:]
+
+
+def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
+    """The vendor is known: duplicate checks, then statement or one line per car."""
+    from .brain import bill_from_dict
+    d = doc(j, did)
+    rd = bill_from_dict(dict(d["reading"] or {}))
+    sender = snap.person(d["sender"]) if d["sender_kind"] in ("team", "vendor") else None
+    who = d["sender"]
+    on_list = find_vendor(snap, vname)
+    vname = on_list.name if on_list else vname
+    vk = vendor_key(vname)
+    notes = [d["note"]] if d["note"] else []
+    if not on_list:
+        notes.append(f"{vname} isn't on the Vendors tab")
+    _upd(j, bill_docs, did, vendor=vname, vendor_key=vk)
+    j.db.log("bill_vendor_set", person=by, actor=by, doc_id=did, vendor=vname,
+             printed=(d["reading"] or {}).get("vendor"), on_vendors_tab=bool(on_list))
+    rd.vendor = vname
+    kind = d["doc_type"]
+
     # whole-paper duplicates: same vendor + number, or (no number) same vendor + total + cars
-    dup = _paper_duplicate(j, rd, vk)
+    dup = _paper_duplicate(j, rd, vk, skip=did)
     if dup is not None:
-        did = _ins(j, bill_docs, **doc_vals, status="duplicate", dup_of=dup["id"],
-                   note=f"Same {rd.doc_type} as #{dup['id']}")
+        _upd(j, bill_docs, did, status="duplicate", dup_of=dup["id"], note=f"Same {kind} as #{dup['id']}",
+             assigned_to=None)
         j.db.log("bill_duplicate", person=who, doc_id=did, dup_of=dup["id"],
                  why="same number" if rd.doc_number else "same vendor, total and cars")
         return {"doc_id": did, "status": "duplicate", "filed": 0, "review": 0, "assigned_to": "",
                 "reply": f"{_label(dup)} is already filed (got it {fmt_time(j.cfg, dup['ts'])}). Nothing filed twice."}
     if rd.doc_number and vk:
-        older = [d for d in docs(j, vendor_key=vk, doc_number=rd.doc_number, doc_type=doc_vals["doc_type"])
-                 if d["status"] != "duplicate"]
+        older = [x for x in docs(j, vendor_key=vk, doc_number=rd.doc_number, doc_type=kind)
+                 if x["status"] != "duplicate" and x["id"] != did]
         if older:
             notes.append(f"Same number as #{older[0]['id']} but a different total ({_money(older[0]['total'])}): "
                          "treated as a revised copy")
 
-    if rd.doc_type == "statement":
-        did = _ins(j, bill_docs, **doc_vals, status="statement", note="; ".join(notes) or None)
+    if kind == "statement":
+        _upd(j, bill_docs, did, status="statement", note="; ".join(notes) or None, assigned_to=None)
         have = statement_check(j, doc(j, did))
         j.db.log("bill_statement", person=who, doc_id=did, vendor=vname, invoices=len(rd.invoices),
                  have=sum(1 for x in have if x["have"]), total=rd.total)
         missing = [x for x in have if not x["have"]]
         return {"doc_id": did, "status": "statement", "filed": 0, "review": 0, "assigned_to": "",
-                "reply": f"statement from {vname or 'a vendor'} kept ({len(rd.invoices)} invoices"
+                "reply": f"statement from {vname} kept ({len(rd.invoices)} invoices"
                          + (f", {len(missing)} I don't have yet" if missing else ", I have them all")
                          + "). Statements are never added to a car's cost."}
 
-    did = _ins(j, bill_docs, **doc_vals, status="review", note="; ".join(notes) or None)
+    _upd(j, bill_docs, did, status="review")
     filed, review, cars = 0, 0, []
     for n, ln in enumerate(rd.lines, 1):
-        res = _file_line(j, snap, did, n, ln, vk, doc_vals["doc_type"], sender, who, notes)
+        res = _file_line(j, snap, did, n, ln, vk, kind, sender, who, notes)
         filed += res == "filed"
         review += res in ("review", "duplicate")
         if res == "filed":
@@ -391,8 +480,9 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
     _upd(j, bill_docs, did, status=status, assigned_to=assigned or None, note="; ".join(notes) or None)
     j.db.log("bill_doc_done" if status == "filed" else "bill_doc_needs_person", person=who, doc_id=did,
              vendor=vname, filed=filed, review=review, assigned_to=assigned or None)
-    what = f"{rd.doc_type} from {vname or 'a vendor'}" + (f" #{rd.doc_number}" if rd.doc_number else "") \
-        + (f" ({_money(doc_vals['total'])}, {len(rd.lines)} car{'s' if len(rd.lines) != 1 else ''})" if rd.lines else "")
+    total = d["total"]
+    what = f"{kind} from {vname}" + (f" #{rd.doc_number}" if rd.doc_number else "") \
+        + (f" ({_money(total)}, {len(rd.lines)} car{'s' if len(rd.lines) != 1 else ''})" if rd.lines else "")
     if not rd.lines:
         reply = f"got the {what}, but I couldn't read any cars on it. It's on {assigned}'s Jimmy list to sort out."
     elif review:
@@ -405,11 +495,12 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
             "reply": reply}
 
 
-def _paper_duplicate(j: "Jimmy", rd: "BillReading", vk: str) -> dict | None:
+def _paper_duplicate(j: "Jimmy", rd: "BillReading", vk: str, skip: int = 0) -> dict | None:
     if not vk:
         return None
     kind = rd.doc_type if rd.doc_type in BILL_KINDS else "other"
-    prior = [d for d in docs(j, vendor_key=vk, doc_type=kind) if d["status"] not in ("duplicate", "not_a_bill")]
+    prior = [d for d in docs(j, vendor_key=vk, doc_type=kind)
+             if d["status"] not in ("duplicate", "not_a_bill", "need_vendor") and d["id"] != skip]
     if rd.doc_number:
         for d in prior:
             if d["doc_number"] == rd.doc_number and (rd.total is None or d["total"] is None
@@ -517,7 +608,9 @@ def statement_check(j: "Jimmy", d: dict) -> list[dict]:
 
 def _label(d: dict) -> str:
     kind = d["doc_type"] if d["doc_type"] in BILL_KINDS else "paper"
-    return (f"{d['vendor'] or 'Unknown vendor'} {kind}" + (f" #{d['doc_number']}" if d["doc_number"] else "")
+    if not d["vendor"]:
+        return (f"{kind.capitalize()}, vendor not named yet" + (f" ({_money(d['total'])})" if d["total"] is not None else ""))
+    return (f"{d['vendor']} {kind}" + (f" #{d['doc_number']}" if d["doc_number"] else "")
             + (f" ({_money(d['total'])})" if d["total"] is not None else ""))
 
 
@@ -550,6 +643,10 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
     d = doc(j, doc_id)
     if d is None or not can_see(j, p, d, snap):
         return "That paper isn't yours to sort out."
+    if form.get("action") == "vendor":
+        j.db.log("bill_line_action", person=p.name, actor=p.name, doc_id=doc_id, action="vendor",
+                 fields={"vendor": form.get("vendor", "")[:200]})
+        return set_vendor(j, snap, p, doc_id, form.get("vendor", ""))
     try:
         lid = int(form.get("line", ""))
     except ValueError:
@@ -609,6 +706,15 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
         return []
     out = []
     code = todo.code(j.cfg, p.name, j.db)
+    for d in docs(j, status="need_vendor", assigned_to=p.name):
+        rd = d["reading"] or {}
+        n = len(rd.get("lines") or [])
+        img = [f"/t/{code}/bills/{d['id']}/file"] if (d["content_type"] or "").startswith("image/") else []
+        out.append(todo.Task(f"bill:{d['id']}", "Invoices to file", f"Which vendor is this {d['doc_type']} from?",
+                             (f"{n} car{'s' if n != 1 else ''}, {_money(d['total'])}. " if n else "")
+                             + (f"The paper says {rd['vendor']}, but it may be someone else's pad. " if rd.get("vendor") else "")
+                             + "Nothing is filed until the vendor is named.",
+                             [("open", "Name the vendor")], href=f"/t/{code}/bills/{d['id']}", urgent=True, images=img))
     for d in docs(j, status="review", assigned_to=p.name):
         ls = lines(j, doc_id=d["id"])
         left = [x for x in ls if x["status"] in ("review", "duplicate")]
@@ -667,7 +773,8 @@ border-radius:8px}.paper{max-width:560px;position:sticky;top:12px;align-self:sta
 @media(max-width:800px){.two{grid-template-columns:1fr}}"""
 
 STATUS_WORDS = {"filed": "Filed", "review": "Needs a person", "duplicate": "Possible duplicate",
-                "ignored": "Left off", "statement": "Statement", "not_a_bill": "Not a bill"}
+                "ignored": "Left off", "statement": "Statement", "not_a_bill": "Not a bill",
+                "need_vendor": "Which vendor?"}
 DOC_WORDS = dict(STATUS_WORDS, duplicate="Duplicate, nothing filed")
 
 
@@ -693,7 +800,7 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
     h.append(f"<p class=muted>{escape(src)} from {escape(d['sender'] or '?')} · {fmt_time(j.cfg, d['ts'])}"
              + (f" · paper date {escape(d['doc_date'])}" if d["doc_date"] else "")
              + f" · <b>{DOC_WORDS.get(d['status'], d['status'])}</b>"
-             + (f" · on {escape(d['assigned_to'])}'s list" if d["status"] == "review" and d["assigned_to"] else "")
+             + (f" · on {escape(d['assigned_to'])}'s list" if d["status"] in ("review", "need_vendor") and d["assigned_to"] else "")
              + "</p>")
     if d["message"]:
         h.append(f"<p class=muted>They wrote: “{escape(d['message'][:300])}”</p>")
@@ -701,6 +808,18 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
         h.append(f"<p class=flag>{escape(d['note'])}</p>")
     if d["dup_of"]:
         h.append(f"<p>Duplicate of paper #{d['dup_of']}. Nothing was filed from this copy.</p>")
+    printed = (d.get("reading") or {}).get("vendor") or ""
+    if d["status"] == "need_vendor":
+        opts = "".join(f"<option value='{escape(v.name)}'>" for v in sorted(snap.vendors, key=lambda v: v.name.lower()))
+        h.append("<div class=card style='border-left:4px solid #c62828'><b>Which vendor is this from?</b> "
+                 + (f"The paper says <b>{escape(printed)}</b>, but people write on other businesses' pads, so Jimmy "
+                    "doesn't go by the letterhead. " if printed else "")
+                 + "Nothing is filed until it's named."
+                 f"<form method=post action='{escape(post_to)}' class=fix>{hidden}<input type=hidden name=action value=vendor>"
+                 "<input type=text name=vendor list=vendors required placeholder='Vendor name' style='width:220px'>"
+                 f"<datalist id=vendors>{opts}</datalist><button>File it</button></form></div>")
+    elif printed and d["vendor"] and vendor_key(printed) != vendor_key(d["vendor"]):
+        h.append(f"<p class=muted>Printed on the paper: {escape(printed)} (not the vendor)</p>")
     img = (f"<a href='{escape(file_url)}'><img src='{escape(file_url)}' alt='the paper'></a>"
            if (d["content_type"] or "").startswith("image/") else f"<p><a href='{escape(file_url)}'>Open the PDF</a></p>")
     right = []
@@ -714,7 +833,14 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
         right.append("</table>")
     else:
         ls = lines(j, doc_id=d["id"])
-        if not ls:
+        if d["status"] == "need_vendor":
+            rl = (d.get("reading") or {}).get("lines") or []
+            right.append("<p class=muted>What Jimmy read. Each line goes to its car once the vendor is named.</p>"
+                         "<table class=bl><tr><th>#</th><th>On the paper</th><th>Amount</th></tr>"
+                         + "".join(f"<tr><td>{i}</td><td>{escape(_ymm(x.get('year') or '', x.get('make') or '', x.get('model') or ''))}"
+                                   f"<br><small>{escape(x.get('car_id') or '')}</small></td><td>{_money(x.get('amount'))}</td></tr>"
+                                   for i, x in enumerate(rl, 1)) + "</table>")
+        elif not ls:
             right.append("<p>No lines read from this paper.</p>")
         else:
             right.append("<table class=bl><tr><th>#</th><th>On the paper</th><th>Amount</th><th>Car</th></tr>")
@@ -767,17 +893,20 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
 def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     """Cars > Invoices on the dashboard: upload, what needs a person, statements, everything received."""
     ds = list(reversed(docs(j)))
-    need = [d for d in ds if d["status"] == "review"]
+    need = [d for d in ds if d["status"] in ("review", "need_vendor")]
     flagged = [x for x in lines(j, status="filed") if any(f.startswith(("over_estimate", "no_estimate"))
                                                           for f in (x["flags"] or []))]
     h = [f"<style>{CSS}</style>"]
     if flash:
         h.append(f"<p class=flash>{escape(flash)}</p>")
     h.append("<div class=card><b>Send Jimmy a bill.</b> Text a photo to (717) 899-9707, email it to Jimmy's address, "
-             "or upload it here. Invoices, estimates and statements; one car or a whole sheet of cars."
+             "or upload it here. Invoices, estimates and statements; one car or a whole sheet of cars. Jimmy always "
+             "asks which vendor it's from (the paper may be someone else's pad)."
              "<form method=post action='/dashboard/bills' enctype='multipart/form-data' class=fix style='margin-top:8px'>"
              "<input type=file name=file accept='image/*,application/pdf' multiple required>"
-             "<input type=text name=note placeholder='Note (optional)' style='width:220px'>"
+             "<input type=text name=vendor list=upvendors required placeholder='Which vendor is it from?' style='width:240px'>"
+             f"<datalist id=upvendors>{''.join(f'<option value={chr(39)}{escape(v.name)}{chr(39)}>' for v in sorted(snap.vendors, key=lambda v: v.name.lower()))}</datalist>"
+             "<input type=text name=note placeholder='Note (optional)' style='width:200px'>"
              "<button>Send to Jimmy</button></form></div>")
 
     def row(d: dict) -> str:
@@ -790,7 +919,7 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                 f"{escape(SOURCES.get(d['source'], d['source'] or ''))} from {escape(d['sender'] or '?')} · "
                 f"{fmt_time(j.cfg, d['ts'])}</small></td><td>{escape(cars)}</td><td><span class='st {d['status']}'>"
                 f"{DOC_WORDS.get(d['status'], d['status'])}</span>"
-                + (f"<br><small>on {escape(d['assigned_to'])}'s list</small>" if d["status"] == "review" and d["assigned_to"] else "")
+                + (f"<br><small>on {escape(d['assigned_to'])}'s list</small>" if d["status"] in ("review", "need_vendor") and d["assigned_to"] else "")
                 + "</td></tr>")
 
     h.append(f"<h2>Needs a person ({len(need)})</h2>")
@@ -817,7 +946,7 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                      f"{fmt_time(j.cfg, d['ts'])}</small></td><td>{len(rows) - len(miss)} of {len(rows)} on file"
                      + (f"<br><small>Missing: {escape(', '.join(miss[:8]))}</small>" if miss else "") + "</td></tr>")
         h.append("</table></div>")
-    rest = [d for d in ds if d["status"] not in ("review", "statement", "not_a_bill")][:60]
+    rest = [d for d in ds if d["status"] not in ("review", "need_vendor", "statement", "not_a_bill")][:60]
     h.append("<h2>Everything received</h2><div class=card>"
              + ("<table class=bl><tr><th>Paper</th><th>Cars</th><th>Status</th></tr>" + "".join(row(d) for d in rest)
                 + "</table>" if rest else "Nothing yet.") + "</div>")
@@ -911,7 +1040,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/bills", response_class=HTMLResponse)
     def inbox(req: Request, msg: str = "") -> str:
         snap, u = need(req)
-        n = len(docs(j, status="review"))
+        n = len(docs(j, status=["review", "need_vendor"]))
         return adapt(j, page("Invoices", f"Glenside Auto Sales · forwarded bills · {n} need a person",
                              inbox_body(j, snap, msg)), u, "/bills")
 
@@ -920,6 +1049,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         snap, u = need(req)
         data = await req.form()
         note = str(data.get("note") or "")
+        vendor = str(data.get("vendor") or "").strip()
         done = []
         for v in data.getlist("file"):
             if not hasattr(v, "read"):
@@ -931,7 +1061,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             if not (ctype.startswith("image/") or ctype == "application/pdf"):
                 continue
             res = ingest(j, snap, source="upload", blob=b, ctype=ctype, sender=u.person if u.on_sheet else None,
-                         by=u.name, from_addr=u.email, message=note)
+                         by=u.name, from_addr=u.email, message=note, vendor=vendor)
             done.append(res)
         edited(u, "bills", {"action": "upload", "files": str(len(done)), "note": note}, req)
         if not done:

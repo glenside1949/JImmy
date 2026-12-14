@@ -8,18 +8,21 @@ Marc (Dec 14): "we get people texting us images with invoices, emails with invoi
 - **Upload** it on the dashboard: Cars > Invoices.
 - **Bill.com (later):** call `bills.ingest(j, snap, source="billcom", blob=..., ctype=...)` with the bill's file. Same reading, matching and duplicate checks.
 
+**Jimmy always asks which vendor it's from** (Marc, Dec 14: Jimmy Shine wrote its bill on a Mahorsky Group pad, so the letterhead is never trusted). The reply to the text or email says what the paper is ("Got the invoice ($2,925.00, 9 cars). Which vendor is it from? The paper says Mahorsky Group, but that may be someone else's pad.") and nothing is filed until it's answered. Answer any of three ways: reply with the name (or YES when the printed name is one of our vendors), on the "Which vendor is this invoice from?" card at the top of the sender's list, or on the paper's page. The upload form asks for the vendor up front. Not asked: a vendor sending its own bill (the sender is the vendor) and Bill.com (names the vendor). A name not on the Vendors tab is accepted and noted on the paper. The question waits 48 hours for a text answer; after that the card and the page still work. In read-only mode the text is held like every reply, so the card and Cars > Invoices are where it gets answered.
+
 Anyone can forward: team members, vendors, and unknown numbers (an unknown sender's paper is kept, Marc gets an alert, and anything Jimmy can't match goes to the owner Jimmy escalates to).
 
 ## What Jimmy does
 1. Keeps the original file (B2, `bills/<yyyy-mm>/<sha256>.<ext>`) and its SHA-256.
-2. Claude reads it once (`brain.read_bill`): invoice / estimate / statement, vendor, number, date, total, and one line per car (year, make, model, the stock number or VIN characters written, amount). Crossed-out values: the rewritten value. A number at the top that equals the sum of the lines is the total, not an invoice number.
-3. Matches each line to a car (`match_line`):
+2. Claude reads it once (`brain.read_bill`): invoice / estimate / statement, the name printed on the paper (kept, but only a hint), number, date, total, and one line per car (year, make, model, the stock number or VIN characters written, amount). Crossed-out values: the rewritten value. A number at the top that equals the sum of the lines is the total, not an invoice number.
+3. Asks which vendor it's from (above), then runs the duplicate checks with that vendor.
+4. Matches each line to a car (`match_line`):
    - written ID = stock number, or the end of the VIN → filed, unless the year disagrees;
    - handwriting slips (S/5, O/0, I/1, B/8, Z/2, G/6) → filed only when year and make agree too;
    - one character off, an unreadable line, no amount, or only year/make/model → **a person picks** (Jimmy shows its best guesses).
-4. Filed lines show on the car page under **Invoices and bills**, each with a thumbnail of the paper. If that vendor has a recon step on the car, an invoice puts the amount and Bill Status "Received" on the step (only when Jimmy is live).
-5. Lines Jimmy couldn't match put **one to-do** at the top of the sender's Jimmy list ("Match 1 car on the Mahorsky Group invoice"), with the picture. If a vendor sent it, the to-do goes to that vendor's step manager; otherwise to the escalation owner.
-6. Money that doesn't fit the estimate is flagged for the step's manager (to-do + Cars > Invoices): billed over the approved estimate, or no approved estimate. **Jimmy never approves a bill.**
+5. Filed lines show on the car page under **Invoices and bills**, each with a thumbnail of the paper. If that vendor has a recon step on the car, an invoice puts the amount and Bill Status "Received" on the step (only when Jimmy is live).
+6. Lines Jimmy couldn't match put **one to-do** at the top of the sender's Jimmy list ("Match 1 car on the Jimmy Shine invoice"), with the picture. If a vendor sent it, the to-do goes to that vendor's step manager; otherwise to the escalation owner.
+7. Money that doesn't fit the estimate is flagged for the step's manager (to-do + Cars > Invoices): billed over the approved estimate, or no approved estimate. **Jimmy never approves a bill.**
 
 ## Never twice
 | Case | Result |
@@ -35,7 +38,7 @@ Anyone can forward: team members, vendors, and unknown numbers (an unknown sende
 Forwarded bills are still read and kept (Jimmy's own database only). Nothing is written to Kintone and replies are held like every other message.
 
 ## Logged
-`bill_received`, `bill_read`, `bill_line_filed`, `bill_line_review`, `bill_duplicate`, `bill_statement`, `bill_over_estimate`, `bill_line_action`, `bill_line_unfiled`, `bill_doc_done`, `bill_flag_seen`. Times show in Eastern.
+`bill_received`, `bill_read`, `bill_vendor_asked`, `bill_vendor_set`, `bill_line_filed`, `bill_line_review`, `bill_duplicate`, `bill_statement`, `bill_over_estimate`, `bill_line_action`, `bill_line_unfiled`, `bill_doc_done`, `bill_flag_seen`. Times show in Eastern.
 
 ## My calls (easy to change)
 - Unmatched lines go to whoever sent the paper if they're on the Team tab (Marc: "possibly whoever uploaded it").

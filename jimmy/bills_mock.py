@@ -1,8 +1,8 @@
 """Screenshots of forwarded invoices (jimmy/bills.py) with sample data:
 python -m jimmy.bills_mock /tmp/shots [paper.jpg]   (needs Playwright + Chromium).
 
-The paper is the handwritten Mahorsky Group sheet Marc sent on Dec 14 (pass its path),
-read the way Claude reads it; the cars, vendors and people are the fictional sample lot."""
+The paper is the handwritten sheet Marc sent on Dec 14 (pass its path): Jimmy Shine's bill written
+on a Mahorsky Group pad, read the way Claude reads it. The cars and people are the fictional sample lot."""
 from __future__ import annotations
 
 import io
@@ -17,7 +17,7 @@ from .brain import BillLine, BillReading
 from .kintone import _car_from_fixture
 from .models import Person
 
-MAHORSKY = "Mahorsky Group"
+VENDOR = "Jimmy Shine"  # wrote the bill on a Mahorsky Group pad (Marc, Dec 14)
 # what's written on the sheet, crossed-out values corrected (line 1 was 350.00, rewritten 325.00)
 SHEET = [("2013", "Dodge", "Ram", "S09227", 325.0, True), ("2015", "Lincoln", "Navigator", "J05268", 350.0, False),
          ("2021", "GMC", "Sierra", "210671", 350.0, False), ("2018", "Jeep", "Cherokee", "358163", 300.0, True),
@@ -51,13 +51,13 @@ def sample(paper_path: str | None) -> dict:
     keep = dashboard_mock.sample()
     j, k = keep["j"], keep["k"]
     j.cfg.read_only = False
-    k.vendors.append(Person(kind="vendor", id="v9", name=MAHORSKY, mobile="717-555-0109"))
+    k.vendors.append(Person(kind="vendor", id="v9", name=VENDOR, mobile="717-555-0109"))
     for stock, ymm, vin, approved in LOT:
         y, mk, md = ymm.split(" ", 2)
         k.cars.append(_car_from_fixture({
             "id": f"c{stock}", "stock": str(stock), "vin": vin, "year": y, "make": mk, "model": md,
             "status": "IN STOCK", "purchase_date": "2026-12-01", "target_sale": "2026-12-18",
-            "steps": [{"id": f"s{stock}_0", "type": "PDR", "vendor": MAHORSKY, "owner": "Joey", "status": "Done",
+            "steps": [{"id": f"s{stock}_0", "type": "PDR", "vendor": VENDOR, "owner": "Joey", "status": "Done",
                        "completed": "2026-12-12", "approved_estimate": approved, "estimate_status": "Approved"}]}))
     sheet = pathlib.Path(paper_path).read_bytes() if paper_path else _paper(
         [f"{i}. {y} {mk} {md}   {cid}   {amt:.2f}" for i, (y, mk, md, cid, amt, _) in enumerate(SHEET, 1)], "MAHORSKY")
@@ -82,13 +82,23 @@ def sample(paper_path: str | None) -> dict:
     at(14, 9, 12)
     j.handle_inbound("sms", "717-555-0101", "invoice for 4903", media=[(kinv, "image/jpeg")])  # Keystone itself
     at(14, 11, 5)
-    keep["joey_reply"] = j.handle_inbound("sms", "717-555-0203", "Jimmy", media=[(sheet, "image/jpeg")])
+    keep["joey_ask"] = j.handle_inbound("sms", "717-555-0203", "Jimmy", media=[(sheet, "image/jpeg")])
+    at(14, 11, 7)
+    keep["joey_reply"] = j.handle_inbound("sms", "717-555-0203", "Jimmy Shine")
     at(14, 11, 40)
     keep["ben_reply"] = j.handle_inbound("sms", "717-555-0201", "fyi", media=[(sheet, "image/jpeg")])  # same photo again
     at(14, 13, 2)
     j.handle_inbound("sms", "717-555-0201", "Keystone statement", media=[(stmt, "image/jpeg")])
+    j.handle_inbound("sms", "717-555-0201", "Keystone")
+    at(14, 13, 20)  # Dee forwards a second sheet and hasn't said whose it is yet
+    sheet2 = _paper(["1. 2019 Kia Optima   004907   150.00", "2. 2018 Hyundai Tucson   004908   150.00"], "MAHORSKY")
+    readings[sheet2] = BillReading("invoice", "Mahorsky Group", "", None, 300.0,
+                                   [BillLine("2019", "Kia", "Optima", "004907", 150.0),
+                                    BillLine("2018", "Hyundai", "Tucson", "004908", 150.0)])
+    j.handle_inbound("sms", "717-555-0205", "", media=[(sheet2, "image/jpeg")])
     at(14, 13, 30)
-    keep["sheet_id"] = next(d["id"] for d in bills.docs(j) if d["vendor"] == "Mahorsky Group" and d["status"] == "review")
+    keep["sheet_id"] = next(d["id"] for d in bills.docs(j) if d["vendor"] == VENDOR and d["status"] == "review")
+    keep["ask_id"] = next(d["id"] for d in bills.docs(j) if d["status"] == "need_vendor")
     return keep
 
 
@@ -155,17 +165,27 @@ def shoot(out_dir: str, paper: str | None = None) -> list[pathlib.Path]:
 
         phone = b.new_context(**pw.devices["iPhone 13"])
         pg = phone.new_page()
-        pg.set_content(chat([("me", f"<img>"), ("me", "Jimmy"), ("them", keep["joey_reply"][0])], "Joey")
+        pg.set_content(chat([("me", "<img>"), ("me", "Jimmy"), ("them", keep["joey_ask"][0]), ("me", "Jimmy Shine"),
+                             ("them", keep["joey_reply"][0])], "Joey")
                        .replace("&lt;img&gt;", f"<img src='{img}'>"), wait_until="commit")
-        save(pg, "01-text-the-sheet")
+        save(pg, "01-text-the-sheet", full=True)
         pg.goto(f"{base}/t/{joey}")
         pg.wait_for_load_state("networkidle")
-        pg.evaluate("[...document.querySelectorAll('.card')].find(c=>c.textContent.includes('Mahorsky'))"
+        pg.evaluate("[...document.querySelectorAll('.card')].find(c=>c.textContent.includes('Jimmy Shine'))"
                     ".scrollIntoView({block:'start'});window.scrollBy(0,-12)")
         save(pg, "02-joey-list-match-the-cars")
         pg.goto(f"{base}/t/{joey}/bills/{did}")
         pg.wait_for_load_state("networkidle")
         save(pg, "03-phone-match-page", full=True)
+        dee = todo.code(j.cfg, "Dee Detail", j.db)
+        pg.goto(f"{base}/t/{dee}")
+        pg.wait_for_load_state("networkidle")
+        pg.evaluate("[...document.querySelectorAll('.card')].find(c=>c.textContent.includes('Which vendor'))"
+                    ".scrollIntoView({block:'start'});window.scrollBy(0,-12)")
+        save(pg, "09-which-vendor-on-dee-list")
+        pg.goto(f"{base}/t/{dee}/bills/{keep['ask_id']}")
+        pg.wait_for_load_state("networkidle")
+        save(pg, "10-which-vendor-page")
         pg = phone.new_page()
         pg.set_content(chat([("me", "<img>"), ("me", "fyi"), ("them", keep["ben_reply"][0])], "Ben")
                        .replace("&lt;img&gt;", f"<img src='{img}'>"), wait_until="commit")
