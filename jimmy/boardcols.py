@@ -8,7 +8,11 @@ next column peeking in from the right so it is clear there is more.
 Each column shows how many cars, the open work in dollars (approved estimate,
 else the estimate) and a bar for how many of them are on track. Each card shows
 the car, who has it, and tags: days behind (red), no run date (yellow), days on
-this step (red once past due), and its run date."""
+this step (red once past due), and its run date.
+
+PENDING cars (Kintone Status PENDING = someone says the car is sold, not paid
+yet) sit in a last "Pending sale" column so the board adds up to Kintone's
+count. They are not in recon, so they never count as on or off track."""
 from __future__ import annotations
 
 from datetime import date
@@ -16,13 +20,14 @@ from html import escape
 from typing import TYPE_CHECKING
 
 from . import shell
-from .models import IN_STOCK, Car, Snapshot
+from .models import IN_STOCK, PENDING, Car, Snapshot
 from .util import fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
 
 READY = "Ready for sale"
+PENDING_COL = "Pending sale"
 # Usual order of the work; any other step type goes after these, A to Z.
 ORDER = ["Check-in", "Inspection", "Transport", "Mechanical", "Parts", "BodyShop", "Body", "Glass", "Wheels",
          "Interior", "Detail", "Photos", "Final", "Final inspection"]
@@ -91,11 +96,15 @@ def columns(snap: Snapshot) -> list[tuple[str, list[Car]]]:
     """(column name, its cars). A car sits under the first step still open; no open step = ready."""
     cols: dict[str, list[Car]] = {}
     for c in snap.cars:
+        if c.status == PENDING:
+            cols.setdefault(PENDING_COL, []).append(c)
+            continue
         if c.status != IN_STOCK:
             continue
         st = c.open_steps()
         cols.setdefault(st[0].type if st else READY, []).append(c)
-    names = sorted((n for n in cols if n != READY), key=_rank) + ([READY] if READY in cols else [])
+    last = [n for n in (READY, PENDING_COL) if n in cols]
+    names = sorted((n for n in cols if n not in last), key=_rank) + last
     # off-track cars first (most days behind first), then the soonest run date
     return [(n, sorted(cols[n], key=lambda c: (c.off_track != "Yes", -c.days_behind, c.target_sale or date.max,
                                                c.stock))) for n in names]
@@ -117,11 +126,14 @@ def _card(j: "Jimmy", c: Car, q: str) -> tuple[str, float]:
     elif c.current_location:
         sub.append(c.current_location)
     tags = []
-    if c.off_track == "Yes" and c.days_behind:
+    pending = c.status == PENDING
+    if pending:
+        tags.append("<span class=tg>Pending</span>")
+    elif c.off_track == "Yes" and c.days_behind:
         tags.append(f"<span class='tg red'>{c.days_behind}d behind</span>")
     elif c.off_track == "Yes":
         tags.append("<span class='tg red'>Off track</span>")
-    if not c.target_sale:
+    if not c.target_sale and not pending:
         tags.append("<span class='tg yel'>No run date</span>")
     if s is not None and s.drop_off and s.drop_off <= j.today():
         days = (j.today() - s.drop_off).days
@@ -155,10 +167,11 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
             total += a
         on = sum(1 for c in cars if c.off_track != "Yes")
         pct = round(100 * on / len(cars)) if cars else 0
+        meta = (f"<div class=col-m>Sold, waiting on payment</div>" if name == PENDING_COL else
+                f"<div class=col-m>{_money(total) + ' open work · ' if total else ''}{on} of {len(cars)} on track</div>"
+                f"<div class=col-bar title='{pct}% on track'><i style='width:{pct}%'></i></div>")
         out.append(f"<section class=col aria-label='{escape(NAMES.get(name, name))}'><div class=col-h>"
-                   f"<b>{escape(NAMES.get(name, name))}</b><span class=n>{len(cars)}</span></div>"
-                   f"<div class=col-m>{_money(total) + ' open work · ' if total else ''}{on} of {len(cars)} on track</div>"
-                   f"<div class=col-bar title='{pct}% on track'><i style='width:{pct}%'></i></div>"
+                   f"<b>{escape(NAMES.get(name, name))}</b><span class=n>{len(cars)}</span></div>{meta}"
                    f"{''.join(cards) or '<div class=none>No cars on this step</div>'}</section>")
     dots = "".join(f"<i{' class=on' if i == 0 else ''}></i>" for i in range(len(cols)))
     return f"<style>{CSS}</style>{head}<div class=cols>{''.join(out)}</div><div class=cols-dots>{dots}</div>{JS}"

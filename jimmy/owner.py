@@ -401,6 +401,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
              f"goal {goal:g}" + _arrow(d30, d_prev) + (" vs prior 30" if d30 is not None and d_prev is not None else "")
              + ("" if d30 is not None else " · no sales in Jimmy's history yet")),
         tile(str(len(in_recon)), "cars in recon", f"<span class='st{' bad' if off else ' good'}'>{len(off)} off track</span>"
+             + (f" · {len(live) - len(in_recon)} pending sale" if len(live) > len(in_recon) else "")
              + (f" · avg age {age_now:.0f} days" if age_now is not None else "")),
         tile(f"{n_ready}/{len(run)}", f"ready for Fri {sale.month}/{sale.day}",
              f"{len(run) - n_ready} not ready · {sum(c.friday_slips for c in live)} Friday slips on cars in stock"),
