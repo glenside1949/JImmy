@@ -12,6 +12,13 @@ Who can sign in: people on **Settings > People** with Role **Owner** or **Manage
 Active, with an Email. Roles and permissions are managed there by owners (Dec 15); a
 People value wins over the Team tab, every role change is in the History log, and the
 last Owner who can sign in can't be demoted, turned off or lose their email.
+**Admin** (Dec 15) sits above Owner: only an Admin can make, change, turn off, delete or
+restore an Owner or Admin; Owners still manage Managers and staff. Jimmy never lets the
+last Admin go. While no Admin exists, any Owner can make the first one, and a
+`JIMMY_OWNER_EMAILS` person on People who signs in is saved as Admin (break-glass).
+**Delete** (with a typed-name confirm) removes someone from every list and page and
+signs them out; the Render list can't let a deleted email back in. Restore it from
+"Deleted people" on People. People edits work in read-only mode (before Go live).
 `JIMMY_OWNER_EMAILS` in Render is only a fallback: an email there signs in as Owner
 before it's on People, or as break-glass when nobody on People is an Owner with an
 email. The first time a Render owner signs in after this change, a People/Team tab
