@@ -10,6 +10,7 @@ Jimmy Lists sheet), Jimmy sends one welcome email from Postmark.
   sees the email. Owners and Admins land on the Settings home (launch checklist) after sign-in.
 - **Employees vs vendors** (Marc, Dec 15): employees get "How Jimmy changes your work" (no chasing by phone, one list in priority order, cars to the sale faster); vendors get "What's in it for you" (more work, see incoming cars, estimates approved in writing, NET 15).
 - **Staff and vendors**: their private to-do page link (/t/<code>) and what to do first for their role.
+- **Training video** (Dec 15): every welcome has a "Watch the video" card (poster picture + link): employees get /training/team, vendors /training/vendors.
 - **Text consent**: if they haven't signed, the consent link is inside the welcome (one email,
   not two). A consent link that still works is reused.
 - **No email**: no welcome; the consent text goes out as before (no texting a welcome before consent).
