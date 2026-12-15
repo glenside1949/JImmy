@@ -213,8 +213,9 @@ def test_added_on_people_page_gets_link_right_away(site):
     r = c.post("/dashboard/people", data={"action": "add_person", "who": "Connor New", "mobile": "215-784-7011",
                                           "email": "connor@example.com", "role": "Manager", "active": "1"},
                follow_redirects=False)
-    assert "sent them a link" in r.headers["location"].replace("%20", " ")
+    assert "welcome with their text consent link" in r.headers["location"].replace("%20", " ")
     assert j.email.sent[-1][0] == "connor@example.com" and "/c/" in j.email.sent[-1][2]
+    assert len([t for t, _s, _b in j.email.sent if t == "connor@example.com"]) == 1  # one email, not two
     assert [e["person"] for e in j.db.events("consent_request_sent")] == ["Connor New"]
 
 
