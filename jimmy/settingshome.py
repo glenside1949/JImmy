@@ -57,6 +57,15 @@ GROUPS = [
         Item("Who can sign in", "/dashboard/settings/people#signin", "sign in login dashboard access break glass render"),
         Item("Private page links", "/dashboard/settings/people#links", "link url leak new link to-do page board map"),
     ], manager_blurb="Who's on the team, their roles and focus."),
+    Group("vendors", "Vendors", "car", "Vendor agreement (wording and Approve), insurance, text consent, page links.", [
+        Item("Vendor agreement: wording and Approve", "/dashboard/settings/vendors#agreement",
+             "vendor agreement contract wording version approve draft attorney edit terms"),
+        Item("Agreement and insurance, vendor by vendor", "/dashboard/agreement", "vendor agreement sign signed insurance "
+             "coi certificate garagekeepers liability expires expired reminder send link csv", owner=False),
+        Item("Vendors' text consent", "/dashboard/settings/vendors#consent", "vendor consent texts opt-in stop"),
+        Item("Vendor scorecard", "/dashboard/vendors", "vendor scorecard score turnaround spend on time", owner=False),
+        Item("Vendors' private page links", "/dashboard/settings/vendors#links", "vendor link url to-do page new link"),
+    ], manager_blurb="Vendor agreements, insurance and the scorecard."),
     Group("connections", "Kintone & Jimmy Lists", "car", "Where Jimmy reads cars and lists from, and the Go live switch.", [
         Item("Kintone and messages: live or read-only", "/dashboard/settings/connections#kintone",
              "kintone go live read-only read only write send texts emails switch"),
@@ -67,8 +76,6 @@ GROUPS = [
     ]),
     Group("texting", "Texting & consent", "check", "Signed text consents, and whether Jimmy's texting is hooked up.", [
         Item("Text consent list", "/dashboard/consent", "consent sign signed link opt-in stop withdrawn csv", owner=False),
-        Item("Vendor agreement and insurance", "/dashboard/agreement", "vendor agreement contract sign signed insurance "
-             "coi certificate garagekeepers liability expires expired wording version approve", owner=False),
         Item("Consent switches", "/dashboard/settings/texting#consent", "automatic links only text people who signed required"),
         Item("Texting check (Twilio)", "/dashboard/settings/texting#texting", "twilio webhook sms phone number 717 sid token"),
     ], manager_blurb="Who signed text consent, and sending them the link."),
@@ -175,6 +182,16 @@ def status(j: "Jimmy", snap: Snapshot, key: str, u: "User", here: str = "") -> t
             return "bad", "Kintone cars aren't loading · " + sheet
         mode = ("warn", "Read-only, not live yet") if j.cfg.read_only else ("ok", "Live")
         return _worst(mode[0], lvl), f"{mode[1]} · {sheet}"
+    if key == "vendors":
+        from . import agreement
+        if agreement.last_approved(j.db) is None:
+            return "warn", "Agreement not approved yet"
+        n, total = agreement.counts(j, snap)
+        vs = agreement._active_vendors(snap)
+        cols = [agreement.coi_status(j, p.name)[1] for p in vs]
+        ins = sum(1 for c in cols if c == "green")
+        lvl = "bad" if "red" in cols else ("ok" if total and n == total and ins == total else "warn")
+        return lvl, f"{n} of {total} signed · insurance {ins} of {total} current"
     if key == "texting":
         n, total = _consent_counts(j, snap)
         words = f"{n} of {total} signed text consent"
@@ -363,8 +380,49 @@ def _security(j: "Jimmy", snap: Snapshot, here: str) -> str:
             f"display:inline-block'>Open History log</a></div>{SIGNOUT_CARD}<div class=card>{signins_log(j)}</div>")
 
 
+def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
+    """Everything about vendors in one place (Marc, Dec 15: "shouldn't all of that be in settings under vendors")."""
+    from . import agreement, consent
+    from .dashboard import links_card
+    d, la = agreement.doc(j.db), agreement.last_approved(j.db)
+    vs = agreement._active_vendors(snap)
+    n, total = agreement.counts(j, snap)
+    if d.get("approved_at"):
+        st = (f"Version <b>{escape(d['version'])}</b> is approved (by {escape(d.get('approved_by', ''))}). Vendors sign it. "
+              f"<b>{n} of {total}</b> vendors signed.")
+        approve = ""
+    else:
+        st = (f"Version <b>{escape(d['version'])}</b> is a <b>draft</b>: no vendor gets it until you approve it."
+              + (f" Vendors keep signing version {escape(la['version'])} until then." if la else ""))
+        approve = ("<form method=post action='/dashboard/agreement' style='display:inline'><input type=hidden name=action "
+                   "value=approve><input type=hidden name=back value='/dashboard/agreement/edit'>"
+                   "<button>Approve this version</button></form> ")
+    agr = (f"<div class=card id=agreement><h3 style='margin-top:0'>Vendor agreement</h3><p>{st}</p>"
+           f"<p><a class=btn href='/dashboard/agreement/edit' style='text-decoration:none;display:inline-block'>"
+           f"Read or edit the wording</a> {approve}</p><p class=muted>Have your attorney read it before approving. "
+           f"Every save is a new version; after you approve a new one, vendors who signed an older one get a link "
+           f"to sign again.</p></div>")
+    rows = "".join(f"<tr><td><a href='/dashboard/agreement/view?who={escape(p.name)}'>{escape(p.name)}</a></td>"
+                   f"<td>{agreement.badge(j, p, short=True)}</td><td>{agreement.coi_badge(j, p.name)}</td>"
+                   f"<td>{consent.badge(j, p, short=True)}</td></tr>" for p in sorted(vs, key=lambda x: x.name.lower()))
+    ins = (f"<div class=card id=insurance><h3 style='margin-top:0'>Agreement, insurance and text consent by vendor</h3>"
+           f"<p class=muted>Insurance is due 30 days after a vendor signs; Jimmy reminds them on days 7, 14, 21 and 28, "
+           f"30 days before it expires and when it expires. Overdue shows red (flag only).</p>"
+           f"<div class=tw><table><tr><th>Vendor</th><th>Agreement</th><th>Insurance</th><th>Text consent</th></tr>"
+           f"{rows or '<tr><td colspan=4>No vendors yet.</td></tr>'}</table></div>"
+           f"<p><a class=btn href='/dashboard/agreement' style='text-decoration:none;display:inline-block'>Send links, "
+           f"add certificates, download</a> <a href='/dashboard/vendors'>Vendor scorecard</a></p></div>")
+    cons = (f"<div class=card id=consent><h3 style='margin-top:0'>Vendors' text consent</h3><p>A vendor's agreement link "
+            f"also asks for text consent (optional) if they haven't signed it. Staff consent and the consent switches "
+            f"are on <a href='/dashboard/settings/texting'>Texting &amp; consent</a>.</p>"
+            f"<a href='/dashboard/consent'>Open Text consent</a></div>")
+    price = ("<div class=card><h3 style='margin-top:0'>Price book</h3><p>Vendor prices live on the Jimmy Lists "
+             "sheet for now; Jimmy doesn't keep a price book page yet.</p></div>")
+    return agr + ins + cons + f"<div class=card>{links_card(j, snap, vendors_only=True)}</div>" + price
+
+
 BODIES: dict[str, Callable[["Jimmy", Snapshot, str], str]] = {
-    "people": _people, "connections": _connections, "texting": _texting_page, "approvals": _approvals,
+    "vendors": _vendors, "people": _people, "connections": _connections, "texting": _texting_page, "approvals": _approvals,
     "reports": _reports, "security": _security}
 
 
