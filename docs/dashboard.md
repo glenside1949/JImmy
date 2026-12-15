@@ -35,7 +35,7 @@ on sample data.
 | Ask Jimmy: ask questions about the cars, vendors and history in plain English (with the mic), save any of them as a scheduled report by email or text link, starter reports. See [ask-jimmy.md](ask-jimmy.md) | People with Prompt Permission (owners by default) |
 | Report builder: tell Jimmy in plain words what report you want, when, and PDF or CSV; he emails it to you once or on a schedule. Edit, Send now, Delete on each. See [report-builder.md](report-builder.md) | People with Prompt Permission, own reports only |
 | Each car page's History has the same search box | Everyone who opens the car page |
-| Owner settings: who can sign in, everyone's page links with "New link", sign-in log, sign out every device | Owners |
+| Settings home: a search box, a Launch checklist (owners) and one card per group with its status (green fine, amber needs a look, red needs a fix): People & access, Kintone & Jimmy Lists, Texting & consent, Estimate approvals, Auction sheet & Ask Jimmy, Security & history. Each card opens a short page with only those settings. "All owner settings on one page" is under Advanced | Owners see every card; managers see People and Text consent |
 
 ## The menu
 Five sections instead of one long row (Marc, Dec 13: "shorten the menu ... clean this up for growth"):
@@ -46,7 +46,7 @@ Five sections instead of one long row (Marc, Dec 13: "shorten the menu ... clean
 | Cars | Recon board, Map, Auction list, Underwater |
 | Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy and Report builder (Prompt Permission) |
 | Team | My list, Team asks, Covering |
-| Settings | People, Text consent, History log (owners), Owner settings (owners) |
+| Settings | Settings home, People, Text consent, History log (owners) |
 
 Find a car is a small search box in the top blue bar of every dashboard page (a magnifier on
 phones) that widens when tapped; Enter opens the Find a car results.

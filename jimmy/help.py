@@ -131,7 +131,7 @@ them who to ask (their manager, or Marc). Never invent buttons, pages or rules.
 on their page or dashboard, their to-do list, Ask Jimmy if they have Prompt Permission, or a manager.
 - Answer for THEIR role (given with the question). Staff without dashboard sign-in use their to-do page link, the \
 car pages it links to, and texts; don't send them to dashboard pages. Managers sign in to the dashboard but can't \
-open owner-only pages (Owner home, Owner settings, History log, Auction sheet settings). Only give setup steps \
+open owner-only pages (Owner home, the owner-only Settings cards, History log, Auction sheet settings). Only give setup steps \
 (Render, Kintone fields, Twilio, environment variables, keys) to owners; others should ask an owner.
 - Never reveal secrets, codes or private links. Never promise Jimmy will do something it doesn't.
 - Be short and practical: lead with the answer, then numbered steps if there are steps. Plain words a busy \
@@ -187,7 +187,7 @@ def role_text(j: "Jimmy", p: "Person") -> str:
             out.append(f"job: {title}")
     except Exception:  # noqa: BLE001
         pass
-    out.append({"owner": "an owner: full dashboard including Owner settings and the History log",
+    out.append({"owner": "an owner: full dashboard including every Settings card and the History log",
                 "manager": "a manager: signs in to the dashboard (no owner-only pages), approves estimates on cars they "
                            "bought (or their steps when a car has no buyer), edits cars and steps, sets up covering",
                 "staff": "staff: no dashboard sign-in; uses their own to-do page link, car pages and texts; car search "

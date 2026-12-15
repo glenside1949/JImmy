@@ -467,7 +467,7 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
                    "<input type=hidden name=action value=send_me>"
                    f"<input type=hidden name=sale value='{sheet.sale.isoformat()}'>"
                    "<button>Email this sheet to me now</button></form><p class=muted style='margin-bottom:0'>Who gets it "
-                   "and where each column comes from: <a href='/dashboard/owner#auction'>Settings &gt; Owner settings</a>."
+                   "and where each column comes from: <a href='/dashboard/settings/reports#auction'>Settings &gt; Auction sheet &amp; Ask Jimmy</a>."
                    "</p></div>")
     tbl = html_table(sheet, "") if sheet.rows else "<p>No cars for this sale.</p>"
     out.append(f"<div class=tw style='overflow-x:auto'>{tbl}</div>")
