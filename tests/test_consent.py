@@ -43,7 +43,7 @@ def test_text_link_sign_and_record_on_profile(site):
     assert r.status_code == 303 and "bad=1" not in r.headers["location"]
     to, body = j.sms.sent[-1]
     assert to == "+17175550102"
-    assert body.startswith("Glenside Auto Sales: Hi Sample Mechanic,") and "STOP" in body and "HELP" in body
+    assert body.startswith("Glenside Auto Sales: Hi Sample Mechanic, one-time request:") and "STOP" in body and "HELP" in body
     assert "https://jimmy.example.com/c/" in body and len(body) < 320
     tok = token_from(body)
     # the hosted page
@@ -160,3 +160,77 @@ def test_withdraw_and_only_signed_switch(site):
 def test_read_only_guard_lets_consent_posts_through():
     from jimmy.readonly import POST_ALLOWED, POST_ALLOWED_PREFIXES
     assert "/dashboard/consent" in POST_ALLOWED and "/c/abc".startswith(POST_ALLOWED_PREFIXES)
+
+
+# ---- automatic links (Marc, Dec 15) ------------------------------------------------------
+def _add_vendor(j, name, mobile, email=""):
+    from jimmy.models import Person
+    inner = j.k.inner
+    inner.vendors.append(Person(id=f"v:{name}", name=name, kind="vendor", mobile=mobile, email=email))
+
+
+def test_auto_link_for_new_vendor_not_for_people_already_listed(site):
+    j, c = site
+    j.cfg.read_only = True  # consents are collected before go-live
+    j.db.put("setting:read_only", "1")
+    j.run()  # first run: baseline, nobody already on the lists gets an automatic link
+    assert not [m for m in j.db.events("consent_request_sent")]
+    _add_vendor(j, "New Glass Co", "717-555-0177", "glass@example.com")
+    _add_vendor(j, "New Tire Guy", "717-555-0178")
+    j.run()
+    sent = {e["person"]: e for e in j.db.events("consent_request_sent")}
+    assert sent["New Glass Co"]["channel"] == "email" and sent["New Glass Co"]["data"]["auto"] is True
+    assert sent["New Tire Guy"]["channel"] == "sms"
+    assert [b for to, b in j.sms.sent if to == "+17175550178"][-1].startswith(
+        "Glenside Auto Sales: Hi New Tire Guy, one-time request:")
+    j.run()  # once per person
+    assert len(j.db.events("consent_request_sent")) == 2
+    sign_in(j, c, "marc@example.com")
+    page = c.get("/dashboard/consent").text
+    assert "Not signed yet" in page and "Resend by text" in page and "Send to everyone not asked yet" in page
+    assert "Link texted automatically" in page
+
+
+def test_auto_waits_for_texting_hours_and_holds_in_test_mode(site, clock):
+    j, c = site
+    j.run()
+    clock.set(2026, 12, 14, 21)
+    _add_vendor(j, "Late Night Body", "717-555-0179")
+    j.run()
+    assert not j.db.events("consent_request_sent")
+    j.cfg.test_mode = True
+    clock.set(2026, 12, 15, 9)
+    j.run()
+    assert not j.db.events("consent_request_sent") and j.db.events("consent_auto_held")
+    j.cfg.test_mode = False
+    j.run()
+    assert [e["person"] for e in j.db.events("consent_request_sent")] == ["Late Night Body"]
+
+
+def test_added_on_people_page_gets_link_right_away(site):
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    r = c.post("/dashboard/people", data={"action": "add_person", "who": "Connor New", "mobile": "215-784-7011",
+                                          "email": "connor@example.com", "role": "Manager", "active": "1"},
+               follow_redirects=False)
+    assert "sent them a link" in r.headers["location"].replace("%20", " ")
+    assert j.email.sent[-1][0] == "connor@example.com" and "/c/" in j.email.sent[-1][2]
+    assert [e["person"] for e in j.db.events("consent_request_sent")] == ["Connor New"]
+
+
+def test_send_all_and_badges(site):
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    r = c.post("/dashboard/consent", data={"action": "send_all"}, follow_redirects=False)
+    assert "bad=1" not in r.headers["location"]
+    n = len(j.db.events("consent_request_sent"))
+    assert n >= 9
+    tok = token_from([b for to, _s, b in j.email.sent if to == "mech@example.com"][-1])
+    c.post(f"/c/{tok}", data={"name": "Mike Mechanic", "agree": "1"})
+    j.db.set_contact("Dan Driver", opted_out=1)
+    assert "c-green" in consent.badge(j, "Sample Mechanic") and "c-amber" in consent.badge(j, "Sample Body Shop")
+    assert "c-red" in consent.badge(j, "Dan Driver")
+    assert "c-gray" in consent.badge(j, "Nobody Yet")
+    sc = c.get("/dashboard/vendors").text
+    assert "✓ Consent signed" in sc and "Consent link sent" in sc
+    assert "c-amber" in c.get("/dashboard/people").text

@@ -208,7 +208,7 @@ def can_send(u_role: str) -> bool:
 
 
 def text_body(first: str, url: str) -> str:
-    return (f"{BUSINESS}: Hi {first}, we'd like to text you about the cars you work on with us. "
+    return (f"{BUSINESS}: Hi {first}, one-time request: we'd like to text you about the cars you work on with us. "
             f"Please review and sign our text consent: {url} Msg & data rates may apply. "
             f"Reply HELP for help, STOP to opt out.")
 
@@ -224,46 +224,46 @@ def email_body(j: "Jimmy", first: str, url: str) -> tuple[str, str]:
     return subject, body
 
 
-def send(j: "Jimmy", snap: "Snapshot", sender: "Person", sender_role: str, name: str, channel: str) -> tuple[bool, str]:
-    """Send one consent link by text ('sms') or email. Owners and managers only.
-    Returns (ok, message for the page)."""
-    if not can_send(sender_role):
-        raise PermissionError("owners and managers only")
-    p = snap.person(name)
-    if p is None:
-        return False, f"No one named {name}."
+def _check(j: "Jimmy", p: "Person", channel: str) -> tuple[str, str]:
+    """(address, '') if Jimmy may send this person a consent link that way now, else ('', why not)."""
     first = greet(p.name, p.kind)
     now = j.now()
     if channel == "sms":
         to = norm_phone(p.mobile)
         if not to:
-            return False, f"{p.name} has no mobile number yet. Add it first (People, or the Jimmy Lists sheet), or email the link."
+            return "", f"{p.name} has no mobile number yet. Add it first (People, or the Jimmy Lists sheet), or email the link."
         if j.db.contact(p.name).get("opted_out"):
-            return False, (f"{p.name} replied STOP to Jimmy's texts, so Jimmy can't text them. Email the link instead, "
-                           f"or ask them to text START to {JIMMY_NUMBER}.")
+            return "", (f"{p.name} replied STOP to Jimmy's texts, so Jimmy can't text them. Email the link instead, "
+                        f"or ask them to text START to {JIMMY_NUMBER}.")
         lt = local(j.cfg, now)
         if lt.weekday() not in TEXT_DAYS or not (TEXT_HOURS[0] <= lt.hour < TEXT_HOURS[1]):
-            return False, ("Consent texts go out 8 AM to 8 PM Eastern, Monday to Saturday. Email the link now, "
-                           "or text it then.")
+            return "", ("Consent texts go out 8 AM to 8 PM Eastern, Monday to Saturday. Email the link now, "
+                        "or text it then.")
         texts = [r for r in requests_for(j.db, p.name) if r.get("channel") == "sms"]
         last = _dt(texts[-1]["sent_at"]) if texts else None
         if last and now - last < TEXT_GAP:
-            return False, (f"Jimmy texted {first} a consent link {fmt_time(j.cfg, last)}. One text per person per day: "
-                           f"email it, or try again tomorrow.")
+            return "", (f"Jimmy texted {first} a consent link {fmt_time(j.cfg, last)}. One text per person per day: "
+                        f"email it, or try again tomorrow.")
         recent = [r for r in texts if (d := _dt(r["sent_at"])) and now - d < timedelta(days=30)]
         if not signed(j.db, p.name) and len(recent) >= TEXTS_PER_30_DAYS:
-            return False, (f"{first} got {len(recent)} consent texts in 30 days without signing. Jimmy won't text "
-                           f"another: call them, or email the link.")
-    elif channel == "email":
+            return "", (f"{first} got {len(recent)} consent texts in 30 days without signing. Jimmy won't text "
+                        f"another: call them, or email the link.")
+        return to, ""
+    if channel == "email":
         to = (p.email or "").strip()
-        if not to:
-            return False, f"{p.name} has no email yet. Add it first, or text the link."
-    else:
-        return False, "Pick text or email."
+        return (to, "") if to else ("", f"{p.name} has no email yet. Add it first, or text the link.")
+    return "", "Pick text or email."
+
+
+def _deliver(j: "Jimmy", p: "Person", channel: str, to: str, by: str, auto: bool = False) -> tuple[bool, str]:
+    """Send the link (already checked). by = who pressed the button, or "Jimmy (automatic)"."""
+    first = greet(p.name, p.kind)
+    now = j.now()
     token = secrets.token_urlsafe(12)
     url = link(j, token)
-    r = {"token": token, "name": p.name, "kind": p.kind, "channel": channel, "to": to, "sent_by": sender.name,
-         "sent_at": _ts(now), "expires": _ts(now + timedelta(days=LINK_DAYS)), "used_at": "", "status": ""}
+    r = {"token": token, "name": p.name, "kind": p.kind, "channel": channel, "to": to, "sent_by": by,
+         "sent_at": _ts(now), "expires": _ts(now + timedelta(days=LINK_DAYS)), "used_at": "", "status": "",
+         "auto": auto}
     from .askjimmy import live_outbox
     ob = live_outbox(j, direct=False)  # sends in read-only mode; test mode and the pilot list still apply
     try:
@@ -277,20 +277,154 @@ def send(j: "Jimmy", snap: "Snapshot", sender: "Person", sender_role: str, name:
     except Exception as e:  # noqa: BLE001
         r["status"] = "failed"
         _save_request(j.db, r)
-        j.db.log("consent_request_failed", person=p.name, actor=sender.name, channel=channel, to=to, error=str(e)[:600])
+        j.db.log("consent_request_failed", person=p.name, actor=by, channel=channel, to=to, auto=auto, error=str(e)[:600])
         return False, f"The {'text' if channel == 'sms' else 'email'} to {first} didn't go out: {str(e)[:200]}"
     if not ok:
         r["status"] = "blocked"
         _save_request(j.db, r)
-        j.db.log("consent_request_blocked", person=p.name, actor=sender.name, channel=channel, to=to)
+        j.db.log("consent_request_blocked", person=p.name, actor=by, channel=channel, to=to, auto=auto)
         return False, (f"Jimmy didn't send it: {first} isn't on the pilot list, or has no address. See the History log.")
     r["status"] = "sent"
     _save_request(j.db, r)
-    j.db.log("consent_request_sent", person=p.name, actor=sender.name, channel=channel, to=to, token=token[:6],
+    j.db.log("consent_request_sent", person=p.name, actor=by, channel=channel, to=to, token=token[:6], auto=auto,
              expires=r["expires"], read_only=bool(j.cfg.read_only), test_mode=bool(j.cfg.test_mode))
     how = "texted" if channel == "sms" else "emailed"
     extra = " (test mode: it went to the test phone/email)" if j.cfg.test_mode else ""
     return True, f"Jimmy {how} {first} a consent link{extra}. It works for {LINK_DAYS} days."
+
+
+def send(j: "Jimmy", snap: "Snapshot", sender: "Person", sender_role: str, name: str, channel: str) -> tuple[bool, str]:
+    """Send one consent link by text ('sms') or email. Owners and managers only.
+    Returns (ok, message for the page)."""
+    if not can_send(sender_role):
+        raise PermissionError("owners and managers only")
+    p = snap.person(name)
+    if p is None:
+        return False, f"No one named {name}."
+    to, why = _check(j, p, channel)
+    if why:
+        return False, why
+    _mark_seen(j.db, [p.name])
+    return _deliver(j, p, channel, to, sender.name)
+
+
+# ---- automatic links (Marc, Dec 15: "Shouldn't the system automatically send the consent once we add the vendor?")
+SEEN = "consentauto:seen"  # names Jimmy has already sent (or decided about) an automatic link for
+AUTO_KEY = "setting:consent_auto"  # "0" = owners turned automatic links off
+AUTO_BY = "Jimmy (automatic)"
+AUTO_PER_RUN = 20
+
+
+def auto_on(db: Any) -> bool:
+    return db.get(AUTO_KEY) != "0"
+
+
+def _seen(db: Any) -> set[str] | None:
+    raw = db.get(SEEN)
+    if raw is None:
+        return None
+    try:
+        return set(json.loads(raw))
+    except ValueError:
+        return set()
+
+
+def _mark_seen(db: Any, names: list[str]) -> None:
+    s = _seen(db)
+    if s is None:
+        return  # no baseline yet: the first auto_send() takes one
+    s |= {n.strip().lower() for n in names}
+    db.put(SEEN, json.dumps(sorted(s)))
+
+
+def _active(snap: "Snapshot") -> list["Person"]:
+    return [p for p in list(snap.team) + list(snap.vendors) if p.contact_status != "Inactive"]
+
+
+def baseline(j: "Jimmy", snap: "Snapshot") -> bool:
+    """The first time: everyone already on the lists counts as seen (owners send theirs with the buttons
+    or "Send to everyone not asked yet"), so only people added from now on get an automatic link."""
+    if _seen(j.db) is not None or not _active(snap):
+        return False
+    names = sorted({p.name.strip().lower() for p in _active(snap)})
+    j.db.put(SEEN, json.dumps(names))
+    j.db.log("consent_auto_baseline", people=len(names))
+    return True
+
+
+def _asked(j: "Jimmy", p: "Person") -> bool:
+    return current(j.db, p.name) is not None or any(
+        r.get("status") in ("sent", "signed") for r in requests_for(j.db, p.name))
+
+
+def auto_send(j: "Jimmy", snap: "Snapshot") -> int:
+    """Send one consent link to each person added since the baseline (team or vendor) who hasn't been asked.
+    Email if they have one, else one text inside the consent-text hours (otherwise it waits for the next run).
+    Runs every hour (also in read-only mode) and right after someone is added on People. Held in test mode."""
+    if not auto_on(j.db) or not _active(snap):  # no lists read (sheet not shared yet): nothing to compare
+        return 0
+    if baseline(j, snap):
+        return 0
+    seen = _seen(j.db) or set()
+    new = [p for p in _active(snap) if p.name.strip().lower() not in seen]
+    if not new:
+        return 0
+    if j.cfg.test_mode:
+        j.db.log("consent_auto_held", people=[p.name for p in new][:50], reason="test mode")
+        return 0
+    sent = 0
+    for p in new[:AUTO_PER_RUN]:
+        if _asked(j, p):
+            _mark_seen(j.db, [p.name])
+            continue
+        channel = "email" if (p.email or "").strip() else "sms" if p.mobile else ""
+        if not channel:
+            continue  # no address yet: try again once they have one
+        to, why = _check(j, p, channel)
+        if why:
+            if channel == "sms" and j.db.contact(p.name).get("opted_out"):
+                _mark_seen(j.db, [p.name])
+                j.db.log("consent_auto_skipped", person=p.name, reason="texted STOP and has no email")
+            continue  # outside texting hours: the next run tries again
+        _mark_seen(j.db, [p.name])
+        ok, _msg = _deliver(j, p, channel, to, AUTO_BY, auto=True)
+        sent += ok
+    return sent
+
+
+def send_all_unasked(j: "Jimmy", snap: "Snapshot", by: "Person", by_role: str) -> tuple[bool, str]:
+    """Owners: one link to everyone active who was never asked (email first, else text)."""
+    if (by_role or "").strip().lower() != "owner":
+        raise PermissionError("owners only")
+    sent, waiting, none_ = 0, [], []
+    for p in _active(snap):
+        if _asked(j, p) or j.db.contact(p.name).get("opted_out") and not p.email:
+            continue
+        channel = "email" if (p.email or "").strip() else "sms" if p.mobile else ""
+        if not channel:
+            none_.append(p.name)
+            continue
+        to, why = _check(j, p, channel)
+        if why:
+            waiting.append(p.name)
+            continue
+        _mark_seen(j.db, [p.name])
+        ok, _m = _deliver(j, p, channel, to, by.name)
+        sent += ok
+    j.db.log("consent_send_all", person=by.name, actor=by.name, sent=sent, waiting=waiting, no_address=none_)
+    msg = f"Jimmy sent {sent} consent link{'' if sent == 1 else 's'}."
+    if waiting:
+        msg += f" {len(waiting)} need a text outside texting hours (8 AM to 8 PM, Mon to Sat): {', '.join(waiting[:8])}."
+    if none_:
+        msg += f" No mobile or email for: {', '.join(none_[:8])}."
+    return True, msg
+
+
+def set_auto(j: "Jimmy", by: "Person", on: bool) -> str:
+    j.db.put(AUTO_KEY, "1" if on else "0")
+    j.db.log("consent_auto_changed", person=by.name, actor=by.name, on=on)
+    return ("Jimmy sends a consent link to each new vendor or team member automatically." if on
+            else "Automatic consent links are off: use the buttons on Text consent.")
 
 
 def withdraw(j: "Jimmy", snap: "Snapshot", by: "Person", by_role: str, name: str, reason: str) -> tuple[bool, str]:
@@ -473,32 +607,52 @@ def sign(j: "Jimmy", token: str, form: dict[str, str], ip: str, ua: str) -> tupl
 
 
 # ---- dashboard -------------------------------------------------------------------------
-def status(j: "Jimmy", p: "Person") -> tuple[str, str]:
-    """(short status, css tag class) for the list and the People page."""
-    c = current(j.db, p.name)
-    stopped = j.db.contact(p.name).get("opted_out")
+# badge colors (Marc, Dec 15: "Once signed the vendor should turn green or something")
+COLORS = {"green": ("#e8f5e9", "#1b5e20"), "amber": ("#fff4e5", "#a15c00"), "gray": ("#eceef1", "#4a4f57"),
+          "red": ("#fdecea", "#b71c1c")}
+
+
+def status(j: "Jimmy", p: "Person | str") -> tuple[str, str]:
+    """(short status, color): green Signed, amber Link sent, gray Not sent, red STOP or withdrawn."""
+    name = p if isinstance(p, str) else p.name
+    c = current(j.db, name)
+    stopped = j.db.contact(name).get("opted_out")
     if c and c.get("type") == "signed":
         s = f"Signed {fmt_time(j.cfg, _dt(c['at']))}"
-        return (s + " · texted STOP since", "late") if stopped else (s, "ok")
+        return (s + " · texted STOP since", "red") if stopped else (s, "green")
     if c and c.get("type") == "withdrawn":
-        return f"Withdrawn {fmt_time(j.cfg, _dt(c['at']))}", "late"
-    reqs = [r for r in requests_for(j.db, p.name) if r.get("status") == "sent"]
+        return f"Withdrawn {fmt_time(j.cfg, _dt(c['at']))}", "red"
+    if stopped:
+        return "Texted STOP", "red"
+    reqs = [r for r in requests_for(j.db, name) if r.get("status") == "sent"]
     if reqs:
         r = reqs[-1]
         how = "texted" if r["channel"] == "sms" else "emailed"
         seen = " · opened" if r.get("viewed_at") else ""
+        auto = " automatically" if r.get("auto") else ""
         exp = _dt(r.get("expires", ""))
         if exp and j.now() > exp:
-            return f"Link {how} {fmt_time(j.cfg, _dt(r['sent_at']))} · expired", "warn"
-        return f"Link {how} {fmt_time(j.cfg, _dt(r['sent_at']))}{seen} · not signed", "warn"
-    return ("Not asked · texted STOP" if stopped else "Not asked"), ""
+            return f"Link {how}{auto} {fmt_time(j.cfg, _dt(r['sent_at']))} · expired", "amber"
+        return f"Link {how}{auto} {fmt_time(j.cfg, _dt(r['sent_at']))}{seen} · not signed", "amber"
+    return "Not sent", "gray"
+
+
+def badge(j: "Jimmy", p: "Person | str", short: bool = False) -> str:
+    """A colored pill with the consent status, styled inline so it looks the same on every page."""
+    s, col = status(j, p)
+    bg, fg = COLORS[col]
+    word = {"green": "✓ Consent signed", "amber": "Consent link sent", "gray": "Consent not sent",
+            "red": "✕ " + ("Withdrawn" if s.startswith("Withdrawn") else "Texted STOP")}[col]
+    return (f"<span class='cbadge c-{col}' title='Text consent: {escape(s)}' style='display:inline-block;background:{bg};"
+            f"color:{fg};border-radius:12px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap'>"
+            f"{escape(word if short else s)}</span>")
 
 
 def people_line(j: "Jimmy", p: "Person") -> str:
     """One line on the person's People card."""
     s, _ = status(j, p)
-    return (f"<div class=ct>✍️ Text consent: {escape(s)} · <a href='/dashboard/consent/view?who="
-            f"{quote(p.name)}'>{'view or send' if s.startswith('Signed') else 'send the link'}</a></div>")
+    return (f"<div class=ct>Text consent: {badge(j, p)} · <a href='/dashboard/consent/view?who="
+            f"{quote(p.name)}'>{'view' if s.startswith('Signed') else 'send or resend the link'}</a></div>")
 
 
 LIST_CSS = (".tag.ok{background:#e8f5e9;color:#1b5e20}.tag.warn{background:#fff4e5;color:#a15c00}"
@@ -509,31 +663,49 @@ LIST_CSS = (".tag.ok{background:#e8f5e9;color:#1b5e20}.tag.warn{background:#fff4
 
 def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad: bool = False) -> str:
     from .dashboard import page as dpage
-    people = [p for p in snap.team if p.contact_status != "Inactive"] + \
-             [p for p in snap.vendors if p.contact_status != "Inactive"]
-    n_signed = sum(1 for p in people if signed(j.db, p.name))
+    people = _active(snap)
+    order = {"gray": 0, "amber": 1, "red": 2, "green": 3}  # who still needs a link first, signed last
+    st = {p.name: status(j, p) for p in people}
+    people.sort(key=lambda p: (order[st[p.name][1]], p.kind != "vendor", p.name.lower()))
+    n_signed = sum(1 for p in people if st[p.name][1] == "green")
     rows = []
     for p in people:
-        s, cls = status(j, p)
+        asked = bool(requests_for(j.db, p.name))
         acts = ""
         if p.mobile:
-            acts += _btn("send", p.name, "sms", "Text the link")
+            acts += _btn("send", p.name, "sms", "Resend by text" if asked else "Text the link")
         if p.email:
-            acts += _btn("send", p.name, "email", "Email the link")
+            acts += _btn("send", p.name, "email", "Resend by email" if asked else "Email the link")
         rows.append(f"<tr><td><a href='/dashboard/consent/view?who={quote(p.name)}'>{escape(p.name)}</a></td>"
                     f"<td>{'Vendor' if p.kind == 'vendor' else escape(p.role or 'Staff')}</td>"
-                    f"<td>{escape(_pretty(p.mobile)) or '-'}</td><td><span class='tag {cls}'>{escape(s)}</span></td>"
+                    f"<td>{escape(_pretty(p.mobile)) or '-'}</td><td>{badge(j, p)}</td>"
                     f"<td>{'Yes' if p.opted_in else 'No'}</td><td>{acts or '<small>add a mobile or email</small>'}</td></tr>")
+    not_yet = [p for p in people if st[p.name][1] != "green"]
     f = f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>" if flash else ""
-    ro = (" Read-only mode is on: consent links still send (one message, only when you press the button) and people "
-          "can still sign.") if j.cfg.read_only else ""
+    ro = " Read-only mode is on: consent links still send and people can still sign." if j.cfg.read_only else ""
+    if auto_on(j.db):
+        auto = ("<b>Automatic:</b> when a new vendor or team member is added (on People or the Jimmy Lists sheet), "
+                "Jimmy sends them one link within the hour: by email if they have one, otherwise one text between "
+                "8 AM and 8 PM Eastern, Monday to Saturday."
+                + (" <i>Held while test mode is on.</i>" if j.cfg.test_mode else ""))
+    else:
+        auto = "<b>Automatic links are off</b> (Owner settings)."
+    legend = " ".join(f"<span style='display:inline-block;background:{COLORS[c][0]};color:{COLORS[c][1]};"
+                      f"border-radius:12px;padding:2px 9px;font-size:12px;font-weight:600'>{w}</span>"
+                      for c, w in (("green", "Signed"), ("amber", "Link sent"), ("gray", "Not sent"),
+                                   ("red", "STOP or withdrawn")))
+    btn = ("<form method=post action='/dashboard/consent' style='margin-top:8px'><input type=hidden name=action "
+           "value=send_all><button class=sec>Send to everyone not asked yet</button></form>"
+           if u_owner and any(st[p.name][1] == "gray" for p in people) else "")
+    names = ", ".join(escape(p.name) for p in not_yet) or "everyone has signed"
+    nyc = f"<div class=card><b>Not signed yet ({len(not_yet)}):</b> {names}{btn}</div>"
     switch = (f"<div class=card>Only text people who signed: <b>{'On' if required(j.db) else 'Off'}</b> "
               f"(<a href='/dashboard/owner#consent'>Owner settings</a>)</div>") if u_owner else ""
     body = (f"<style>{LIST_CSS}</style>{f}<div class=card><b>{n_signed} of {len(people)}</b> people signed. "
-            f"Press <i>Text the link</i> or <i>Email the link</i>: Jimmy sends that person one message with a private "
-            f"link to sign Glenside's text consent (version {CONSENT_VERSION}). The signed copy is kept on their "
-            f"record and sets their Text Opt-in to Yes. Texts go out 8 AM to 8 PM Eastern, Monday to Saturday, at "
-            f"most one a day per person.{ro}</div>{switch}"
+            f"Each link opens a private page to sign Glenside's text consent (version {CONSENT_VERSION}). The signed "
+            f"copy is kept on their record and sets their Text Opt-in to Yes. Texts go out 8 AM to 8 PM Eastern, "
+            f"Monday to Saturday, at most one a day per person.{ro}<p style='margin:8px 0 0'>{auto}</p>"
+            f"<p style='margin:8px 0 0'>{legend}</p></div>{nyc}{switch}"
             f"<div class=tw><table class=cx><tr><th>Name</th><th>Role</th><th>Mobile</th><th>Consent</th>"
             f"<th>Text Opt-in</th><th></th></tr>{''.join(rows) or '<tr><td colspan=6>No one yet.</td></tr>'}</table></div>"
             f"<p><a href='/dashboard/consent.csv'>Download all consents (CSV)</a></p>")
@@ -541,16 +713,22 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
 
 
 def settings_card(j: "Jimmy") -> str:
-    """Owner settings > Text consent: the "Only text people who signed" switch."""
-    req = required(j.db)
-    return (f"<div class=card id=consent><h3 style='margin-top:0'>Text consent</h3><p><b>Only text people who signed:</b> "
-            f"{'On' if req else 'Off'}. "
-            + ("Jimmy texts only people with a signed consent on <a href='/dashboard/consent'>Text consent</a>."
+    """Owner settings > Text consent: automatic links, and "Only text people who signed"."""
+    req, auto = required(j.db), auto_on(j.db)
+
+    def sw(action: str, on: bool) -> str:
+        return (f"<form method=post action='/dashboard/consent' style='display:inline'><input type=hidden name=action "
+                f"value={action}><input type=hidden name=back value='/dashboard/owner'><input type=hidden name=on "
+                f"value='{0 if on else 1}'><button class=sec>{'Turn off' if on else 'Turn on'}</button></form>")
+    return (f"<div class=card id=consent><h3 style='margin-top:0'>Text consent</h3>"
+            f"<p><b>Send consent links automatically:</b> {'On' if auto else 'Off'}. "
+            + ("Each new vendor or team member gets one link: email if they have one, otherwise one text in texting "
+               "hours. Held while test mode is on; still sent in read-only mode. " if auto else
+               "Use the buttons on <a href='/dashboard/consent'>Text consent</a>. ") + sw("auto", auto) + "</p>"
+            + f"<p><b>Only text people who signed:</b> {'On' if req else 'Off'}. "
+            + ("Jimmy texts only people with a signed consent on <a href='/dashboard/consent'>Text consent</a>. "
                if req else "Jimmy texts anyone whose Text Opt-in is Yes on the Jimmy Lists sheet or who signed on "
-               "<a href='/dashboard/consent'>Text consent</a>.")
-            + f"</p><form method=post action='/dashboard/consent'><input type=hidden name=action value=required>"
-              f"<input type=hidden name=back value='/dashboard/owner'><input type=hidden name=on value='{0 if req else 1}'>"
-              f"<button class=sec>{'Turn off' if req else 'Turn on'}</button></form></div>")
+               "<a href='/dashboard/consent'>Text consent</a>. ") + sw("required", req) + "</p></div>")
 
 
 def _btn(action: str, who: str, channel: str, label: str, back: str = "") -> str:
@@ -570,14 +748,13 @@ def view_page(j: "Jimmy", snap: "Snapshot", name: str, flash: str = "", bad: boo
     p = snap.person(name)
     if p is None:
         return dpage("Text consent", "", f"<p>No one named {escape(name)}.</p>")
-    s, cls = status(j, p)
     back = f"/dashboard/consent/view?who={quote(p.name)}"
     f = f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>" if flash else ""
     acts = (_btn("send", p.name, "sms", "Text the link", back) if p.mobile else "") + \
            (_btn("send", p.name, "email", "Email the link", back) if p.email else "")
     out = [f"<style>{LIST_CSS}</style>{f}<div class=card><b>{escape(p.name)}</b> · "
            f"{'Vendor' if p.kind == 'vendor' else escape(p.role or 'Staff')} · {escape(_pretty(p.mobile)) or 'no mobile'}"
-           f"{' · ' + escape(p.email) if p.email else ''}<br><span class='tag {cls}'>{escape(s)}</span> · "
+           f"{' · ' + escape(p.email) if p.email else ''}<br>{badge(j, p)} · "
            f"Text Opt-in: <b>{'Yes' if p.opted_in else 'No'}</b><div style='margin-top:8px' class=cx>{acts}</div></div>"]
     for e in reversed(history(j.db, p.name)):
         when = fmt_time(j.cfg, _dt(e.get("at", "")))
@@ -699,6 +876,14 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, ip_ua: Any) -> None:
             if not u.owner:
                 raise HTTPException(404)
             ok, msg = True, set_required(j, u.person, form.get("on") == "1")
+        elif act == "auto":
+            if not u.owner:
+                raise HTTPException(404)
+            ok, msg = True, set_auto(j, u.person, form.get("on") == "1")
+        elif act == "send_all":
+            if not u.owner:
+                raise HTTPException(404)
+            ok, msg = send_all_unasked(j, snap, u.person, u.role)
         else:
             raise HTTPException(400)
         return go(back + ("" if ok else ("&" if "?" in back else "?") + "bad=1"), msg)

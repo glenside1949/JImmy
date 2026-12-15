@@ -13,11 +13,23 @@ The list page shows everyone's status (Not asked, Link texted/emailed, opened, S
 
 **Only text people who signed** (Settings > Owner settings > Text consent; default Off): when On, anyone without a signed consent counts as Text Opt-in = No.
 
+## Automatic links (Marc, Dec 15)
+"Shouldn't the system automatically send the consent once we add the vendor?" Yes:
+- Every hourly run (also in read-only mode, since consents are collected before Go live) and right after an owner adds someone on People, Jimmy sends **one** link to each vendor or team member who is new on the lists and hasn't been asked: **by email if they have one, otherwise one text** inside the consent-text hours (outside them it waits for the next run).
+- **People already on the lists the first time this runs don't get an automatic link** (no surprise blast at deploy). Use **Send to everyone not asked yet** (owners) or the per-person buttons for them.
+- Held while **test mode** is on; sent once it's off. Never texted to a STOP number (email only).
+- Switch: Owner settings > Text consent > **Send consent links automatically** (default On).
+- Logged as `consent_request_sent` with `auto: true` (sender "Jimmy (automatic)"), plus `consent_auto_baseline`, `consent_auto_held`, `consent_auto_skipped`, `consent_send_all`.
+
+## Status badges
+Shown on Text consent, each person's card on People, the person's record page and the Vendor scorecard:
+green **Signed**, amber **Link sent**, gray **Not sent**, red **Texted STOP** or **Withdrawn**. The Text consent page lists who hasn't signed yet at the top, and each person's buttons change to **Resend by text / Resend by email** once a link went out.
+
 ## The request message (sent before consent exists)
-> Glenside Auto Sales: Hi Ben, we'd like to text you about the cars you work on with us. Please review and sign our text consent: https://jimmy.glensideauto.com/c/… Msg & data rates may apply. Reply HELP for help, STOP to opt out.
+> Glenside Auto Sales: Hi Ben, one-time request: we'd like to text you about the cars you work on with us. Please review and sign our text consent: https://jimmy.glensideauto.com/c/… Msg & data rates may apply. Reply HELP for help, STOP to opt out.
 
 Rules:
-- Sent only when a person presses the button, one person at a time. Jimmy never sends or re-sends it on its own.
+- Sent when a person presses a button, or once automatically when someone is added. Jimmy never re-sends it on its own.
 - Texts only 8 AM to 8 PM Eastern, Monday to Saturday; one per person per 24 hours; at most 3 unsigned consent texts per person in 30 days. Email has no hour limit.
 - Never texted to someone who replied STOP: email the link instead.
 - **Read-only mode:** consent links still send and people can still sign (it changes nothing in Kintone; the sheet write is dropped and logged). Test mode and the pilot allow-list still apply.
