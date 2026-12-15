@@ -42,4 +42,4 @@ Code: `jimmy/agreement.py` (signing shares the text consent link in `jimmy/conse
   Shown on Vendor agreement, Text consent, the vendor's record and the Vendor scorecard. Settings launch checklist
   has "Vendor agreement wording approved", "Vendors signed the vendor agreement" and "Vendors' insurance certificates
   current". Every upload, reminder and signature is in the History log.
-- Overdue insurance is flagged only; Jimmy doesn't block work (open question for Marc).
+- Overdue insurance is flagged only; Jimmy keeps assigning cars (Marc chose this, Dec 15).
