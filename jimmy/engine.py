@@ -189,8 +189,13 @@ class Jimmy:
                 self.db.log("mirror_sync", **mirror.sync(self.db, snap, self.now()))
             except Exception as e:  # noqa: BLE001  (reports must never stop the chasing)
                 self.db.log("mirror_failed", error=repr(e))
+            try:  # a consent link to each newly added vendor or team member (also in read-only mode)
+                from . import consent
+                consent.auto_send(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("consent_auto_failed", error=repr(e)[:500])
             if self.cfg.read_only:
-                # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending.
+                # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending (consent links aside).
                 res.skipped = "read-only mode: cars copied in, nothing written or sent"
                 blocked = getattr(self.k, "blocked", 0)
                 self.db.log("run_end", sent=0, kintone_writes=0, kintone_writes_blocked=blocked, errors=[],

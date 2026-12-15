@@ -1131,9 +1131,18 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                 raise HTTPException(404)
             if act == "contact_reset":
                 return go("/dashboard/people", teamedits.reset(j.db, snap, u.person, form.get("who", "")))
+            from . import consent
+            if act == "add_person":
+                consent.baseline(j, snap)  # the first time, everyone already listed counts as seen (not this new person)
             ok, msg = teamedits.save(j.db, snap, u.person, form.get("who", ""), form.get("mobile", ""),
                                      form.get("email", ""), form.get("role", ""), active=form.get("active") == "1",
                                      add=act == "add_person")
+            if ok and act == "add_person":
+                try:
+                    if consent.auto_send(j, j.k.snapshot()):
+                        msg += " Jimmy sent them a link to sign text consent."
+                except Exception as e:  # noqa: BLE001
+                    j.db.log("consent_auto_failed", error=repr(e)[:500])
             return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
         who = snap.person(form.get("who", ""))
         if who is None or who.kind != "team":
