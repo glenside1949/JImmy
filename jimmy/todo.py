@@ -76,6 +76,49 @@ def page_link(cfg: Any, name: str, db: Any = None) -> str:
     return f"{cfg.public_base_url.rstrip('/')}/t/{code(cfg, name, db)}"
 
 
+# ---- one-car links (Marc, Dec 15) ---------------------------------------------------------
+# "when someone gets a text about a specific car it should have a link to that car so its one
+# click, then once done revert to the person's list". The link opens the person's own page showing
+# only their items on that car (/t/<code>/car/<stock>); once nothing is left there, it goes back to
+# their full list. Stock is the last 6 of the VIN. Vendors still see only their own steps.
+
+
+def car_key(car: Any) -> str:
+    return (car.stock or car.id or "").strip()
+
+
+def car_link(cfg: Any, name: str, car: Any, db: Any = None) -> str:
+    from urllib.parse import quote
+    return f"{page_link(cfg, name, db)}/car/{quote(car_key(car), safe='')}"
+
+
+def find_car(snap: Snapshot, key: str):
+    k = (key or "").strip().lstrip("#")
+    if not k:
+        return None
+    return (next((c for c in snap.cars if (c.stock or "").strip().upper() == k.upper()), None)
+            or next((c for c in snap.cars if str(c.id) == k), None))
+
+
+def linkable_car(p: Person, cars: Any) -> Any:
+    """The one car a text is about, when the person's page can open on it; else None.
+    Vendors only get a car link when they have a step on that car (otherwise it would show nothing)."""
+    cs = list({c.id: c for c in (cars or []) if c is not None}.values())
+    if len(cs) != 1 or not car_key(cs[0]):
+        return None
+    if p.kind == "vendor" and not any(s.vendor == p.name for s in cs[0].steps):
+        return None
+    return cs[0]
+
+
+def link_for(j: "Jimmy", p: Person, cars: Any = ()) -> tuple[str, str]:
+    """(label, url) for a text: "This car" and the one-car view, or "Your list" and the page."""
+    car = linkable_car(p, cars)
+    if car is not None:
+        return "This car", car_link(j.cfg, p.name, car, j.db)
+    return "Your list", page_link(j.cfg, p.name, j.db)
+
+
 # ---- tasks -------------------------------------------------------------------------
 @dataclass
 class Task:
@@ -372,6 +415,10 @@ def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
         return snap.car(a["car_id"]) if a and a["car_id"] else None
     if kind == "insp":
         return snap.car(ref.rpartition(":")[0])
+    if kind == "note":  # a held notice: the car it was about, if just one
+        m = next((x for x in j.db.held() if str(x["id"]) == ref), None)
+        ids = sorted(set(m["car_ids"] or [])) if m else []
+        return snap.car(ids[0]) if len(ids) == 1 else None
     return _car_for(j, snap, t.id)
 
 
@@ -644,6 +691,92 @@ details.more{margin-top:14px}summary.morebtn{display:block;text-align:center;bac
 summary.morebtn::-webkit-details-marker{display:none}details.more[open] summary.morebtn{margin-bottom:6px}.how{font-size:12px;color:#666;margin:0 4px 6px}"""
 
 
+def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: int, car_key: str = "") -> list[str]:
+    """One task card. car_key: the card is on the one-car view (/t/<code>/car/<stock>), so its
+    form posts back there and the person returns to their list once nothing is left on that car."""
+    from . import blocking
+    from .priority import minutes_text
+    html: list[str] = []
+    html.append(f"<div class='card{' urgent' if t.urgent else ' waits' if blocking.tag(t, p) else ''}'><div class=tag>"
+                f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
+                f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
+                f"<div class=t>{escape(t.title)}</div>")
+    waits = blocking.tag(t, p)  # someone else is waiting on this (Marc, Dec 13)
+    if waits:
+        html.append(f"<div class=wait>&#9203; {escape(waits)}</div>")
+    why = t.why if p.kind == "team" else t.when  # vendors never see Glenside's dollars
+    if why:
+        html.append(f"<div class='why{' z' if not t.score else ''}'>{escape(why)}</div>")
+    if t.detail:
+        html.append(f"<div class=d>{escape(t.detail)}</div>")
+    if t.photos:
+        html.append("<div class=pics>")
+        for ph in t.photos[:8]:
+            src = j.photo_store.url(ph["storage_key"]) or f"{base}/photo/{ph['id']}"
+            html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' alt='{ph['phase']}'></a>")
+        html.append("</div>")
+    if t.images:
+        html.append("<div class=pics>" + "".join(
+            f"<a href='{escape(u)}'><img src='{escape(u)}' alt='the paper'></a>" for u in t.images[:4]) + "</div>")
+    car = _task_car(j, snap, t) if p.kind == "team" else None
+    if car is not None and not t.href:
+        from . import carpage
+        html.append(f"<div style='font-size:13px;margin:2px 0 6px'><a href='{escape(carpage.path(j.cfg, car))}"
+                    f"?me={escape(code(j.cfg, p.name, j.db))}'>Car page ›</a></div>")
+    for label, ref in t.files:
+        html.append(f"<div><a href='{base}/file/{escape(ref)}'>{escape(label)}</a></div>")
+    if t.href:  # done on the car page (inspections)
+        html.append(f"<a class='btn go' href='{escape(t.href)}'>{escape(t.actions[0][1] if t.actions else 'Open')} ›</a>")
+    elif t.actions:
+        gps = any(a in GPS_ACTIONS for a, _ in t.actions) and t.id.split(":")[0] in ("job", "step")
+        html.append(f"<form method=post action='{base}/act' enctype='multipart/form-data'"
+                    f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"
+                    + (f"<input type=hidden name=for value='{escape(t.for_name)}'>" if t.for_name else "")
+                    + (f"<input type=hidden name=car value='{escape(car_key)}'>" if car_key else "")
+                    + ("<input type=hidden name=lat><input type=hidden name=lng><input type=hidden name=acc>"
+                       if gps else ""))
+        if t.form == "answer":
+            html.append("<textarea name=answer placeholder='Your answer (goes back to them"
+                        + (" and on the car" if car is not None else "") + ")'></textarea>")
+        elif t.form:
+            label = {"estimate": "Send estimate", "done": "Done, new date or invoice", "photos": "Add photos or invoice",
+                     "before": "Add before photos", "order": "Mark ordered", "invoice": "Send final invoice"}[t.form]
+            html.append(f"<details{' open' if n_tasks <= 3 else ''}><summary>{label}</summary>")
+        if t.form == "estimate":
+            html.append("<input name=amount inputmode=decimal placeholder='Estimate total $' required>"
+                        "<input name=note placeholder='Work to be done'>"
+                        "<label>Estimate (PDF or photo)</label>"
+                        "<input type=file name=estimate_file accept='image/*,application/pdf'>"
+                        "<label>Before photos</label>"
+                        "<input type=file name=files accept='image/*' multiple>")
+        elif t.form == "before":
+            html.append("<label>Before photos</label>"
+                        "<input type=file name=files accept='image/*' multiple required>")
+        elif t.form in ("done", "photos"):
+            html.append("<label>Completed photos</label>"
+                        "<input type=file name=files accept='image/*' multiple>")
+            if t.form == "done":
+                html.append("<input type=date name=date><select name=reason><option value=''>Reason for new "
+                            "date</option><option>Parts</option><option>Waiting on Glenside</option>"
+                            "<option>Backlog</option><option>Other</option></select>")
+            html.append("<label>Final invoice (photo or PDF)</label>"
+                        "<input type=file name=invoice_file accept='image/*,application/pdf'>")
+        elif t.form == "invoice":
+            html.append("<label>Final invoice (photo or PDF)</label>"
+                        "<input type=file name=invoice_file accept='image/*,application/pdf' required>")
+        elif t.form == "order":
+            html.append("<label>Arrives</label><input type=date name=date><input name=note "
+                        "placeholder='Supplier / order # (optional)'>")
+        for i, (a, label) in enumerate(t.actions):
+            html.append(f"<button name=action value='{escape(a)}' class='{'go' if i == 0 else ''}'>{escape(label)}"
+                        f"</button>")
+        if t.form and t.form != "answer":
+            html.append("</details>")
+        html.append("</form>")
+    html.append("</div>")
+    return html
+
+
 def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") -> str:
     """base is the page's own path, /t/<code>."""
     from . import blocking, priority
@@ -718,82 +851,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
             if g == "Do these in order, top first" and t.rank == top_n + 1:
                 more_open = True
                 html.append(_more_summary(hidden, len(groups["For your info"]), p))
-            html.append(f"<div class='card{' urgent' if t.urgent else ' waits' if blocking.tag(t, p) else ''}'><div class=tag>"
-                        f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
-                        f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
-                        f"<div class=t>{escape(t.title)}</div>")
-            waits = blocking.tag(t, p)  # someone else is waiting on this (Marc, Dec 13)
-            if waits:
-                html.append(f"<div class=wait>&#9203; {escape(waits)}</div>")
-            why = t.why if p.kind == "team" else t.when  # vendors never see Glenside's dollars
-            if why:
-                html.append(f"<div class='why{' z' if not t.score else ''}'>{escape(why)}</div>")
-            if t.detail:
-                html.append(f"<div class=d>{escape(t.detail)}</div>")
-            if t.photos:
-                html.append("<div class=pics>")
-                for ph in t.photos[:8]:
-                    src = j.photo_store.url(ph["storage_key"]) or f"{base}/photo/{ph['id']}"
-                    html.append(f"<a href='{escape(src)}'><img src='{escape(src)}' alt='{ph['phase']}'></a>")
-                html.append("</div>")
-            if t.images:
-                html.append("<div class=pics>" + "".join(
-                    f"<a href='{escape(u)}'><img src='{escape(u)}' alt='the paper'></a>" for u in t.images[:4]) + "</div>")
-            car = _task_car(j, snap, t) if p.kind == "team" else None
-            if car is not None and not t.href:
-                from . import carpage
-                html.append(f"<div style='font-size:13px;margin:2px 0 6px'><a href='{escape(carpage.path(j.cfg, car))}"
-                            f"?me={escape(code(j.cfg, p.name, j.db))}'>Car page ›</a></div>")
-            for label, ref in t.files:
-                html.append(f"<div><a href='{base}/file/{escape(ref)}'>{escape(label)}</a></div>")
-            if t.href:  # done on the car page (inspections)
-                html.append(f"<a class='btn go' href='{escape(t.href)}'>{escape(t.actions[0][1] if t.actions else 'Open')} ›</a>")
-            elif t.actions:
-                gps = any(a in GPS_ACTIONS for a, _ in t.actions) and t.id.split(":")[0] in ("job", "step")
-                html.append(f"<form method=post action='{base}/act' enctype='multipart/form-data'"
-                            f"{' data-gps=1' if gps else ''}><input type=hidden name=task value='{escape(t.id)}'>"
-                            + (f"<input type=hidden name=for value='{escape(t.for_name)}'>" if t.for_name else "")
-                            + ("<input type=hidden name=lat><input type=hidden name=lng><input type=hidden name=acc>"
-                               if gps else ""))
-                if t.form == "answer":
-                    html.append("<textarea name=answer placeholder='Your answer (goes back to them"
-                                + (" and on the car" if car is not None else "") + ")'></textarea>")
-                elif t.form:
-                    label = {"estimate": "Send estimate", "done": "Done, new date or invoice", "photos": "Add photos or invoice",
-                             "before": "Add before photos", "order": "Mark ordered", "invoice": "Send final invoice"}[t.form]
-                    html.append(f"<details{' open' if len(tasks) <= 3 else ''}><summary>{label}</summary>")
-                if t.form == "estimate":
-                    html.append("<input name=amount inputmode=decimal placeholder='Estimate total $' required>"
-                                "<input name=note placeholder='Work to be done'>"
-                                "<label>Estimate (PDF or photo)</label>"
-                                "<input type=file name=estimate_file accept='image/*,application/pdf'>"
-                                "<label>Before photos</label>"
-                                "<input type=file name=files accept='image/*' multiple>")
-                elif t.form == "before":
-                    html.append("<label>Before photos</label>"
-                                "<input type=file name=files accept='image/*' multiple required>")
-                elif t.form in ("done", "photos"):
-                    html.append("<label>Completed photos</label>"
-                                "<input type=file name=files accept='image/*' multiple>")
-                    if t.form == "done":
-                        html.append("<input type=date name=date><select name=reason><option value=''>Reason for new "
-                                    "date</option><option>Parts</option><option>Waiting on Glenside</option>"
-                                    "<option>Backlog</option><option>Other</option></select>")
-                    html.append("<label>Final invoice (photo or PDF)</label>"
-                                "<input type=file name=invoice_file accept='image/*,application/pdf'>")
-                elif t.form == "invoice":
-                    html.append("<label>Final invoice (photo or PDF)</label>"
-                                "<input type=file name=invoice_file accept='image/*,application/pdf' required>")
-                elif t.form == "order":
-                    html.append("<label>Arrives</label><input type=date name=date><input name=note "
-                                "placeholder='Supplier / order # (optional)'>")
-                for i, (a, label) in enumerate(t.actions):
-                    html.append(f"<button name=action value='{escape(a)}' class='{'go' if i == 0 else ''}'>{escape(label)}"
-                                f"</button>")
-                if t.form and t.form != "answer":
-                    html.append("</details>")
-                html.append("</form>")
-            html.append("</div>")
+            html.extend(_card(j, snap, p, base, t, len(tasks)))
     if more_open:
         html.append("</details>")
     if p.kind == "team":  # asks between teammates (vendors never see these)
@@ -819,6 +877,36 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
                 "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras() + "</body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))
+    return "".join(html)
+
+
+def car_tasks(j: "Jimmy", snap: Snapshot, p: Person, car: Any) -> list[Task]:
+    """This person's items on one car that still need a tap (vendors: only their own steps)."""
+    from . import priority
+    ts = [t for t in tasks_for(j, snap, p) if t.actions and getattr(_task_car(j, snap, t), "id", None) == car.id]
+    return priority.rank(j, snap, ts, p) if ts else []
+
+
+def render_car(j: "Jimmy", snap: Snapshot, p: Person, base: str, car: Any, tasks: list[Task], flash: str = "") -> str:
+    """The one-car view a car text links to: just this person's items on this car, then back to their list.
+    base is the person's page, /t/<code>."""
+    key = car_key(car)
+    n_all = len(tasks_for(j, snap, p))
+    html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(car.label)}</title>"
+            f"<style>{CSS}{TEAMASK_CSS}</style></head><body>"
+            f"<header>{AVATAR}<h1>{escape(car.label)}</h1><p>{escape(p.name)} · Glenside Auto Sales · "
+            f"{fmt_date(j.today())}</p></header><main>"
+            f"<p><a href='{base}'>&lsaquo; Back to my list ({n_all} item{'s' if n_all != 1 else ''})</a></p>"]
+    if flash:
+        html.append(f"<p class=flash>{escape(flash)}</p>")
+    html.append(f"<p class=how>Just your item{'s' if len(tasks) != 1 else ''} on this car (stock {escape(car.stock or '')}, "
+                "the last 6 of the VIN). When you finish, Jimmy takes you back to your list.</p>")
+    for t in tasks:
+        html.extend(_card(j, snap, p, base, t, len(tasks), key))
+    html.append(f"<a class=btn style='margin-top:14px;background:#fff;border:1px solid #14365d;color:#14365d' href='{base}'>"
+                "Back to my list</a></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras() + "</body></html>")
+    j.db.log("page_opened", person=p.name, tasks=len(tasks), car_id=car.id, view="car")
     return "".join(html)
 
 

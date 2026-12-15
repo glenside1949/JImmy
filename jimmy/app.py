@@ -406,6 +406,23 @@ def my_page(c: str, msg: str = "") -> str:
     return todo.render(jimmy, snap, snap.person(name), f"/t/{c}", msg)
 
 
+@app.get("/t/{c}/car/{key}", response_class=HTMLResponse)
+def my_car(c: str, key: str, msg: str = "") -> Response:
+    """One car from a text (Marc, Dec 15): just this person's items on it; once none are left, their list."""
+    from urllib.parse import quote
+    snap, p = _me(c)
+    car = todo.find_car(snap, key)
+    tasks = todo.car_tasks(jimmy, snap, p, car) if car is not None else []
+    if not tasks and car is not None and p.kind == "team" and not msg:
+        # nothing for them to tap on it: staff get the car's own page (vendors never do)
+        return RedirectResponse(f"{carpage.path(jimmy.cfg, car)}?me={quote(c)}", status_code=303)
+    if not tasks:
+        done = "Nothing else needs you on that car. Here's your list." if car is not None else \
+            "That car isn't on your list. Here's your list."
+        return RedirectResponse(f"/t/{c}?msg={quote((msg + ' ' if msg else '') + done)[:600]}", status_code=303)
+    return HTMLResponse(todo.render_car(jimmy, snap, p, f"/t/{c}", car, tasks, msg))
+
+
 @app.get("/t/{c}/search", response_class=HTMLResponse)
 def car_search(c: str, q: str = "") -> str:
     """Find any car. Team members only (vendors: 404). Managers and owners get
@@ -546,6 +563,8 @@ async def my_action(c: str, req: Request) -> Response:
             fields[k] = str(v)
     msg = todo.act(jimmy, p, fields.get("task", ""), fields.get("action", ""), fields, files_by)
     from urllib.parse import quote
+    if fields.get("car"):  # tapped on the one-car view: back there (which returns to the list once it's empty)
+        return RedirectResponse(f"/t/{c}/car/{quote(fields['car'], safe='')}?msg={quote(msg[:300])}", status_code=303)
     return RedirectResponse(f"/t/{c}?msg={quote(msg[:300])}", status_code=303)
 
 

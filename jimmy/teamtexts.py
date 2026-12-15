@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from . import approvals as A
 from . import approvalwait as W
@@ -134,18 +134,19 @@ def gate(j: "Jimmy", p: Person, body: str, *, kind: str, car_ids: list, step_ids
     return "held"
 
 
-def with_link(j: "Jimmy", p: Person, body: str) -> str:
-    """One-off texts about something off track also carry the person's page link."""
+def with_link(j: "Jimmy", p: Person, body: str, cars: Any = ()) -> str:
+    """One-off texts about something off track also carry the person's page link. A text about one car
+    links straight to that car on their page (one click), which goes back to their list when done."""
     from . import todo
     if not j.cfg.team_batching or j._in_reply_to == p.name or "/t/" in body:
         return body
     if p.kind == "vendor" and not j.cfg.vendor_pages:
         return body
-    link = todo.page_link(j.cfg, p.name, j.db)
+    label, link = todo.link_for(j, p, cars)
     stop = " Reply STOP to opt out."
     if body.endswith(stop):
-        return body[: -len(stop)] + f"\nYour list: {link}" + "\n" + stop.strip()
-    return body + f"\nYour list: {link}"
+        return body[: -len(stop)] + f"\n{label}: {link}" + "\n" + stop.strip()
+    return body + f"\n{label}: {link}"
 
 
 def _strip(body: str) -> str:
@@ -258,8 +259,10 @@ def _approval_round(j: "Jimmy", snap: Snapshot, p: Person, held: list[dict]) -> 
     if not lines:
         return False
     ex = " ".join(f"{r}Y" for r in list(groups)[:2])
+    one = [snap.step(g[0]["step_id"])[0] for g in groups.values() if snap.step(g[0]["step_id"])]
+    url = todo.car_link(j.cfg, p.name, one[0], j.db) if len(lines) == 1 and one else todo.page_link(j.cfg, p.name, j.db)
     body = (f"{T.SIGN}: {len(lines)} estimate{'s' if len(lines) != 1 else ''} to approve, with photos, on your list: "
-            f"{todo.page_link(j.cfg, p.name, j.db)}\n" + "\n".join(lines)
+            f"{url}\n" + "\n".join(lines)
             + f"\nOr reply by text, e.g. {ex} (Y approve, N decline, Q 2nd quote, A/B pick a quote).")
     _text(j, p, body, "approval_round", [], [g[0]["step_id"] for g in groups.values()])
     j.db.put(f"approval_round_ts:{p.name}", now.isoformat())
@@ -310,7 +313,9 @@ def approval_nudge(j: "Jimmy", snap: Snapshot, name: str, items: list) -> bool:
     if why:
         j.db.log("approval_nudge_skipped", person=p.name, reason=why, estimates=[e["id"] for e, *_ in items])
         return why == "quiet mode"  # Quiet: no reminder at all; the others try again next hour
-    _text(j, p, body + f"\nPhotos: {todo.page_link(j.cfg, p.name, j.db)}", "approval_nudge",
+    one = todo.linkable_car(p, cars)
+    url = todo.car_link(j.cfg, p.name, one, j.db) if one is not None else todo.page_link(j.cfg, p.name, j.db)
+    _text(j, p, body + f"\nPhotos: {url}", "approval_nudge",
           [c.id for c in cars], [s.id for s in steps])
     return True
 
