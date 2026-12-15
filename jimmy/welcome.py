@@ -196,8 +196,9 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
                    f"Once you sign, you can reply STOP to any text to stop them.") if consent_url else ""
     if consent_url and agreement:  # vendors: the agreement (and consent, if not signed) on one link (agreement.py)
         consent_txt = (f"Please read and sign our vendor agreement. It covers estimates and approvals, turnaround, "
-                       f"payment, and insurance for our cars while they're in your care. On the same page you can sign "
-                       f"up for work texts from {JIMMY_NUMBER} (optional) and upload your certificate of insurance. "
+                       f"payment, and insurance for our cars while they're in your care. On the same page, please sign "
+                       f"up for work texts from {JIMMY_NUMBER}: texting is essential, it's how Jimmy keeps car locations "
+                       f"and jobs up to date. You can also upload your certificate of insurance there. "
                        f"The link is just for you and works for {LINK_DAYS} days.")
     consent_head = "Vendor agreement" if agreement else "Text consent"
     m = re.search(r"[\w.+-]+@[\w.-]+\.\w+", j.cfg.support_line or "")

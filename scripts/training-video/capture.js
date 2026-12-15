@@ -35,7 +35,7 @@ async function run(py) {
   // ---------- prep: Joey approves the Escape estimate so Dee's list is staff-only
   const jp = await ctx.newPage();
   await jp.goto(page('Dee Detail'));
-  const esc = jp.locator('div.card', { hasText: 'stock 4903' }).filter({ has: jp.locator('button[value=y]') });
+  const esc = jp.locator('div.card', { hasText: 'stock 254903' }).filter({ has: jp.locator('button[value=y]') });
   if (await esc.count()) { await esc.first().locator('button[value=y]').click(); await jp.waitForLoadState('networkidle'); }
 
   // ================= VENDOR =================
@@ -57,7 +57,7 @@ async function run(py) {
   // vendor page
   await p.goto(page('Keystone Collision'));
   await shot('v_page', [p.locator('.next, .hero, [class*=next]').first()], 0);
-  const acc = card('stock 4901, VIN');
+  const acc = card('stock 254901, VIN');
   await acc.locator('summary:has-text("Send estimate")').click();
   await acc.locator('input[name=amount]').fill('780');
   await acc.locator('input[name=note]').fill('Rear bumper repair and paint');
@@ -69,18 +69,18 @@ async function run(py) {
   await shot('v_estimate_sent', [], 0);
   // Joey approves it
   await jp.goto(page('Joey'));
-  const a4901 = jp.locator('div.card', { hasText: 'stock 4901' }).filter({ has: jp.locator('button[value=y]') });
-  console.log('approve cards 4901', await a4901.count());
-  if (await a4901.count()) { await a4901.first().locator('button[value=y]').click(); await jp.waitForLoadState('networkidle'); }
+  const a254901 = jp.locator('div.card', { hasText: 'stock 254901' }).filter({ has: jp.locator('button[value=y]') });
+  console.log('approve cards 254901', await a254901.count());
+  if (await a254901.count()) { await a254901.first().locator('button[value=y]').click(); await jp.waitForLoadState('networkidle'); }
   const vtexts = await run(`import json\nout=json.dumps([(m["direction"],m["person"],m["body"]) for m in sorted(j.db.messages(),key=lambda m:m["id"]) if m["id"]>${n0} and m["channel"]=="sms" and m["person"]=="Keystone Collision"])`);
   fs.writeFileSync('vtexts.json', vtexts);
   await p.goto(page('Keystone Collision'));
-  const job = card('stock 4901, VIN');
+  const job = card('stock 254901, VIN');
   await shot('v_job_approved', [job]);
   await job.locator('summary').first().click();
   await job.locator('input[name=files]').first().setInputFiles([M('after1.jpg'), M('after2.jpg')]).catch(e => console.log('no files input', e.message));
   await shot('v_done_form', [job.locator('button[value=done]'), job]);
-  const esc2 = card('stock 4903, VIN');
+  const esc2 = card('stock 254903, VIN');
   await esc2.locator('summary').first().click();
   await esc2.locator('input[name=invoice_file]').setInputFiles(M('invoice.jpg')).catch(e => console.log('noinv', e.message));
   await shot('v_invoice', [esc2.locator('button[value=invoice]'), p.getByText('Final invoices:').locator('..')]);
@@ -106,7 +106,7 @@ async function run(py) {
   const af = p.locator('details.card:has(summary:has-text("Ask someone on the team"))');
   await af.locator('select[name=to]').selectOption('Joey');
   await af.locator('textarea[name=body]').fill('@Joey the Malibu needs a new floor mat. Can you order one?');
-  await af.locator('input[name=stock]').fill('4904');
+  await af.locator('input[name=stock]').fill('254904');
   await shot('s_newask', [af]);
   await submit(af.locator('button[value=ask]'));
   await shot('s_newask_sent', [], 0);

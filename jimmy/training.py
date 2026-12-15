@@ -27,11 +27,11 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1½ min",
-             "who": "Glenside employees",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1¾ min",
+             "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
              "covers": "The morning link, your list in order, checking items off, asking a teammate, and Help."},
     "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "2½ min",
-                "who": "Glenside vendors",
+                "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, your page, estimates and approvals, completed photos, final invoices, "
                           "and replying to Jimmy's texts."},
 }
@@ -110,7 +110,7 @@ def page(j: "Jimmy", kind: str) -> str:
             f"<source src='{path(kind)}.mp4' type='video/mp4'>"
             f"<track kind=captions src='{path(kind)}.vtt' srclang=en label=English></video>"
             f"<h1>{escape(v['title'])}</h1><p>{escape(v['covers'])} About {escape(v['length'])}, with captions.</p>"
-            f"<p>Questions? Call 215-784-7052 or email support@glensideauto.com.</p>"
+            f"<p>{escape(v['ask'])}</p>"
             f"<p class=other>Looking for the other one? <a href='{path(other)}'>{escape(VIDEOS[other]['title'])}</a></p>"
             "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 

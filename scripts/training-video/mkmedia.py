@@ -22,5 +22,5 @@ def paper(name, text):
 
 car("before1", "Before: rear bumper", (110, 70, 60)); car("before2", "Before: quarter panel", (90, 80, 70))
 car("after1", "Completed: rear bumper", (50, 90, 70)); car("after2", "Completed: quarter panel", (50, 80, 90))
-paper("coi", "CERTIFICATE OF INSURANCE"); paper("estimate", "ESTIMATE  stock 4901\nRear bumper repair + paint\nTOTAL $780.00")
-paper("invoice", "INVOICE  stock 4903\nTOTAL $720.00")
+paper("coi", "CERTIFICATE OF INSURANCE"); paper("estimate", "ESTIMATE  stock 254901\nRear bumper repair + paint\nTOTAL $780.00")
+paper("invoice", "INVOICE  stock 254903\nTOTAL $720.00")
