@@ -27,12 +27,14 @@ def test_pages_and_files_are_public(site):
         assert v.status_code == 206 and len(v.content) == 100 and v.headers["content-type"] == "video/mp4"
         assert c.get(f"/training/{kind}.vtt").text.startswith("WEBVTT")
         assert c.get(f"/training/{kind}.jpg").headers["content-type"] == "image/jpeg"
+        assert "Step-by-step guide" in r.text and training.GUIDE[kind][0][0] in r.text
     assert c.get("/training/nope").status_code == 404
     assert c.get("/training/team.py").status_code == 404
     assert c.get("/training/..%2Fapp.py").status_code == 404
     both = c.get("/training")
     assert both.status_code == 200 and "Team training" in both.text and "Vendor training" in both.text
     assert "/training/team.mp4" in both.text and "/training/vendors.mp4" in both.text
+    assert both.text.count("Step-by-step guide") == 2
 
 
 def test_welcome_links_the_right_video(site):

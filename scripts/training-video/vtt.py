@@ -7,7 +7,7 @@ for name, V in (("vendor", VENDOR), ("staff", STAFF)):
     for i, sc in enumerate(V["scenes"]):
         info = sf.info(f"audio/{name}_{i:02d}.wav"); a = info.frames / info.samplerate
         dur = 0.35 + a + 0.75
-        txt = sc["vo"].replace(PH, "215-784-7052").replace(JN, "(717) 899-9707").replace("jimmy at glenside auto dot com", "jimmy@glensideauto.com")
+        txt = sc["vo"].replace(PH, "215-784-7052").replace(JN, "(717) 899-9707").replace("jimmy at glenside auto dot com", "jimmy@glensideauto.com").replace("the vin", "the VIN")
         sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", txt) if s.strip()]
         tot = sum(len(s) for s in sents); t = t0 + 0.35
         for s in sents:
