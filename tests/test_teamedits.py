@@ -108,3 +108,72 @@ def test_us_mobile():
     assert teamedits.us_mobile("1 (215) 784-7052") == "+12157847052"
     assert teamedits.us_mobile("115-784-7052") == ""
     assert teamedits.us_mobile("+44 20 7946 0958") == ""
+
+
+# ---- roles and permissions live in Jimmy (Marc, Dec 15) -------------------------------------
+def test_owners_see_roles_card_managers_do_not(site):
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    page = c.get("/dashboard/people").text
+    assert "Roles and permissions" in page and "Owners who can sign in:</b> Ben Catanese, Marc Rubino" in page
+    sign_in(j, c, "sam@example.com")
+    assert "Roles and permissions" not in c.get("/dashboard/people").text
+
+
+def test_role_change_is_logged_and_shows_in_history(site):
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    post(c, action="contact", who="Sam Manager", mobile="717-555-0203", email="sam@example.com", role="Owner", active="1")
+    ev = list(j.db.events("role_change"))[-1]
+    assert ev["actor"] == "Marc Rubino" and ev["person"] == "Sam Manager"
+    assert ev["data"]["before"] == "Manager" and ev["data"]["after"] == "Owner"
+    sign_in(j, c, "sam@example.com")
+    assert c.get("/dashboard/owner").status_code == 200  # Sam is an Owner now
+    hist = c.get("/dashboard/activity").text
+    assert "Sam Manager&#x27;s role: Manager → Owner" in hist
+
+
+def test_last_owner_cannot_be_demoted_turned_off_or_lose_email(site):
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    # Ben stops being an owner: fine, Marc is still one
+    r = post(c, action="contact", who="Ben Catanese", mobile="717-555-0201", email="ben@example.com", role="Buyer",
+             active="1")
+    assert "bad=1" not in r.headers["location"]
+    for form in ({"role": "Manager", "active": "1", "email": "marc@example.com"},
+                 {"role": "Owner", "email": "marc@example.com"},  # turned off
+                 {"role": "Owner", "active": "1", "email": ""}):  # no email = can't sign in
+        r = post(c, action="contact", who="Marc Rubino", mobile="717-555-0202", **form)
+        assert "bad=1" in r.headers["location"], form
+        assert "last Owner who can sign in" in c.get(r.headers["location"]).text
+    assert j.k.snapshot().person("Marc Rubino").role == "Owner"
+    assert c.get("/dashboard/owner").status_code == 200
+
+
+def test_render_list_does_not_beat_a_role_set_in_jimmy(site):
+    j, c = site
+    j.cfg.owner_emails = ["sam@example.com"]
+    j.db.put("roles:env_adopted", "1")  # already moved in
+    sign_in(j, c, "marc@example.com")
+    post(c, action="contact", who="Sam Manager", mobile="717-555-0203", email="sam@example.com", role="Staff", active="1")
+    c.cookies.clear()
+    c.post("/dashboard/login", data={"email": "sam@example.com"})
+    assert not [t for (t, s, b) in j.email.sent if t == "sam@example.com"]  # Staff can't sign in, Render or not
+
+
+def test_break_glass_when_nobody_on_people_is_an_owner(site):
+    j, c = site
+    j.cfg.owner_emails = ["marc@example.com"]
+    j.db.put("roles:env_adopted", "1")
+    # both owners lose their emails on the sheet side (simulated): nobody on People can sign in as Owner
+    for name in ("Ben Catanese", "Marc Rubino"):
+        j.db.put(teamedits._key(name), '{"role": "Staff"}')
+    snap = j.k.snapshot()
+    assert not teamedits.owners(snap) and dashboard.break_glass(j, snap)
+    sign_in(j, c, "marc@example.com")
+    page = c.get("/dashboard/people").text
+    assert c.get("/dashboard/owner").status_code == 200 and "break-glass" in page
+    # fix it in Jimmy: Marc makes himself Owner again, and the Render list goes back to standby
+    post(c, action="contact", who="Marc Rubino", mobile="717-555-0202", email="marc@example.com", role="Owner",
+         active="1")
+    assert not dashboard.break_glass(j, j.k.snapshot())

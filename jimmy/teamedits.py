@@ -11,6 +11,13 @@ Because the overlay feeds snap.team, everything that looks people up by phone or
 email sees it: Ask Jimmy by text and email (an Owner here works the same as
 JIMMY_OWNER_PHONES), dashboard sign-in by email, to-do links and texts. Every change
 is logged (team_contact_edit) with who made it, before and after.
+
+Roles and permissions are managed here, not in Render (Marc, Dec 15: "better just to
+have roles and permissions in the platform"). A role change is also logged as
+role_change so the History log reads "Marc: Ben's role Manager -> Owner". The last
+Owner who can sign in can't be demoted, turned off or lose their email, so Jimmy
+always has someone who can manage roles. JIMMY_OWNER_EMAILS in Render is only a
+break-glass fallback now (see dashboard._resolve).
 """
 from __future__ import annotations
 
@@ -106,6 +113,42 @@ def _over(p: "Person", e: dict[str, Any]) -> "Person":
     return replace(p, **ch)
 
 
+def can_sign_in_as_owner(p: "Person") -> bool:
+    return ((p.role or "").strip().lower() == "owner" and p.contact_status != "Inactive"
+            and bool((p.email or "").strip()))
+
+
+def owners(snap: "Snapshot", but: str = "") -> list["Person"]:
+    """Active Owners with an email (they can sign in and manage roles), except `but`."""
+    b = but.strip().lower()
+    return [p for p in snap.team if can_sign_in_as_owner(p) and p.name.strip().lower() != b]
+
+
+LAST_OWNER = ("{who} is the last Owner who can sign in. Make someone else an Owner (with an email) first, "
+              "so Jimmy always has an owner to manage roles.")
+
+
+def adopt_env_owners(db: Any, snap: "Snapshot", emails: list[str]) -> list[str]:
+    """One time, when roles move into Jimmy: anyone in JIMMY_OWNER_EMAILS whose People/Team tab
+    row says something other than Owner is saved here as Owner, so nobody loses access on the
+    day the Render list stops always winning. Changes snap.team in place. Returns the names."""
+    if not emails or db.get("roles:env_adopted") == "1":
+        return []
+    done = []
+    for i, p in enumerate(snap.team):
+        if (p.email or "").strip().lower() in emails and p.contact_status != "Inactive" \
+                and (p.role or "").strip().lower() != "owner":
+            e = get(db, p.name)
+            e.update({"name": p.name, "role": "Owner"})
+            db.put(_key(p.name), json.dumps(e))
+            db.log("role_change", person=p.name, actor="Jimmy", before=p.role or "Staff", after="Owner",
+                   why="was in JIMMY_OWNER_EMAILS when roles moved into Jimmy")
+            snap.team[i] = replace(p, role="Owner")
+            done.append(p.name)
+    db.put("roles:env_adopted", "1")
+    return done
+
+
 def source(db: Any, p: "Person", field: str) -> str:
     e = get(db, p.name)
     if e.get("added"):
@@ -145,6 +188,9 @@ def save(db: Any, snap: "Snapshot", editor: "Person", name: str, mobile: str, em
             return False, f"{other.name} already has {pretty(mob)}. One phone can belong to one person."
         if em and (other.email or "").strip().lower() == em and other.contact_status != "Inactive":
             return False, f"{other.name} already has {em}."
+    if cur is not None and can_sign_in_as_owner(cur) and not (rl == "Owner" and active and em) \
+            and not owners(snap, but=cur.name):
+        return False, LAST_OWNER.format(who=cur.name)
     before = ({"mobile": cur.mobile, "email": cur.email, "role": cur.role, "active": cur.contact_status != "Inactive"}
               if cur is not None else {})
     e = get(db, who)
@@ -156,6 +202,9 @@ def save(db: Any, snap: "Snapshot", editor: "Person", name: str, mobile: str, em
         return True, f"Nothing changed for {who}."
     db.put(_key(who), json.dumps(e))
     db.log("team_contact_edit", person=who, actor=editor.name, added=bool(add), before=before, after=after)
+    if (before.get("role") or "").strip().lower() != rl.lower() or before.get("active", True) != bool(active):
+        db.log("role_change", person=who, actor=editor.name, before=(before.get("role") or "new") if before else "new",
+               after=rl, active=bool(active))
     first = who.split()[0]
     if add:
         return True, f"Added {who} ({rl}, {pretty(mob)}). Jimmy knows their phone now."
@@ -170,6 +219,9 @@ def reset(db: Any, snap: "Snapshot", editor: "Person", name: str) -> str:
     if not e:
         return "Nothing set on the dashboard for them."
     who = e.get("name") or name
+    cur = snap.person(who)
+    if cur is not None and can_sign_in_as_owner(cur) and not owners(snap, but=cur.name):
+        return LAST_OWNER.format(who=cur.name)
     db.put(_key(name), "{}")
     db.log("team_contact_edit", person=who, actor=editor.name, reset=True, before={k: e.get(k) for k in FIELDS},
            after="Team tab")

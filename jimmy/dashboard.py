@@ -11,8 +11,9 @@ Sign in
 * The device stays signed in for 30 days (a signed cookie). Access is checked
   again on every page, so taking someone off the Team tab (or changing their
   role to Staff) locks them out at once. Owners can sign everyone out.
-* JIMMY_OWNER_EMAILS is the bootstrap: those emails sign in as Owner even
-  when the Jimmy Lists sheet isn't filled in yet.
+* Roles are managed in Jimmy on Settings > People (owners only). JIMMY_OWNER_EMAILS
+  is only a fallback: an email there signs in as Owner before it's on People, or as
+  break-glass when nobody on People is an Owner with an email.
 
 What's in it
 One nav bar tying together the pages that already exist: the recon board
@@ -114,21 +115,34 @@ def resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
 
 
 def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
+    """Roles live in Jimmy (Settings > People, over the Team tab). JIMMY_OWNER_EMAILS in
+    Render is only a fallback (Marc, Dec 15): an email on it signs in as Owner when it isn't
+    on People at all yet (first setup), or as break-glass when nobody on People is an
+    active Owner with an email. Once someone is on People, their role there decides."""
+    from . import teamedits
     e = _norm(email)
     if not e or "@" not in e:
         return None
-    row = next((p for p in snap.team if _norm(p.email) == e and p.contact_status != "Inactive"), None)
-    # JIMMY_OWNER_EMAILS in Render always means Owner, even when the Team tab row says Manager
-    # or something else (Marc, Dec 13: couldn't see Owner settings).
-    if e not in j.cfg.owner_emails and row is not None and row.role.lower() in ROLES:
+    env = e in j.cfg.owner_emails
+    if env:  # one time: Render owners whose row says otherwise are saved as Owner on People
+        teamedits.adopt_env_owners(j.db, snap, j.cfg.owner_emails)
+    rows = [p for p in snap.team if _norm(p.email) == e]
+    row = next((p for p in rows if p.contact_status != "Inactive"), None)
+    if row is not None and row.role.lower() in ROLES:
         return User(e, row, row.role.strip().title(), True)
-    if e in j.cfg.owner_emails:  # bootstrap (Render JIMMY_OWNER_EMAILS)
+    if env and (not rows or not teamedits.owners(snap)):
         if row is not None:
             from dataclasses import replace
             return User(e, replace(row, role="Owner"), "Owner", True)
         name = e.split("@")[0].replace(".", " ").replace("_", " ").title()
         return User(e, Person(id=f"owner:{e}", name=name, kind="team", email=e, role="Owner"), "Owner", False)
     return None
+
+
+def break_glass(j: "Jimmy", snap: Snapshot) -> bool:
+    """True when the Render owner list is what's letting owners in (nobody on People can)."""
+    from . import teamedits
+    return bool(j.cfg.owner_emails) and not teamedits.owners(snap)
 
 
 def allowed_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
@@ -139,10 +153,14 @@ def allowed_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
         if p.role.lower() in ROLES and p.contact_status != "Inactive":
             out.append({"name": p.name, "role": p.role.title(), "email": p.email,
                         "how": (teamedits.source(j.db, p, "email") if p.email else "no email yet: can't sign in (add it on People)")})
-    on = {_norm(x["email"]) for x in out}
+    on = {_norm(p.email) for p in snap.team if p.email}
     for e in j.cfg.owner_emails:
         if e not in on:
-            out.append({"name": resolve(j, snap, e).name, "role": "Owner", "email": e, "how": "JIMMY_OWNER_EMAILS"})
+            out.append({"name": resolve(j, snap, e).name, "role": "Owner", "email": e,
+                        "how": "Render JIMMY_OWNER_EMAILS only: add them on People to manage their role in Jimmy"})
+        elif break_glass(j, snap):
+            out.append({"name": resolve(j, snap, e).name, "role": "Owner", "email": e,
+                        "how": "Render break-glass: nobody on People is an Owner with an email"})
     return out
 
 
@@ -726,9 +744,9 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
           + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
           + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j))
-    body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on the Team tab with an email, plus the "
-            f"JIMMY_OWNER_EMAILS bootstrap in Render. Change a role or email on <a href='/dashboard/people'>People</a> (or the Team tab) "
-            f"and it applies on their next click.</p>"
+    body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on <a href='/dashboard/people'>People</a> with an email. "
+            f"Roles are managed there (owners only) and apply on the person's next click. The Render list "
+            f"JIMMY_OWNER_EMAILS is only a break-glass fallback.</p>"
             f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
             f"<h3>Sign-ins and edits (last 30 days)</h3><div class=tw><table><tr><th>When</th><th>Who</th><th>What</th></tr>"
             f"{erows or '<tr><td colspan=3>Nothing yet.</td></tr>'}</table></div>"

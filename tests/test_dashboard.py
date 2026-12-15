@@ -298,13 +298,20 @@ def test_find_a_car_box_in_blue_bar(site):
     assert "Find a car" in c.get("/dashboard/search?q=body").text
 
 
-def test_owner_email_wins_over_team_tab_role(site):
+def test_render_owner_kept_as_owner_when_roles_move_into_jimmy(site):
+    """Dec 15: roles live in Jimmy. On the first sign-in after that change, a Render-listed
+    owner whose row says Manager is saved as Owner on People (once), so nobody loses access."""
     j, c, roles = site
     mgr = roles.get("manager") or next(iter(roles.values()))
     mgr.role = "Manager"
     j.cfg.owner_emails = [mgr.email]
+    j.db.put("roles:env_adopted", "")  # as on the day this shipped
+    from jimmy.readonly import ReadOnlyStore
+    j.k = ReadOnlyStore(j.cfg, j.db, j.k)  # production lays People edits over the team (wiring.build)
     sign_in(j, c, mgr.email)
     assert c.get("/dashboard/owner").status_code == 200
+    assert j.k.snapshot().person(mgr.name).role == "Owner"  # saved on People, not just a Render override
+    assert [e for e in j.db.events("role_change") if e["person"] == mgr.name]
     assert "Inventory fields" in c.get("/dashboard/owner").text
 
 
