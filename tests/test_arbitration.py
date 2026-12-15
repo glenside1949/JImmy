@@ -148,3 +148,12 @@ def test_arbitration_duty_on_people_page_gets_the_car(make):
     # a Team tab role counts too
     sam.role = "Arbitration"
     assert A.handles(j, sam)
+
+
+def test_table_is_created_in_a_fresh_database(tmp_path):
+    import subprocess
+    import sys
+    code = ("from jimmy.db import DB\nfrom sqlalchemy import inspect\n"
+            f"d = DB('sqlite:///{tmp_path}/x.db')\nd.create_all()\nprint('arbitrations' in inspect(d.engine).get_table_names())")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(__import__("pathlib").Path(__file__).parents[1]))
+    assert out.stdout.strip() == "True", out.stderr
