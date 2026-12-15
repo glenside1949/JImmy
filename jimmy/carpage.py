@@ -145,6 +145,15 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
         elif kind == "step_added":
             text = f"Step added: {d.get('type')}" + (f" for {d.get('vendor')}" if d.get("vendor") else "") \
                 + (f" ({who}, from the {str(d.get('source', '')).replace('_', ' ')})" if d.get("source") else "")
+        elif kind == "arb_flagged":
+            text = f"Flagged for arbitration by {who} ({d.get('source', '')}): {str(d.get('reason', ''))[:120]}"
+        elif kind == "arb_updated":
+            ch = d.get("changes") or {}
+            text = "Arbitration: " + "; ".join(
+                f"{k.replace('_on', ' date').replace('_', ' ')} {_fmt_val(v.get('old')) if v.get('old') not in (None, '') else 'blank'}"
+                f" → {_fmt_val(v.get('new')) if v.get('new') not in (None, '') else 'blank'}" for k, v in ch.items()) + f" ({who})"
+        elif kind == "arb_note":
+            text = f"Arbitration note ({who}): {str(d.get('text', ''))[:120]}"
         elif kind == "major_mechanical":
             text = f"Major mechanical issue sent to {e['person'] or 'the buyer'}: {d.get('details', '')[:120]}"
         else:
@@ -328,6 +337,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- check-in and final inspections (Marc, Dec 11)
     from . import inspections
     h.append(inspections.car_section(j, snap, car, base, viewer, me, lambda ts: _when(j, ts)))
+
+    # ---- arbitration: the car isn't what we thought we bought (Marc, Dec 15); team only
+    from . import arbitration
+    h.append(arbitration.car_section(j, car, viewer))
 
     # ---- where the days went (Marc, Dec 13)
     from . import daysplit

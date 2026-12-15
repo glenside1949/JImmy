@@ -17,6 +17,14 @@ Glenside pays vendors through Bill.com, and vendors send their final bills there
 
 Open questions for that build: which Bill.com plan and API access Glenside has, how approvals are set up in Bill.com now, and whether vendors put the stock number or VIN on their bills (if they don't, ask them to).
 
+## Built Dec 15: arbitration flag at check-in
+
+Marc (Dec 15): "an incoming arbitration flag ... on the initial inspection ... flag a car to be arbitrated and why. It then
+goes on a list, and there are notes, dates submitted, amount requested, amount received, date received." Goal: arbitrate
+cars that aren't what we thought we were buying. Built right away (see docs/features.md, Arbitration). Ideas for later:
+hold recon on a car while its arbitration is open, track each auction's arbitration deadline, and an owner-home tile with
+dollars requested vs received.
+
 ## Other items not built yet
 
 - Pre-approval at the price-book rate (needs owner sign-off)

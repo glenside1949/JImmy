@@ -268,6 +268,8 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
                 errs.append(f"{label}: add a photo (or tick 'The car isn't here')")
     if form.get("parts") not in ("Yes", "No"):
         errs.append("Parts: pick Yes or No")
+    if kind == CHECKIN and form.get("arb") == "1" and not form.get("arb_reason", "").strip():
+        errs.append("Arbitration: say why we're arbitrating it")
     if kind == FINAL and not youtube_id(form.get("video", "")):
         errs.append("Walkaround video: paste the YouTube link (youtube.com or youtu.be)")
     return errs
@@ -380,10 +382,16 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     j.db.log("inspection_saved", car_id=car.id, person=p.name, actor=p.name, kind=kind, inspection=iid,
              outcome="fail" if fails else "pass", fails=[LABEL[k] for k in fails], parts=form.get("parts"),
              car_present=not absent, photos=n_photos, steps_added=made, video=video, major_mechanical=major,
-             results=results, notes=form.get("notes", "").strip()[:4000])  # the full record, for the nightly backup
+             results=results, notes=form.get("notes", "").strip()[:4000],
+             arbitrate=form.get("arb_reason", "").strip()[:2000] if kind == CHECKIN and form.get("arb") == "1" else "")  # the full record, for the nightly backup
 
     snap2 = j.k.snapshot()
     car2 = snap2.car(car.id) or car
+    # "Arbitrate this car" box (Marc, Dec 15): onto the Arbitration list, buyer texted
+    arb_new = None
+    if kind == CHECKIN and form.get("arb") == "1":
+        from . import arbitration
+        _aid, arb_new = arbitration.flag(j, snap2, car2, p.name, form.get("arb_reason", ""), "check-in inspection", iid)
     if major:
         _tell_buyer(j, snap2, car2, p, results["mechanical"]["details"])
     if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
@@ -402,6 +410,11 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
     if major:
         msg += " The buyer was told about the major mechanical issue."
+    if arb_new is not None:
+        from . import arbitration
+        who = (arbitration.for_car(j, car.id) or {}).get("assigned_to") or "the person who handles arbitration"
+        msg += (f" It's on the Arbitration list and {who} was texted." if arb_new else
+                " It was already on the Arbitration list; your reason was added as a note.")
     return True, msg
 
 
@@ -437,6 +450,7 @@ function paint(){f.querySelectorAll('.ic').forEach(function(ic){var v=(ic.queryS
 ic.classList.toggle('failing',v=='fail');ic.querySelectorAll('.pf label').forEach(function(l){
 l.classList.toggle('on',l.querySelector('input').checked)})});
 f.querySelectorAll('.pf2 label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
+var ab=f.querySelector('input[name=arb]'),aw=f.querySelector('.arbwhy');if(ab&&aw)aw.style.display=ab.checked?'block':'none';
 var mm=f.querySelector('.majr');if(mm){var mf=f.querySelector('input[name=r_mechanical][value=fail]');mm.style.display=mf&&mf.checked?'block':'none'}}
 f.addEventListener('change',paint);paint();
 f.addEventListener('submit',function(e){var bad=[],abs=f.querySelector('input[name=car_absent]').checked;
@@ -445,6 +459,7 @@ if(!v){bad.push(n+': pick Pass or Fail');return}if(v!='fail')return;
 if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
 if(!abs&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
 if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
+var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('textarea[name=arb_reason]').value.trim())bad.push('Arbitration: say why we are arbitrating it');
 var vid=f.querySelector('input[name=video]');if(vid&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
 bad.push('Walkaround video: paste the YouTube link');
 var box=f.querySelector('.ierr');if(bad.length){e.preventDefault();box.innerHTML=bad.join('<br>');box.style.display='block';
@@ -485,6 +500,9 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                      "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>")
         h.append(f"<label>Vendor for this ({escape(typ)} step)</label><select class=vend name=v_{key}>{sel}</select>"
                  "</div></div>")
+    if kind == CHECKIN:  # Marc, Dec 15: flag cars that aren't what we thought we were buying
+        from .arbitration import FORM_HTML
+        h.append(FORM_HTML)
     h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
              "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
              + "</span></div><div class=note>Yes puts a Parts task on Joey's list.</div></div>"
