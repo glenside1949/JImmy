@@ -140,6 +140,7 @@ def health() -> dict:
     return {"ok": True, "last_run": last.isoformat() if last else None, "stale": stale,
             "halted": jimmy.db.get("halted") == "1", "test_mode": jimmy.cfg.test_mode,
             "read_only": jimmy.cfg.read_only,
+            "link_secret_set": jimmy.cfg.link_secret != "dev-only",
             "sample_data": _fake(), "texts_sent_for_real": not _fake(),
             "ask_jimmy_replies_live": _ask_live()}
 
@@ -179,14 +180,25 @@ async def twilio_sms(req: Request) -> Response:
             jimmy.db.log("twilio_bad_signature", urls=urls, from_addr=params.get("From", ""))
             raise HTTPException(403, "bad signature")
     media = []
-    n = int(params.get("NumMedia", "0") or 0)
+    try:
+        n = int(params.get("NumMedia", "0") or 0)
+    except ValueError:
+        n = 0
     if n:
+        # a photo that can't be fetched must not lose the text that came with it
         with httpx.Client(auth=(jimmy.cfg.twilio_account_sid, jimmy.cfg.twilio_auth_token),
                           follow_redirects=True, timeout=30) as c:
             for i in range(n):
-                r = c.get(params[f"MediaUrl{i}"])
-                if r.status_code == 200:
+                url = params.get(f"MediaUrl{i}", "")
+                try:
+                    r = c.get(url) if url.startswith("https://") else None
+                except httpx.HTTPError as e:
+                    r = None
+                    jimmy.db.log("twilio_media_failed", from_addr=params.get("From", ""), url=url[:300], error=repr(e)[:300])
+                if r is not None and r.status_code == 200:
                     media.append((r.content, params.get(f"MediaContentType{i}", "image/jpeg")))
+                elif r is not None:
+                    jimmy.db.log("twilio_media_failed", from_addr=params.get("From", ""), url=url[:300], status=r.status_code)
     jimmy.handle_inbound("sms", params.get("From", ""), params.get("Body", ""), media)
     return Response(EMPTY_TWIML, media_type="application/xml")
 

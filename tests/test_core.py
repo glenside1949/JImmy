@@ -282,7 +282,7 @@ def test_backup_writes_files(make, tmp_path):
 
     up = Up()
     files = run_backup(j.cfg, j.db, j.k, now=j.now(), uploader=up)
-    assert len(files) == 4 and len(up.keys) == 4
+    assert len(files) == 5 and len(up.keys) == 5  # + jimmy-db.json.gz (Dec 15)
     n = int(j.db.get("backup_last_event_id"))
     assert n > 0
 

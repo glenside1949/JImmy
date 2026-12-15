@@ -128,7 +128,8 @@ def test_bad_sheet_or_photo_settings_dont_stop_jimmy_starting(tmp_path, monkeypa
     j = wiring.build(fake=False)
     assert isinstance(j.k, ReadOnlyStore) and j.k.cars_only is None
     probs = j.db.events("startup_problem")
-    assert probs and "sheet" in str(probs[0])
+    assert any("sheet" in str(p) for p in probs)
+    assert any("JIMMY_LINK_SECRET" in str(p) for p in probs)  # no secret set in this test
 
 
 def test_backblaze_endpoint_without_https_works(monkeypatch):
