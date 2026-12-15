@@ -177,3 +177,16 @@ def test_break_glass_when_nobody_on_people_is_an_owner(site):
     post(c, action="contact", who="Marc Rubino", mobile="717-555-0202", email="marc@example.com", role="Owner",
          active="1")
     assert not dashboard.break_glass(j, j.k.snapshot())
+
+
+def test_people_edits_work_in_read_only_mode(site):
+    """Marc (Dec 15) couldn't add Connor before Go live: People only writes to Jimmy's own database."""
+    from jimmy.readonly import POST_ALLOWED
+    assert "/dashboard/people" in POST_ALLOWED
+    j, c = site
+    j.cfg.read_only = True
+    sign_in(j, c, "marc@example.com")
+    r = post(c, action="add_person", who="Connor Launch", mobile="215-784-7013", email="connor@example.com",
+             role="Manager", active="1")
+    assert "Added Connor Launch" in r.headers["location"].replace("%20", " ")
+    assert j.k.snapshot().person("Connor Launch").role == "Manager"
