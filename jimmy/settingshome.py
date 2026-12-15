@@ -57,11 +57,13 @@ GROUPS = [
         Item("Who can sign in", "/dashboard/settings/people#signin", "sign in login dashboard access break glass render"),
         Item("Private page links", "/dashboard/settings/people#links", "link url leak new link to-do page board map"),
     ], manager_blurb="Who's on the team, their roles and focus."),
-    Group("vendors", "Vendors", "car", "Vendor agreement (wording and Approve), insurance, text consent, page links.", [
+    Group("vendors", "Vendors", "car", "Vendor agreement (wording and Approve), insurance, Bill.com, text consent, page links.", [
         Item("Vendor agreement: wording and Approve", "/dashboard/settings/vendors#agreement",
              "vendor agreement contract wording version approve draft attorney edit terms"),
         Item("Agreement and insurance, vendor by vendor", "/dashboard/agreement", "vendor agreement sign signed insurance "
              "coi certificate garagekeepers liability expires expired reminder send link csv", owner=False),
+        Item("Bill.com: email final invoices", "/dashboard/settings/vendors#billcom",
+             "bill.com billcom invoice invoices forward pay payment glenside@bill.com accounts payable ap inbox"),
         Item("Vendors' text consent", "/dashboard/settings/vendors#consent", "vendor consent texts opt-in stop"),
         Item("Vendor scorecard", "/dashboard/vendors", "vendor scorecard score turnaround spend on time", owner=False),
         Item("Vendors' private page links", "/dashboard/settings/vendors#links", "vendor link url to-do page new link"),
@@ -191,7 +193,9 @@ def status(j: "Jimmy", snap: Snapshot, key: str, u: "User", here: str = "") -> t
         cols = [agreement.coi_status(j, p.name)[1] for p in vs]
         ins = sum(1 for c in cols if c == "green")
         lvl = "bad" if "red" in cols else ("ok" if total and n == total and ins == total else "warn")
-        return lvl, f"{n} of {total} signed · insurance {ins} of {total} current"
+        from . import billcom
+        bc = "Bill.com on" if billcom.is_on(j) else "Bill.com off"
+        return (lvl if billcom.is_on(j) else _worst(lvl, "warn")), f"{n} of {total} signed · insurance {ins} of {total} current · {bc}"
     if key == "texting":
         n, total = _consent_counts(j, snap)
         words = f"{n} of {total} signed text consent"
@@ -230,7 +234,7 @@ def pill(level: str, words: str) -> str:
 # ---- launch checklist (owners) ------------------------------------------------------------
 def checklist(j: "Jimmy", snap: Snapshot, here: str = "") -> list[tuple[bool, str, str, str]]:
     """[(done, what, why or how, link)] for going live, in order."""
-    from . import approvalrules, teamedits
+    from . import approvalrules, billcom, teamedits
     c = _texting(j, here)
     sheet_lvl, sheet_words = _sheet_state(j)
     n, total = _consent_counts(j, snap)
@@ -252,6 +256,8 @@ def checklist(j: "Jimmy", snap: Snapshot, here: str = "") -> list[tuple[bool, st
         (bool(total) and n == total, "Everyone signed text consent", f"{n} of {total} signed", "/dashboard/consent"),
         _agreement_line(j, snap),
         _insurance_line(j, snap),
+        (billcom.is_on(j), "Final invoices email to Bill.com", f"Jimmy forwards each one to {billcom.address(j)} once",
+         "/dashboard/settings/vendors#billcom"),
         (not j.cfg.read_only, "Go live", "Jimmy starts writing to Kintone and texting", "/dashboard/settings/connections#kintone"),
     ]
 
@@ -418,7 +424,8 @@ def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
             f"<a href='/dashboard/consent'>Open Text consent</a></div>")
     price = ("<div class=card><h3 style='margin-top:0'>Price book</h3><p>Vendor prices live on the Jimmy Lists "
              "sheet for now; Jimmy doesn't keep a price book page yet.</p></div>")
-    return agr + ins + cons + f"<div class=card>{links_card(j, snap, vendors_only=True)}</div>" + price
+    from . import billcom
+    return agr + ins + billcom.settings_card(j) + cons + f"<div class=card>{links_card(j, snap, vendors_only=True)}</div>" + price
 
 
 BODIES: dict[str, Callable[["Jimmy", Snapshot, str], str]] = {

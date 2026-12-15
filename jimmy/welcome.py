@@ -76,6 +76,8 @@ FIRST_STEPS: dict[str, list[str]] = {
         "Before you start work on a car, send your estimate and before photos and wait for approval. "
         "A change to an estimate needs approval before the extra work.",
         "When the work is done, add the completed photos. That starts your NET 15.",
+        "Email your final invoice to {invoice_to} (or text a photo of it to (717) 899-9707), not to "
+        "info@glensideauto.com. Jimmy files it to the car and sends it to our Bill.com for payment.",
         "Add the page to your phone's home screen so it's one tap away. It's just for you: please don't share it.",
     ],
 }
@@ -164,7 +166,9 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
     first = greet(p.name, p.kind)
     who = by if by and not by.startswith("Jimmy") else ""
     subject = f"Welcome to Jimmy, {first}" + (f": you're set up as {role}" if dash else "")
-    steps = list(FIRST_STEPS.get(role if role in FIRST_STEPS else ("Vendor" if p.kind == "vendor" else "Staff")))
+    from .billcom import inbox_address
+    steps = [x.replace("{invoice_to}", inbox_address(j)) for x in
+             FIRST_STEPS.get(role if role in FIRST_STEPS else ("Vendor" if p.kind == "vendor" else "Staff"))]
     if consent_url and not dash:
         steps.insert(0, "Sign our vendor agreement (link below)." if agreement else
                      "Sign our text consent (link below) so Jimmy can text you about your work.")
