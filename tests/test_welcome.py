@@ -105,6 +105,7 @@ def test_staff_gets_their_to_do_page_and_follows_test_mode(site, clock):
     assert subject == "Welcome to Jimmy, Dana"
     assert page_link(j.cfg, "Dana Driver", j.db) in body and "/dashboard/login" not in body
     assert "As a Driver" in body and "Sign our text consent" in body
+    assert "How Jimmy changes your work" in body and "What's in it for you" not in body
     j.cfg.test_mode = True
     j._ask_outbox = None  # the staff outbox copies the settings when first made
     clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
@@ -128,6 +129,7 @@ def test_new_vendor_on_sheet_gets_one_welcome_with_consent(site):
     subject, body, _ = got[0]
     assert subject == "Welcome to Jimmy, New Glass Co" and "/t/" in body and "/c/" in body
     assert "before photos" in body and "NET 15" in body
+    assert "What's in it for you" in body and "More work from Glenside" in body and "How Jimmy changes" not in body
     assert j.db.events("welcome_sent")[-1]["data"]["auto"] is True
     j.run()
     assert len(mails_to(j, "glass@example.com")) == 1

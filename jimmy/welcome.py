@@ -75,10 +75,24 @@ FIRST_STEPS: dict[str, list[str]] = {
         "Open your page. It shows the Glenside cars that are with you and what each one needs.",
         "Before you start work on a car, send your estimate and before photos and wait for approval. "
         "A change to an estimate needs approval before the extra work.",
-        "When the work is done, add the completed photos. Payment is NET 15 once the approved estimate, "
-        "before photos and completed photos are all in.",
+        "When the work is done, add the completed photos. That starts your NET 15.",
         "Add the page to your phone's home screen so it's one tap away. It's just for you: please don't share it.",
     ],
+}
+# Marc, Dec 15: "different for our employees vs vendors". Employees: how Jimmy changes their work.
+# Vendors: what's in it for them.
+WHY = {
+    "team": ("How Jimmy changes your work", [
+        "No more chasing vendors and each other by phone: Jimmy does the follow-ups for you.",
+        "One list each day, most important first, so you always know what to do next.",
+        "Everyone sees where every car is, so cars get to the sale in days, not weeks.",
+    ]),
+    "vendor": ("What's in it for you", [
+        "More work from Glenside: we send the most cars to the vendors who turn them fastest.",
+        "See the cars coming your way ahead of time, so you can plan your week.",
+        "Estimates approved in writing before you start, so there are no surprises.",
+        "Faster payment: NET 15 once the approved estimate and before and completed photos are in.",
+    ]),
 }
 ROLE_EXTRA = {
     "buyer": "As a Buyer you also approve estimates on the cars you bought, right from your page.",
@@ -158,8 +172,8 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tup
     intro = (f"{who + ' added you to Jimmy' if who else 'You are set up in Jimmy'} as {a} {role}. Jimmy is Glenside Auto Sales' "
              f"recon assistant: it keeps every car moving from purchase to the sale, and keeps everyone's to-do "
              f"list in one place." if p.kind == "team" else
-             f"Glenside Auto Sales uses Jimmy, our recon assistant, to send work to our vendors and keep each car "
-             f"moving to the sale. You're set up as a vendor.")
+             f"Glenside Auto Sales now runs its recon work through Jimmy, our recon assistant, and you're set up "
+             f"as one of our vendors.")
     if dash:
         link = sign_in_link(j, p, role)
         how = ("Open this link, tap \"Email me a code\", and type the 6-digit code Jimmy emails you. "
@@ -177,8 +191,10 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tup
     m = re.search(r"[\w.+-]+@[\w.-]+\.\w+", j.cfg.support_line or "")
     help_txt = f"Questions? Call {MAIN_PHONE}" + (f" or email {m.group(0)}" if m else "") + "."
 
+    why_title, why = WHY["vendor" if p.kind == "vendor" else "team"]
+
     # text body
-    t = [f"Hi {first},", "", intro, ""]
+    t = [f"Hi {first},", "", intro, "", f"{why_title}:"] + [f"- {w}" for w in why] + [""]
     if can:
         t += [f"What you can do as {role}: {can}", ""]
     if extra:
@@ -210,6 +226,9 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tup
         (f"<p style='margin:0 0 16px'><span style='display:inline-block;background:#1f2328;color:#fff;border-radius:12px;"
          f"padding:3px 10px;font-size:13px;font-weight:700'>{escape(role)}</span></p>"),
     ]
+    h.append("<div style='border-left:4px solid #c62828;background:#f9fafb;padding:12px 16px;margin:0 0 16px'>"
+             f"<b>{escape(why_title)}</b><ul style='margin:6px 0 0;padding-left:18px'>"
+             + "".join(f"<li style='margin:0 0 4px'>{escape(w)}</li>" for w in why) + "</ul></div>")
     if can:
         h.append(f"<p style='margin:0 0 16px;color:#33373d'><b>What you can do:</b> {escape(can)}</p>")
     if extra:

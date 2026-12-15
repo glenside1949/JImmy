@@ -8,6 +8,7 @@ Jimmy Lists sheet), Jimmy sends one welcome email from Postmark.
   they tap "Email me a code" and type the 6-digit code. It is not a one-tap sign-in on purpose:
   a link that signs you in, sitting in an inbox for days, works like a password for anyone who
   sees the email. Owners and Admins land on the Settings home (launch checklist) after sign-in.
+- **Employees vs vendors** (Marc, Dec 15): employees get "How Jimmy changes your work" (no chasing by phone, one list in priority order, cars to the sale faster); vendors get "What's in it for you" (more work, see incoming cars, estimates approved in writing, NET 15).
 - **Staff and vendors**: their private to-do page link (/t/<code>) and what to do first for their role.
 - **Text consent**: if they haven't signed, the consent link is inside the welcome (one email,
   not two). A consent link that still works is reused.
