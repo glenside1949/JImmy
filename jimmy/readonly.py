@@ -40,6 +40,7 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
                 "/dashboard/underwater",  # MMRs are saved in Jimmy's own database, never in Kintone
+                "/dashboard/agreement",  # vendor agreement links, wording and insurance certificates (agreement.py)
                 "/dashboard/consent",  # text consent links: one message an owner/manager asked for (consent.py)
                 # People: adding people and setting phones, emails, roles and Prompt Permission is saved in
                 # Jimmy's own database (teamedits.py), never Kintone, so onboarding works before Go live (Dec 15)
@@ -47,7 +48,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/bills")  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
 POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
-BILL_PAGE = r"^/t/[^/]+/(bills/\d+|help)$"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
+BILL_PAGE = r"^/t/[^/]+/(bills/\d+|help|insurance)$"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
 KEY = "setting:read_only"
 
 NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn't change anything "

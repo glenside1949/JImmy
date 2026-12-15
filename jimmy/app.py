@@ -549,6 +549,22 @@ async def my_action(c: str, req: Request) -> Response:
     return RedirectResponse(f"/t/{c}?msg={quote(msg[:300])}", status_code=303)
 
 
+@app.post("/t/{c}/insurance")
+async def my_insurance(c: str, req: Request) -> Response:
+    """A vendor uploads their certificate of insurance from their to-do page (agreement.py)."""
+    from . import agreement
+    _, p = _me(c)
+    if p is None or p.kind != "vendor":
+        raise HTTPException(404)
+    form = await req.form()
+    f = form.get("coi")
+    blob = await f.read() if hasattr(f, "read") else b""
+    ok, msg = agreement.add_coi(jimmy, p.name, blob, getattr(f, "content_type", "") or "",
+                                getattr(f, "filename", "") or "", str(form.get("coi_expires", "")), f"{p.name} (to-do page)")
+    from urllib.parse import quote
+    return RedirectResponse(f"/t/{c}?msg={quote(msg[:300])}", status_code=303)
+
+
 @app.get("/t/{c}/photo/{photo_id}")
 def my_photo(c: str, photo_id: int) -> Response:
     snap, p = _me(c)

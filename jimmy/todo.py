@@ -626,6 +626,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     if p.kind == "team":
         from . import cover
         html.append(cover.banner(j, p))
+    else:  # vendors: proof of insurance, until a current certificate is on file (agreement.py)
+        from . import agreement
+        html.append(agreement.todo_card(j, p, base))
     nu = sum(1 for t in tasks if t.urgent)
     if tasks:
         html.append("<div class=counts>" + (f"<span class=u>{nu} need attention</span>" if nu else "")

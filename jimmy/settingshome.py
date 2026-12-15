@@ -67,6 +67,8 @@ GROUPS = [
     ]),
     Group("texting", "Texting & consent", "check", "Signed text consents, and whether Jimmy's texting is hooked up.", [
         Item("Text consent list", "/dashboard/consent", "consent sign signed link opt-in stop withdrawn csv", owner=False),
+        Item("Vendor agreement and insurance", "/dashboard/agreement", "vendor agreement contract sign signed insurance "
+             "coi certificate garagekeepers liability expires expired wording version approve", owner=False),
         Item("Consent switches", "/dashboard/settings/texting#consent", "automatic links only text people who signed required"),
         Item("Texting check (Twilio)", "/dashboard/settings/texting#texting", "twilio webhook sms phone number 717 sid token"),
     ], manager_blurb="Who signed text consent, and sending them the link."),
@@ -122,6 +124,24 @@ def _texting(j: "Jimmy", here: str) -> dict:
         return askjimmy.texting_check(j, here)
     except Exception:  # noqa: BLE001
         return {}
+
+
+def _agreement_line(j: "Jimmy", snap: Snapshot) -> tuple[bool, str, str, str]:
+    from . import agreement
+    if agreement.last_approved(j.db) is None:
+        return False, "Vendor agreement wording approved", "Read it, then press Approve", "/dashboard/agreement/edit"
+    n, total = agreement.counts(j, snap)
+    return (bool(total) and n == total, "Vendors signed the vendor agreement", f"{n} of {total} signed",
+            "/dashboard/agreement")
+
+
+def _insurance_line(j: "Jimmy", snap: Snapshot) -> tuple[bool, str, str, str]:
+    from . import agreement
+    vs = agreement._active_vendors(snap)
+    bad = [p.name for p in vs if agreement.coi_status(j, p.name)[1] != "green"]
+    return (bool(vs) and not bad, "Vendors' insurance certificates current",
+            f"{len(vs) - len(bad)} of {len(vs)} on file" + (f" · needs a look: {', '.join(bad[:4])}" if bad else ""),
+            "/dashboard/agreement")
 
 
 def _consent_counts(j: "Jimmy", snap: Snapshot) -> tuple[int, int]:
@@ -213,6 +233,8 @@ def checklist(j: "Jimmy", snap: Snapshot, here: str = "") -> list[tuple[bool, st
         (j.db.get(approvalrules.KEY) is not None, "Estimate approval rules saved", "Who approves, and up to how much",
          "/dashboard/settings/approvals#approvals"),
         (bool(total) and n == total, "Everyone signed text consent", f"{n} of {total} signed", "/dashboard/consent"),
+        _agreement_line(j, snap),
+        _insurance_line(j, snap),
         (not j.cfg.read_only, "Go live", "Jimmy starts writing to Kintone and texting", "/dashboard/settings/connections#kintone"),
     ]
 

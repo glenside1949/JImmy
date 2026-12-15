@@ -123,6 +123,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Team | Team asks | Every open @ask, who owes it, due date, overdue | Owners, managers |
 | Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
+| Settings | Vendor agreement | Each vendor's agreement status (green signed, amber pending or older version, gray not sent) and insurance status (green on file with expiry, amber due or expiring within 30 days, red overdue or expired); Text or Email the link; record page with signed copies, certificate history and upload; CSV. Owners: edit the wording (every save is a new draft version), Approve this version, Send to every vendor who hasn't signed, automatic links on or off | Owners, managers (wording: owners) |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
 | Settings | Settings home | Search box, Launch checklist (owners), and one card per group with its status: People & access, Kintone & Jimmy Lists, Texting & consent, Estimate approvals, Auction sheet & Ask Jimmy, Security & history. Each card opens a page with only those settings | Owners (managers see People and Text consent) |
 | Settings | Settings > each group (and Advanced > All owner settings on one page) | Go live or read-only switch, Jimmy Lists sheet (paste link, Jimmy's email to share with, Test connection), who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
@@ -132,7 +133,8 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 
 ### Personal pages (no login, private link)
 
-- **Daily to-do page** for every team member and vendor at a permanent link (jimmy.glensideauto.com/t/code). Order: teammate @asks first, then items someone else is waiting on (by dollars held up, with who is waiting), then the rest. Only the top 10 show, the rest behind "Show more". Tap an item done and it disappears. Opens with a role-worded "Do this next".
+- **Daily to-do page** for every team member and vendor at a permanent link (jimmy.glensideauto.com/t/code). Order: teammate @asks first, then items someone else is waiting on (by dollars held up, with who is waiting), then the rest. Only the top 10 show, the rest behind "Show more". Tap an item done and it disappears. Opens with a role-worded "Do this next". Vendors also see an insurance box (upload a certificate) until a current one is on file.
+- **Signing page** (/c/code, 14 days, one use): text consent for staff; for vendors the vendor agreement (required), text consent (optional) and an optional certificate of insurance upload, on one page.
 - **Automatic prioritization:** ranked by what waiting costs Glenside ($27 a car per day; a missed Friday sale is about 7 days, $189), per minute of effort. Each item shows a short "why". Vendors never see dollars or other vendors' names.
 - **Car page** for each car (jimmy.glensideauto.com/car/code/VIN), linked from Kintone's Jimmy Page field. Edit controls only through a person's own list; the Kintone link is view only.
 - **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Settings > Inventory fields > Purchase info.
@@ -214,6 +216,7 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 - [ ] Confirm the domain in Render and set `JIMMY_PUBLIC_URL`
 - [ ] Point Twilio incoming texts and Postmark inbound email at Jimmy
 - [ ] Collect signed text consents from pilot vendors and staff
+- [ ] Approve the vendor agreement wording (attorney review), then send it to the pilot vendors
 - [ ] Confirm the real Kintone field codes under Settings, Car details
 - [ ] Press Go live, then turn test mode off for the pilot list
 

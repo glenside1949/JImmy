@@ -379,7 +379,9 @@ def _row(j: "Jimmy", c: Card, me: str) -> str:
     also = f"<br><span class=mut>also {escape(', '.join(c.also))}</span>" if c.also else ""
     flag = f" <span class=red>({escape(c.flag.lower())})</span>" if c.flag in ("Watch", "Flagged") else ""
     from . import consent
-    cb = " " + consent.badge(j, c.vendor, short=True)
+    from . import agreement
+    cb = (" " + consent.badge(j, c.vendor, short=True) + " " + agreement.badge(j, c.vendor, short=True)
+          + " " + agreement.coi_badge(j, c.vendor, short=True))
     return (f"<tr><td class=v><b>{escape(c.vendor)}</b>{flag}{cb}{'<span class=tp>Top pick</span>' if c.top_pick else ''}{also}</td>"
             f"<td data-l=Score><span class=sc style='background:{col}'>{c.score}</span> <span class=mut>{c.grade}"
             f"{' · early' if c.early else ''}</span><br><span style='color:{tcol};font-size:12px'>{tr}</span></td>"

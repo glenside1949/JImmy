@@ -155,7 +155,7 @@ def sign_in_link(j: "Jimmy", p: "Person", role: str) -> str:
             f"&next={quote(nxt)}")
 
 
-def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tuple[str, str, str]:
+def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreement: bool = False) -> tuple[str, str, str]:
     """(subject, text body, html body)."""
     from .consent import JIMMY_NUMBER, LINK_DAYS, greet
     from .todo import page_link
@@ -166,7 +166,8 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tup
     subject = f"Welcome to Jimmy, {first}" + (f": you're set up as {role}" if dash else "")
     steps = list(FIRST_STEPS.get(role if role in FIRST_STEPS else ("Vendor" if p.kind == "vendor" else "Staff")))
     if consent_url and not dash:
-        steps.insert(0, "Sign our text consent (link below) so Jimmy can text you about your work.")
+        steps.insert(0, "Sign our vendor agreement (link below)." if agreement else
+                     "Sign our text consent (link below) so Jimmy can text you about your work.")
     extra = ROLE_EXTRA.get(role.lower(), "")
 
     a = "an" if role[0] in "AEIOU" else "a"
@@ -189,6 +190,12 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tup
     consent_txt = (f"Please sign our text consent so Jimmy can text you from {JIMMY_NUMBER} about your work. "
                    f"It takes a minute and works on a phone. The link is just for you and works for {LINK_DAYS} days. "
                    f"Once you sign, you can reply STOP to any text to stop them.") if consent_url else ""
+    if consent_url and agreement:  # vendors: the agreement (and consent, if not signed) on one link (agreement.py)
+        consent_txt = (f"Please read and sign our vendor agreement. It covers estimates and approvals, turnaround, "
+                       f"payment, and insurance for our cars while they're in your care. On the same page you can sign "
+                       f"up for work texts from {JIMMY_NUMBER} (optional) and upload your certificate of insurance. "
+                       f"The link is just for you and works for {LINK_DAYS} days.")
+    consent_head = "Vendor agreement" if agreement else "Text consent"
     m = re.search(r"[\w.+-]+@[\w.-]+\.\w+", j.cfg.support_line or "")
     help_txt = f"Questions? Call {MAIN_PHONE}" + (f" or email {m.group(0)}" if m else "") + "."
 
@@ -203,7 +210,7 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tup
     t += [f"{main_label}:", main_url, how, "", "What to do first:"]
     t += [f"{i}. {s}" for i, s in enumerate(steps, 1)]
     if consent_txt:
-        t += ["", "Text consent:", consent_url, consent_txt]
+        t += ["", f"{consent_head}:", consent_url, consent_txt]
     t += ["", help_txt, "", "Jimmy", "Glenside Auto Sales · Since 1949!"]
     text = "\n".join(t)
 
@@ -240,7 +247,7 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "") -> tup
              f"{li}</ol>")
     if consent_txt:
         h.append("<div style='background:#fff8e1;border-radius:10px;padding:14px 16px;margin:0 0 20px'>"
-                 "<b>Text consent</b><p style='margin:6px 0 10px;font-size:14px'>" + escape(consent_txt) + "</p>"
+                 f"<b>{consent_head}</b><p style='margin:6px 0 10px;font-size:14px'>" + escape(consent_txt) + "</p>"
                  + btn(consent_url, "Review and sign", red=False) + "</div>")
     h.append(f"<p style='margin:0;font-size:13px;color:#5b616b'>{escape(help_txt)}</p></td></tr>"
              "<tr><td style='background:#f1f2f4;color:#33373d;text-align:center;font-size:13px;font-weight:600;"
@@ -264,14 +271,21 @@ def send(j: "Jimmy", snap: "Snapshot", p: "Person", by: str, auto: bool = False,
     last = history(j.db, p.name)
     if not auto and last and (t := consent._dt(last[-1].get("sent_at", ""))) and j.now() - t < RESEND_GAP:
         return True, f"Jimmy just sent {first} a welcome email."
+    from . import agreement
     req, url = None, ""
-    if with_consent and not consent.signed(j.db, p.name):
-        url = consent.open_link(j, p.name)
+    need_a = agreement.needs(j.db, p)  # vendors: the approved agreement rides on the same link, so no second email
+    if with_consent and (need_a or not consent.signed(j.db, p.name)):
+        if need_a:
+            pend = agreement.pending(j, p.name, agreement.last_approved(j.db)["version"])
+            url = consent.link(j, pend["token"]) if pend else ""
+        else:
+            url = consent.open_link(j, p.name)
         if not url:
-            req = consent.new_request(j, p, "email", to, by, auto=auto, via="welcome")
+            req = consent.new_request(j, p, "email", to, by, auto=auto, via="welcome",
+                                      parts=agreement.parts_for(j, p, True))
             url = consent.link(j, req["token"])
     role = role_of(j, p)
-    subject, body, html = compose(j, p, by if added else "", url)
+    subject, body, html = compose(j, p, by if added else "", url, agreement=need_a)
     direct = dashboard_user(j, p)  # a sign-in invite goes straight to them, like sign-in codes
     ob = live_outbox(j, direct=direct)
     try:
