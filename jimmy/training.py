@@ -1,0 +1,119 @@
+"""Training videos (Marc, Dec 15: "generic vendor training videos ... part of the welcome and help. Same for
+employees").
+
+Two short videos with a voiceover and captions, made from Jimmy's real pages with made-up sample data:
+* /training/team     How Jimmy works for the Glenside team (morning link, the to-do list in order, checking
+                     items off, @asks, the Help box and "Help" texts). About 1.5 minutes.
+* /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
+                     insurance, their page, estimate + before photos then wait for approval, changes need
+                     approval, completed photos, final invoice, replying to texts). About 2.5 minutes.
+
+The pages are public (no names, no data) so a link can be texted or emailed to anyone. Files live in
+jimmy/static/training/ (<kind>.mp4, .vtt captions, .jpg poster). To remake them after the pages change, see
+scripts/training-video/README.md.
+
+Where they're linked: the welcome email (welcome.py), every to-do page (todo.py), the Help box and the
+dashboard Help page (help.py), and Help's common questions."""
+from __future__ import annotations
+
+from html import escape
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+    from .models import Person
+
+DIR = Path(__file__).resolve().parent / "static" / "training"
+
+VIDEOS: dict[str, dict[str, str]] = {
+    "team": {"title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1½ min",
+             "who": "Glenside employees",
+             "covers": "The morning link, your list in order, checking items off, asking a teammate, and Help."},
+    "vendors": {"title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "2½ min",
+                "who": "Glenside vendors",
+                "covers": "Signing up, your page, estimates and approvals, completed photos, final invoices, "
+                          "and replying to Jimmy's texts."},
+}
+TYPES = {"mp4": "video/mp4", "vtt": "text/vtt; charset=utf-8", "jpg": "image/jpeg"}
+
+
+def kind_for(p: "Person") -> str:
+    return "vendors" if getattr(p, "kind", "") == "vendor" else "team"
+
+
+def path(kind: str) -> str:
+    return f"/training/{kind}"
+
+
+def url(j: "Jimmy", kind: str) -> str:
+    """Full link (for emails and texts)."""
+    return (j.cfg.public_base_url or "").rstrip("/") + path(kind)
+
+
+def link_card(p: "Person") -> str:
+    """The small "watch the video" card on a to-do page."""
+    k = kind_for(p)
+    v = VIDEOS[k]
+    return (f"<a class=card href='{path(k)}' target=_blank rel=noopener style='display:flex;gap:12px;align-items:center;"
+            f"text-decoration:none;color:inherit'><span style='flex:none;width:44px;height:44px;border-radius:50%;"
+            f"background:#c62828;color:#fff;font-size:20px;line-height:44px;text-align:center'>&#9654;</span>"
+            f"<span><b>{escape(v['short'])}</b> <span style='color:#666'>({escape(v['length'])} video)</span><br>"
+            f"<span style='font-size:13px;color:#555'>{escape(v['covers'])}</span></span></a>")
+
+
+def help_line(p: "Person") -> str:
+    """One line for the Help box and the Help page."""
+    k = kind_for(p)
+    return (f"<p style='font-size:14px;margin:10px 0 0'>New to Jimmy? <a href='{path(k)}' target=_blank rel=noopener>"
+            f"Watch the {escape(VIDEOS[k]['length'])} video</a>.</p>")
+
+
+CSS = """body{margin:0;background:#1f2328;color:#fff;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 18px;background:#33373d;border-bottom:3px solid #c62828}
+header img{width:42px;height:42px;border-radius:50%;border:2px solid #fff}header b{font-size:19px}
+header span{display:block;font-size:13px;color:#cfd3da}main{max-width:960px;margin:0 auto;padding:18px}
+video{width:100%;border-radius:10px;background:#000;display:block}h1{font-size:24px;margin:18px 0 6px}
+p{color:#d8dadf;line-height:1.5}a{color:#ff8a8a}.other{font-size:14px;margin-top:18px}
+footer{text-align:center;color:#9aa1ab;font-size:13px;padding:24px 0 30px}"""
+
+
+def page(j: "Jimmy", kind: str) -> str:
+    v = VIDEOS[kind]
+    other = "vendors" if kind == "team" else "team"
+    return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
+            f"initial-scale=1'><title>{escape(v['title'])} · Jimmy</title><meta property='og:title' "
+            f"content='{escape(v['title'])}'><meta property='og:image' content='{escape(url(j, kind))}.jpg'>"
+            f"<link rel=icon href='/jimmy.jpg'><style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
+            f"<div><b>Jimmy</b><span>Glenside Auto Sales · training</span></div></header><main>"
+            f"<video controls playsinline preload=metadata poster='{path(kind)}.jpg'>"
+            f"<source src='{path(kind)}.mp4' type='video/mp4'>"
+            f"<track kind=captions src='{path(kind)}.vtt' srclang=en label=English></video>"
+            f"<h1>{escape(v['title'])}</h1><p>{escape(v['covers'])} About {escape(v['length'])}, with captions.</p>"
+            f"<p>Questions? Call 215-784-7052 or email support@glensideauto.com.</p>"
+            f"<p class=other>Looking for the other one? <a href='{path(other)}'>{escape(VIDEOS[other]['title'])}</a></p>"
+            "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
+
+
+def register(app: Any, j: "Jimmy") -> None:
+    """Public pages and files: /training/team, /training/vendors, and their .mp4/.vtt/.jpg."""
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+
+    @app.get("/training", include_in_schema=False)
+    def training_index() -> RedirectResponse:
+        return RedirectResponse(path("team"), status_code=302)
+
+    @app.get("/training/{name}")
+    def training(name: str):
+        kind, _, ext = name.partition(".")
+        if kind not in VIDEOS:
+            raise HTTPException(404)
+        if not ext:
+            j.db.log("training_opened", video=kind)
+            return HTMLResponse(page(j, kind))
+        f = DIR / f"{kind}.{ext}"
+        if ext not in TYPES or not f.is_file():
+            raise HTTPException(404)
+        # FileResponse answers Range requests, which phones need to play and seek a video
+        return FileResponse(f, media_type=TYPES[ext], headers={"Cache-Control": "public, max-age=86400"})

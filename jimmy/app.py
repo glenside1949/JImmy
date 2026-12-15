@@ -589,6 +589,10 @@ from . import dashboard  # noqa: E402  owner and manager dashboard: /dashboard (
 
 dashboard.register(app, jimmy)
 
+from . import training  # noqa: E402  public training videos: /training/team, /training/vendors
+
+training.register(app, jimmy)
+
 
 @app.post("/admin/rotate-link")
 async def admin_rotate_link(req: Request) -> dict:

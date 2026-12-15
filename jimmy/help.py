@@ -39,6 +39,7 @@ from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, and_, func, insert, select
 
 from . import askjimmy as A
+from . import training
 from .db import _row, metadata
 from .util import local
 
@@ -109,6 +110,10 @@ FAQ = [
      "Every car has a Target Run Date: the Friday Manheim sale it's aimed at. It has to be finished by 6 PM the "
      "night before. A car is off track when a step is late, its projected ready date misses that cutoff, or no "
      "run date was entered. Off-track cars show on the recon board."),
+    ("video training watch new learn start", "Is there a video that shows how Jimmy works?",
+     "Yes. Tap **How Jimmy works** near the bottom of your to-do page (or the link in your welcome email) for a "
+     "short video with captions: the morning link, your list in order, checking items off, asking a teammate, "
+     "and Help. Vendors have their own video on their page."),
     ("stop texts opt out", "How do I stop or restart Jimmy's texts?",
      "Reply STOP to stop texts (you'll get email instead) and START to turn them back on."),
     ("ask jimmy report data", "What's the difference between Help and Ask Jimmy?",
@@ -389,7 +394,7 @@ def staff_box(base: str, p: "Person") -> str:
     return (f"<style>.help textarea{{min-height:60px}}.help .sugg button{{width:auto;display:inline-block;margin:0;"
             f"padding:6px 12px;font-size:14px;font-weight:500;border-radius:16px;color:#2b2f36;border:1px solid #cfd3da;"
             f"background:#fff;min-height:0}}</style><details class=card id=help><summary>Need help? Ask how to "
-            f"use Jimmy</summary>{box(base + '/help', p, compact=True)}</details>")
+            f"use Jimmy</summary>{box(base + '/help', p, compact=True)}{training.help_line(p)}</details>")
 
 
 def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: str = "") -> str:
@@ -399,7 +404,7 @@ def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: st
                       f"(${A.spent(j):,.2f} of ${A.cap(j):,.0f} used). {HELP_DAILY} questions per person a day.</p>")
     return (CSS + (f"<p class=flash>{escape(msg)}</p>" if msg else "")
             + (answer_html(j, run) if run else "")
-            + f"<div class=card>{box(base, p)}</div>"
+            + f"<div class=card>{box(base, p)}{training.help_line(p)}</div>"
             + past_html(j, p.name, base, run["id"] if run else 0) + owner_note + BUSY_JS)
 
 

@@ -1,0 +1,21 @@
+# Training videos
+
+Two short videos show how Jimmy works, using Jimmy's real pages with made-up sample cars and names.
+They have a voiceover and captions, so they work with the sound off too.
+
+- **How Jimmy works for the Glenside team** (about 1.5 minutes): jimmy.glensideauto.com/training/team.
+  The morning text with the link to your list, your list in order (#1 is always next), answering a
+  teammate who needs you, tapping Done so the item disappears, asking a teammate for something, the
+  Need help box, and texting "Help" with a question.
+- **How Jimmy works for vendors** (about 2.5 minutes): jimmy.glensideauto.com/training/vendors.
+  The welcome email, signing the vendor agreement and text consent, uploading the insurance
+  certificate, the vendor's page, sending an estimate with before photos and waiting for approval
+  (no work before approval; a change needs a new approval), adding completed photos, sending the
+  final invoice (on the car, by email to jimmy@glensideauto.com, or a photo texted to (717) 899-9707),
+  and replying to Jimmy's texts.
+
+## Where people find them
+- The welcome email (employees get the team video, vendors the vendor video).
+- A "How Jimmy works" card near the bottom of every to-do page, staff and vendors.
+- The Need help box on a team member's list, and the Help page on the dashboard.
+- The pages need no sign-in, so a manager can text or email the link to anyone.

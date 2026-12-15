@@ -204,6 +204,10 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
     help_txt = f"Questions? Call {MAIN_PHONE}" + (f" or email {m.group(0)}" if m else "") + "."
 
     why_title, why = WHY["vendor" if p.kind == "vendor" else "team"]
+    from . import training  # the short "how Jimmy works" video (Dec 15)
+    vk = training.kind_for(p)
+    video_url, video = training.url(j, vk), training.VIDEOS[vk]
+    video_txt = f"Watch the {video['length']} video, {video['title']}: {video['covers']}"
 
     # text body
     t = [f"Hi {first},", "", intro, "", f"{why_title}:"] + [f"- {w}" for w in why] + [""]
@@ -211,7 +215,7 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
         t += [f"What you can do as {role}: {can}", ""]
     if extra:
         t += [extra, ""]
-    t += [f"{main_label}:", main_url, how, "", "What to do first:"]
+    t += [f"{main_label}:", main_url, how, "", f"New to Jimmy? {video_txt}", video_url, "", "What to do first:"]
     t += [f"{i}. {s}" for i, s in enumerate(steps, 1)]
     if consent_txt:
         t += ["", f"{consent_head}:", consent_url, consent_txt]
@@ -247,6 +251,11 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
         h.append(f"<p style='margin:0 0 16px;color:#33373d'>{escape(extra)}</p>")
     h.append(f"<p style='margin:0 0 8px'>{btn(main_url, main_label)}</p>"
              f"<p style='margin:0 0 20px;font-size:13px;color:#5b616b'>{escape(how)}</p>")
+    h.append(f"<a href='{escape(video_url)}' style='display:block;text-decoration:none;color:#1f2328;border:1px solid #e6e8ec;"
+             f"border-radius:10px;overflow:hidden;margin:0 0 20px'><img src='{escape(video_url)}.jpg' width=512 alt='"
+             f"{escape(video['title'])} (video)' style='display:block;width:100%;height:auto;border:0'>"
+             f"<span style='display:block;padding:10px 14px;font-size:14px'><b style='color:#c62828'>&#9654; Watch the "
+             f"{escape(video['length'])} video:</b> {escape(video['title'])}. {escape(video['covers'])}</span></a>")
     h.append(f"<h3 style='margin:0 0 8px;font-size:16px'>What to do first</h3><ol style='padding-left:20px;margin:0 0 20px'>"
              f"{li}</ol>")
     if consent_txt:

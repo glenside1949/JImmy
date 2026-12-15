@@ -142,6 +142,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Mic button** on every text box for speech to text.
 - **Need help?** box at the bottom of every team member's list: ask how to use Jimmy and get an answer for your role (not on vendor pages).
 - Pages for search, board, map, people, cover, auction list and vendor scorecard also open from a team member's link, with the same role rules.
+- **Training videos** (public, no login): jimmy.glensideauto.com/training/team (employees, about 1.5 min) and /training/vendors (about 2.5 min), with a voiceover and captions. Linked from the welcome email, a "How Jimmy works" card on every to-do page (staff and vendors), the Help box and the dashboard Help page.
 
 ### Texts (Twilio) and email (Postmark)
 
