@@ -755,14 +755,31 @@ def links_card(j: "Jimmy", snap: Snapshot) -> str:
               for p in sorted(snap.team, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
     links += [(p.name + " (vendor)", p.name, todo.page_link(j.cfg, p.name, j.db))
               for p in sorted(snap.vendors, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
-    lrows = "".join(
-        f"<tr><td>{escape(label)}</td><td><code>{escape(url)}</code></td><td>"
-        + (f"<form method=post action='/dashboard/owner'><input type=hidden name=action value=rotate>"
-           f"<input type=hidden name=name value='{escape(name)}'><button class=sec>New link</button></form>" if name else "")
-        + "</td></tr>" for label, name, url in links)
-    return (f"<h3 id=links>Everyone's private page links</h3><p class=muted>If a link leaks, tap New link: the old one stops working "
+    def full(url: str) -> str:
+        # adapt() shortens this site's own links to dashboard paths; a &#47; keeps the real, shareable link intact
+        # here (the browser reads it as "/"), so owners see, open and copy exactly what the person gets texted.
+        return escape(url, quote=True).replace("://", ":&#47;&#47;", 1).replace("/", "&#47;")
+
+    def row(label: str, name: str, url: str) -> str:
+        u = full(url)
+        view = (f"<a class=lnk-view href='{u}' target=_blank rel=noopener style='display:inline-block;background:#c62828;color:#fff;"
+                f"border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;text-decoration:none'>View</a> "
+                f"<button type=button class=sec data-url='{u}' onclick=\"navigator.clipboard.writeText(this.dataset.url)"
+                f".then(()=>{{this.textContent='Copied'}})\">Copy</button>")
+        who = "the shared recon board" if name == board.BOARD else name
+        warn = (f"This resets {who}'s link. If they saved or bookmarked the old one, it will stop working. "
+                "Jimmy sends the new link in the next morning text.")
+        new = (f"<form method=post action='/dashboard/owner' data-warn='{escape(warn, quote=True)}' "
+               f"onsubmit='return confirm(this.dataset.warn)'><input type=hidden name=action value=rotate>"
+               f"<input type=hidden name=name value='{escape(name, quote=True)}'><button class=sec>New link</button></form>"
+               if name else "")
+        return (f"<tr><td>{escape(label)}</td><td><code>{u}</code></td>"
+                f"<td class=lnk-acts style='white-space:nowrap'>{view}</td><td>{new}</td></tr>")
+    lrows = "".join(row(*x) for x in links)
+    return (f"<h3 id=links>Everyone's private page links</h3><p class=muted>View opens the person's page in a new tab; Copy puts "
+            f"the link on your clipboard. If a link leaks, tap New link: the old one stops working "
             f"and Jimmy uses the new one in the next morning text.</p>"
-            f"<div class=tw><table><tr><th>Who</th><th>Link</th><th></th></tr>{lrows}</table></div>")
+            f"<div class=tw><table><tr><th>Who</th><th>Link</th><th>Open</th><th>Reset</th></tr>{lrows}</table></div>")
 
 
 def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:

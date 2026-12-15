@@ -424,3 +424,20 @@ def test_manager_settings_home_shows_only_what_they_can_open(site):
         assert hidden not in page, hidden
     for key in ("people", "connections", "texting"):
         assert c.get(f"/dashboard/settings/{key}").status_code == 404
+
+
+def test_private_links_have_view_copy_and_a_warned_new_link(site):
+    """Marc, Dec 15: a clickable View that opens the link in a new tab, and New link warns first."""
+    import html as _h
+    j, c, roles = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/settings/people").text
+    links = page[page.index("id=links"):]
+    joey = next(p for p in j.k.snapshot().team if p.name not in ("",))
+    from jimmy import todo
+    full = todo.page_link(j.cfg, joey.name, j.db)
+    assert full.startswith("https://jimmy.example.com/t/")
+    assert f"href='{full}' target=_blank" in _h.unescape(links)  # the real link, not a shortened dashboard path
+    assert f"data-url='{full}'" in _h.unescape(links) and ">Copy</button>" in links
+    assert f"This resets {joey.name}'s link. If they saved or bookmarked the old one, it will stop working." \
+        in _h.unescape(links) and "onsubmit='return confirm(this.dataset.warn)'" in links
