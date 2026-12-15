@@ -78,7 +78,7 @@ All settings live in Render under Environment Groups, then **jimmy-settings**, s
 | `JIMMY_ALERT_PHONE`, `JIMMY_ALERT_EMAIL` | Who gets "something broke" alerts | Marc |
 | `JIMMY_ALLOW_LIST` | Pilot phone numbers allowed to get texts once test mode is off | Blank until pilot |
 | `JIMMY_PUBLIC_URL` | Address used in every link | https://jimmy.glensideauto.com |
-| `JIMMY_OWNER_EMAILS` | Emails that always sign in to the dashboard as Owner | Owners |
+| `JIMMY_OWNER_EMAILS` | Break-glass owner emails: Owner before they're on People, or when nobody on People is an Owner with an email | Owners |
 | `JIMMY_OWNER_PHONES` | Owner phones for Ask Jimmy by text before the Team tab is filled | Owners |
 | `JIMMY_EMAIL_FROM` | Jimmy's sending address | jimmy@glensideauto.com |
 | `JIMMY_DEPARTMENTS` | Who runs Parts and Detail | Parts = Joey; Detail = Detail manager |
@@ -178,7 +178,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 
 ## Who sees what
 
-Roles come from the Team tab of the Jimmy Lists sheet (plus `JIMMY_OWNER_EMAILS` for owners). Access is checked on every click, so changing a role or marking someone Inactive takes effect at once.
+Roles and permissions are managed in Jimmy on Settings > People (owners only; People wins over the Team tab of the Jimmy Lists sheet). Every role change is in the History log, and the last Owner who can sign in can't be demoted. `JIMMY_OWNER_EMAILS` is only a break-glass fallback. Access is checked on every click, so changing a role or marking someone Inactive takes effect at once.
 
 | Role | Dashboard | Prices | Can edit | Ask Jimmy and reports |
 | --- | --- | --- | --- | --- |

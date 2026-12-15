@@ -140,6 +140,52 @@ CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:
        "details summary{color:#14365d;font-weight:600;cursor:pointer;margin-top:6px}")
 
 
+# What each role can do (Marc, Dec 15: roles and permissions live in Jimmy). Shown on People.
+ROLE_CAN = [
+    ("Owner", "Everything: Owner home, History log, Owner settings, changing anyone's role, phone and email, "
+              "and giving Prompt Permission. Signs in to the dashboard. Ask Jimmy is on by default."),
+    ("Manager", "Signs in to the dashboard: recon board, cars (edit car pages), map, reports, team asks, covering, "
+                "and people's focus. No Owner home, History log or Owner settings, and can't change roles."),
+    ("Buyer", "Approves estimates on the cars they bought (the Kintone Buyer on each car), up to their limit in "
+              "Owner settings > Estimate approvals. Gets a daily to-do list."),
+    ("Driver", "Moves cars between locations, vendors and the Manheim run. Gets a daily to-do list."),
+    ("Check-in Inspector", "Does check-in inspections on newly stocked cars. Gets a daily to-do list."),
+    ("Final Inspector", "Does final inspections before the Manheim run. Gets a daily to-do list."),
+    ("Inspector", "Does both check-in and final inspections. Gets a daily to-do list."),
+    ("Staff", "Gets a daily to-do list of their own steps and team asks."),
+]
+
+
+def roles_card(j: "Jimmy", snap: "Snapshot", editor: "Person | None", owner: bool) -> str:
+    """Who the owners are, what each role can do, and the extra permissions on top of a role."""
+    from . import teamedits
+    from .dashboard import break_glass
+    own = teamedits.owners(snap)
+    names = ", ".join(p.name for p in own) or "nobody yet"
+    env_only = [e for e in j.cfg.owner_emails if not any((p.email or "").strip().lower() == e for p in snap.team)]
+    warn = ""
+    if break_glass(j, snap):
+        warn = ("<p class='flash bad'>Nobody on this page is an Owner with an email, so owners are getting in "
+                "through the Render list (JIMMY_OWNER_EMAILS) as a break-glass. Give at least one person the Owner "
+                "role and an email below.</p>")
+    elif env_only:
+        warn = ("<p class=sm>Signing in as Owner only through the Render list, not managed here yet: "
+                + ", ".join(escape(e) for e in env_only) + ". Add them below (+ Add a person) to manage their role in Jimmy.</p>")
+    rows = "".join(f"<tr><td><b>{escape(r)}</b></td><td>{escape(t)}</td></tr>" for r, t in ROLE_CAN)
+    how = ("Change a role with <b>Edit ...'s phone, email and role</b> on each person. Every change goes in the "
+           "History log with your name. The last Owner who can sign in can't be demoted or turned off."
+           if owner and editor else "Only owners change roles and permissions.")
+    return (f"<details class='p' id=roles open><summary>Roles and permissions</summary>"
+            f"<p class=sm><b>Owners who can sign in:</b> {escape(names)}</p>{warn}"
+            f"<p class=sm>{how}</p><div style='overflow-x:auto'><table class=sm style='border-collapse:collapse'>"
+            f"<tr><th align=left>Role</th><th align=left>What they can do</th></tr>{rows}</table></div>"
+            f"<p class=sm><b>On top of a role:</b> Prompt Permission (Ask Jimmy, owners turn it on per person), "
+            f"Inspections (ticked under each person's focus), and estimate approval limits per buyer "
+            f"(Owner settings &gt; Estimate approvals). One person has one role: an Owner who also buys cars, "
+            f"like Ben, stays Owner and still approves estimates on the cars Kintone lists him as Buyer for.</p>"
+            f"</details>")
+
+
 def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, flash: str = "",
            owner: bool = False, bad: bool = False) -> str:
     """The People page. editor = a manager or owner (can edit) or None (view only, the board link).
@@ -151,6 +197,8 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
            f"{'/board' if editor else ''}'>back to the recon board</a></div></header><main>"]
     if flash:
         out.append(f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>")
+    if owner and editor:  # roles and permissions: owners only (Marc, Dec 15)
+        out.append(roles_card(j, snap, editor, owner))
     if owner and editor:
         out.append("<details class='p addp'>"
                    f"<summary>+ Add a person</summary><form method=post action='{escape(base)}/people'>"

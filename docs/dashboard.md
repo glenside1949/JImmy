@@ -8,9 +8,15 @@ owner pages `jimmy/owner.py`, tests `tests/test_dashboard.py`.
 1. Type your email. Jimmy emails a 6-digit code (and a one-tap link) through Postmark.
 2. Type the code. That device stays signed in for 30 days. No passwords.
 
-Who can sign in: Team tab rows with Role **Owner** or **Manager**, Active, with an
-Email, plus anyone listed in the Render setting `JIMMY_OWNER_EMAILS` (always Owner,
-even before the Team tab is filled in). Access is checked on every page: change
+Who can sign in: people on **Settings > People** with Role **Owner** or **Manager**,
+Active, with an Email. Roles and permissions are managed there by owners (Dec 15); a
+People value wins over the Team tab, every role change is in the History log, and the
+last Owner who can sign in can't be demoted, turned off or lose their email.
+`JIMMY_OWNER_EMAILS` in Render is only a fallback: an email there signs in as Owner
+before it's on People, or as break-glass when nobody on People is an Owner with an
+email. The first time a Render owner signs in after this change, a People/Team tab
+row that says something else is saved as Owner on People (once), so nobody loses
+access. Access is checked on every page: change
 someone's role to Staff or mark them Inactive and they're locked out on their next click.
 
 Codes work once, for 15 minutes, 5 tries; at most 5 codes per email per hour. The page
@@ -55,7 +61,7 @@ Every sign-in, code request, sign-out, page view and edit is logged in `events`
 (kinds starting `dash_`) with person, email, IP and browser.
 
 ## Render settings
-- `JIMMY_OWNER_EMAILS` = comma-separated emails that sign in as Owner (e.g. your own).
+- `JIMMY_OWNER_EMAILS` = break-glass owner emails (e.g. your own). Not how roles are managed: use Settings > People.
 - `POSTMARK_SERVER_TOKEN` and `JIMMY_EMAIL_FROM` (already set for Jimmy's email).
 - `JIMMY_PUBLIC_URL` = https://jimmy.glensideauto.com once the DNS CNAME is in (used for
   the one-tap link in the email; the typed code works on any address).
