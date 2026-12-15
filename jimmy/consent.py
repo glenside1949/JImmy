@@ -689,7 +689,7 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
                 "8 AM and 8 PM Eastern, Monday to Saturday."
                 + (" <i>Held while test mode is on.</i>" if j.cfg.test_mode else ""))
     else:
-        auto = "<b>Automatic links are off</b> (Owner settings)."
+        auto = "<b>Automatic links are off</b> (Settings &gt; Texting &amp; consent)."
     legend = " ".join(f"<span style='display:inline-block;background:{COLORS[c][0]};color:{COLORS[c][1]};"
                       f"border-radius:12px;padding:2px 9px;font-size:12px;font-weight:600'>{w}</span>"
                       for c, w in (("green", "Signed"), ("amber", "Link sent"), ("gray", "Not sent"),
@@ -700,7 +700,7 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
     names = ", ".join(escape(p.name) for p in not_yet) or "everyone has signed"
     nyc = f"<div class=card><b>Not signed yet ({len(not_yet)}):</b> {names}{btn}</div>"
     switch = (f"<div class=card>Only text people who signed: <b>{'On' if required(j.db) else 'Off'}</b> "
-              f"(<a href='/dashboard/owner#consent'>Owner settings</a>)</div>") if u_owner else ""
+              f"(<a href='/dashboard/settings/texting#consent'>Settings &gt; Texting &amp; consent</a>)</div>") if u_owner else ""
     body = (f"<style>{LIST_CSS}</style>{f}<div class=card><b>{n_signed} of {len(people)}</b> people signed. "
             f"Each link opens a private page to sign Glenside's text consent (version {CONSENT_VERSION}). The signed "
             f"copy is kept on their record and sets their Text Opt-in to Yes. Texts go out 8 AM to 8 PM Eastern, "

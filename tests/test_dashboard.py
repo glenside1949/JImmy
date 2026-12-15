@@ -271,8 +271,8 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     mgr = User("m@x.com", N(name="Max"), "Manager", True, prompt=False)
     assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings", "Help"]
     assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team", "Settings", "Help"]  # no Home, Help for everyone
-    assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["People", "Text consent"]
-    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["People", "Text consent", "History log", "Owner settings"]
+    assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["Settings home", "People", "Text consent"]
+    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["Settings home", "People", "Text consent", "History log"]
     assert "/search" not in {p for p, _, _ in NAV}  # Find a car is the search box in the blue bar
     bar = nav(mgr, "")
     for owner_only in ("/dashboard/home", "/dashboard/owner", "/dashboard/activity", "/dashboard/auction-sheet",
@@ -281,7 +281,8 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     bar = nav(owner, "/auction-sheet")
     assert "<div class='g on'><a class='s on' href='/dashboard/auction-sheet'" in bar  # Reports is the open section
     assert "<div class=dsub>" in bar and "href='/dashboard/auction-sheet' aria-current=page>Auction sheet" in bar
-    assert bar.count("href='/dashboard/owner'") == 2  # sidebar pop-out + the phone's More sheet
+    assert bar.count("href='/dashboard/settings'") == 3  # sidebar section link + pop-out + the phone's More sheet
+    assert "href='/dashboard/owner'" not in bar  # the one long page is under Settings > Advanced now
     assert "<div class='g on'><a class='s on' href='/dashboard'" in nav(mgr, "/search")  # Find a car = Cars
     tabs = nav(mgr, "").split("class=dtabs")[1].split("</nav>")[0]  # manager: no Home, Map moves up
     assert "<span>Home</span>" not in tabs and "<a class='on' href='/dashboard' aria-current=page>" in tabs
@@ -324,7 +325,7 @@ def test_every_setting_lives_on_owner_settings(site):
     assert "Monthly cap" in page and "Send to" in page
     assert "Monthly cap" not in c.get("/dashboard/ask").text
     sheet = c.get("/dashboard/auction-sheet?sale=2026-12-18").text
-    assert "name=to " not in sheet and "/dashboard/owner#auction" in sheet
+    assert "name=to " not in sheet and "/dashboard/settings/reports#auction" in sheet
     r = c.post("/dashboard/auction-sheet", data={"action": "to", "to": "a@example.com", "back": "owner"},
                follow_redirects=False)
     assert r.headers["location"].startswith("/dashboard/owner")
@@ -369,3 +370,74 @@ def test_fields_found_from_one_record_when_form_refused(tmp_path):
     k.labels()
     assert "403" in k.form_error and k.form_codes == []
     assert k.probe_fields() == ["MMR_at_Purchase", "Stock"] and k.sample["MMR_at_Purchase"] == "9000"
+
+
+def test_settings_home_groups_status_checklist_and_search(site):
+    """Marc, Dec 15: re-lay out Settings so it's easy to use. Owners: grouped cards with status,
+    a launch checklist and search; each card opens a short page with only that group's settings."""
+    j, c, roles = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/settings").text
+    for title in ("People &amp; access", "Kintone &amp; Jimmy Lists", "Texting &amp; consent", "Estimate approvals",
+                  "Auction sheet &amp; Ask Jimmy", "Security &amp; history"):
+        assert title in page, title
+    assert "Launch checklist" in page and "id=sq" in page and "class='st st-" in page
+    assert "All owner settings on one page" in page
+    groups = {"people": ("id=signin", "id=links"), "connections": ("id=kintone", "id=sheet", "id=fields"),
+              "texting": ("id=consent", "id=texting"), "approvals": ("id=approvals",),
+              "reports": ("id=auction", "id=ask"), "security": ("id=signout", "id=signins")}
+    for key, anchors in groups.items():
+        r = c.get(f"/dashboard/settings/{key}")
+        assert r.status_code == 200, key
+        for a in anchors:
+            assert a in r.text, (key, a)
+        assert "All settings" in r.text  # way back to the home
+    assert "Monthly cap" in c.get("/dashboard/settings/reports").text
+    assert "Twilio webhook" not in c.get("/dashboard/settings/reports").text  # texting check lives under Texting
+    assert c.get("/dashboard/settings/nope").status_code == 404
+
+
+def test_saving_from_a_settings_group_comes_back_to_it(site):
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    ref = {"referer": "https://testserver/dashboard/settings/reports"}
+    r = c.post("/dashboard/ask/settings", data={"cap": "75", "back": "owner"}, headers=ref, follow_redirects=False)
+    assert r.headers["location"].startswith("/dashboard/settings/reports?msg=")
+    r = c.post("/dashboard/owner", data={"action": "approval_rules"}, follow_redirects=False,
+               headers={"referer": "https://testserver/dashboard/settings/approvals"})
+    assert r.headers["location"].startswith("/dashboard/settings/approvals?msg=") and r.headers["location"].endswith("#approvals")
+    r = c.post("/dashboard/owner", data={"action": "read_only_on"}, follow_redirects=False)  # from the long page
+    assert r.headers["location"].startswith("/dashboard/owner")
+    r = c.post("/dashboard/owner", data={"action": "read_only_on"}, follow_redirects=False,
+               headers={"referer": "https://evil.example/dashboard/settings/people"})  # other sites: ignored
+    assert r.headers["location"].startswith("/dashboard/owner")
+
+
+def test_manager_settings_home_shows_only_what_they_can_open(site):
+    j, c, roles = site
+    mgr = roles["manager"]
+    sign_in(j, c, mgr.email)
+    page = c.get("/dashboard/settings").text
+    assert "People &amp; access" in page and "Texting &amp; consent" in page
+    for hidden in ("Kintone &amp; Jimmy Lists", "Estimate approvals", "Security &amp; history", "Launch checklist",
+                   "All owner settings", "/dashboard/settings/people", "Texting check"):
+        assert hidden not in page, hidden
+    for key in ("people", "connections", "texting"):
+        assert c.get(f"/dashboard/settings/{key}").status_code == 404
+
+
+def test_private_links_have_view_copy_and_a_warned_new_link(site):
+    """Marc, Dec 15: a clickable View that opens the link in a new tab, and New link warns first."""
+    import html as _h
+    j, c, roles = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/settings/people").text
+    links = page[page.index("id=links"):]
+    joey = next(p for p in j.k.snapshot().team if p.name not in ("",))
+    from jimmy import todo
+    full = todo.page_link(j.cfg, joey.name, j.db)
+    assert full.startswith("https://jimmy.example.com/t/")
+    assert f"href='{full}' target=_blank" in _h.unescape(links)  # the real link, not a shortened dashboard path
+    assert f"data-url='{full}'" in _h.unescape(links) and ">Copy</button>" in links
+    assert f"This resets {joey.name}'s link. If they saved or bookmarked the old one, it will stop working." \
+        in _h.unescape(links) and "onsubmit='return confirm(this.dataset.warn)'" in links

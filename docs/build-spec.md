@@ -17,7 +17,7 @@ Jimmy never approves a bill, prices or sells a car, stops a purchase, or picks a
 5. Everything is logged in Jimmy's own database, copied to reporting tables, and backed up every night offsite.
 6. Owners and managers see it all on the dashboard at jimmy.glensideauto.com/dashboard. Staff and vendors each get a personal page link.
 
-Today Jimmy reads the real Kintone cars in **read-only** mode: he writes nothing and sends nothing until an owner presses Go live in Owner settings.
+Today Jimmy reads the real Kintone cars in **read-only** mode: he writes nothing and sends nothing until an owner presses Go live in Settings.
 
 ## Services and tools
 
@@ -73,7 +73,7 @@ All settings live in Render under Environment Groups, then **jimmy-settings**, s
 | --- | --- | --- |
 | `JIMMY_FAKE` | 1 = sample cars, 0 = real Kintone cars | 0 since Dec 13 |
 | `JIMMY_TEST_MODE` | true = every text and email goes only to Marc, labeled with who it was for | true until the pilot |
-| `JIMMY_READ_ONLY` | Starting value of the read-only switch; the Owner settings button wins | Starts read-only |
+| `JIMMY_READ_ONLY` | Starting value of the read-only switch; the Settings button wins | Starts read-only |
 | `JIMMY_TEST_PHONE`, `JIMMY_TEST_EMAIL` | Where test-mode messages go | Marc |
 | `JIMMY_ALERT_PHONE`, `JIMMY_ALERT_EMAIL` | Who gets "something broke" alerts | Marc |
 | `JIMMY_ALLOW_LIST` | Pilot phone numbers allowed to get texts once test mode is off | Blank until pilot |
@@ -87,7 +87,7 @@ All settings live in Render under Environment Groups, then **jimmy-settings**, s
 | `JIMMY_HELP_DAILY` | Help questions per person a day | 30 |
 | `KINTONE_DOMAIN`, `KINTONE_CAR_APP_ID`, `KINTONE_API_TOKEN` | Kintone Inventory app access | Set Dec 10 |
 | `JIMMY_KINTONE_CAR_FIELDS`, `JIMMY_KINTONE_STEP_FIELDS` | Which lean fields Jimmy may write to Kintone | Optional; adding a name later backfills |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` (+ optional `JIMMY_SHEET_ID`, link or id) | Jimmy Lists sheet access; the sheet link is normally pasted in Owner settings > Jimmy Lists sheet | Needed when the sheet is ready |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` (+ optional `JIMMY_SHEET_ID`, link or id) | Jimmy Lists sheet access; the sheet link is normally pasted in Settings > Kintone & Jimmy Lists > Jimmy Lists sheet | Needed when the sheet is ready |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `TWILIO_FROM_NUMBER` | Texting | Auth token added Dec 11; number +17178999707 |
 | `POSTMARK_SERVER_TOKEN` | Email in and out | Postmark server token |
 | `ANTHROPIC_API_KEY` | Claude | Added Dec 11 |
@@ -124,7 +124,8 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
-| Settings | Owner settings | Go live or read-only switch, Jimmy Lists sheet (paste link, Jimmy's email to share with, Test connection), who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
+| Settings | Settings home | Search box, Launch checklist (owners), and one card per group with its status: People & access, Kintone & Jimmy Lists, Texting & consent, Estimate approvals, Auction sheet & Ask Jimmy, Security & history. Each card opens a page with only those settings | Owners (managers see People and Text consent) |
+| Settings | Settings > each group (and Advanced > All owner settings on one page) | Go live or read-only switch, Jimmy Lists sheet (paste link, Jimmy's email to share with, Test connection), who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
 | Help | Help | Ask how to use Jimmy ("How do I approve an estimate?"); answers from Jimmy's docs for your role, with common questions to tap; can't see cars or numbers | Everyone who signs in |
 
 **Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
@@ -134,7 +135,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Daily to-do page** for every team member and vendor at a permanent link (jimmy.glensideauto.com/t/code). Order: teammate @asks first, then items someone else is waiting on (by dollars held up, with who is waiting), then the rest. Only the top 10 show, the rest behind "Show more". Tap an item done and it disappears. Opens with a role-worded "Do this next".
 - **Automatic prioritization:** ranked by what waiting costs Glenside ($27 a car per day; a missed Friday sale is about 7 days, $189), per minute of effort. Each item shows a short "why". Vendors never see dollars or other vendors' names.
 - **Car page** for each car (jimmy.glensideauto.com/car/code/VIN), linked from Kintone's Jimmy Page field. Edit controls only through a person's own list; the Kintone link is view only.
-- **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Owner settings > Inventory fields > Purchase info.
+- **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Settings > Inventory fields > Purchase info.
 - **Photo page** for each car's before and after photos.
 - **Mic button** on every text box for speech to text.
 - **Need help?** box at the bottom of every team member's list: ask how to use Jimmy and get an answer for your role (not on vendor pages).
@@ -163,7 +164,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 ### Rules Jimmy enforces
 
 - Estimate and before photos first; no work until approved. No approval without before photos: an estimate without them waits ("Waiting on before photos") and the vendor is asked again daily. Detail, Parts and Transport skip the estimate. Changes need approval before work.
-- Estimate approvals (Settings > Owner settings > Estimate approvals, adjustable per buyer): small estimates to a set person if one is set (e.g. Joey up to $1,000), then the car's buyer up to $1,000 or their own limit (the step's manager if the car has no buyer on the Team tab); above that Ben, with Marc as backup. Joey orders parts without approval.
+- Estimate approvals (Settings > Estimate approvals, adjustable per buyer): small estimates to a set person if one is set (e.g. Joey up to $1,000), then the car's buyer up to $1,000 or their own limit (the step's manager if the car has no buyer on the Team tab); above that Ben, with Marc as backup. Joey orders parts without approval.
 - **Ready to Pay** when approved estimate, before photos and completed photos are all in; Pay By is 15 days later (NET15). Jimmy does not chase invoices.
 - Every car's last stop is Manheim Auto Auction; done by 6 PM the night before its Target Run Date. Jimmy never sets or moves that date; he flags it and counts a Friday Slip.
 - Only a driver's tap at the right spot (phone GPS) moves a car.
@@ -182,7 +183,7 @@ Roles and permissions are managed in Jimmy on Settings > People (owners only; Pe
 
 | Role | Dashboard | Prices | Can edit | Ask Jimmy and reports |
 | --- | --- | --- | --- | --- |
-| Owner (Ben, Marc, Rob) | Everything, including Owner home, Auction sheet, History log, Owner settings | Yes | Everything, plus who signs in and the Go live switch | Yes by default |
+| Owner (Ben, Marc, Rob) | Everything, including Owner home, Auction sheet, History log, Settings | Yes | Everything, plus who signs in and the Go live switch | Yes by default |
 | Manager | Everything except owner-only pages | Yes | Target Run Date, location, step order, vendor, due dates, notes, estimate approvals up to $1,000 on cars where they are the buyer, or on their steps when the car has no buyer | Only if an owner turns on Prompt Permission |
 | Buyer (e.g. Ben, Danny) | As their dashboard role allows | Yes | Approves estimates on the cars they bought (Kintone Buyer), up to their Team tab limit or $1,000; nothing is approvable until the vendor's before photos are in | As their role allows |
 | Staff (Parts, Detail, drivers, title clerk) | No; personal page only | No | Check off their own items, inspections if they hold an inspector role, notes and @asks | Only with Prompt Permission |
@@ -209,11 +210,11 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 
 **Left before go-live:**
 
-- [ ] Fill the Jimmy Lists sheet (mobiles, emails, step types, coordinates) and connect it (`GOOGLE_SERVICE_ACCOUNT_JSON` in Render, then paste the link in Owner settings > Jimmy Lists sheet and press Test connection)
+- [ ] Fill the Jimmy Lists sheet (mobiles, emails, step types, coordinates) and connect it (`GOOGLE_SERVICE_ACCOUNT_JSON` in Render, then paste the link in Settings > Kintone & Jimmy Lists > Jimmy Lists sheet and press Test connection)
 - [ ] Confirm the domain in Render and set `JIMMY_PUBLIC_URL`
 - [ ] Point Twilio incoming texts and Postmark inbound email at Jimmy
 - [ ] Collect signed text consents from pilot vendors and staff
-- [ ] Confirm the real Kintone field codes under Owner settings, Car details
+- [ ] Confirm the real Kintone field codes under Settings, Car details
 - [ ] Press Go live, then turn test mode off for the pilot list
 
 **Roadmap:**

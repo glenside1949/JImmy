@@ -34,7 +34,7 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, 
 - Both kinds are ranked by Automatic Prioritization like every other task.
 
 ### Approval by text (or one tap)
-- Small estimates can go to a set person (e.g. Joey up to $1,000); above that the car's **buyer** approves up to **$1,000** or their own limit. Owners adjust this, per buyer too, in Settings > Owner settings > Estimate approvals (the step's manager if the car has no buyer on the Team tab). Above that, it goes to Ben, with Marc as backup.
+- Small estimates can go to a set person (e.g. Joey up to $1,000); above that the car's **buyer** approves up to **$1,000** or their own limit. Owners adjust this, per buyer too, in Settings > Estimate approvals (the step's manager if the car has no buyer on the Team tab). Above that, it goes to Ben, with Marc as backup.
 - **No before photos, no approval.** An estimate without the vendor's before photos waits until they come in; nobody can approve it before then.
 - Ben also gets it if the estimate is more than 10% over the vendor's normal price, the car's total recon passes $2,500, or the vendor is flagged.
 - People reply with short codes like **Y12** (yes), **N12** (no), **CALL12** or **Q12** (get a second quote), or approve on their page.
