@@ -39,6 +39,7 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 # POSTs that still work in read-only mode: signing in/out, asking Jimmy a question, owner settings, typed MMRs.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
+                "/dashboard/arbitration",  # the Arbitration list is kept in Jimmy's own database (arbitration.py)
                 "/dashboard/underwater",  # MMRs are saved in Jimmy's own database, never in Kintone
                 "/dashboard/agreement",  # vendor agreement links, wording and insurance certificates (agreement.py)
                 "/dashboard/consent",  # text consent links: one message an owner/manager asked for (consent.py)

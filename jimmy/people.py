@@ -47,7 +47,9 @@ FOCUS: dict[str, tuple[str, Callable[["Jimmy", "Task", "Score"], bool]]] = {
     "inspections": ("Cars waiting for inspection", lambda j, t, s: t.group in ("Check-in inspection", "Final inspection")),
 }
 # Inspection duties (Marc, Dec 11), ticked on the People page or set on the Team tab
-INSPECTS = {"checkin": "Check-in Inspector (newly stocked cars)", "final": "Final Inspector (before the Manheim run)"}
+INSPECTS = {"checkin": "Check-in Inspector (newly stocked cars)", "final": "Final Inspector (before the Manheim run)",
+            # Marc, Dec 15: "Arbitration also needs a permission or role so that we can assign it to somebody"
+            "arbitration": "Arbitration (submits and follows up cars flagged for arbitration)"}
 
 
 def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
@@ -228,7 +230,9 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
         pr = profile(j, p)
         n, nu = len(todo.tasks_for(j, snap, p)), 0
         from . import inspections
-        duties = [INSPECTS[k].split(" (")[0] for k in INSPECTS if inspections.does(j, p, k)]
+        from . import arbitration
+        duties = [INSPECTS[k].split(" (")[0] for k in INSPECTS
+                  if (arbitration.handles(j, p) if k == "arbitration" else inspections.does(j, p, k))]
         out.append(f"<div class=p><div class=n>{escape(p.name)} <span class=ti>· {escape(pr['title'])}</span></div>"
                    f"<div class=sm>{escape(teamedits.role_label(j.db, p))}{' · ' + str(n) + ' on their list' if n else ''}"
                    f"{'' if pr['custom'] else ' · default for their role'}</div><div class=chips>"
@@ -257,8 +261,8 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                        + "".join(f"<label class=cb><input type=checkbox name=focus value='{k}'"
                                  f"{' checked' if k in pr['focus'] else ''}> {escape(lbl)}</label>"
                                  for k, (lbl, _) in FOCUS.items())
-                       + "</div><div class=sm style='margin-top:6px'><b>Inspections</b> (a Team tab role of "
-                         "Check-in Inspector, Final Inspector or Inspector also counts)</div><div>"
+                       + "</div><div class=sm style='margin-top:6px'><b>Inspections and arbitration</b> (a Team tab role of "
+                         "Check-in Inspector, Final Inspector, Inspector or Arbitration also counts)</div><div>"
                          "<input type=hidden name=inspects_form value=1>"
                        + "".join(f"<label class=cb><input type=checkbox name=inspects value='{k}'"
                                  f"{' checked' if k in (pr.get('inspects') or []) else ''}> {escape(lbl)}</label>"

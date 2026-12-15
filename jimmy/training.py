@@ -3,10 +3,10 @@ employees").
 
 Short videos with a voiceover and captions, made from Jimmy's real pages with made-up sample data:
 * /training/team     How Jimmy works for the Glenside team (morning link, the to-do list in order, checking
-                     items off, @asks, the Help box and "Help" texts). About 1.5 minutes.
+                     items off, @asks, the Help box and "Help" texts, flagging a car for arbitration). About 2 minutes.
 * /training/process  How a car moves through Jimmy (Marc, Dec 15): check-in inspection, recon steps, vendors,
                      driver moves, estimates and approvals, completed photos, final inspection, auction list.
-                     A narrated version of the team guide. About 3.75 minutes.
+                     A narrated version of the team guide, including flagging a car for arbitration. About 4.75 minutes.
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, replying to texts). About 2.5 minutes.
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1¾ min",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "2 min",
              "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
              "covers": "The morning link, your list in order, checking items off, asking a teammate, and Help."},
     "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "2½ min",
@@ -38,9 +38,9 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "covers": "Signing up, your page, estimates and approvals, completed photos, final invoices, "
                           "and replying to Jimmy's texts."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "3¾ min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "4¾ min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "One car from the check-in inspection to the Manheim auction: recon steps, vendors, driver "
+                "covers": "One car from the check-in inspection (and flagging it for arbitration) to the Manheim auction: recon steps, vendors, driver "
                           "moves, estimates with before photos, approvals and second quotes, completed photos, the "
                           "final inspection and the auction list."},
 }
@@ -48,19 +48,20 @@ VIDEOS: dict[str, dict[str, str]] = {
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
     'team': [
-        ('Your welcome email', 'It has the link to your own to-do page. Bookmark it or add it to your home screen.'),
+        ('Your welcome email', 'It has the link to your own to-do page. Bookmark it or add it to your home screen. No sign-in, no dashboard: everything is a text and a link.'),
         ('One text each morning', 'Jimmy texts you one link to your list, plus urgent texts only. Texting is essential: it keeps car locations up to date and work moving.'),
         ('Number one is always next', 'Your list is already in order. #1 is the most important thing to do next.'),
         ('Teammates who need you come first', 'Type an answer and tap Send answer, or tap Done.'),
         ('Answered', 'It goes back to them, and drops off your list.'),
         ('Check it off', 'Finished a job? Tap Done. It disappears and the next one moves up.'),
+        ('Not what we bought? Flag it', 'On the check-in inspection, tick Arbitrate this car and say why. It goes on the Arbitration list and to the person who handles arbitration.'),
         ('Ask a teammate', 'Pick the person, type what you need, add the stock number (always the last 6 of the VIN), and tap Send. It lands at the top of their list.'),
         ('Need help? Just ask', 'Open Need help, ask in your own words, and tap Ask.'),
         ('Jimmy answers right away', 'Plain answers about how to use Jimmy.'),
         ('Or text Help', 'Text Jimmy the word Help and your question.'),
     ],
     'vendors': [
-        ('Your welcome email', "Tap Open my work page. It's your own private page, so please don't share the link."),
+        ('Your welcome email', "Tap Open my work page. It's your own private page, so please don't share the link. No sign-in, no dashboard: everything is a text and a link."),
         ('Sign the vendor agreement', 'Tap Review and sign at the bottom of the email.'),
         ('Read the agreement', 'It covers estimates and approvals, turnaround times, payment, and insurance for our cars.'),
         ('Sign and add your insurance', "Type your name, upload your insurance certificate, sign with your finger, and tick both boxes. Texting is essential: it's how Jimmy keeps car locations and jobs up to date."),
@@ -77,8 +78,12 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     'process': [
         ('New cars wait for a check-in', "Every newly stocked car shows on the check-in inspector's list. Tap Start check-in inspection."),
         ('Pass or Fail, eight areas', "Every Fail needs details and a photo, unless the car isn't here. Jimmy fills in his vendor pick for each Fail. You can change it."),
+        ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required.'),
         ('Parts, notes, save', "Parts needed? Yes puts a Parts task on Joey's list. A major mechanical issue texts the buyer."),
         ('Each Fail becomes a recon step', 'With the vendor, your notes and your photos, so the vendor sees exactly what you saw.'),
+        ('On the Arbitration list', "The car page shows the arbitration: why, who flagged it, and who it's assigned to."),
+        ('Straight to whoever handles arbitration', 'The person with the Arbitration duty on Settings > People gets one text, and Submit arbitration at the top of their list.'),
+        ('Track it to the money', 'Owners and managers keep the list on the dashboard: date submitted, amount requested, amount received, date received, and notes.'),
         ('Planned back from the sale', 'Every car must be done by 6 PM the Thursday before its Target Run Date. A car that slips is flagged off track.'),
         ('A person picks the vendor', 'Jimmy ranks vendors by speed, workload and on-time record. One tap assigns it.'),
         ('Drivers move the cars', "Tap Picked up and Delivered at the car. Only a driver's tap, at the car, moves it."),

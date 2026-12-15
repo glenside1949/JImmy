@@ -87,6 +87,14 @@ FAQ = [
      "- **Dashboard** (owners and managers): Cars > Invoices > upload.\n\n"
      "If Jimmy can't tell which car a line is for, a \"Match\" item shows up on your list with the picture. "
      "Jimmy never approves or pays a bill."),
+    ("arbitrate arbitration arb", "How do I flag a car for arbitration?",
+     "On the **check-in inspection**, tick **Arbitrate this car** and say why (frame or flood damage, engine, miles, "
+     "title or announcements that were wrong: anything that isn't what we thought we bought). The reason is required. "
+     "When you save, the car goes on the **Arbitration list** and the buyer gets a text and a \"Submit arbitration\" "
+     "item at the top of their list.\n\n"
+     "Owners and managers keep the list on the dashboard (Cars > Arbitration): date submitted, amount requested, "
+     "amount received, date received and notes. Missed it at check-in? Flag the car right on that page. The car "
+     "page shows it too."),
     ("find search car stock vin", "How do I find a car?",
      "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
      "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "

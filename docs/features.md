@@ -33,6 +33,14 @@ Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, 
 - **Final inspection** when recon is done, before the Manheim run: same form plus the **YouTube walkaround video link** (required, checked that it's YouTube). The video shows on the car page and the Thursday auction list. Any Fail adds a redo step (the vendor who did the work is filled in) and marks the car off track until a new final check passes. Cars waiting show for the **Final Inspector**.
 - Both kinds are ranked by Automatic Prioritization like every other task.
 
+### Arbitration (Dec 15)
+For cars that aren't what we thought we were buying.
+- **Check-in inspection: "Arbitrate this car."** Ticking it makes **Why** required. On save the car goes on the Arbitration list, and the person assigned gets one text plus a **Submit arbitration** item at the top of their list until a date submitted is entered, then **Follow up arbitration** if nothing is received 7 days after submitting.
+- **Arbitration duty (who it's assigned to):** tick **Arbitration** for a person on Settings > People (or give them a Team tab role of Arbitration). New flags go to that person; with nobody ticked, to whoever bought the car, else Ben. Each car's **Assigned to** can be changed on the list.
+- **Arbitration list** (dashboard, Cars > Arbitration, owners and managers): each car with its reason, status (To submit, Submitted, Received, Denied, Withdrawn), **date submitted, amount requested, amount received, date received** and dated **notes**. A date submitted moves it to Submitted; a date or amount received moves it to Received. Totals on top: open, to submit, requested and received. Missed it at check-in? Flag a car by stock or VIN on the same page. Cars whose Kintone **Purchase ARB requested** field says yes show there with an "Add to the list" button.
+- **Car page:** an Arbitration card with all of the above (team only, never vendors), and every change in the car's History.
+- Kept in Jimmy's database (`arbitrations` table) and logged (arb_flagged, arb_updated, arb_note); works in read-only mode. Nothing is written to Kintone.
+
 ### Approval by text (or one tap)
 - Small estimates can go to a set person (e.g. Joey up to $1,000); above that the car's **buyer** approves up to **$1,000** or their own limit. Owners adjust this, per buyer too, in Settings > Estimate approvals (the step's manager if the car has no buyer on the Team tab). Above that, it goes to Ben, with Marc as backup.
 - **No before photos, no approval.** An estimate without the vendor's before photos waits until they come in; nobody can approve it before then.

@@ -10,13 +10,14 @@ async function run(py) {
   const t = await r.text(); try { return JSON.parse(t).out; } catch (e) { console.log('RUN FAIL', t.slice(0, 500)); return ''; }
 }
 
-// Sample additions: two inspectors, a glass vendor, a newly stocked car the buyer (Ben) bought,
+// Sample additions: two inspectors, Joey with the Arbitration duty, a glass vendor, a newly stocked car the buyer (Ben) bought,
 // Ben as buyer on the Camry, and the last sample cars' stock numbers made the last 6 of the VIN.
 const SETUP = `
 import json
 from datetime import timedelta
 from jimmy.models import Person, Car
-from jimmy import todo
+from jimmy import todo, people
+from jimmy.dashboard import cookie_for
 k = keep["k"]
 if not k.snapshot().person("Nick Inspector"):
     k.team += [Person(id="t8", name="Nick Inspector", kind="team", mobile="717-555-0208", role="Check-in Inspector"),
@@ -34,8 +35,12 @@ if not k.snapshot().person("Nick Inspector"):
               location_type="Lot", buyer="Ben Catanese", source="JL Freed")
     car.purchase = {"light": "Green", "cr_score": "3.6", "pre_existing": "Windshield chip noted on the CR"}
     k.cars.append(car)
-out = json.dumps({n: todo.code(j.cfg, n, j.db) for n in
-                  ["Nick Inspector", "Ray Final", "Joey", "Dan Driver", "Ben Catanese", "Keystone Collision"]})
+    s = k.snapshot()  # Joey handles arbitration (Settings > People, Arbitration duty)
+    people.save(j, s.person("Joey"), s.person("Marc Rubino"), "Parts and arbitration", [], "", ["arbitration"])
+codes = {n: todo.code(j.cfg, n, j.db) for n in
+         ["Nick Inspector", "Ray Final", "Joey", "Dan Driver", "Ben Catanese", "Keystone Collision"]}
+codes["dash"] = cookie_for(j, "marc@example.com")
+out = json.dumps(codes)
 `;
 
 (async () => {
@@ -75,12 +80,27 @@ out = json.dumps({n: todo.code(j.cfg, n, j.db) for n in
   await f.locator('input[name=p_glass]').setInputFiles([M('before1.jpg')]);
   await pick(f, 'parts', 'Yes');
   await f.locator('textarea[name=notes]').fill('Missing second key. Needs floor mats.');
+  // not what we bought: arbitrate it (Marc, Dec 15)
+  await f.locator('input[name=arb]').check();
+  await f.locator('textarea[name=arb_reason]').fill('Frame damage under the rear bumper. The CR said no structural damage.');
+  await shot('p_checkin_arb', [f.locator('.arbbox')]);
   await shot('p_checkin_form', [f.locator('.ic[data-label="Body Damage"]'), f.locator('.ic[data-label="Glass"]')]);
   await shot('p_checkin_save', [f.locator('button.save'), f.locator('.ic:has-text("Parts needed?")')]);
   await submit(f.locator('button.save'));
   await shot('p_checkin_saved', [p.locator('#iflash, .flash').first()]);
+  await shot('p_arb_card', [p.locator('h2#arbitration + div.card')]);
   const steps = p.locator('h2:has-text("Recon steps")');
   await shot('p_plan', [steps.locator('xpath=following-sibling::*[1]'), p.locator('div.card:has-text("Last stop")').first()]);
+
+  // arbitration: on top of Joey's list (Arbitration duty), and the dashboard Arbitration list
+  await p.goto(page('Joey'));
+  await shot('p_arb_todo', [card('Submit arbitration').first()]);
+  await ctx.addCookies([{ name: 'jimmy_dash', value: codes['dash'], url: B }]);
+  await p.goto(B + '/dashboard/arbitration');
+  // a full-page shot would paint the phone's fixed bottom tab bar mid-page: hide it, and let the top bar scroll away
+  await p.evaluate(() => document.querySelectorAll('*').forEach(e => { if (getComputedStyle(e).position !== 'fixed') return;
+    if (e.getBoundingClientRect().top > 200) e.style.display = 'none'; else e.style.position = 'absolute'; }));
+  await shot('p_arb_list', [p.locator('details[id^=a]').first().locator('form'), p.locator('.tot').first()]);
 
   // 2. pick a vendor (Joey), driver moves (Dan)
   await p.goto(page('Joey'));
