@@ -83,9 +83,11 @@ def section(p: "Person", both: bool = False) -> str:
         f"padding:10px 12px;font-size:14px'><b style='color:#c62828'>&#9654; {escape(VIDEOS[k]['title'])}</b> "
         f"<span style='color:#666'>({escape(VIDEOS[k]['length'])})</span><br><span style='color:#555'>"
         f"{escape(VIDEOS[k]['covers'])}</span></span></a>" for k in kinds)
-    note = (" Send the vendor video link to new vendors: it's public, no sign-in." if both else "")
+    note = (" No sign-in needed: send anyone the page with both videos," if both else "")
     return (f"<div class=card id=videos><h3 style='margin:0 0 4px'>Training videos</h3><p style='font-size:13px;"
-            f"color:#666;margin:0 0 10px'>Short walk-throughs with captions.{escape(note)}</p>"
+            f"color:#666;margin:0 0 10px'>Short walk-throughs with captions.{escape(note)}"
+            + (" <a href='/training' target=_blank rel=noopener>jimmy.glensideauto.com/training</a>." if both else "")
+            + "</p>"
             f"<div style='display:flex;flex-wrap:wrap;gap:12px'>{cards}</div></div>")
 
 
@@ -111,18 +113,40 @@ def page(j: "Jimmy", kind: str) -> str:
             f"<track kind=captions src='{path(kind)}.vtt' srclang=en label=English></video>"
             f"<h1>{escape(v['title'])}</h1><p>{escape(v['covers'])} About {escape(v['length'])}, with captions.</p>"
             f"<p>{escape(v['ask'])}</p>"
-            f"<p class=other>Looking for the other one? <a href='{path(other)}'>{escape(VIDEOS[other]['title'])}</a></p>"
+            f"<p class=other>Looking for the other one? <a href='{path(other)}'>{escape(VIDEOS[other]['title'])}</a> · <a href='/training'>Both videos</a></p>"
             "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
+
+
+def index_page(j: "Jimmy") -> str:
+    """/training: both videos on one public page, labelled, to send to anyone for a preview."""
+    blocks = "".join(
+        f"<section style='margin:0 0 34px'><div style='display:flex;justify-content:space-between;align-items:baseline;"
+        f"gap:10px;flex-wrap:wrap;border-left:4px solid #c62828;padding-left:10px;margin:0 0 10px'><h2 style='margin:0;"
+        f"font-size:22px'>{escape(v['label'])}</h2><span style='color:#cfd3da;font-size:14px'>{escape(v['for'])} · "
+        f"{escape(v['length'])}</span></div><video controls playsinline preload=metadata poster='{path(k)}.jpg'>"
+        f"<source src='{path(k)}.mp4' type='video/mp4'><track kind=captions src='{path(k)}.vtt' srclang=en "
+        f"label=English></video><p><b style='color:#fff'>{escape(v['title'])}.</b> {escape(v['covers'])}</p>"
+        f"<p style='font-size:13px'>Own link: <a href='{path(k)}'>{escape(url(j, k) or path(k))}</a></p></section>"
+        for k, v in VIDEOS.items())
+    return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
+            "initial-scale=1'><title>Jimmy training videos · Glenside Auto Sales</title><meta property='og:title' "
+            f"content='Jimmy training videos'><meta property='og:image' content='{escape(url(j, 'team'))}.jpg'>"
+            f"<link rel=icon href='/jimmy.jpg'><style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
+            "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
+            "<p style='margin-top:4px'>Two short walk-throughs with captions: one for the Glenside team, one for "
+            "vendors. No sign-in needed.</p>" + blocks
+            + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
 
 def register(app: Any, j: "Jimmy") -> None:
     """Public pages and files: /training/team, /training/vendors, and their .mp4/.vtt/.jpg."""
     from fastapi import HTTPException
-    from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+    from fastapi.responses import FileResponse, HTMLResponse
 
     @app.get("/training", include_in_schema=False)
-    def training_index() -> RedirectResponse:
-        return RedirectResponse(path("team"), status_code=302)
+    def training_index() -> HTMLResponse:
+        j.db.log("training_opened", video="all")
+        return HTMLResponse(index_page(j))
 
     @app.get("/training/{name}")
     def training(name: str):

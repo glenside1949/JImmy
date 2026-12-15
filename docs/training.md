@@ -18,4 +18,5 @@ They have a voiceover and captions, so they work with the sound off too.
 - The welcome email (employees get the team video, vendors the vendor video).
 - A "How Jimmy works" card near the bottom of every to-do page, staff and vendors.
 - The Need help box on a team member's list, and the Help page on the dashboard.
+- Both videos on one page: jimmy.glensideauto.com/training (labelled Team training and Vendor training).
 - The pages need no sign-in, so a manager can text or email the link to anyone.
