@@ -11,8 +11,8 @@ They have a voiceover and captions, so they work with the sound off too.
   The welcome email, signing the vendor agreement and text consent, uploading the insurance
   certificate, the vendor's page, sending an estimate with before photos and waiting for approval
   (no work before approval; a change needs a new approval), adding completed photos, sending the
-  final invoice (on the car, by email to jimmy@glensideauto.com, or a photo texted to (717) 899-9707),
-  and replying to Jimmy's texts.
+  final invoice (on the car, by email to jimmy@glensideauto.com, or a photo texted to Jimmy), with the stock number (always the last 6 of the VIN),
+  and replying to Jimmy's texts. Texting is essential: replies keep car locations and dates up to date.
 
 ## Where people find them
 - The welcome email (employees get the team video, vendors the vendor video).

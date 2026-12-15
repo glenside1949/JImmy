@@ -5,6 +5,10 @@ from jimmy import mockup, cover
 for t in mockup.TEAM:
     if t["name"] == "Dee Detail": t["role"] = "Staff"
 cover.set_cover = lambda *a, **k: None
+# Glenside's stock number is always the last 6 of the VIN (Marc, Dec 15): make the sample match
+for c in mockup.CARS:
+    c["stock"] = str(250000 + int(c["stock"]))
+    c["vin"] = "1HGCV1F3" + "0KA" + c["stock"]
 from jimmy.dashboard_mock import sample
 keep = sample()
 j = keep["j"]; j.ask_sync = True
@@ -42,6 +46,7 @@ json.dump(codes, open("codes.json", "w"), indent=1)
 @A.app.get("/preview/mail/{name}", response_class=HTMLResponse)
 def mail(name: str):
     s, h, _ = mails[name]
+    h = h.replace(base + "/training/", "/training/")  # the video poster, from this sample server
     return ("<!doctype html><meta name=viewport content='width=device-width'><body style='margin:0;font-family:system-ui;background:#fff'>"
             "<div style='padding:12px 14px;border-bottom:1px solid #ddd;background:#f6f6f6;font-size:14px'>"
             f"<div style='color:#666'>From: Jimmy at Glenside Auto</div><b style='font-size:16px'>{s}</b></div>{h}</body>")
@@ -49,7 +54,7 @@ def mail(name: str):
 CONVOS = {}
 @A.app.get("/preview/phone/{key}", response_class=HTMLResponse)
 def phone(key: str):
-    return phone_html(j, CONVOS.get(key, []), "Text message · (717) 899-9707")
+    return phone_html(j, CONVOS.get(key, []), "Text message")
 
 @A.app.post("/preview/phone/{key}")
 async def setphone(key: str, req: A.Request):

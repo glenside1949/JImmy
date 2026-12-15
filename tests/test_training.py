@@ -53,5 +53,8 @@ def test_to_do_pages_and_help_show_the_video(site):
     assert "/training/vendors" in page and "Need help?" not in page
     page = todo.render(j, snap, staff, "/t/y")
     assert "/training/team" in page and "Watch the" in page  # the card and the line in the Help box
-    assert "/training/team" in H.help_page_body(j, staff, "/dashboard/help", None)
+    dash = H.help_page_body(j, staff, "/dashboard/help", None)
+    assert "Training videos" in dash and "Team training" in dash and "Vendor training" in dash and "/training/team.jpg" in dash and "/training/vendors.jpg" in dash
+    mine = H.help_page_body(j, staff, "/t/y/help", None)
+    assert "/training/team.jpg" in mine and "/training/vendors" not in mine
     assert "video" in H._fake_answer("is there a training video?").lower()

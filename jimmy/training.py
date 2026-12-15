@@ -27,11 +27,11 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1½ min",
-             "who": "Glenside employees",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1¾ min",
+             "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
              "covers": "The morning link, your list in order, checking items off, asking a teammate, and Help."},
-    "vendors": {"title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "2½ min",
-                "who": "Glenside vendors",
+    "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "2½ min",
+                "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, your page, estimates and approvals, completed photos, final invoices, "
                           "and replying to Jimmy's texts."},
 }
@@ -69,6 +69,26 @@ def help_line(p: "Person") -> str:
             f"Watch the {escape(VIDEOS[k]['length'])} video</a>.</p>")
 
 
+def section(p: "Person", both: bool = False) -> str:
+    """The "Training videos" box at the top of the Help page: poster cards that open the video.
+    both=True (dashboard: owners and managers) also shows the vendor video, to send to new vendors."""
+    kinds = ["team", "vendors"] if both else [kind_for(p)]
+    cards = "".join(
+        f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
+        f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
+        f"<span style='display:flex;justify-content:space-between;align-items:center;background:#1f2328;color:#fff;"
+        f"padding:8px 12px;font-size:15px'><b>{escape(VIDEOS[k]['label'])}</b><span style='font-size:12px;"
+        f"color:#cfd3da'>{escape(VIDEOS[k]['for'])}</span></span>"
+        f"<img src='{path(k)}.jpg' alt='' style='display:block;width:100%;height:auto'><span style='display:block;"
+        f"padding:10px 12px;font-size:14px'><b style='color:#c62828'>&#9654; {escape(VIDEOS[k]['title'])}</b> "
+        f"<span style='color:#666'>({escape(VIDEOS[k]['length'])})</span><br><span style='color:#555'>"
+        f"{escape(VIDEOS[k]['covers'])}</span></span></a>" for k in kinds)
+    note = (" Send the vendor video link to new vendors: it's public, no sign-in." if both else "")
+    return (f"<div class=card id=videos><h3 style='margin:0 0 4px'>Training videos</h3><p style='font-size:13px;"
+            f"color:#666;margin:0 0 10px'>Short walk-throughs with captions.{escape(note)}</p>"
+            f"<div style='display:flex;flex-wrap:wrap;gap:12px'>{cards}</div></div>")
+
+
 CSS = """body{margin:0;background:#1f2328;color:#fff;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif}
 header{display:flex;align-items:center;gap:12px;padding:14px 18px;background:#33373d;border-bottom:3px solid #c62828}
 header img{width:42px;height:42px;border-radius:50%;border:2px solid #fff}header b{font-size:19px}
@@ -90,7 +110,7 @@ def page(j: "Jimmy", kind: str) -> str:
             f"<source src='{path(kind)}.mp4' type='video/mp4'>"
             f"<track kind=captions src='{path(kind)}.vtt' srclang=en label=English></video>"
             f"<h1>{escape(v['title'])}</h1><p>{escape(v['covers'])} About {escape(v['length'])}, with captions.</p>"
-            f"<p>Questions? Call 215-784-7052 or email support@glensideauto.com.</p>"
+            f"<p>{escape(v['ask'])}</p>"
             f"<p class=other>Looking for the other one? <a href='{path(other)}'>{escape(VIDEOS[other]['title'])}</a></p>"
             "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
