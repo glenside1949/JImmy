@@ -237,3 +237,22 @@ def test_vendor_uploads_insurance_from_their_page_in_read_only_mode(tmp_path, mo
     assert agreement.coi_status(j, "Sample Mechanic")[0] == "Insurance on file, expires 5/1/2027"
     assert c.post(f"/t/{todo.code(j.cfg, 'Joey Parts', j.db)}/insurance", data={},
                   follow_redirects=False).status_code == 404  # vendors only
+
+
+def test_welcome_email_carries_the_agreement_link_so_vendors_get_one_email(site):
+    from jimmy import welcome
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    approve(c)
+    snap = j.k.snapshot()
+    p = snap.person("Sample Mechanic")
+    ok, msg = welcome.send(j, snap, p, "Marc Rubino")
+    assert ok
+    to, subject, body = j.email.sent[-1]
+    assert to == "mech@example.com" and "Vendor agreement:" in body
+    tok = token_from(body)
+    assert "agree_agreement" in c.get(f"/c/{tok}").text
+    agreement.auto_send(j, snap)  # baseline
+    j.db.put(agreement.SEEN, json.dumps([]))  # even as a "new" vendor, no second agreement email
+    n = len(j.email.sent)
+    assert agreement.auto_send(j, snap) <= 3 and not [e for e in j.email.sent[n:] if e[0] == "mech@example.com"]

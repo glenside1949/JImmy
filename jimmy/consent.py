@@ -275,20 +275,50 @@ def _check(j: "Jimmy", p: "Person", channel: str) -> tuple[str, str]:
     return "", "Pick text or email."
 
 
+def new_request(j: "Jimmy", p: "Person", channel: str, to: str, by: str, auto: bool = False, via: str = "",
+                parts: list[str] | None = None) -> dict:
+    """A fresh link record (not saved yet). via = "welcome" when it rides in the welcome email."""
+    now = j.now()
+    r = {"token": secrets.token_urlsafe(12), "name": p.name, "kind": p.kind, "channel": channel, "to": to,
+         "sent_by": by, "sent_at": _ts(now), "expires": _ts(now + timedelta(days=LINK_DAYS)), "used_at": "",
+         "status": "", "auto": auto, "parts": parts or ["consent"]}
+    if "agreement" in r["parts"]:  # the vendor agreement rides on the same link (agreement.py)
+        from . import agreement
+        la = agreement.last_approved(j.db)
+        r["agreement_version"] = la["version"] if la else ""
+    if via:
+        r["via"] = via
+    return r
+
+
+def open_link(j: "Jimmy", name: str) -> str:
+    """The URL of this person's newest link that still works (sent, unused, not expired), else ''."""
+    now = j.now()
+    for r in reversed(requests_for(j.db, name)):
+        exp = _dt(r.get("expires", ""))
+        if r.get("status") == "sent" and not r.get("used_at") and exp and exp > now:
+            return link(j, r["token"])
+    return ""
+
+
+def record_sent(j: "Jimmy", r: dict) -> None:
+    """The message carrying link r went out: save it and log it (shows on Text consent and People)."""
+    r["status"] = "sent"
+    _save_request(j.db, r)
+    _mark_seen(j.db, [r["name"]])
+    j.db.log("consent_request_sent", person=r["name"], actor=r["sent_by"], channel=r["channel"], to=r["to"],
+             token=r["token"][:6], auto=r.get("auto", False), expires=r["expires"], via=r.get("via", ""),
+             parts=r.get("parts") or ["consent"], agreement_version=r.get("agreement_version", ""),
+             read_only=bool(j.cfg.read_only), test_mode=bool(j.cfg.test_mode))
+
+
 def _deliver(j: "Jimmy", p: "Person", channel: str, to: str, by: str, auto: bool = False,
              parts: list[str] | None = None) -> tuple[bool, str]:
     """Send the link (already checked). by = who pressed the button, or "Jimmy (automatic)"."""
     first = greet(p.name, p.kind)
-    now = j.now()
-    token = secrets.token_urlsafe(12)
+    r = new_request(j, p, channel, to, by, auto, parts=parts)
+    token = r["token"]
     url = link(j, token)
-    r = {"token": token, "name": p.name, "kind": p.kind, "channel": channel, "to": to, "sent_by": by,
-         "sent_at": _ts(now), "expires": _ts(now + timedelta(days=LINK_DAYS)), "used_at": "", "status": "",
-         "auto": auto, "parts": parts or ["consent"]}
-    if "agreement" in r["parts"]:
-        from . import agreement
-        la = agreement.last_approved(j.db)
-        r["agreement_version"] = la["version"] if la else ""
     from .askjimmy import live_outbox
     ob = live_outbox(j, direct=False)  # sends in read-only mode; test mode and the pilot list still apply
     try:
@@ -309,11 +339,7 @@ def _deliver(j: "Jimmy", p: "Person", channel: str, to: str, by: str, auto: bool
         _save_request(j.db, r)
         j.db.log("consent_request_blocked", person=p.name, actor=by, channel=channel, to=to, auto=auto)
         return False, (f"Jimmy didn't send it: {first} isn't on the pilot list, or has no address. See the History log.")
-    r["status"] = "sent"
-    _save_request(j.db, r)
-    j.db.log("consent_request_sent", person=p.name, actor=by, channel=channel, to=to, token=token[:6], auto=auto,
-             parts=r["parts"], agreement_version=r.get("agreement_version", ""),
-             expires=r["expires"], read_only=bool(j.cfg.read_only), test_mode=bool(j.cfg.test_mode))
+    record_sent(j, r)
     how = "texted" if channel == "sms" else "emailed"
     extra = " (test mode: it went to the test phone/email)" if j.cfg.test_mode else ""
     what = {"consent": "a consent link", "agreement": "a link to sign the vendor agreement"}.get(
@@ -416,6 +442,12 @@ def auto_send(j: "Jimmy", snap: "Snapshot") -> int:
                 j.db.log("consent_auto_skipped", person=p.name, reason="texted STOP and has no email")
             continue  # outside texting hours: the next run tries again
         _mark_seen(j.db, [p.name])
+        if channel == "email":  # one email: the welcome, with the consent link in it (jimmy/welcome.py)
+            from . import welcome
+            if not welcome.sent(j.db, p.name):
+                ok, _msg = welcome.send(j, snap, p, AUTO_BY, auto=True)
+                sent += ok
+                continue
         from . import agreement
         ok, _msg = _deliver(j, p, channel, to, AUTO_BY, auto=True, parts=agreement.parts_for(j, p, True))
         sent += ok
