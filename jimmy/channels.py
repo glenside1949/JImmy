@@ -146,6 +146,26 @@ class SendCapReached(Exception):
     pass
 
 
+class SendFailed(RuntimeError):
+    """A message the provider (Twilio / Postmark) didn't take."""
+
+
+class RecipientRejected(SendFailed):
+    """The provider refused this one recipient (bad number, landline, texted STOP, bad email).
+    The rest of the run carries on: one bad number must not stop everyone else's texts."""
+
+
+# Twilio codes that are about the To number, not about Jimmy's account or Twilio being down
+RECIPIENT_CODES = {21211, 21217, 21265, 21401, 21407, 21408, 21610, 21612, 21614, 30003, 30004, 30005, 30006}
+
+
+def _recipient_problem(channel: str, e: Exception) -> bool:
+    if channel == "sms":
+        return isinstance(e, TwilioError) and e.code in RECIPIENT_CODES
+    # Postmark answers 422 for a bad or inactive (bounced / spam-complaint) address
+    return isinstance(e, httpx.HTTPStatusError) and e.response is not None and e.response.status_code == 422
+
+
 class Outbox:
     def __init__(self, cfg: Config, db: DB, sms: SmsSender, email: EmailSender, kintone: Any | None = None):
         self.cfg, self.db, self.sms, self.email, self.kintone = cfg, db, sms, email, kintone
@@ -187,7 +207,7 @@ class Outbox:
         if count_toward_cap and self.count >= self.cfg.max_messages_per_run:
             raise SendCapReached(f"over {self.cfg.max_messages_per_run} messages in one run")
         state = self.db.contact(person)
-        if channel == "sms" and state.get("opted_out"):
+        if channel == "sms" and (state.get("opted_out") or self._phone_opted_out(to)):
             self.db.log("message_blocked", person=person, channel=channel, reason="opted out", body=body)
             return False
         actual = to
@@ -201,10 +221,13 @@ class Outbox:
         if not actual:
             self.db.log("message_blocked", person=person, channel=channel, reason="no address", body=body)
             return False
+        if channel == "sms" and self.cfg.test_mode and self._phone_opted_out(actual):
+            self.db.log("message_blocked", person=person, channel=channel, reason="test phone opted out", body=body)
+            return False
         if not self.cfg.test_mode and not self._allowed(actual):
             self.db.log("message_blocked", person=person, channel=channel, reason="not on pilot list", body=body)
             return False
-        status, err = "sent", ""
+        status, err, rejected = "sent", "", False
         try:
             if channel == "sms":
                 pid = self.sms.send(actual, out_body)
@@ -213,6 +236,13 @@ class Outbox:
                 pid = self.email.send(actual, subject, out_body, **extra)
         except Exception as e:  # noqa: BLE001
             pid, status, err = "", "failed", str(e)[:600]
+            rejected = _recipient_problem(channel, e)
+            if channel == "sms" and isinstance(e, TwilioError) and e.code == 21610:
+                # this phone texted STOP to Twilio: remember it so Jimmy stops trying
+                self.db.set_contact(norm_phone(actual) or actual, opted_out=1)
+                if not self.cfg.test_mode:
+                    self.db.set_contact(person, opted_out=1)
+                self.db.log("opt_out", person=person, from_addr=actual, reason="Twilio 21610 (texted STOP)")
         if count_toward_cap:
             self.count += 1
         now = self.clock()
@@ -234,5 +264,11 @@ class Outbox:
             except Exception as e:  # noqa: BLE001
                 self.db.log("kintone_error", where="message_log", error=str(e))
         if status != "sent":
-            raise RuntimeError(err or status)
+            raise (RecipientRejected if rejected else SendFailed)(err or status)
         return True
+
+    def _phone_opted_out(self, addr: str) -> bool:
+        """STOP is also kept by phone number (engine.handle_inbound), so a STOP from a number
+        that isn't on the lists yet, or that moves to another person, still counts."""
+        ph = norm_phone(addr)
+        return bool(ph) and bool(self.db.contact(ph).get("opted_out"))

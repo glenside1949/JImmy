@@ -323,7 +323,12 @@ def _text(j: "Jimmy", p: Person, body: str, kind: str, car_ids: list, step_ids: 
     if not to:
         j.db.log("message_blocked", person=p.name, reason="no contact on file", body=body, kind=kind)
         return
-    j.out.send(person=p.name, channel=channel, to=to, body=body, subject="Jimmy: your list",
-               car_ids=car_ids, step_ids=step_ids, kind=kind)
+    from .channels import RecipientRejected
+    try:
+        j.out.send(person=p.name, channel=channel, to=to, body=body, subject="Jimmy: your list",
+                   car_ids=car_ids, step_ids=step_ids, kind=kind)
+    except RecipientRejected as e:
+        j.recipient_failed(p.name, channel, to, e)
+        return
     if channel == "sms":
         _bump(j, p.name)

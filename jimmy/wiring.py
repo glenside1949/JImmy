@@ -37,6 +37,9 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
             print(f"JIMMY STARTUP PROBLEM: Claude (ANTHROPIC_API_KEY): {e.__class__.__name__}: {e}"[:300], flush=True)
             brain = FakeBrain()
     startup_problems: list[str] = []
+    if not fake and cfg.link_secret == "dev-only":
+        # without it, anyone who reads the code can make to-do, car-page and dashboard sign-in links
+        startup_problems.append("JIMMY_LINK_SECRET isn't set in Render: page links and dashboard sign-ins are not safe")
     try:
         store = LocalPhotoStore(cfg) if fake else make_store(cfg)
     except Exception as e:  # noqa: BLE001  (photo storage not set up right: keep photos on the server for now)

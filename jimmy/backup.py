@@ -34,6 +34,23 @@ def kintone_export(k: Any, cfg: Config) -> dict[str, Any]:
             "team": [dataclasses.asdict(p) for p in snap.team]}
 
 
+# copies of Kintone (in kintone.json) and tables already written above
+_SKIP_TABLES = {"events", "messages", "transport_jobs", "cars_current", "steps_current", "people_current"}
+
+
+def jimmy_tables(db: DB) -> dict[str, list[dict]]:
+    from sqlalchemy import select
+
+    from .db import metadata
+    out: dict[str, list[dict]] = {}
+    with db.engine.connect() as c:
+        for t in metadata.sorted_tables:
+            if t.name in _SKIP_TABLES:
+                continue
+            out[t.name] = [dict(r._mapping) for r in c.execute(select(t))]
+    return out
+
+
 def run_backup(cfg: Config, db: DB, k: Any, now: datetime | None = None, uploader: Any = None) -> list[str]:
     now = now or utcnow()
     day = local(cfg, now).strftime("%Y-%m-%d")
@@ -44,6 +61,9 @@ def run_backup(cfg: Config, db: DB, k: Any, now: datetime | None = None, uploade
         f"{day}/events-{last_id + 1}-{new_events[-1]['id'] if new_events else last_id}.json.gz": _dump(new_events),
         f"{day}/messages.json.gz": _dump(db.messages()),
         f"{day}/transport_jobs.json.gz": _dump(db.jobs(status=None)),
+        # everything else only Jimmy has: estimates and approvals, signed text consents and settings (kv),
+        # team asks and notes, forwarded bills, inspections, photo records, Ask Jimmy reports
+        f"{day}/jimmy-db.json.gz": _dump(jimmy_tables(db)),
     }
     written = []
     for name, blob in files.items():

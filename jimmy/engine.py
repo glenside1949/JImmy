@@ -28,7 +28,7 @@ from . import photos as P
 from . import approvals as A
 from . import teamtexts as TT
 from .brain import Brain, Reading
-from .channels import Outbox, SendCapReached
+from .channels import Outbox, RecipientRejected, SendCapReached
 from .config import Config
 from .db import DB
 from .kintone import KintoneStore
@@ -129,8 +129,12 @@ class Jimmy:
                                   car_ids=car_ids, step_ids=step_ids, provider_id=kind)
             self.db.log("message_queued", person=p.name, channel=channel, kind=kind, body=body)
             return True
-        ok = self.out.send(person=p.name, channel=channel, to=to, body=body, subject=subject,
-                           car_ids=car_ids, step_ids=step_ids, kind=kind)
+        try:
+            ok = self.out.send(person=p.name, channel=channel, to=to, body=body, subject=subject,
+                               car_ids=car_ids, step_ids=step_ids, kind=kind)
+        except RecipientRejected as e:
+            self.recipient_failed(p.name, channel, to, e)
+            return False
         if ok and ask:
             now = self.now()
             st = self.db.contact(p.name)
@@ -223,6 +227,15 @@ class Jimmy:
         self.db.log("run_end", sent=res.sent, kintone_writes=res.kintone_writes, errors=res.errors,
                     seconds=(self.now() - started).total_seconds())
         return res
+
+    def recipient_failed(self, name: str, channel: str, to: str, e: Exception) -> None:
+        """Twilio / Postmark refused one person's address. Skip them and keep going; tell Marc once
+        a day per person so the number or email gets fixed on the lists."""
+        self.db.log("recipient_rejected", person=name, channel=channel, to=to, error=str(e)[:300])
+        k = f"recipient_rejected:{name}:{channel}:{self.today().isoformat()}"
+        if not self.db.already_sent(k):
+            self.db.mark_sent(k)
+            self.alert(f"couldn't {'text' if channel == 'sms' else 'email'} {name} at {to}: {e}"[:300])
 
     def halt(self, reason: str) -> None:
         self.db.put("halted", "1")
@@ -665,9 +678,12 @@ class Jimmy:
                     original = last[-1]["body"] if last else ""
                     other = "email" if (p.email and p.mobile) else None
                     if other:
-                        self.out.send(person=p.name, channel="email", to=p.email,
-                                      body=T.no_response_other_channel(p.name, original),
-                                      subject="Glenside Auto Sales: please reply", kind="no_response")
+                        try:
+                            self.out.send(person=p.name, channel="email", to=p.email,
+                                          body=T.no_response_other_channel(p.name, original),
+                                          subject="Glenside Auto Sales: please reply", kind="no_response")
+                        except RecipientRejected as e:
+                            self.recipient_failed(p.name, "email", p.email, e)
                     self.db.set_contact(p.name, other_channel_ts=now)
                     self.db.log("no_response_other_channel", person=p.name, tried=other)
             elif business_hours_between(self.cfg, st["other_channel_ts"], now) >= self.cfg.no_response_business_hours:
@@ -691,6 +707,8 @@ class Jimmy:
                 self.out.send(person=m["person"], channel=m["channel"], to=m["intended_to"], body=m["body"],
                               subject=m["subject"] or "Glenside Auto Sales", car_ids=m["car_ids"],
                               step_ids=m["step_ids"], kind=m["provider_id"] or "queued")
+            except RecipientRejected as e:
+                self.recipient_failed(m["person"], m["channel"], m["intended_to"], e)
             finally:
                 self.db.mark_flushed(m["id"])
 
@@ -750,8 +768,18 @@ class Jimmy:
             self.db.log("resumed", by=from_addr)
             return self._reply_raw(channel, from_addr, "Marc", f"{T.SIGN}: sending resumed.")
 
-        snap = self.k.snapshot()
+        try:
+            snap = self.k.snapshot()
+        except Exception:
+            if channel == "sms" and word in STOP_WORDS:
+                # Kintone or the sheet is down: still keep the STOP, by phone number (Outbox checks it)
+                ph = norm_phone(from_addr) or from_addr
+                self.db.set_contact(ph, opted_out=1)
+                self.db.log("opt_out", person=ph, from_addr=from_addr, note="lists unreadable; kept by phone")
+                return []
+            raise
         acting_as = None
+        implicit = False  # test mode: read as from the last person Marc was shown, not one he named
         if self.cfg.test_mode and is_marc:
             m = re.match(r"\s*as\s+(.+?):\s*(.*)$", body, re.S | re.I)
             if m:
@@ -759,7 +787,7 @@ class Jimmy:
             elif self._is_ask(body) or help_.question_in(body) is not None:  # Marc asking Jimmy himself,
                 acting_as = None  # not answering as someone else
             else:
-                acting_as = self.db.get("test_last_recipient")
+                acting_as, implicit = self.db.get("test_last_recipient"), True
                 dm = A.DECISION_RE.match(body) or A.YALL_RE.match(body)
                 multi = A.multi_decisions(body)
                 pend = self.db.estimates(status="pending")
@@ -772,9 +800,16 @@ class Jimmy:
         if as_person is not None:
             p = snap.person(as_person.name)
 
+        if channel == "sms" and (word in STOP_WORDS or word in START_WORDS) and implicit:
+            # Marc's own STOP / START in test mode is about his phone (Twilio acts on it too),
+            # not about the vendor or teammate whose test text he saw last
+            p, acting_as = snap.person_by_contact(from_addr), None
+        ph = norm_phone(from_addr) if not acting_as and as_person is None else ""
         if channel == "sms" and word in STOP_WORDS:
             who = p.name if p else from_addr
             self.db.set_contact(who, opted_out=1)
+            if ph and ph != who:
+                self.db.set_contact(ph, opted_out=1)  # by number too
             self.db.log("opt_out", person=who, from_addr=from_addr)
             if p and p.kind == "vendor":
                 self.k.update_person(p, {"opted_in": False})
@@ -782,6 +817,8 @@ class Jimmy:
         if channel == "sms" and word in START_WORDS:
             who = p.name if p else from_addr
             self.db.set_contact(who, opted_out=0)
+            if ph and ph != who:
+                self.db.set_contact(ph, opted_out=0)
             self.db.log("opt_in", person=who, from_addr=from_addr)
             if p and p.kind == "vendor":
                 self.k.update_person(p, {"opted_in": True})
@@ -865,7 +902,11 @@ class Jimmy:
             got = self._bills_intake(snap, p, channel, from_addr, body, media)
             return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
         for blob, ctype in media:
-            kind = self.brain.classify_image(blob, ctype) if p.kind == "vendor" else "other"
+            try:
+                kind = self.brain.classify_image(blob, ctype) if p.kind == "vendor" else "other"
+            except Exception as e:  # noqa: BLE001  (Claude down or out of credit: keep the file for a person)
+                needs_human.append(self._keep_unread(p, blob, ctype, "image", e))
+                continue
             if kind == "vehicle":
                 car_photos.append((blob, ctype))
                 continue
@@ -884,7 +925,11 @@ class Jimmy:
             else:
                 photos_ok = False
         for blob, ctype in est_docs:
-            line = self._handle_estimate_doc(snap, p, items, blob, ctype, body)
+            try:
+                line = self._handle_estimate_doc(snap, p, items, blob, ctype, body)
+            except Exception as e:  # noqa: BLE001
+                needs_human.append(self._keep_unread(p, blob, ctype, "estimate", e))
+                continue
             (done_lines if line.startswith("ok:") else needs_human).append(line.removeprefix("ok:").strip())
         if not photos_ok:  # ask the vendor which car; nothing else to do with this message
             return self._reply_raw(channel, from_addr, p.name, T.photo_which_car(), p)
@@ -894,7 +939,12 @@ class Jimmy:
         just_caption = bool(media) and all(w in caption_words or w.isdigit()
                                            for w in re.findall(r"[a-z0-9]+", body.lower()))
         if body and not just_caption:
-            reading = self.brain.read_reply(p.name, p.kind, body, items, self.today())
+            try:
+                reading = self.brain.read_reply(p.name, p.kind, body, items, self.today())
+            except Exception as e:  # noqa: BLE001  (Claude down: a person reads it instead of it being lost)
+                self.db.log("reply_read_failed", person=p.name, error=repr(e)[:300])
+                from .brain import Reading
+                reading = Reading(summary="Jimmy couldn't read this reply", needs_human=True)
             self.db.log("reply_read", person=p.name, summary=reading.summary, needs_human=reading.needs_human,
                         actions=[a.__dict__ for a in reading.actions])
             done_lines += self._apply(snap, p, reading)
@@ -914,6 +964,18 @@ class Jimmy:
         if done_lines:
             replies += self._reply_raw(channel, from_addr, p.name, T.ack(done_lines), p)
         return replies
+
+    def _keep_unread(self, p: Person, blob: bytes, ctype: str, what: str, e: Exception) -> str:
+        """A file Jimmy couldn't read (Claude error): store it so it isn't lost, and say where."""
+        import hashlib
+        key = f"unread/{self.today().isoformat()}/{hashlib.sha256(blob).hexdigest()[:20]}"
+        try:
+            self.photo_store.put(key, blob, ctype)
+        except Exception as e2:  # noqa: BLE001
+            key = f"(not stored: {e2.__class__.__name__})"
+        self.db.log("media_read_failed", person=p.name, what=what, content_type=ctype, storage_key=key,
+                    error=repr(e)[:300])
+        return f"an {what} from {p.name} that Jimmy couldn't read (kept as {key})"
 
     def _reply_raw(self, channel: str, to: str, name: str, body: str, p: Person | None = None) -> list[str]:
         """Direct answer to someone who just wrote in. Sent right away, even
