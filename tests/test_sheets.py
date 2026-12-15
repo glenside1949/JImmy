@@ -139,18 +139,22 @@ def test_google_sheet_calls():
 
     def handler(req):
         seen.append((req.method, req.url.path, dict(req.url.params)))
+        if req.url.path.endswith("/SHEET"):  # tab list first; tabs match whatever the case
+            return httpx.Response(200, json={"sheets": [{"properties": {"title": t}} for t in ("price book ", "Vendors")]})
         if req.url.path.endswith("values:batchGet"):
             return httpx.Response(200, json={"valueRanges": [
-                {"range": "'Price Book'!A1:G9", "values": [["Step Type"], ["Body"]]},
+                {"range": "'price book '!A1:G9", "values": [["Step Type"], ["Body"]]},
                 {"range": "Vendors!A1:J9", "values": [["Name"]]}]})
         return httpx.Response(200, json={})
 
+    from types import SimpleNamespace
     g = GoogleSheet.__new__(GoogleSheet)
-    g.sheet_id = "SHEET"
+    g.cfg, g._names = SimpleNamespace(sheet_id="SHEET"), {}
     g.http = httpx.Client(base_url="https://sheets.googleapis.com/v4/spreadsheets", transport=httpx.MockTransport(handler))
     g._h = lambda: {"Authorization": "Bearer x"}
     out = g.fetch()
     assert out["Price Book"] == [["Step Type"], ["Body"]] and out["Vendors"] == [["Name"]]
+    assert "Team" not in str(seen[1])  # a tab the sheet doesn't have isn't asked for (that failed the whole read)
     g.update_cell("Vendors", 3, 27, "x")
     assert seen[-1][1].endswith("/values/'Vendors'!AB4")
     assert _col(0) == "A" and _col(25) == "Z" and _col(26) == "AA"

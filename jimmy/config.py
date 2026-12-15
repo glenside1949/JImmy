@@ -36,6 +36,20 @@ def _app_id(v: str) -> str:
     return m.group(1) if m else v
 
 
+def sheet_id_from(text: str) -> str:
+    """The Google Sheet id from whatever was pasted: the whole link from the
+    browser (https://docs.google.com/spreadsheets/d/<id>/edit#gid=0), or the id
+    itself. Blank stays blank."""
+    t = (text or "").strip().strip('"').strip("'").strip()
+    m = re.search(r"/spreadsheets/(?:u/\d+/)?d/([A-Za-z0-9_-]+)", t)
+    if m:
+        return m.group(1)
+    m = re.search(r"[?&]id=([A-Za-z0-9_-]{20,})", t)  # drive.google.com/open?id=...
+    if m:
+        return m.group(1)
+    return t if re.fullmatch(r"[A-Za-z0-9_-]+", t) else t.split("/")[0].split("?")[0].split("#")[0]
+
+
 def _url(v: str) -> str:
     v = (v or "").strip().rstrip("/")
     return v if not v or "://" in v else "https://" + v
@@ -234,7 +248,7 @@ class Config:
     team_daily_limit: int = field(default_factory=lambda: int(_env("JIMMY_TEAM_DAILY_LIMIT", "5")))
     # Google Sheet "Jimmy Lists" (vendors, team, price book, locations, settings)
     google_service_account_json: str = field(default_factory=lambda: _env("GOOGLE_SERVICE_ACCOUNT_JSON"))
-    sheet_id: str = field(default_factory=lambda: _env("JIMMY_SHEET_ID"))
+    sheet_id: str = field(default_factory=lambda: sheet_id_from(_env("JIMMY_SHEET_ID")))  # link or id
     anthropic_model: str = field(default_factory=lambda: _env("JIMMY_MODEL", "claude-opus-5-5"))
 
     backup_bucket: str = field(default_factory=lambda: _env("BACKUP_BUCKET"))

@@ -23,6 +23,8 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
     db.create_all()
     from .readonly import ReadOnlyStore, load
     load(cfg, db)  # an owner's read-only choice on the dashboard wins over JIMMY_READ_ONLY
+    from . import sheetsetup
+    sheetsetup.load(cfg, db)  # a sheet link pasted in Owner settings wins over JIMMY_SHEET_ID
     raw = None
     if fake:
         k = FakeKintone.from_file(os.environ.get("JIMMY_FAKE_DATA", FIXTURE))
@@ -54,8 +56,8 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
         try:
             k = SheetBackedStore(cfg, db, k, GoogleSheet(cfg))
         except Exception as e:  # noqa: BLE001  (sheet not set up yet: cars from Kintone still load)
-            startup_problems.append(f"Jimmy Lists sheet (JIMMY_SHEET_ID / GOOGLE_SERVICE_ACCOUNT_JSON): "
-                                    f"{e.__class__.__name__}: {e}"[:300])
+            startup_problems.append(f"Jimmy Lists sheet (Owner settings > Jimmy Lists sheet): "
+                                    f"{sheetsetup.key_info(cfg)[1] or e.__class__.__name__ + ': ' + str(e)}"[:300])
     # Read-only switch (Owner settings): read Kintone, write nothing, send nothing (jimmy/readonly.py)
     k = ReadOnlyStore(cfg, db, k, cars_only=cars_only if k is not cars_only else None)
     out = Outbox(cfg, db, sms, email, k)

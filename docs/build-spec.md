@@ -87,7 +87,7 @@ All settings live in Render under Environment Groups, then **jimmy-settings**, s
 | `JIMMY_HELP_DAILY` | Help questions per person a day | 30 |
 | `KINTONE_DOMAIN`, `KINTONE_CAR_APP_ID`, `KINTONE_API_TOKEN` | Kintone Inventory app access | Set Dec 10 |
 | `JIMMY_KINTONE_CAR_FIELDS`, `JIMMY_KINTONE_STEP_FIELDS` | Which lean fields Jimmy may write to Kintone | Optional; adding a name later backfills |
-| `JIMMY_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` | Jimmy Lists sheet access | Needed when the sheet is ready |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` (+ optional `JIMMY_SHEET_ID`, link or id) | Jimmy Lists sheet access; the sheet link is normally pasted in Owner settings > Jimmy Lists sheet | Needed when the sheet is ready |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `TWILIO_FROM_NUMBER` | Texting | Auth token added Dec 11; number +17178999707 |
 | `POSTMARK_SERVER_TOKEN` | Email in and out | Postmark server token |
 | `ANTHROPIC_API_KEY` | Claude | Added Dec 11 |
@@ -124,7 +124,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
-| Settings | Owner settings | Go live or read-only switch, who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
+| Settings | Owner settings | Go live or read-only switch, Jimmy Lists sheet (paste link, Jimmy's email to share with, Test connection), who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
 | Help | Help | Ask how to use Jimmy ("How do I approve an estimate?"); answers from Jimmy's docs for your role, with common questions to tap; can't see cars or numbers | Everyone who signs in |
 
 **Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
@@ -209,7 +209,7 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 
 **Left before go-live:**
 
-- [ ] Fill the Jimmy Lists sheet (mobiles, emails, step types, coordinates) and connect it (`JIMMY_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`)
+- [ ] Fill the Jimmy Lists sheet (mobiles, emails, step types, coordinates) and connect it (`GOOGLE_SERVICE_ACCOUNT_JSON` in Render, then paste the link in Owner settings > Jimmy Lists sheet and press Test connection)
 - [ ] Confirm the domain in Render and set `JIMMY_PUBLIC_URL`
 - [ ] Point Twilio incoming texts and Postmark inbound email at Jimmy
 - [ ] Collect signed text consents from pilot vendors and staff

@@ -705,7 +705,7 @@ def asks_page(j: "Jimmy", snap: Snapshot) -> str:
 
 
 def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:
-    from . import approvalrules, askpage, auctionsheet, board, carmap, consent, todo
+    from . import approvalrules, askpage, auctionsheet, board, carmap, consent, sheetsetup, todo
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     who = "".join(f"<tr><td>{escape(r['name'])}</td><td>{escape(r['role'])}</td><td>{escape(r['email'] or '-')}</td>"
                   f"<td><small>{escape(r['how'])}</small></td></tr>" for r in allowed_list(j, snap))
@@ -737,11 +737,11 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
               "<p>Jimmy writes to Kintone and sends texts and emails.</p>"
               "<form method=post action='/dashboard/owner'><input type=hidden name=action value=read_only_on>"
               "<button class=sec>Switch to read-only</button></form></div>")
-    ro = ("<div class=card><b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · "
+    ro = ("<div class=card><b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
           "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a></div>"
-          + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + _fields_card(j, snap)
+          + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + sheetsetup.settings_card(j) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
           + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j))
     body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on <a href='/dashboard/people'>People</a> with an email. "
@@ -947,8 +947,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return n if n.startswith("/dashboard") and "//" not in n and "\\" not in n else "/dashboard"
 
     def go(path: str, msg: str = "") -> RedirectResponse:
+        path, hash_, frag = path.partition("#")  # the message goes before #section, or the browser drops it
         sep = "&" if "?" in path else "?"
-        return RedirectResponse(path + (f"{sep}msg={quote(msg[:400])}" if msg else ""), status_code=303)
+        return RedirectResponse(path + (f"{sep}msg={quote(msg[:400])}" if msg else "") + hash_ + frag, status_code=303)
 
     H = HTMLResponse
 
@@ -1313,6 +1314,14 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             switch(j.cfg, j.db, on, u.name)
             return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
                       else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
+        if form.get("action") in ("sheet_save", "sheet_test"):
+            from . import sheetsetup
+            if form["action"] == "sheet_save":
+                return go("/dashboard/owner#sheet", sheetsetup.save(j, form.get("link", ""), u.name))
+            sheetsetup.connect(j)
+            bad = any(lvl == "bad" for lvl, _ in sheetsetup.check(j))
+            return go("/dashboard/owner#sheet", "Test done: see what needs fixing below." if bad
+                      else "Test done: the sheet is connected.")
         if form.get("action") == "approval_rules":
             from . import approvalrules
             return go("/dashboard/owner#approvals", approvalrules.save(j, snap, u.name, form))
