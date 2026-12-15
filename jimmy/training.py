@@ -69,6 +69,23 @@ def help_line(p: "Person") -> str:
             f"Watch the {escape(VIDEOS[k]['length'])} video</a>.</p>")
 
 
+def section(p: "Person", both: bool = False) -> str:
+    """The "Training videos" box at the top of the Help page: poster cards that open the video.
+    both=True (dashboard: owners and managers) also shows the vendor video, to send to new vendors."""
+    kinds = ["team", "vendors"] if both else [kind_for(p)]
+    cards = "".join(
+        f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
+        f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
+        f"<img src='{path(k)}.jpg' alt='' style='display:block;width:100%;height:auto'><span style='display:block;"
+        f"padding:10px 12px;font-size:14px'><b style='color:#c62828'>&#9654; {escape(VIDEOS[k]['title'])}</b> "
+        f"<span style='color:#666'>({escape(VIDEOS[k]['length'])})</span><br><span style='color:#555'>"
+        f"{escape(VIDEOS[k]['covers'])}</span></span></a>" for k in kinds)
+    note = (" Send the vendor video link to new vendors: it's public, no sign-in." if both else "")
+    return (f"<div class=card id=videos><h3 style='margin:0 0 4px'>Training videos</h3><p style='font-size:13px;"
+            f"color:#666;margin:0 0 10px'>Short walk-throughs with captions.{escape(note)}</p>"
+            f"<div style='display:flex;flex-wrap:wrap;gap:12px'>{cards}</div></div>")
+
+
 CSS = """body{margin:0;background:#1f2328;color:#fff;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif}
 header{display:flex;align-items:center;gap:12px;padding:14px 18px;background:#33373d;border-bottom:3px solid #c62828}
 header img{width:42px;height:42px;border-radius:50%;border:2px solid #fff}header b{font-size:19px}

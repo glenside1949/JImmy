@@ -404,7 +404,8 @@ def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: st
                       f"(${A.spent(j):,.2f} of ${A.cap(j):,.0f} used). {HELP_DAILY} questions per person a day.</p>")
     return (CSS + (f"<p class=flash>{escape(msg)}</p>" if msg else "")
             + (answer_html(j, run) if run else "")
-            + f"<div class=card>{box(base, p)}{training.help_line(p)}</div>"
+            + f"<div class=card>{box(base, p)}</div>"
+            + training.section(p, both=base.startswith("/dashboard"))
             + past_html(j, p.name, base, run["id"] if run else 0) + owner_note + BUSY_JS)
 
 
