@@ -179,7 +179,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 
 ## Who sees what
 
-Roles and permissions are managed in Jimmy on Settings > People (owners only; People wins over the Team tab of the Jimmy Lists sheet). Every role change is in the History log, and the last Owner who can sign in can't be demoted. `JIMMY_OWNER_EMAILS` is only a break-glass fallback. Access is checked on every click, so changing a role or marking someone Inactive takes effect at once.
+Roles and permissions are managed in Jimmy on Settings > People (owners only; People wins over the Team tab of the Jimmy Lists sheet). Every role change is in the History log, and the last Owner who can sign in can't be demoted. Admin sits above Owner: only an Admin changes or deletes Owners and Admins, and Jimmy always keeps one Admin. Delete person (typed-name confirm) removes someone everywhere; Restore undoes it. `JIMMY_OWNER_EMAILS` is only a break-glass fallback. Access is checked on every click, so changing a role or marking someone Inactive takes effect at once.
 
 | Role | Dashboard | Prices | Can edit | Ask Jimmy and reports |
 | --- | --- | --- | --- | --- |

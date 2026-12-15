@@ -154,6 +154,7 @@ def test_render_list_does_not_beat_a_role_set_in_jimmy(site):
     j, c = site
     j.cfg.owner_emails = ["sam@example.com"]
     j.db.put("roles:env_adopted", "1")  # already moved in
+    j.db.put(teamedits._key("Marc Rubino"), '{"name": "Marc Rubino", "admin": true}')  # Marc is the Admin
     sign_in(j, c, "marc@example.com")
     post(c, action="contact", who="Sam Manager", mobile="717-555-0203", email="sam@example.com", role="Staff", active="1")
     c.cookies.clear()
@@ -171,12 +172,13 @@ def test_break_glass_when_nobody_on_people_is_an_owner(site):
     snap = j.k.snapshot()
     assert not teamedits.owners(snap) and dashboard.break_glass(j, snap)
     sign_in(j, c, "marc@example.com")
-    page = c.get("/dashboard/people").text
-    assert c.get("/dashboard/owner").status_code == 200 and "break-glass" in page
-    # fix it in Jimmy: Marc makes himself Owner again, and the Render list goes back to standby
-    post(c, action="contact", who="Marc Rubino", mobile="717-555-0202", email="marc@example.com", role="Owner",
-         active="1")
+    # no Admin either, so Jimmy saves Marc as Admin (and Owner) on People: the Render list is back on standby
+    assert c.get("/dashboard/owner").status_code == 200
+    marc = j.k.snapshot().person("Marc Rubino")
+    assert marc.role == "Owner" and teamedits.is_admin(j.db, marc)
     assert not dashboard.break_glass(j, j.k.snapshot())
+    ev = list(j.db.events("role_change"))[-1]
+    assert ev["actor"] == "Jimmy" and ev["data"]["after"] == "Admin" and "JIMMY_OWNER_EMAILS" in ev["data"]["why"]
 
 
 def test_people_edits_work_in_read_only_mode(site):
@@ -190,3 +192,91 @@ def test_people_edits_work_in_read_only_mode(site):
              role="Manager", active="1")
     assert "Added Connor Launch" in r.headers["location"].replace("%20", " ")
     assert j.k.snapshot().person("Connor Launch").role == "Manager"
+
+
+# ---- Admin above Owner, and Delete person (Marc, Dec 15) -------------------------------------
+def _make_marc_admin(j, c):
+    sign_in(j, c, "marc@example.com")
+    r = post(c, action="contact", who="Marc Rubino", mobile="717-555-0202", email="marc@example.com", role="Admin",
+             active="1")
+    assert "bad=1" not in r.headers["location"]
+    assert teamedits.is_admin(j.db, j.k.snapshot().person("Marc Rubino"))
+
+
+def test_only_admin_changes_owners(site):
+    j, c = site
+    _make_marc_admin(j, c)  # no Admin yet, so an Owner can make the first one
+    ev = list(j.db.events("role_change"))[-1]
+    assert ev["data"]["before"] == "Owner" and ev["data"]["after"] == "Admin"
+    sign_in(j, c, "ben@example.com")  # Ben: Owner, not Admin
+    page = c.get("/dashboard/people").text
+    assert "Only an Admin can change, turn off or delete an Owner or Admin" in page
+    assert "<b>Admin:</b> Marc Rubino" in page
+    for who, mob, em, role in (("Marc Rubino", "717-555-0202", "marc@example.com", "Manager"),
+                               ("Sam Manager", "717-555-0203", "sam@example.com", "Owner")):
+        r = post(c, action="contact", who=who, mobile=mob, email=em, role=role, active="1")
+        assert "bad=1" in r.headers["location"], who
+    assert j.k.snapshot().person("Marc Rubino").role == "Owner"
+    assert j.k.snapshot().person("Sam Manager").role == "Manager"
+    # Owners still manage Managers and staff
+    r = post(c, action="contact", who="Sam Manager", mobile="717-555-0203", email="sam@example.com", role="Staff",
+             active="1")
+    assert "bad=1" not in r.headers["location"]
+    # Marc (Admin) makes Ben's role Manager
+    sign_in(j, c, "marc@example.com")
+    post(c, action="contact", who="Ben Catanese", mobile="717-555-0201", email="ben@example.com", role="Manager",
+         active="1")
+    assert j.k.snapshot().person("Ben Catanese").role == "Manager"
+
+
+def test_never_zero_admins(site):
+    j, c = site
+    _make_marc_admin(j, c)
+    r = post(c, action="contact", who="Marc Rubino", mobile="717-555-0202", email="marc@example.com", role="Owner",
+             active="1")
+    assert "bad=1" in r.headers["location"] and "last Admin" in c.get(r.headers["location"]).text
+    r = post(c, action="delete_person", who="Marc Rubino", confirm="Marc Rubino")
+    assert "bad=1" in r.headers["location"]
+    # with a second Admin, Marc may step down
+    post(c, action="contact", who="Ben Catanese", mobile="717-555-0201", email="ben@example.com", role="Admin",
+         active="1")
+    r = post(c, action="contact", who="Marc Rubino", mobile="717-555-0202", email="marc@example.com", role="Owner",
+             active="1")
+    assert "bad=1" not in r.headers["location"]
+
+
+def test_admin_deletes_connor_with_confirm_and_can_restore(site):
+    j, c = site
+    j.cfg.owner_emails = ["connor@example.com"]  # even on the Render list, a deleted person stays out
+    j.db.put("roles:env_adopted", "1")
+    _make_marc_admin(j, c)
+    post(c, action="add_person", who="Connor Launch", mobile="215-784-7013", email="connor@example.com",
+         role="Owner", active="1")
+    page = c.get("/dashboard/people").text
+    assert "Delete Connor" in page and "Type <b>Connor Launch</b> to confirm" in page
+    r = post(c, action="delete_person", who="Connor Launch", confirm="connor")
+    assert "bad=1" in r.headers["location"]
+    assert j.k.snapshot().person("Connor Launch") is not None
+    r = post(c, action="delete_person", who="Connor Launch", confirm="Connor Launch")
+    assert "Deleted Connor Launch" in r.headers["location"].replace("%20", " ")
+    assert j.k.snapshot().person("Connor Launch") is None
+    ev = list(j.db.events("person_deleted"))[-1]
+    assert ev["actor"] == "Marc Rubino" and ev["data"]["role"] == "Owner"
+    assert "deleted Connor Launch (Owner)" in c.get("/dashboard/activity").text
+    assert "Deleted people (1)" in c.get("/dashboard/people").text
+    c2 = type(c)(c.app, base_url="https://testserver")
+    c2.post("/dashboard/login", data={"email": "connor@example.com"})
+    assert not [t for (t, s, b) in j.email.sent if t == "connor@example.com" and "sign-in code" in s]  # can't sign in
+    r = post(c, action="restore", who="Connor Launch")
+    assert "Restored Connor Launch" in r.headers["location"].replace("%20", " ")
+    assert j.k.snapshot().person("Connor Launch").role == "Owner"
+
+
+def test_owner_deletes_staff_but_not_admin(site):
+    j, c = site
+    _make_marc_admin(j, c)
+    sign_in(j, c, "ben@example.com")
+    r = post(c, action="delete_person", who="Marc Rubino", confirm="Marc Rubino")
+    assert "bad=1" in r.headers["location"] and "Only an Admin" in c.get(r.headers["location"]).text
+    r = post(c, action="delete_person", who="Dan Driver", confirm="Dan Driver")
+    assert "bad=1" not in r.headers["location"] and j.k.snapshot().person("Dan Driver") is None
