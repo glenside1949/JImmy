@@ -91,7 +91,8 @@ WHY = {
         "More work from Glenside: we send the most cars to the vendors who turn them fastest.",
         "See the cars coming your way ahead of time, so you can plan your week.",
         "Estimates approved in writing before you start, so there are no surprises.",
-        "Faster payment: NET 15 once the approved estimate and before and completed photos are in.",
+        "Clear expectations and less back-and-forth: one page with everything we need from you on each car.",
+        "A real partnership: you're part of the team getting cars to the sale, and we want to grow with you.",
     ]),
 }
 ROLE_EXTRA = {
