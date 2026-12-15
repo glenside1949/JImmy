@@ -581,7 +581,8 @@ EDIT_KINDS = {"page_action", "field_change", "profile_edit", "cover_set", "cover
               "team_ask_created", "team_ask_answered", "comment_posted", "link_rotated", "dash_edit",
               "dash_link_rotated", "person_update", "contact_update", "opt_out", "opt_in",
               "role_change", "team_contact_edit", "askjimmy_permission",
-              "consent_request_sent", "consent_signed", "consent_withdrawn", "consent_required_changed"}
+              "consent_request_sent", "consent_signed", "consent_withdrawn", "consent_required_changed",
+              "welcome_sent"}
 SIGNIN_KINDS = {"dash_signin", "dash_signout", "dash_signout_all", "dash_code_sent", "dash_code_rejected",
                 "dash_denied", "dash_code_limited", "dash_code_failed"}
 
@@ -653,6 +654,10 @@ def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: in
                     + ("" if d.get("active", True) else " (turned off)") + (f" ({d['why']})" if d.get("why") else ""))
         elif k == "askjimmy_permission":
             what = f"{e.get('person') or ''}'s Prompt Permission: {'on' if d.get('after') else 'off'}"
+        elif k == "welcome_sent":
+            what = (f"Welcome email to {e.get('person') or ''} ({d.get('role', '')}) at {d.get('to', '')}"
+                    + (", with their text consent link" if d.get("consent_link") else "")
+                    + (" (test mode)" if d.get("test_mode") else ""))
         elif k == "page_action":
             what = f"{d.get('page', '')} page: {d.get('action', '')}"
         else:

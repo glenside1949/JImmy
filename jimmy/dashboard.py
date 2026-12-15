@@ -998,11 +998,11 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     # -- sign in / out --
     @app.get("/dashboard/login", response_class=H)
-    def login_form(req: Request, next: str = "", msg: str = "") -> str:
+    def login_form(req: Request, next: str = "", msg: str = "", e: str = "") -> str:
         _, u = current(req)
         if u is not None:
             raise HTTPException(303, headers={"Location": safe_next(next)})
-        return login_page("email", flash=msg, nxt=next)
+        return login_page("email", _norm(e)[:200], flash=msg, nxt=next)  # e: filled in from the welcome email
 
     @app.post("/dashboard/login", response_class=H)
     async def login_send(req: Request) -> str:
@@ -1164,6 +1164,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         form = {k: str(v) for k, v in data.items()}
         edited(u, "people", form, req)
         act = form.get("action", "")
+        if act == "welcome":  # Resend welcome (jimmy/welcome.py): owners only
+            from . import welcome
+            if not u.owner:
+                raise HTTPException(404)
+            ok, msg = welcome.resend(j, snap, u.person, form.get("who", ""))
+            return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
         if act in ("contact", "add_person", "contact_reset"):  # phone, email, role: owners only
             from . import teamedits
             if not u.owner:
@@ -1178,7 +1184,13 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                                      add=act == "add_person")
             if ok and act == "add_person":
                 try:
-                    if consent.auto_send(j, j.k.snapshot()):
+                    snap2 = j.k.snapshot()
+                    new = snap2.person(form.get("who", ""))
+                    if new is not None and (new.email or "").strip():  # one welcome email, consent link inside
+                        from . import welcome
+                        _ok, m = welcome.send(j, snap2, new, u.person.name, with_consent=consent.auto_on(j.db))
+                        msg += " " + m
+                    elif consent.auto_send(j, snap2):
                         msg += " Jimmy sent them a link to sign text consent."
                 except Exception as e:  # noqa: BLE001
                     j.db.log("consent_auto_failed", error=repr(e)[:500])
