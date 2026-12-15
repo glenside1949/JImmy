@@ -831,7 +831,8 @@ def edit_page(j: "Jimmy", flash: str = "", bad: bool = False) -> str:
             f"<textarea name=text>{escape(d['text'])}</textarea><p><button>Save as a new version</button></p></form>"
             + (f"<div class=card><h3 style='margin-top:0'>Versions</h3><table><tr><th>Version</th><th>Saved by</th>"
                f"<th>Approved by</th><th>SHA-256</th></tr>{vrows}</table></div>" if vs else "")
-            + "<p><a href='/dashboard/agreement'>Vendor agreement list</a></p>")
+            + "<p><a href='/dashboard/settings/vendors'>Settings &gt; Vendors</a> · "
+              "<a href='/dashboard/agreement'>Vendor agreement list</a></p>")
     return dpage("Vendor agreement wording", "Owners only · every save is a new version", body)
 
 

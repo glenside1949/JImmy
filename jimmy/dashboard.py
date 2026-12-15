@@ -750,12 +750,14 @@ SIGNOUT_CARD = ("<div class=card id=signout><b>Lost phone or laptop?</b> Sign ou
                 "<input type=hidden name=action value=signout_all><button class=sec>Sign out every device</button></form></div>")
 
 
-def links_card(j: "Jimmy", snap: Snapshot) -> str:
-    """Everyone's private page links, with New link."""
+def links_card(j: "Jimmy", snap: Snapshot, vendors_only: bool = False) -> str:
+    """Everyone's private page links, with New link (vendors_only: just the vendors, for Settings > Vendors)."""
     from . import board, carmap, todo
-    links = [("Recon board (shared)", board.BOARD, board.link(j)), ("Inventory map (shared)", "", carmap.link(j))]
-    links += [(p.name + (f" ({p.role})" if p.role else ""), p.name, todo.page_link(j.cfg, p.name, j.db))
-              for p in sorted(snap.team, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
+    links = [] if vendors_only else [("Recon board (shared)", board.BOARD, board.link(j)),
+                                     ("Inventory map (shared)", "", carmap.link(j))]
+    links += [] if vendors_only else [
+        (p.name + (f" ({p.role})" if p.role else ""), p.name, todo.page_link(j.cfg, p.name, j.db))
+        for p in sorted(snap.team, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
     links += [(p.name + " (vendor)", p.name, todo.page_link(j.cfg, p.name, j.db))
               for p in sorted(snap.vendors, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
     def full(url: str) -> str:
@@ -779,7 +781,8 @@ def links_card(j: "Jimmy", snap: Snapshot) -> str:
         return (f"<tr><td>{escape(label)}</td><td><code>{u}</code></td>"
                 f"<td class=lnk-acts style='white-space:nowrap'>{view}</td><td>{new}</td></tr>")
     lrows = "".join(row(*x) for x in links)
-    return (f"<h3 id=links>Everyone's private page links</h3><p class=muted>View opens the person's page in a new tab; Copy puts "
+    head = "Vendors' private page links" if vendors_only else "Everyone's private page links"
+    return (f"<h3 id=links>{head}</h3><p class=muted>View opens the person's page in a new tab; Copy puts "
             f"the link on your clipboard. If a link leaks, tap New link: the old one stops working "
             f"and Jimmy uses the new one in the next morning text.</p>"
             f"<div class=tw><table><tr><th>Who</th><th>Link</th><th>Open</th><th>Reset</th></tr>{lrows}</table></div>")

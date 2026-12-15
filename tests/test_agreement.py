@@ -256,3 +256,15 @@ def test_welcome_email_carries_the_agreement_link_so_vendors_get_one_email(site)
     j.db.put(agreement.SEEN, json.dumps([]))  # even as a "new" vendor, no second agreement email
     n = len(j.email.sent)
     assert agreement.auto_send(j, snap) <= 3 and not [e for e in j.email.sent[n:] if e[0] == "mech@example.com"]
+
+
+def test_settings_vendors_card_holds_everything_vendor(site):
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    home = c.get("/dashboard/settings").text
+    assert "/dashboard/settings/vendors" in home and "Agreement not approved yet" in home
+    pg = c.get("/dashboard/settings/vendors").text
+    assert "Approve this version" in pg and "Read or edit the wording" in pg and "Vendors' private page links" in pg
+    assert "Sample Mechanic" in pg and "Ben Catanese" not in pg.split("Vendors' private page links")[1]
+    approve(c)
+    assert "0 of 4 signed" in c.get("/dashboard/settings").text
