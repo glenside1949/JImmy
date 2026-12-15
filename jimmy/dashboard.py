@@ -76,6 +76,7 @@ MENU = [
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
     ("Settings", [("/settings", "Settings home", False), ("/people", "People", False), ("/consent", "Text consent", False),
+                  ("/agreement", "Vendor agreement", False),
                   ("/activity", "History log", True)]),  # Settings home: grouped cards (settingshome.py)
     ("Help", [("/help", "Help", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
 ]
@@ -1308,6 +1309,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     reportbuilder.register(app, j, need, go, edited)
     from . import consent
     consent.register(app, j, need, go, ip_ua)
+    from . import agreement  # vendor agreement + insurance certificates (signed on the same /c/ link)
+    agreement.register(app, j, need, go)
     from . import bills
     bills.register(app, j, need, go, edited)
     from . import help as help_

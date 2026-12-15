@@ -194,6 +194,12 @@ class Jimmy:
                 consent.auto_send(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("consent_auto_failed", error=repr(e)[:500])
+            try:  # vendor agreement links (new vendors, new versions) and insurance reminders (agreement.py)
+                from . import agreement
+                agreement.auto_send(self, snap)
+                agreement.coi_reminders(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("agreement_auto_failed", error=repr(e)[:500])
             if self.cfg.read_only:
                 # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending (consent links aside).
                 res.skipped = "read-only mode: cars copied in, nothing written or sent"
