@@ -58,6 +58,7 @@ REQUIRED = {
     "Goals": ["goal", "target"],
 }
 ROLES = {"staff", "manager", "owner", "driver", "buyer", "inspector", "check-in inspector", "final inspector"}
+STATS_TAB = "Vendor Stats"
 STATS_HEADER = ["Vendor", "Open Cars", "Late Now", "Date Changes 30d", "Avg Slip Days", "Flag", "Updated"]
 # Vendor scorecard columns (scorecard.py) go between Flag and Updated.
 
@@ -126,7 +127,12 @@ class FakeSheet:
 
 class GoogleSheet:
     """Sheets API v4 with a service account. Share the sheet with the service
-    account's email as Editor (Jimmy writes Vendor Stats and contact fixes)."""
+    account's email as Editor (Jimmy writes Vendor Stats and contact fixes).
+
+    The sheet is cfg.sheet_id, read on every call, so a link pasted in Owner
+    settings applies on the next read (sheetsetup.py). Tab names are matched
+    loosely ("vendors " finds Vendors), and a tab that isn't there is left out
+    instead of failing the whole read, so the checks in parse() can say which."""
 
     def __init__(self, cfg: Config, client: httpx.Client | None = None):
         from google.auth.transport.requests import Request
@@ -136,34 +142,70 @@ class GoogleSheet:
         self._creds = service_account.Credentials.from_service_account_info(
             info, scopes=["https://www.googleapis.com/auth/spreadsheets"])
         self._Request = Request
-        self.sheet_id = cfg.sheet_id
+        self.cfg = cfg
         self.http = client or httpx.Client(base_url="https://sheets.googleapis.com/v4/spreadsheets", timeout=30)
+        self._names: dict[str, str] = {}  # Jimmy's tab name -> the name on the sheet
+
+    @property
+    def sheet_id(self) -> str:
+        return self.cfg.sheet_id
 
     def _h(self) -> dict:
         if not self._creds.valid:
             self._creds.refresh(self._Request())
         return {"Authorization": f"Bearer {self._creds.token}"}
 
+    def tab_names(self) -> list[str]:
+        r = self.http.get(f"/{self.sheet_id}", params={"fields": "properties.title,sheets.properties.title"},
+                          headers=self._h())
+        r.raise_for_status()
+        return [s["properties"]["title"] for s in r.json().get("sheets", [])]
+
+    def _map(self, names: list[str]) -> dict[str, str]:
+        by = {tab_key(n): n for n in names}
+        self._names = {t: by[tab_key(t)] for t in TABS + [STATS_TAB] if tab_key(t) in by}
+        return self._names
+
+    def _q(self, tab: str) -> str:
+        return "'" + self._names.get(tab, tab).replace("'", "''") + "'"
+
     def fetch(self) -> dict[str, list[list[str]]]:
-        params = [("ranges", f"'{t}'") for t in TABS] + [("valueRenderOption", "FORMATTED_VALUE")]
+        names = self._map(self.tab_names())
+        want = [t for t in TABS if t in names]
+        if not want:
+            return {}
+        params = [("ranges", self._q(t)) for t in want] + [("valueRenderOption", "FORMATTED_VALUE")]
         r = self.http.get(f"/{self.sheet_id}/values:batchGet", params=params, headers=self._h())
         r.raise_for_status()
+        back = {tab_key(v): k for k, v in names.items()}
         out = {}
         for vr in r.json().get("valueRanges", []):
-            tab = vr["range"].split("!")[0].strip("'")
-            out[tab] = vr.get("values", [])
+            tab = vr["range"].rsplit("!", 1)[0].strip("'").replace("''", "'")
+            out[back.get(tab_key(tab), tab)] = vr.get("values", [])
         return out
 
     def write_tab(self, tab: str, rows: list[list[Any]]) -> None:
-        rng = f"'{tab}'!A1"
-        self.http.post(f"/{self.sheet_id}/values/'{tab}':clear", headers=self._h()).raise_for_status()
-        self.http.put(f"/{self.sheet_id}/values/{rng}", params={"valueInputOption": "RAW"}, headers=self._h(),
+        if tab not in self._names:
+            self._map(self.tab_names())
+        if tab not in self._names:
+            # Jimmy's own output tab (Vendor Stats): add it if the sheet doesn't have one yet
+            self.http.post(f"/{self.sheet_id}:batchUpdate", headers=self._h(),
+                           json={"requests": [{"addSheet": {"properties": {"title": tab}}}]}).raise_for_status()
+            self._names[tab] = tab
+        q = self._q(tab)
+        self.http.post(f"/{self.sheet_id}/values/{q}:clear", headers=self._h()).raise_for_status()
+        self.http.put(f"/{self.sheet_id}/values/{q}!A1", params={"valueInputOption": "RAW"}, headers=self._h(),
                       json={"values": [[str(c) for c in r] for r in rows]}).raise_for_status()
 
     def update_cell(self, tab: str, row: int, col: int, value: str) -> None:
-        a1 = f"'{tab}'!{_col(col)}{row + 1}"
+        a1 = f"{self._q(tab)}!{_col(col)}{row + 1}"
         self.http.put(f"/{self.sheet_id}/values/{a1}", params={"valueInputOption": "RAW"}, headers=self._h(),
                       json={"values": [[value]]}).raise_for_status()
+
+
+def tab_key(name: str) -> str:
+    """Tab names match whatever the case and spacing ("price  book " is Price Book)."""
+    return " ".join((name or "").split()).lower()
 
 
 def _col(i: int) -> str:

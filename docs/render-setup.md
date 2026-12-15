@@ -19,7 +19,7 @@ Render fills these in automatically, so leave them alone: `DATABASE_URL`, `JIMMY
 | KINTONE_DOMAIN | e.g. `glenside.kintone.com` | Your Kintone address |
 | KINTONE_CAR_APP_ID | The number after /k/ in the Inventory app's address | Kintone |
 | KINTONE_API_TOKEN | The Inventory app's API token (View + Edit) | Kintone, App Settings, then API Token |
-| JIMMY_SHEET_ID | The long code between /d/ and /edit in the Jimmy Lists sheet's link | Google Sheets |
+| JIMMY_SHEET_ID | Optional: the Jimmy Lists sheet's whole link (or just its id). Easier: paste the link in Owner settings > Jimmy Lists sheet, which wins | Google Sheets |
 | GOOGLE_SERVICE_ACCOUNT_JSON | The whole key file, pasted in | Google Cloud, created while signed in as jimmy@ (steps below) |
 | TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN | The Account SID and Auth Token | Twilio Console home page |
 | TWILIO_MESSAGING_SERVICE_SID | Starts with MG | Twilio, Messaging, then Services (after the number is registered) |
