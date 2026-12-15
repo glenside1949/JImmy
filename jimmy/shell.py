@@ -61,7 +61,8 @@ def empty(icon_name: str, title: str, text: str = "", action: tuple[str, str] | 
 # ---- error page ------------------------------------------------------------------------
 def error_page(title: str, reason: str, detail_html: str = "", home: str = "/dashboard", status: int = 500) -> str:
     """Plain-words error page that works on a phone: what happened, Try again, and a way home."""
-    return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+    from .icons import add_tags  # 500 pages skip the icon middleware, so add the logo tags here
+    return add_tags(f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: {escape(title)}</title><style>"
             "body{font-family:Inter,-apple-system,system-ui,sans-serif;margin:0;background:#f3f4f6;color:#1f2328}"
             "header{background:#33373d;color:#fff;padding:14px 16px;font-weight:700;font-size:18px}"
