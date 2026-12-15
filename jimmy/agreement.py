@@ -68,11 +68,11 @@ Glenside uses an automated assistant called Jimmy to text and email vendors abou
 
 ## Turnaround times
 
-The clock starts when the car arrives at Vendor (or, for transport, when the pickup is requested). Days are business days, Monday to Friday.
+While a Glenside car is in Vendor's possession, Vendor makes a best effort to keep working on it and does not let it sit idle. Vendor sends the estimate as soon as possible after the car arrives. The targets below run from approval of the estimate.
 
-- **Mechanical:** estimate the same day; work done within 5 days of approval. Parts delays are reported the day Vendor learns of them.
-- **Body:** estimate within 1 day; work done within 7 days of approval.
-- **Detail:** estimate the same day; work done within 1 day of approval.
+- **Mechanical:** work done within 5 days of approval. Parts delays are reported the day Vendor learns of them.
+- **Body:** work done within 7 days of approval. Panel and paint up to 3 panels; more by agreement.
+- **Detail:** work done within 1 day of approval.
 - **Transport:** no estimate needed (price book); pickup within 1 day; delivered the same or next day.
 
 Each car has a due date that Glenside plans back from the car's sale date, shown on Vendor's to-do page. If a date will slip, Vendor tells Jimmy before it slips and gives a new date.
