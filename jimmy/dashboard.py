@@ -92,6 +92,7 @@ class User:
     role: str  # Owner or Manager
     on_sheet: bool  # has a Team tab row (so has a daily list)
     prompt: bool = False  # Prompt Permission: can use Ask Jimmy (jimmy/askjimmy.py)
+    admin: bool = False  # Admin: an Owner who alone can change Owners and Admins (jimmy/teamedits.py)
 
     @property
     def name(self) -> str:
@@ -124,13 +125,14 @@ def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     e = _norm(email)
     if not e or "@" not in e:
         return None
-    env = e in j.cfg.owner_emails
+    env = e in j.cfg.owner_emails and e not in teamedits.deleted_emails(j.db)  # deleted = out, Render or not
     if env:  # one time: Render owners whose row says otherwise are saved as Owner on People
         teamedits.adopt_env_owners(j.db, snap, j.cfg.owner_emails)
+        teamedits.grant_admin_if_none(j.db, snap, e)  # break-glass: nobody is Admin, so this person is
     rows = [p for p in snap.team if _norm(p.email) == e]
     row = next((p for p in rows if p.contact_status != "Inactive"), None)
     if row is not None and row.role.lower() in ROLES:
-        return User(e, row, row.role.strip().title(), True)
+        return User(e, row, row.role.strip().title(), True, admin=teamedits.is_admin(j.db, row))
     if env and (not rows or not teamedits.owners(snap)):
         if row is not None:
             from dataclasses import replace
@@ -152,7 +154,7 @@ def allowed_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
     out = []
     for p in sorted(snap.team, key=lambda x: x.name.lower()):
         if p.role.lower() in ROLES and p.contact_status != "Inactive":
-            out.append({"name": p.name, "role": p.role.title(), "email": p.email,
+            out.append({"name": p.name, "role": teamedits.role_label(j.db, p).title(), "email": p.email,
                         "how": (teamedits.source(j.db, p, "email") if p.email else "no email yet: can't sign in (add it on People)")})
     on = {_norm(p.email) for p in snap.team if p.email}
     for e in j.cfg.owner_emails:
@@ -1164,10 +1166,16 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         form = {k: str(v) for k, v in data.items()}
         edited(u, "people", form, req)
         act = form.get("action", "")
-        if act in ("contact", "add_person", "contact_reset"):  # phone, email, role: owners only
+        if act in ("contact", "add_person", "contact_reset", "delete_person", "restore"):  # owners only
             from . import teamedits
             if not u.owner:
                 raise HTTPException(404)
+            if act == "delete_person":
+                ok, msg = teamedits.delete(j.db, snap, u.person, form.get("who", ""), form.get("confirm", ""))
+                return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
+            if act == "restore":
+                ok, msg = teamedits.restore(j.db, snap, u.person, form.get("who", ""))
+                return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
             if act == "contact_reset":
                 return go("/dashboard/people", teamedits.reset(j.db, snap, u.person, form.get("who", "")))
             from . import consent
