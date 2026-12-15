@@ -27,10 +27,10 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1½ min",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "1½ min",
              "who": "Glenside employees",
              "covers": "The morning link, your list in order, checking items off, asking a teammate, and Help."},
-    "vendors": {"title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "2½ min",
+    "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "2½ min",
                 "who": "Glenside vendors",
                 "covers": "Signing up, your page, estimates and approvals, completed photos, final invoices, "
                           "and replying to Jimmy's texts."},
@@ -76,6 +76,9 @@ def section(p: "Person", both: bool = False) -> str:
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
+        f"<span style='display:flex;justify-content:space-between;align-items:center;background:#1f2328;color:#fff;"
+        f"padding:8px 12px;font-size:15px'><b>{escape(VIDEOS[k]['label'])}</b><span style='font-size:12px;"
+        f"color:#cfd3da'>{escape(VIDEOS[k]['for'])}</span></span>"
         f"<img src='{path(k)}.jpg' alt='' style='display:block;width:100%;height:auto'><span style='display:block;"
         f"padding:10px 12px;font-size:14px'><b style='color:#c62828'>&#9654; {escape(VIDEOS[k]['title'])}</b> "
         f"<span style='color:#666'>({escape(VIDEOS[k]['length'])})</span><br><span style='color:#555'>"
