@@ -1,13 +1,16 @@
 import os, sys, re, soundfile as sf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scenes import VENDOR, STAFF, PH, JN
+from scenes import VENDOR, STAFF, PROCESS, PH, JN
 def ts(t): h=int(t//3600); m=int(t%3600//60); s=t%60; return f"{h:02d}:{m:02d}:{s:06.3f}"
-for name, V in (("vendor", VENDOR), ("staff", STAFF)):
+ALL = {"vendor": VENDOR, "staff": STAFF, "process": PROCESS}
+for name in sys.argv[1:] or ALL:
+    V = ALL[name]
     out, t0 = ["WEBVTT", ""], 0.0
     for i, sc in enumerate(V["scenes"]):
         info = sf.info(f"audio/{name}_{i:02d}.wav"); a = info.frames / info.samplerate
         dur = 0.35 + a + 0.75
-        txt = sc["vo"].replace(PH, "215-784-7052").replace(JN, "(717) 899-9707").replace("jimmy at glenside auto dot com", "jimmy@glensideauto.com").replace("the vin", "the VIN")
+        txt = sc["vo"].replace(PH, "215-784-7052").replace(JN, "(717) 899-9707").replace("jimmy at glenside auto dot com", "jimmy@glensideauto.com")
+        txt = re.sub(r"\bvin\b", "VIN", txt)  # spoken as one word, written VIN
         sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", txt) if s.strip()]
         tot = sum(len(s) for s in sents); t = t0 + 0.35
         for s in sents:
