@@ -19,7 +19,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "vendors"):
+    for kind in ("team", "process", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and training.VIDEOS[kind]["title"] in r.text
         assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
@@ -34,7 +34,23 @@ def test_pages_and_files_are_public(site):
     both = c.get("/training")
     assert both.status_code == 200 and "Team training" in both.text and "Vendor training" in both.text
     assert "/training/team.mp4" in both.text and "/training/vendors.mp4" in both.text
-    assert both.text.count("Step-by-step guide") == 2
+    assert both.text.count("Step-by-step guide") == 3
+    assert "Car process" in both.text and "/training/process.mp4" in both.text
+    # vendors' page doesn't point them at the team-only car process video
+    assert "/training/process" not in c.get("/training/vendors").text
+    assert "/training/process" in c.get("/training/team").text
+
+
+def test_voice_says_vin_as_a_word():
+    """Marc, Dec 15: the voice says VIN as one word, not V-I-N. The voiceover text writes it "vin"."""
+    import importlib.util, pathlib
+    f = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "training-video" / "scenes.py"
+    spec = importlib.util.spec_from_file_location("scenes", f)
+    sc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sc)
+    for v in (sc.VENDOR, sc.STAFF, sc.PROCESS):
+        assert not any("VIN" in s["vo"] for s in v["scenes"])
+    assert [t for t, _ in training.GUIDE["process"]] == [s["t"] for s in sc.PROCESS["scenes"] if not s.get("card")]
 
 
 def test_welcome_links_the_right_video(site):
@@ -60,5 +76,6 @@ def test_to_do_pages_and_help_show_the_video(site):
     dash = H.help_page_body(j, staff, "/dashboard/help", None)
     assert "Training videos" in dash and "Team training" in dash and "Vendor training" in dash and "/training/team.jpg" in dash and "/training/vendors.jpg" in dash
     mine = H.help_page_body(j, staff, "/t/y/help", None)
-    assert "/training/team.jpg" in mine and "/training/vendors" not in mine
+    assert "/training/team.jpg" in mine and "/training/vendors" not in mine and "/training/process.jpg" in mine
+    assert "/training/process.jpg" in dash
     assert "video" in H._fake_answer("is there a training video?").lower()

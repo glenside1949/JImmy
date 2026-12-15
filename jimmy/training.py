@@ -1,9 +1,12 @@
 """Training videos (Marc, Dec 15: "generic vendor training videos ... part of the welcome and help. Same for
 employees").
 
-Two short videos with a voiceover and captions, made from Jimmy's real pages with made-up sample data:
+Short videos with a voiceover and captions, made from Jimmy's real pages with made-up sample data:
 * /training/team     How Jimmy works for the Glenside team (morning link, the to-do list in order, checking
                      items off, @asks, the Help box and "Help" texts). About 1.5 minutes.
+* /training/process  How a car moves through Jimmy (Marc, Dec 15): check-in inspection, recon steps, vendors,
+                     driver moves, estimates and approvals, completed photos, final inspection, auction list.
+                     A narrated version of the team guide. About 3.75 minutes.
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, replying to texts). About 2.5 minutes.
@@ -34,6 +37,12 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, your page, estimates and approvals, completed photos, final invoices, "
                           "and replying to Jimmy's texts."},
+    # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "3¾ min",
+                "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "One car from the check-in inspection to the Manheim auction: recon steps, vendors, driver "
+                          "moves, estimates with before photos, approvals and second quotes, completed photos, the "
+                          "final inspection and the auction list."},
 }
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
@@ -64,6 +73,23 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Finished? Add completed photos', 'Open the car, add your completed photos, and tap Done.'),
         ('Send your final invoice', 'Tap Send final invoice on the car, email it to jimmy@glensideauto.com, or text a photo of it to Jimmy. Put the stock number (last 6 of the VIN) on it.'),
         ("Just reply to Jimmy's texts", 'When a car needs an answer, reply in plain words with the stock number: yes, done, or a new date and the reason.'),
+    ],
+    'process': [
+        ('New cars wait for a check-in', "Every newly stocked car shows on the check-in inspector's list. Tap Start check-in inspection."),
+        ('Pass or Fail, eight areas', "Every Fail needs details and a photo, unless the car isn't here. Jimmy fills in his vendor pick for each Fail. You can change it."),
+        ('Parts, notes, save', "Parts needed? Yes puts a Parts task on Joey's list. A major mechanical issue texts the buyer."),
+        ('Each Fail becomes a recon step', 'With the vendor, your notes and your photos, so the vendor sees exactly what you saw.'),
+        ('Planned back from the sale', 'Every car must be done by 6 PM the Thursday before its Target Run Date. A car that slips is flagged off track.'),
+        ('A person picks the vendor', 'Jimmy ranks vendors by speed, workload and on-time record. One tap assigns it.'),
+        ('Drivers move the cars', "Tap Picked up and Delivered at the car. Only a driver's tap, at the car, moves it."),
+        ('Estimate and before photos first', "The vendor sends the total, the estimate and a few before photos. No work until it's approved. No before photos, no approval."),
+        ('The buyer approves', "The car's buyer approves up to $1,000. Estimates come in rounds at 10, 1 and end of day. Reply 41Y, or tap Approve on your list."),
+        ('Over $1,000? Two quotes', 'Jimmy gets a second quote, and Ben picks A or B. Extra work on a job needs a new approval first.'),
+        ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
+        ('The final inspection', 'When every recon step is done, the car waits for the final inspector.'),
+        ('Same form, plus the walkaround video', 'Paste the YouTube walkaround link. A Fail adds a redo step and marks the car off track.'),
+        ('Ready for the Manheim run', 'The video goes on the car page and the auction list.'),
+        ("Thursday's auction list", "A preview at noon, the final list at 5 PM. Every car's last stop is Manheim Auto Auction."),
     ],
 }
 
@@ -110,8 +136,8 @@ def guide_html(kind: str) -> str:
 
 def section(p: "Person", both: bool = False) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
-    both=True (dashboard: owners and managers) also shows the vendor video, to send to new vendors."""
-    kinds = ["team", "vendors"] if both else [kind_for(p)]
+    Team members also get the car process video. both=True (dashboard: owners and managers) shows all three, with the vendor video, to send to new vendors."""
+    kinds = ["team", "process", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
@@ -122,7 +148,7 @@ def section(p: "Person", both: bool = False) -> str:
         f"padding:10px 12px;font-size:14px'><b style='color:#c62828'>&#9654; {escape(VIDEOS[k]['title'])}</b> "
         f"<span style='color:#666'>({escape(VIDEOS[k]['length'])})</span><br><span style='color:#555'>"
         f"{escape(VIDEOS[k]['covers'])}</span></span></a>" for k in kinds)
-    note = (" No sign-in needed: send anyone the page with both videos," if both else "")
+    note = (" No sign-in needed: send anyone the page with all the videos," if both else "")
     return (f"<div class=card id=videos><h3 style='margin:0 0 4px'>Training videos</h3><p style='font-size:13px;"
             f"color:#666;margin:0 0 10px'>Short walk-throughs with captions.{escape(note)}"
             + (" <a href='/training' target=_blank rel=noopener>jimmy.glensideauto.com/training</a>." if both else "")
@@ -144,7 +170,7 @@ font-size:16px}.guide ol{margin:10px 0 0;padding-left:22px;color:#d8dadf;line-he
 
 def page(j: "Jimmy", kind: str) -> str:
     v = VIDEOS[kind]
-    other = "vendors" if kind == "team" else "team"
+    others = [k for k in VIDEOS if k != kind and (kind != "vendors" or k == "team")]
     return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><title>{escape(v['title'])} · Jimmy</title><meta property='og:title' "
             f"content='{escape(v['title'])}'><meta property='og:image' content='{escape(url(j, kind))}.jpg'>"
@@ -156,12 +182,13 @@ def page(j: "Jimmy", kind: str) -> str:
             f"<h1>{escape(v['title'])}</h1><p>{escape(v['covers'])} About {escape(v['length'])}, with captions.</p>"
             + guide_html(kind)
             + f"<p>{escape(v['ask'])}</p>"
-            f"<p class=other>Looking for the other one? <a href='{path(other)}'>{escape(VIDEOS[other]['title'])}</a> · <a href='/training'>Both videos</a></p>"
+            + "<p class=other>More videos: " + " · ".join(f"<a href='{path(o)}'>{escape(VIDEOS[o]['title'])}</a>" for o in others)
+            + " · <a href='/training'>All videos</a></p>"
             "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
 
 def index_page(j: "Jimmy") -> str:
-    """/training: both videos on one public page, labelled, to send to anyone for a preview."""
+    """/training: all the videos on one public page, labelled, to send to anyone for a preview."""
     blocks = "".join(
         f"<section style='margin:0 0 34px'><div style='display:flex;justify-content:space-between;align-items:baseline;"
         f"gap:10px;flex-wrap:wrap;border-left:4px solid #c62828;padding-left:10px;margin:0 0 10px'><h2 style='margin:0;"
@@ -176,13 +203,13 @@ def index_page(j: "Jimmy") -> str:
             f"content='Jimmy training videos'><meta property='og:image' content='{escape(url(j, 'team'))}.jpg'>"
             f"<link rel=icon href='/jimmy.jpg'><style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
-            "<p style='margin-top:4px'>Two short walk-throughs with captions: one for the Glenside team, one for "
-            "vendors. No sign-in needed.</p>" + blocks
+            "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
+            "how a car moves through Jimmy, and how Jimmy works for vendors. No sign-in needed.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
 
 def register(app: Any, j: "Jimmy") -> None:
-    """Public pages and files: /training/team, /training/vendors, and their .mp4/.vtt/.jpg."""
+    """Public pages and files: /training/team, /training/process, /training/vendors, and their .mp4/.vtt/.jpg."""
     from fastapi import HTTPException
     from fastapi.responses import FileResponse, HTMLResponse
 
