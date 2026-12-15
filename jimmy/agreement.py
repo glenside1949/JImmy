@@ -64,7 +64,7 @@ DEFAULT_TEXT = """## Parties and purpose
 
 This agreement is between Glenside Auto Sales Company INC ("Glenside") and the vendor named on this page ("Vendor"), who repairs, reconditions, details or transports Glenside's used cars. Every day a car sits costs Glenside about $27, so this agreement sets clear turnaround times, approved estimates with photos before work, and completed photos when done.
 
-Glenside uses an automated assistant called Jimmy to text and email vendors about each car. Jimmy confirms dates, asks for status and collects estimates and photos. Jimmy never approves estimates, bills or changes to work; a named Glenside approver does. Questions: call Glenside at 215-784-7052.
+Glenside uses an automated assistant called Jimmy to text and email vendors about each car. Jimmy confirms dates, asks for status and collects estimates and photos. Jimmy never approves estimates, bills or changes to work; a named Glenside approver does. Questions: email Glenside at info@glensideauto.com.
 
 ## Turnaround times
 
@@ -438,7 +438,7 @@ def coi_text(j: "Jimmy", p: "Person", kind: str, link: str) -> tuple[str, str, s
     subj = "Glenside Auto Sales: certificate of insurance"
     body = (f"Hi {p.name},\n\nUnder our vendor agreement, {what}. It must cover Glenside's cars while they're in your "
             f"care (garagekeepers and general liability).\n\nUpload a PDF or photo on your Jimmy page:\n{link}\n\n"
-            f"Or reply to this email with it attached.\n\nGlenside Auto Sales · 215-784-7052")
+            f"Or reply to this email with it attached.\n\nGlenside Auto Sales · info@glensideauto.com")
     return sms, subj, body
 
 
