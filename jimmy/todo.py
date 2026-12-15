@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 from . import approvals as A
 from . import photos as P
 from . import shell, transport
-from .models import AT_VENDOR, DONE, EST_APPROVED, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
+from .models import AT_VENDOR, BILL_RECEIVED, DONE, EST_APPROVED, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
@@ -321,13 +321,30 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 if j.needs_photos(s) and s.before_photos == 0 and s.status == AT_VENDOR:
                     detail += ". Before photos still needed"
                 out.append(Task(tid, "Jobs", f"{car.label}, {s.type}", detail,
-                                [("done", "Done (add completed photos)"), ("newdate", "New date")],
+                                [("done", "Done (add completed photos)"), ("newdate", "New date"),
+                                 ("invoice", "Send final invoice")],
                                 form="done", urgent=late))
             elif s.done_reported and s.status != DONE and j.needs_photos(s) and s.after_photos == 0:
                 out.append(Task(tid, "Completed photos needed", f"{car.label}, {s.type}",
                                 "You marked this done. Add completed photos so it can be paid.",
-                                [("after", "Send photos")], form="photos", urgent=True))
+                                [("after", "Send photos"), ("invoice", "Send final invoice")], form="photos", urgent=True))
+            elif (s.status == DONE or s.done_reported) and s.invoice_expected and not _invoiced(j, car, s):
+                # Marc, Dec 15: vendors send the final invoice from the car's card; Jimmy files it and sends it to Bill.com
+                out.append(Task(tid, "Final invoices", f"{car.label}, {s.type}",
+                                "Work done. Send your final invoice for this car (photo or PDF). Jimmy files it and "
+                                "sends it to Glenside's Bill.com for payment.",
+                                [("invoice", "Send final invoice")], form="invoice"))
     return out
+
+
+def _invoiced(j: "Jimmy", car: Any, s: Any) -> bool:
+    """This step already has its invoice: on the step in Kintone, or filed in Jimmy (bills.py)."""
+    if s.bill_status == BILL_RECEIVED or s.has_invoice_file:
+        return True
+    from . import bills
+    vk = bills.vendor_key(s.vendor or "")
+    return any(x["doc_type"] == "invoice" for x in bills.lines(j, car_id=car.id, vendor_key=vk)
+               if x["status"] in ("filed", "duplicate", "review"))
 
 
 def _vneed(s: Any, today: date | None = None) -> str:
@@ -459,6 +476,24 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     if p.kind != "vendor":
         return "Unknown action."
     pics = [f for f in files_by.get("files", []) if f[1].startswith("image/")]
+    invs = [f for f in files_by.get("invoice_file", []) if f[1].startswith("image/") or f[1] == "application/pdf"]
+    if action == "invoice" or invs:  # final invoice sent from this car's card (bills.py, then billcom.py)
+        if not invs:
+            if action == "invoice":
+                return "Add a photo or PDF of the final invoice."
+        else:
+            from . import bills
+            got = []
+            for blob, ctype in invs:
+                res = bills.ingest(j, snap, source="page", blob=blob, ctype=ctype, sender=p, by=p.name, car=car)
+                got.append(res["reply"][:1].upper() + res["reply"][1:])
+            j.db.log("vendor_invoice_page", car_id=car.id, step_id=s.id, person=p.name, files=len(invs))
+            if action == "invoice":
+                return " ".join(got)
+            snap = j.k.snapshot()
+            car, s = snap.step(ref) or (car, s)
+            return " ".join(got) + " " + _act(j, snap, p, tid, action, form, {k: v for k, v in files_by.items()
+                                                                               if k != "invoice_file"})
     if action == "estimate":
         lines = []
         try:
@@ -724,8 +759,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                     html.append("<textarea name=answer placeholder='Your answer (goes back to them"
                                 + (" and on the car" if car is not None else "") + ")'></textarea>")
                 elif t.form:
-                    label = {"estimate": "Send estimate", "done": "Done or new date", "photos": "Add photos",
-                             "before": "Add before photos", "order": "Mark ordered"}[t.form]
+                    label = {"estimate": "Send estimate", "done": "Done, new date or invoice", "photos": "Add photos or invoice",
+                             "before": "Add before photos", "order": "Mark ordered", "invoice": "Send final invoice"}[t.form]
                     html.append(f"<details{' open' if len(tasks) <= 3 else ''}><summary>{label}</summary>")
                 if t.form == "estimate":
                     html.append("<input name=amount inputmode=decimal placeholder='Estimate total $' required>"
@@ -744,6 +779,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
                         html.append("<input type=date name=date><select name=reason><option value=''>Reason for new "
                                     "date</option><option>Parts</option><option>Waiting on Glenside</option>"
                                     "<option>Backlog</option><option>Other</option></select>")
+                    html.append("<label>Final invoice (photo or PDF)</label>"
+                                "<input type=file name=invoice_file accept='image/*,application/pdf'>")
+                elif t.form == "invoice":
+                    html.append("<label>Final invoice (photo or PDF)</label>"
+                                "<input type=file name=invoice_file accept='image/*,application/pdf' required>")
                 elif t.form == "order":
                     html.append("<label>Arrives</label><input type=date name=date><input name=note "
                                 "placeholder='Supplier / order # (optional)'>")

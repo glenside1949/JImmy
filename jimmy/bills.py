@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 BILL_KINDS = ("invoice", "estimate", "statement")
-SOURCES = {"sms": "Text", "email": "Email", "upload": "Upload", "billcom": "Bill.com"}
+SOURCES = {"sms": "Text", "email": "Email", "upload": "Upload", "billcom": "Bill.com", "page": "Vendor's page"}
 
 bill_docs = Table(
     "bill_docs",
@@ -80,6 +80,7 @@ bill_docs = Table(
     Column("assigned_to", String(200), index=True),  # who has the to-do for lines left to match
     Column("note", Text),
     Column("reading", JSON),
+    Column("car_hint", String(64)),  # sent from this car's card on the vendor's page: one-car papers go to it
 )
 
 bill_lines = Table(
@@ -288,7 +289,7 @@ def who_fixes(j: "Jimmy", snap: Snapshot, sender: Person | None, cars: list[Car]
 
 
 def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, sender: Person | None = None,
-           from_addr: str = "", message: str = "", by: str = "", vendor: str = "") -> dict:
+           from_addr: str = "", message: str = "", by: str = "", vendor: str = "", car: Car | None = None) -> dict:
     """One forwarded document, start to finish (or up to "which vendor is it from?"). Returns
     {"doc_id", "status", "reply", "filed", "review", "assigned_to"}; reply is one short line
     for the person who sent it."""
@@ -297,7 +298,8 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
     who = sender.name if sender else (by or from_addr or "unknown")
     kind = sender.kind if sender else "unknown"
     base = dict(source=source, sender=who, sender_kind=kind, from_addr=(from_addr or "")[:200],
-                message=(message or "")[:2000], sha256=sha, content_type=ctype, size=len(blob))
+                message=(message or "")[:2000], sha256=sha, content_type=ctype, size=len(blob),
+                car_hint=car.id if car is not None else None)
     j.db.log("bill_received", person=who, channel=source, sha256=sha, size=len(blob), content_type=ctype,
              message=(message or "")[:300])
     same = [d for d in docs(j, sha256=sha) if d["status"] != "duplicate"]
@@ -462,8 +464,18 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
 
     _upd(j, bill_docs, did, status="review")
     filed, review, cars = 0, 0, []
+    hint = snap.car(d["car_hint"]) if d.get("car_hint") else None
+    if hint is not None and len(rd.lines) <= 1:  # sent from a car's card: a one-car paper is for that car
+        from .brain import BillLine
+        if not rd.lines:
+            rd.lines = [BillLine(year=str(hint.year or ""), make=hint.make or "", model=hint.model or "",
+                                 car_id="", amount=d["total"], description="read from the total")]
+        elif rd.lines[0].amount is None and d["total"] is not None:
+            rd.lines[0].amount = d["total"]
+    else:
+        hint = None
     for n, ln in enumerate(rd.lines, 1):
-        res = _file_line(j, snap, did, n, ln, vk, kind, sender, who, notes)
+        res = _file_line(j, snap, did, n, ln, vk, kind, sender, who, notes, hint=hint)
         filed += res == "filed"
         review += res in ("review", "duplicate")
         if res == "filed":
@@ -524,8 +536,14 @@ def _paper_duplicate(j: "Jimmy", rd: "BillReading", vk: str, skip: int = 0) -> d
 
 
 def _file_line(j: "Jimmy", snap: Snapshot, did: int, n: int, ln: "BillLine", vk: str, doc_type: str,
-               sender: Person | None, who: str, notes: list[str]) -> str:
+               sender: Person | None, who: str, notes: list[str], hint: Car | None = None) -> str:
     car, how, suggest = match_line(snap, ln)
+    if hint is not None:  # sent from this car's card; a different car's stock or VIN written on it -> a person
+        if car is not None and car.id != hint.id:
+            car, how, suggest = None, f"sent on {hint.label}'s card, but the paper says {car.label}", [hint.id, car.id]
+        else:
+            car, how, suggest = hint, "sent on this car's card", []
+            ln.confidence = "high"
     vals = dict(doc_id=did, n=n, year=ln.year, make=ln.make, model=ln.model, written_id=ln.car_id,
                 amount=ln.amount, description=ln.description, corrected=int(ln.corrected),
                 confidence=ln.confidence, vendor_key=vk, doc_type=doc_type)

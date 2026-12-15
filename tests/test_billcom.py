@@ -188,3 +188,58 @@ def test_vendors_are_told_to_send_final_invoices_to_jimmy(make):
     assert "Email your final invoice to jimmy@glensideauto.com" in text and "not to info@glensideauto.com" in text
     html = todo.render(j, snap, v, "/t/x")
     assert "Final invoices:" in html and "jimmy@glensideauto.com" in html
+
+
+def _vendor_tasks(j, name):
+    snap = j.k.snapshot()
+    return snap, snap.person(name), {t.id: t for t in todo.tasks_for(j, snap, snap.person(name))}
+
+
+def test_vendor_uploads_final_invoice_on_the_cars_card(make):
+    """Marc (Dec 15): "Can the vendor upload it to the cars card as well or text it in?" """
+    j = make()
+    turn_on(j)
+    snap, mech, ts = _vendor_tasks(j, "Sample Mechanic")
+    t = ts["step:s3"]  # c2's mechanical work is done: the card asks for the final invoice
+    assert t.group == "Final invoices" and ("invoice", "Send final invoice") in t.actions
+    html = todo.render(j, snap, mech, "/t/x")
+    assert "name=invoice_file" in html and "Send final invoice" in html
+    assert "Add a photo or PDF" in todo.act(j, mech, "step:s3", "invoice", {}, {})
+    # no stock number written and no vendor question: it's tied to this car and this vendor
+    paper = sheet(vendor="Some Pad Co", number="M-12", total=480.0,
+                  lines=[("", "", "", "", None, "high")])
+    msg = todo.act(j, mech, "step:s3", "invoice", {}, {"invoice_file": [(paper, "application/pdf")]})
+    assert "Which vendor" not in msg and "filed" in msg
+    d = bills.docs(j)[-1]
+    assert d["vendor"] == "Sample Mechanic" and d["source"] == "page" and d["status"] == "filed"
+    ln = bills.lines(j, doc_id=d["id"])[0]
+    assert ln["car_id"] == "c2" and ln["amount"] == 480.0 and ln["how"] == "sent on this car's card"
+    sent = to_billcom(j)
+    assert len(sent) == 1 and "Sample Mechanic #M-12" in sent[0][1]
+    # the card is gone, and the same file again never reaches Bill.com twice
+    assert "step:s3" not in _vendor_tasks(j, "Sample Mechanic")[2]
+    todo.act(j, mech, "step:s3", "invoice", {}, {"invoice_file": [(paper, "application/pdf")]})
+    assert len(to_billcom(j)) == 1
+
+
+def test_invoice_for_another_car_on_the_card_goes_to_a_person(make):
+    j = make()
+    turn_on(j)
+    snap, mech, _ = _vendor_tasks(j, "Sample Mechanic")
+    paper = sheet(vendor="Sample Mechanic", number="M-13", lines=[FIVE[0]])  # written for c1
+    todo.act(j, mech, "step:s3", "invoice", {}, {"invoice_file": [(paper, "image/jpeg")]})
+    ln = bills.lines(j)[-1]
+    assert ln["status"] == "review" and ln["suggest"] == ["c2", "c1"] and "the paper says" in ln["how"]
+    assert len(to_billcom(j)) == 1  # still that vendor's invoice: Bill.com gets it; a person picks the car
+
+
+def test_invoice_with_completed_photos_on_the_jobs_card(make):
+    j = make()
+    turn_on(j)
+    j.k.update_step("s1", {"estimate_status": "Approved", "approved_estimate": 325.0})
+    snap, body, ts = _vendor_tasks(j, "Sample Body Shop")
+    jobs = [t for t in ts.values() if ("invoice", "Send final invoice") in t.actions]
+    assert jobs  # the open job cards offer it too
+    paper = sheet(vendor="x", number="B9", total=325.0, lines=[("", "", "", "", 325.0, "high")])
+    msg = todo.act(j, body, jobs[0].id, "invoice", {}, {"invoice_file": [(paper, "image/jpeg")]})
+    assert "filed" in msg and len(to_billcom(j)) == 1
