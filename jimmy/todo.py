@@ -629,6 +629,10 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     else:  # vendors: proof of insurance, until a current certificate is on file (agreement.py)
         from . import agreement
         html.append(agreement.todo_card(j, p, base))
+        from .billcom import inbox_address  # final invoices come to Jimmy, which sends them to Bill.com (Marc, Dec 15)
+        html.append(f"<p class=how><b>Final invoices:</b> email them to <b>{escape(inbox_address(j))}</b> or text a "
+                    "photo to (717) 899-9707, with the stock number on it. Please don't send them to "
+                    "info@glensideauto.com. Jimmy files each one to its car and sends it to our Bill.com for payment.</p>")
     nu = sum(1 for t in tasks if t.urgent)
     if tasks:
         html.append("<div class=counts>" + (f"<span class=u>{nu} need attention</span>" if nu else "")

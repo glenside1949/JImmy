@@ -491,6 +491,10 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
                  + ("it's at the top of your Jimmy list." if mine else f"it's on {assigned}'s Jimmy list."))
     else:
         reply = f"got the {what}. All {filed} filed to their cars."
+    from . import billcom  # final invoices go on to Bill.com, once (Marc, Dec 15)
+    sent = billcom.maybe_forward(j, did, by, snap)
+    if sent and sender is not None and sender.kind == "team":
+        reply += " " + sent
     return {"doc_id": did, "status": status, "filed": filed, "review": review, "assigned_to": assigned,
             "reply": reply}
 
@@ -643,6 +647,14 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
     d = doc(j, doc_id)
     if d is None or not can_see(j, p, d, snap):
         return "That paper isn't yours to sort out."
+    if form.get("action") == "billcom":  # "Send to Bill.com" on the paper's page (owners and managers)
+        from . import billcom
+        j.db.log("bill_line_action", person=p.name, actor=p.name, doc_id=doc_id, action="billcom", fields={})
+        if p.role.lower() not in ("owner", "manager"):
+            return "Only an owner or manager can send a bill to Bill.com."
+        if not billcom.is_on(j):
+            return "Bill.com forwarding is off (Settings > Vendors > Bill.com)."
+        return billcom.maybe_forward(j, doc_id, p.name, snap, force=True) or billcom.status_line(j, doc(j, doc_id))[1]
     if form.get("action") == "vendor":
         j.db.log("bill_line_action", person=p.name, actor=p.name, doc_id=doc_id, action="vendor",
                  fields={"vendor": form.get("vendor", "")[:200]})
@@ -695,7 +707,9 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
         _upd(j, bill_docs, doc_id, status="filed")
         j.db.log("bill_doc_done", person=p.name, doc_id=doc_id, by=p.name)
         msg += " Every line is sorted. Thanks!"
-    return msg
+    from . import billcom  # a possible duplicate sorted out: the invoice may go to Bill.com now
+    sent = billcom.maybe_forward(j, doc_id, p.name, snap)
+    return msg + (" " + sent if sent else "")
 
 
 # ---- to-do list ------------------------------------------------------------------------------
@@ -791,7 +805,7 @@ def _flag_text(x: dict) -> str:
 
 
 def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: str, car_href: Any,
-                  flash: str = "", hidden: str = "") -> str:
+                  flash: str = "", hidden: str = "", can_send: bool = False) -> str:
     """The paper next to what Jimmy read, with a box on every line a person has to match."""
     h = [f"<style>{CSS}</style>"]
     if flash:
@@ -808,6 +822,8 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
         h.append(f"<p class=flag>{escape(d['note'])}</p>")
     if d["dup_of"]:
         h.append(f"<p>Duplicate of paper #{d['dup_of']}. Nothing was filed from this copy.</p>")
+    from . import billcom
+    h.append(billcom.doc_card(j, d, post_to, hidden, can_send))
     printed = (d.get("reading") or {}).get("vendor") or ""
     if d["status"] == "need_vendor":
         opts = "".join(f"<option value='{escape(v.name)}'>" for v in sorted(snap.vendors, key=lambda v: v.name.lower()))
@@ -892,6 +908,7 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
 
 def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     """Cars > Invoices on the dashboard: upload, what needs a person, statements, everything received."""
+    from . import billcom
     ds = list(reversed(docs(j)))
     need = [d for d in ds if d["status"] in ("review", "need_vendor")]
     flagged = [x for x in lines(j, status="filed") if any(f.startswith(("over_estimate", "no_estimate"))
@@ -899,9 +916,12 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     h = [f"<style>{CSS}</style>"]
     if flash:
         h.append(f"<p class=flash>{escape(flash)}</p>")
-    h.append("<div class=card><b>Send Jimmy a bill.</b> Text a photo to (717) 899-9707, email it to Jimmy's address, "
+    bc_line = (f" Final invoices then go on to Bill.com ({escape(billcom.address(j))}), once." if billcom.is_on(j) else
+               " <a href='/dashboard/settings/vendors#billcom'>Bill.com forwarding</a> is off.")
+    h.append("<div class=card><b>Send Jimmy a bill.</b> Text a photo to (717) 899-9707, email it to "
+             f"{escape(billcom.inbox_address(j))}, "
              "or upload it here. Invoices, estimates and statements; one car or a whole sheet of cars. Jimmy always "
-             "asks which vendor it's from (the paper may be someone else's pad)."
+             "asks which vendor it's from (the paper may be someone else's pad)." + bc_line +
              "<form method=post action='/dashboard/bills' enctype='multipart/form-data' class=fix style='margin-top:8px'>"
              "<input type=file name=file accept='image/*,application/pdf' multiple required>"
              "<input type=text name=vendor list=upvendors required placeholder='Which vendor is it from?' style='width:240px'>"
@@ -920,6 +940,7 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                 f"{fmt_time(j.cfg, d['ts'])}</small></td><td>{escape(cars)}</td><td><span class='st {d['status']}'>"
                 f"{DOC_WORDS.get(d['status'], d['status'])}</span>"
                 + (f"<br><small>on {escape(d['assigned_to'])}'s list</small>" if d["status"] in ("review", "need_vendor") and d["assigned_to"] else "")
+                + (f"<br><small>{escape(bc)}</small>" if (bc := billcom.short(j, d)) else "")
                 + "</td></tr>")
 
     h.append(f"<h2>Needs a person ({len(need)})</h2>")
@@ -955,6 +976,7 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
 
 def car_section(j: "Jimmy", car: Car, base: str) -> str:
     """Car page: every invoice and forwarded estimate filed to this car."""
+    from . import billcom
     ls = [x for x in lines(j, car_id=car.id) if x["status"] in ("filed", "duplicate")]
     if not ls:
         return ""
@@ -978,6 +1000,7 @@ def car_section(j: "Jimmy", car: Car, base: str) -> str:
                  f"<td><a href='{base}/bill/{d['id']}'>{kind}{' #' + escape(d['doc_number']) if d['doc_number'] else ''}</a>"
                  + (f" <small>(line {x['n']} of a sheet)</small>" if len(lines(j, doc_id=d["id"])) > 1 else "")
                  + (f"<br><span class=flag style='color:#c62828;font-size:12px'>{escape(ft)}</span>" if ft else "")
+                 + (f"<br><small style='color:#1b5e20'>{escape(bc)}</small>" if (bc := billcom.short(j, d)) else "")
                  + "</td></tr>")
     h.append(f"<tr><td></td><td></td><td><b>Invoiced</b></td><td><b>{_money(total)}</b></td><td></td></tr></table></div>")
     return "".join(h)
@@ -1013,7 +1036,8 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         snap, p, d = viewer(c, doc_id)
         j.db.log("page_opened", person=p.name, page="bill", doc_id=doc_id)
         body = doc_page_body(j, snap, d, f"/t/{c}/bills/{doc_id}", f"/t/{c}/bills/{doc_id}/file",
-                             lambda car: carpage.path(j.cfg, car) + f"?me={c}", msg)
+                             lambda car: carpage.path(j.cfg, car) + f"?me={c}", msg,
+                             can_send=p.role.lower() in ("owner", "manager"))
         return page(_label(d), f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", body)
 
     @app.post("/t/{c}/bills/{doc_id}")
@@ -1030,12 +1054,14 @@ def register_staff(app: Any, j: "Jimmy") -> None:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Invoices (managers and owners)."""
+    """Dashboard: Cars > Invoices (managers and owners), and the Bill.com settings form."""
     from fastapi import HTTPException
     from fastapi.responses import HTMLResponse, Response
 
-    from . import carpage
+    from . import billcom, carpage
     from .dashboard import adapt, page
+
+    billcom.register(app, j, need, go, edited)
 
     @app.get("/dashboard/bills", response_class=HTMLResponse)
     def inbox(req: Request, msg: str = "") -> str:
@@ -1077,7 +1103,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         if d is None:
             raise HTTPException(404)
         body = doc_page_body(j, snap, d, f"/dashboard/bills/{doc_id}", f"/dashboard/bills/{doc_id}/file",
-                             lambda car: carpage.path(j.cfg, car), msg)
+                             lambda car: carpage.path(j.cfg, car), msg, can_send=True)
         return adapt(j, page(_label(d), "Glenside Auto Sales · <a href='/dashboard/bills' style='color:inherit'>"
                              "all invoices</a>", body), u, "/bills")
 
