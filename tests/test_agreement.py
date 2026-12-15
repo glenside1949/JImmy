@@ -67,6 +67,7 @@ def test_vendor_signs_agreement_consent_optional_and_uploads_insurance(site):
     tok = token_from(body)
     page = c.get(f"/c/{tok}").text
     assert "Vendor agreement" in page and "Care, custody and insurance" in page and "Text messages from" in page
+    assert "Glenside Auto Sales Company INC" in page and "only while working on it" in page
     assert "name=agree_agreement" in page and "(optional" in page and "name=coi" in page
     # the agreement box is required
     bad = c.post(f"/c/{tok}", data={"name": "Mike Mechanic", "agree": "1"})

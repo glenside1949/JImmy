@@ -58,10 +58,11 @@ COI_REMIND_DAYS = (7, 14, 21, 28, 31)  # 31 = once, the day after the deadline
 COI_SENT = "coiremind:sent"
 TEXT_MAX = 40_000
 
+LEGAL_NAME = "Glenside Auto Sales Company INC"  # Marc, Dec 15
 DEFAULT_VERSION = "2026-12-15"
 DEFAULT_TEXT = """## Parties and purpose
 
-This agreement is between Glenside Auto Sales ("Glenside") and the vendor named on this page ("Vendor"), who repairs, reconditions, details or transports Glenside's used cars. Every day a car sits costs Glenside about $27, so this agreement sets clear turnaround times, approved estimates with photos before work, and completed photos when done.
+This agreement is between Glenside Auto Sales Company INC ("Glenside") and the vendor named on this page ("Vendor"), who repairs, reconditions, details or transports Glenside's used cars. Every day a car sits costs Glenside about $27, so this agreement sets clear turnaround times, approved estimates with photos before work, and completed photos when done.
 
 Glenside uses an automated assistant called Jimmy to text and email vendors about each car. Jimmy confirms dates, asks for status and collects estimates and photos. Jimmy never approves estimates, bills or changes to work; a named Glenside approver does. Questions: call Glenside at 215-784-7052.
 
@@ -103,7 +104,7 @@ Jimmy texts Monday to Friday from 8 am Eastern until 5 pm Monday to Wednesday, 6
 
 ## Care, custody and insurance
 
-Vendor is responsible for each Glenside car from the moment Vendor picks it up or it is dropped off with Vendor, until it is returned to Glenside or delivered where Glenside says.
+Vendor is responsible for each Glenside car from the moment Vendor picks it up or it is dropped off with Vendor, until it is returned to Glenside or delivered where Glenside says. A vendor who works on site at Glenside's building is responsible for a car only while working on it.
 
 - **Liability.** Vendor pays for any loss of or damage to a car while it is in Vendor's care, including theft, fire, weather, accidents, and damage by Vendor's staff or drivers.
 - **Insurance.** Vendor keeps garagekeepers liability and general liability insurance that covers Glenside's cars while in Vendor's care, plus auto liability and cargo coverage for transport. Vendor's insurance is primary for any loss in Vendor's care.
@@ -694,7 +695,7 @@ def page_section(j: "Jimmy", r: dict) -> str:
     la = last_approved(j.db)
     assert la is not None
     return (f"<div class='card terms'><h2 style='margin-top:0;font-size:18px'>Vendor agreement</h2>"
-            f"<p class=sm>Between Glenside Auto Sales and <b>{escape(r['name'])}</b> · version {escape(la['version'])}"
+            f"<p class=sm>Between {LEGAL_NAME} and <b>{escape(r['name'])}</b> · version {escape(la['version'])}"
             f" · scroll to read it all</p><div class=agr>{render(la['text'])}</div>"
             f"<p class=sm><a href='/c/{escape(r['token'])}/agreement' target=_blank rel=noopener>Open the agreement "
             f"full screen</a> (to print or save)</p></div>")
@@ -725,7 +726,7 @@ def full_page(j: "Jimmy", token: str) -> str:
             return consent._gone(j, None, "missing")
         ver, text, note = la["version"], la["text"], ""
     return consent._shell("Vendor agreement", f"<style>{AGREE_CSS}.agr{{max-height:none}}</style><div class='card terms'>"
-                          f"<h2 style='margin-top:0'>Glenside Auto Sales vendor agreement</h2><p class=sm>Version "
+                          f"<h2 style='margin-top:0'>{LEGAL_NAME} vendor agreement</h2><p class=sm>Version "
                           f"{escape(ver)} · {escape(r['name'])}{escape(note)}</p><div class=agr>{render(text)}</div></div>",
                           sub="Vendor agreement")
 

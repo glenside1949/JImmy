@@ -11,6 +11,7 @@ Code: `jimmy/agreement.py` (signing shares the text consent link in `jimmy/conse
 - Settings > Vendor agreement > Edit the wording (owners). `##` heading, `-` bullet, `**bold**`.
 - Every save is a new version with its SHA-256, and starts as a **draft**. No vendor gets a draft. An owner presses
   **Approve this version**; until then vendors keep getting the last approved version.
+- Legal name: Glenside Auto Sales Company INC. On-site vendors (e.g. Rob Newton) are liable for a car only while working on it (Marc, Dec 15).
 - Jimmy's starting draft (version 2026-12-15) matches the Claude Doc "Glenside Auto Sales vendor agreement".
   Have an attorney review it before approving.
 
