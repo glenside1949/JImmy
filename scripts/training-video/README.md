@@ -21,6 +21,8 @@ From an empty work folder (S = this folder, R = the repo root):
 Copy them into `jimmy/static/training/` as `vendors.*`, `team.*` (staff -> team) and `process.*`. `compose.py` needs
 the G49 logo as `logo.jpg` in the work folder (the sample server serves it at /jimmy.jpg).
 
+The team video also uses one car process screen (`p_checkin_arb`), so run `capture_process.js` before composing it.
+
 The words (on-screen captions and the voiceover) are in `scenes.py`. `serve.py` is a local test harness: it
 turns off read-only and has a `/preview/run` hook that runs Python inside the sample, so never deploy it.
 Never film real data: the pages must come from the sample.

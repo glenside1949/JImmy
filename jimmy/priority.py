@@ -184,7 +184,7 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.why = ("Nothing is filed until the vendor is named" if t.title.startswith("Which vendor")
                       else "Jimmy couldn't tell which car; only a person can")
         elif t.id.startswith("arb:"):
-            sc.why = "Arbitration windows are short; only the buyer can submit it"
+            sc.why = "Arbitration windows are short: submit it before the deadline"
         elif t.id.startswith("billflag:"):
             sc.why = "Jimmy never approves a bill; you decide"
         if size:

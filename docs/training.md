@@ -3,12 +3,13 @@
 Three short videos show how Jimmy works, using Jimmy's real pages with made-up sample cars and names.
 They have a voiceover and captions, so they work with the sound off too.
 
-- **How Jimmy works for the Glenside team** (about 1.5 minutes): jimmy.glensideauto.com/training/team.
+- **How Jimmy works for the Glenside team** (about 2 minutes): jimmy.glensideauto.com/training/team.
   The morning text with the link to your list, your list in order (#1 is always next), answering a
-  teammate who needs you, tapping Done so the item disappears, asking a teammate for something, the
+  teammate who needs you, tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
   Need help box, and texting "Help" with a question.
-- **How a car moves through Jimmy** (about 3.75 minutes): jimmy.glensideauto.com/training/process.
-  The narrated version of the team guide of the same name: the check-in inspection, recon steps planned back
+- **How a car moves through Jimmy** (about 4.75 minutes): jimmy.glensideauto.com/training/process.
+  The narrated version of the team guide of the same name: the check-in inspection (and flagging a car for
+  arbitration when it isn't what we bought: the Arbitration duty, the assignee's list and the Arbitration list), recon steps planned back
   from the Target Run Date, picking vendors, driver moves, estimates with before photos, who approves and
   second quotes over $1,000, completed photos and Ready to Pay, the final inspection with the walkaround
   video, and the Thursday auction list. Team members see it next to their own video on the Help page.
@@ -25,5 +26,8 @@ They have a voiceover and captions, so they work with the sound off too.
 - The Need help box on a team member's list, and the Help page on the dashboard.
 - All three on one page: jimmy.glensideauto.com/training (labelled Team training, Car process and Vendor training).
 - The pages need no sign-in, so a manager can text or email the link to anyone.
+
+Every video says that staff on the lot and vendors never sign in to a dashboard: everything is a text and a link to tap
+(Marc, Dec 15).
 
 The voice says VIN as one word ("vin"), never V-I-N: the voiceover text in scenes.py writes it `vin`, and the captions show VIN.

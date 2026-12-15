@@ -360,16 +360,16 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
         flagged = local(j.cfg, r["ts"]).date() if r["ts"] else None
         if r["status"] == TO_SUBMIT:
             group = "Submit arbitration"
-            detail = (f"Flagged {fmt_date(flagged) if flagged else ''} by {r['flagged_by']}: {r['reason']}. "
-                      f"Bought from {car.source or '?'}{' by ' + car.buyer if car.buyer else ''}. Arbitration windows "
-                      "are short: submit it, then enter the date and amount requested on the Arbitration list.")
+            detail = (f"Flagged {fmt_date(flagged) if flagged else ''} by {r['flagged_by']}: {(r['reason'] or '').rstrip('. ')}. "
+                      f"Bought from {car.source or '?'}{' by ' + car.buyer if car.buyer else ''}. Submit it, then "
+                      "enter the date and amount requested on the Arbitration list.")
         else:
             sub = date.fromisoformat(r["submitted_on"]) if r["submitted_on"] else None
             if sub is None or (today - sub).days < FOLLOW_UP_DAYS or r["received"] is not None:
                 continue
             group = "Follow up arbitration"
             detail = (f"Submitted {fmt_date(sub)}{', asked ' + _m(r['requested']) if r['requested'] is not None else ''}"
-                      f", nothing received yet. Why: {r['reason']}. Follow up, then add a note or the amount received.")
+                      f", nothing received yet. Why: {(r['reason'] or '').rstrip('. ')}. Follow up, then add a note or the amount received.")
         href = "/dashboard/arbitration#a{}".format(r["id"]) if can_edit(p) else \
             f"{carpage.path(j.cfg, car)}?me={todo.code(j.cfg, p.name, j.db)}#arbitration"
         out.append(todo.Task(f"arb:{r['id']}", group, car.label, detail,
