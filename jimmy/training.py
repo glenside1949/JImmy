@@ -35,6 +35,39 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "covers": "Signing up, your page, estimates and approvals, completed photos, final invoices, "
                           "and replying to Jimmy's texts."},
 }
+# The written guide: the same steps as the video, word for word with its on-screen captions
+# (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
+GUIDE: dict[str, list[tuple[str, str]]] = {
+    'team': [
+        ('Your welcome email', 'It has the link to your own to-do page. Bookmark it or add it to your home screen.'),
+        ('One text each morning', 'Jimmy texts you one link to your list, plus urgent texts only. Texting is essential: it keeps car locations up to date and work moving.'),
+        ('Number one is always next', 'Your list is already in order. #1 is the most important thing to do next.'),
+        ('Teammates who need you come first', 'Type an answer and tap Send answer, or tap Done.'),
+        ('Answered', 'It goes back to them, and drops off your list.'),
+        ('Check it off', 'Finished a job? Tap Done. It disappears and the next one moves up.'),
+        ('Ask a teammate', 'Pick the person, type what you need, add the stock number (always the last 6 of the VIN), and tap Send. It lands at the top of their list.'),
+        ('Need help? Just ask', 'Open Need help, ask in your own words, and tap Ask.'),
+        ('Jimmy answers right away', 'Plain answers about how to use Jimmy.'),
+        ('Or text Help', 'Text Jimmy the word Help and your question.'),
+    ],
+    'vendors': [
+        ('Your welcome email', "Tap Open my work page. It's your own private page, so please don't share the link."),
+        ('Sign the vendor agreement', 'Tap Review and sign at the bottom of the email.'),
+        ('Read the agreement', 'It covers estimates and approvals, turnaround times, payment, and insurance for our cars.'),
+        ('Sign and add your insurance', "Type your name, upload your insurance certificate, sign with your finger, and tick both boxes. Texting is essential: it's how Jimmy keeps car locations and jobs up to date."),
+        ('All set', 'Jimmy keeps a copy for you, and reminds you before your insurance expires.'),
+        ('Your page', "Every Glenside car that's with you or coming your way, the job we need most on top. The stock number is always the last 6 of the VIN."),
+        ('One link each morning', 'Jimmy texts you a link to your list. Keep texts on: your replies keep car locations and dates current.'),
+        ('Send your estimate first', 'Tap Send estimate. Enter the total and the work, then add the estimate and a few BEFORE photos.'),
+        ('Wait for approval', 'No work until Glenside approves the estimate.'),
+        ('Approval comes in writing', 'Any change to the job needs a new approval before the extra work.'),
+        ('Finished? Add completed photos', 'Open the car, add your completed photos, and tap Done.'),
+        ('Send your final invoice', 'Tap Send final invoice on the car, email it to jimmy@glensideauto.com, or text a photo of it to Jimmy. Put the stock number (last 6 of the VIN) on it.'),
+        ("Just reply to Jimmy's texts", 'When a car needs an answer, reply in plain words with the stock number: yes, done, or a new date and the reason.'),
+    ],
+}
+
+
 TYPES = {"mp4": "video/mp4", "vtt": "text/vtt; charset=utf-8", "jpg": "image/jpeg"}
 
 
@@ -69,6 +102,12 @@ def help_line(p: "Person") -> str:
             f"Watch the {escape(VIDEOS[k]['length'])} video</a>.</p>")
 
 
+def guide_html(kind: str) -> str:
+    """The step-by-step guide that goes with a video."""
+    items = "".join(f"<li><b>{escape(t)}.</b> {escape(c)}</li>" for t, c in GUIDE[kind])
+    return (f"<details class=guide open><summary>Step-by-step guide</summary><ol>{items}</ol></details>")
+
+
 def section(p: "Person", both: bool = False) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     both=True (dashboard: owners and managers) also shows the vendor video, to send to new vendors."""
@@ -97,7 +136,10 @@ header img{width:42px;height:42px;border-radius:50%;border:2px solid #fff}header
 header span{display:block;font-size:13px;color:#cfd3da}main{max-width:960px;margin:0 auto;padding:18px}
 video{width:100%;border-radius:10px;background:#000;display:block}h1{font-size:24px;margin:18px 0 6px}
 p{color:#d8dadf;line-height:1.5}a{color:#ff8a8a}.other{font-size:14px;margin-top:18px}
-footer{text-align:center;color:#9aa1ab;font-size:13px;padding:24px 0 30px}"""
+footer{text-align:center;color:#9aa1ab;font-size:13px;padding:24px 0 30px}
+.guide{background:#2a2e34;border-radius:10px;padding:12px 16px;margin:12px 0}.guide summary{cursor:pointer;font-weight:700;
+font-size:16px}.guide ol{margin:10px 0 0;padding-left:22px;color:#d8dadf;line-height:1.5}.guide li{margin:0 0 8px}
+.guide b{color:#fff}"""
 
 
 def page(j: "Jimmy", kind: str) -> str:
@@ -112,7 +154,8 @@ def page(j: "Jimmy", kind: str) -> str:
             f"<source src='{path(kind)}.mp4' type='video/mp4'>"
             f"<track kind=captions src='{path(kind)}.vtt' srclang=en label=English></video>"
             f"<h1>{escape(v['title'])}</h1><p>{escape(v['covers'])} About {escape(v['length'])}, with captions.</p>"
-            f"<p>{escape(v['ask'])}</p>"
+            + guide_html(kind)
+            + f"<p>{escape(v['ask'])}</p>"
             f"<p class=other>Looking for the other one? <a href='{path(other)}'>{escape(VIDEOS[other]['title'])}</a> · <a href='/training'>Both videos</a></p>"
             "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
@@ -126,7 +169,7 @@ def index_page(j: "Jimmy") -> str:
         f"{escape(v['length'])}</span></div><video controls playsinline preload=metadata poster='{path(k)}.jpg'>"
         f"<source src='{path(k)}.mp4' type='video/mp4'><track kind=captions src='{path(k)}.vtt' srclang=en "
         f"label=English></video><p><b style='color:#fff'>{escape(v['title'])}.</b> {escape(v['covers'])}</p>"
-        f"<p style='font-size:13px'>Own link: <a href='{path(k)}'>{escape(url(j, k) or path(k))}</a></p></section>"
+        f"{guide_html(k)}<p style='font-size:13px'>Own link: <a href='{path(k)}'>{escape(url(j, k) or path(k))}</a></p></section>"
         for k, v in VIDEOS.items())
     return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
             "initial-scale=1'><title>Jimmy training videos · Glenside Auto Sales</title><meta property='og:title' "
