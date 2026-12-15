@@ -123,7 +123,7 @@ class Jimmy:
         if TT.gate(self, p, body, kind=kind, car_ids=car_ids, step_ids=step_ids, ask=ask) == "held":
             return True
         if p.kind in ("team", "vendor"):
-            body = TT.with_link(self, p, body)
+            body = TT.with_link(self, p, body, cars)
         if not self.open_hours() and queue_if_closed:
             self.db.queue_message(channel=channel, person=p.name, intended_to=to, subject=subject, body=body,
                                   car_ids=car_ids, step_ids=step_ids, provider_id=kind)
