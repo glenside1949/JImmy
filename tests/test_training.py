@@ -30,7 +30,9 @@ def test_pages_and_files_are_public(site):
     assert c.get("/training/nope").status_code == 404
     assert c.get("/training/team.py").status_code == 404
     assert c.get("/training/..%2Fapp.py").status_code == 404
-    assert c.get("/training", follow_redirects=False).headers["location"] == "/training/team"
+    both = c.get("/training")
+    assert both.status_code == 200 and "Team training" in both.text and "Vendor training" in both.text
+    assert "/training/team.mp4" in both.text and "/training/vendors.mp4" in both.text
 
 
 def test_welcome_links_the_right_video(site):
