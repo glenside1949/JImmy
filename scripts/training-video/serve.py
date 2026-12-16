@@ -25,6 +25,17 @@ j.cfg.public_base_url = base
 snap = j.k.snapshot()
 marc = snap.person("Marc Rubino")
 j.cfg.read_only = False
+# Walkaround videos: a stand-in Cloudflare so the final inspection shows the record button (nothing leaves this machine;
+# capture_process.js answers the phone's upload itself)
+class FakeStream:
+    n = 0
+    def start(self, size, name):
+        FakeStream.n += 1; uid = f"{FakeStream.n:032x}"
+        return f"https://upload.videodelivery.net/tus/{uid}", uid
+    def details(self, uid): return {}
+    def delete(self, uid): pass
+j.stream = FakeStream()
+j.cfg.cf_account_id, j.cfg.cf_stream_token = "sample", "sample"
 agreement.approve(j, marc)
 for p in snap.team: 
     if p.name == "Dee Detail": p.email = "dee@example.com"

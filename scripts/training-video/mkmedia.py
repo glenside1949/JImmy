@@ -24,3 +24,7 @@ car("before1", "Before: rear bumper", (110, 70, 60)); car("before2", "Before: qu
 car("after1", "Completed: rear bumper", (50, 90, 70)); car("after2", "Completed: quarter panel", (50, 80, 90))
 paper("coi", "CERTIFICATE OF INSURANCE"); paper("estimate", "ESTIMATE  stock 254901\nRear bumper repair + paint\nTOTAL $780.00")
 paper("invoice", "INVOICE  stock 254903\nTOTAL $720.00")
+car("walkaround", "", (64, 92, 120))  # the buyer page's stand-in video poster (no words on it)
+# a 2-minute 720p walkaround (test pattern) at a normal phone bitrate, for the upload on the final inspection
+os.system("ffmpeg -loglevel error -y -f lavfi -i testsrc=size=1280x720:rate=30 -t 120 -c:v libx264 -preset ultrafast "
+          "-b:v 1500k -pix_fmt yuv420p media/walkaround.mp4")

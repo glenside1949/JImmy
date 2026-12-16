@@ -77,11 +77,18 @@ async function run(py) {
   await p.goto(page('Keystone Collision'));
   const job = card('stock 254901, VIN');
   await shot('v_job_approved', [job]);
-  await job.locator('summary').first().click();
+  // job status: Car here / Working on it, or Waiting on something (a part and its date, or Glenside)
+  const wait = job.locator('details:has(summary:has-text("Waiting on something"))');
+  await wait.locator('summary').click();
+  await wait.locator('input[name=what]').fill('Rear bumper cover');
+  await wait.locator('input[name=eta]').fill('2026-12-18');
+  await shot('v_status', [job.locator('.segs'), wait]);
+  await wait.locator('summary').click();
+  await job.locator('summary:has-text("Done")').click();
   await job.locator('input[name=files]').first().setInputFiles([M('after1.jpg'), M('after2.jpg')]).catch(e => console.log('no files input', e.message));
   await shot('v_done_form', [job.locator('button[value=done]'), job]);
   const esc2 = card('stock 254903, VIN');
-  await esc2.locator('summary').first().click();
+  await esc2.locator('summary:has-text("Done")').click();
   await esc2.locator('input[name=invoice_file]').setInputFiles(M('invoice.jpg')).catch(e => console.log('noinv', e.message));
   await shot('v_invoice', [esc2.locator('button[value=invoice]'), p.getByText('Final invoices:').locator('..')]);
   await submit(job.locator('button[value=done]'));
