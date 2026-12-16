@@ -70,16 +70,19 @@ ROLES = ("owner", "manager")
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
-              ("/underwater", "Underwater", False), ("/bills", "Invoices", False)]),
+              ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
+              ("/bills", "Invoices", False)]),
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
-    ("Settings", [("/people", "People", False), ("/consent", "Text consent", False), ("/activity", "History log", True), ("/owner", "Owner settings", True)]),
-    ("Help", [("/help", "Help", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
+    ("Settings", [("/settings", "Settings home", False), ("/people", "People", False), ("/consent", "Text consent", False),
+                  ("/agreement", "Vendor agreement", False),
+                  ("/activity", "History log", True)]),  # Settings home: grouped cards (settingshome.py)
+    ("Help", [("/help", "Help", False), ("/about", "What Jimmy does", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
 ]
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
-OFF_MENU = {"/search": ("Cars", "Find a car")}
+OFF_MENU = {"/search": ("Cars", "Find a car"), "/owner": ("Settings", "All owner settings")}
 NAV = [item for _, items in MENU for item in items]  # flat list, same shape as before
 
 
@@ -91,6 +94,7 @@ class User:
     role: str  # Owner or Manager
     on_sheet: bool  # has a Team tab row (so has a daily list)
     prompt: bool = False  # Prompt Permission: can use Ask Jimmy (jimmy/askjimmy.py)
+    admin: bool = False  # Admin: an Owner who alone can change Owners and Admins (jimmy/teamedits.py)
 
     @property
     def name(self) -> str:
@@ -123,13 +127,14 @@ def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     e = _norm(email)
     if not e or "@" not in e:
         return None
-    env = e in j.cfg.owner_emails
+    env = e in j.cfg.owner_emails and e not in teamedits.deleted_emails(j.db)  # deleted = out, Render or not
     if env:  # one time: Render owners whose row says otherwise are saved as Owner on People
         teamedits.adopt_env_owners(j.db, snap, j.cfg.owner_emails)
+        teamedits.grant_admin_if_none(j.db, snap, e)  # break-glass: nobody is Admin, so this person is
     rows = [p for p in snap.team if _norm(p.email) == e]
     row = next((p for p in rows if p.contact_status != "Inactive"), None)
     if row is not None and row.role.lower() in ROLES:
-        return User(e, row, row.role.strip().title(), True)
+        return User(e, row, row.role.strip().title(), True, admin=teamedits.is_admin(j.db, row))
     if env and (not rows or not teamedits.owners(snap)):
         if row is not None:
             from dataclasses import replace
@@ -151,7 +156,7 @@ def allowed_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
     out = []
     for p in sorted(snap.team, key=lambda x: x.name.lower()):
         if p.role.lower() in ROLES and p.contact_status != "Inactive":
-            out.append({"name": p.name, "role": p.role.title(), "email": p.email,
+            out.append({"name": p.name, "role": teamedits.role_label(j.db, p).title(), "email": p.email,
                         "how": (teamedits.source(j.db, p, "email") if p.email else "no email yet: can't sign in (add it on People)")})
     on = {_norm(p.email) for p in snap.team if p.email}
     for e in j.cfg.owner_emails:
@@ -589,6 +594,10 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = cardify(html)
     for old, new in RECOLOR.items():  # navy blue pages -> the dashboard's charcoal + red look
         html = html.replace(old, new)
+    from . import onboarding  # the dashboard's first-time walkthrough replaces a to-do page's (Dec 16)
+    html = onboarding.strip(html)
+    tour = onboarding.html(j, "dashboard", u.name, "/dashboard/tour")
+    html = html.replace("</body>", tour + "</body>", 1) if "</body>" in html else html + tour
     bar = nav(u, active)
     if j.cfg.read_only:
         from .readonly import NOTICE
@@ -704,59 +713,102 @@ def asks_page(j: "Jimmy", snap: Snapshot) -> str:
                 f"<p class=muted>Every open @ask, soonest due first. People answer from their own list or the car page.</p>{table}")
 
 
-def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:
-    from . import approvalrules, askpage, auctionsheet, board, carmap, consent, sheetsetup, todo
-    f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+def kintone_card(j: "Jimmy") -> str:
+    """Kintone and messages: the read-only / live switch."""
+    if j.cfg.read_only:
+        return ("<div class=card id=kintone><h3 style='margin-top:0'>Kintone and messages: <span class=tag>Read-only</span></h3>"
+                "<p>Jimmy reads the cars from Kintone and shows them here, but doesn't change anything in Kintone "
+                "and doesn't send any texts or emails (sign-in codes still go out). Buttons that change things are off.</p>"
+                "<form method=post action='/dashboard/owner' onsubmit=\"return confirm('Let Jimmy write to Kintone and "
+                "start texting and emailing people?')\"><input type=hidden name=action value=read_only_off>"
+                "<button>Go live: let Jimmy write and send</button></form></div>")
+    return ("<div class=card id=kintone><h3 style='margin-top:0'>Kintone and messages: <span class='tag late'>Live</span></h3>"
+            "<p>Jimmy writes to Kintone and sends texts and emails.</p>"
+            "<form method=post action='/dashboard/owner'><input type=hidden name=action value=read_only_on>"
+            "<button class=sec>Switch to read-only</button></form></div>")
+
+
+def signin_card(j: "Jimmy", snap: Snapshot) -> str:
+    """Who can sign in to the dashboard."""
     who = "".join(f"<tr><td>{escape(r['name'])}</td><td>{escape(r['role'])}</td><td>{escape(r['email'] or '-')}</td>"
                   f"<td><small>{escape(r['how'])}</small></td></tr>" for r in allowed_list(j, snap))
-    links = [("Recon board (shared)", board.BOARD, board.link(j)), ("Inventory map (shared)", "", carmap.link(j))]
-    links += [(p.name + (f" ({p.role})" if p.role else ""), p.name, todo.page_link(j.cfg, p.name, j.db))
-              for p in sorted(snap.team, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
-    links += [(p.name + " (vendor)", p.name, todo.page_link(j.cfg, p.name, j.db))
-              for p in sorted(snap.vendors, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
-    lrows = "".join(
-        f"<tr><td>{escape(label)}</td><td><code>{escape(url)}</code></td><td>"
-        + (f"<form method=post action='/dashboard/owner'><input type=hidden name=action value=rotate>"
-           f"<input type=hidden name=name value='{escape(name)}'><button class=sec>New link</button></form>" if name else "")
-        + "</td></tr>" for label, name, url in links)
-    evs = [e for e in j.db.events(since=_now(j) - timedelta(days=30)) if (e["kind"].startswith("dash_")
-           or e["kind"] == "read_only_changed") and e["kind"] != "dash_view"][-150:]
+    return (f"<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on <a href='/dashboard/people'>People</a> with an email. "
+            f"Roles are managed there (owners only) and apply on the person's next click. The Render list "
+            f"JIMMY_OWNER_EMAILS is only a break-glass fallback.</p>"
+            f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>")
+
+
+def signins_log(j: "Jimmy") -> str:
+    """Dashboard sign-ins and edits, last 30 days."""
+    evs = j.db.events(since=_now(j) - timedelta(days=30), kinds=["read_only_changed"], kind_prefix="dash_",
+                      not_kinds=["dash_view"], last=150)
     erows = "".join(
         f"<tr><td><small>{local(j.cfg, e['ts']).strftime('%a %-m/%-d %-I:%M %p')}</small></td>"
         f"<td>{escape(e['person'] or (e['data'] or {}).get('email', ''))}</td><td>{escape(_what(e))}</td></tr>"
         for e in reversed(evs))
-    if j.cfg.read_only:
-        ro = ("<div class=card><h3 style='margin-top:0'>Kintone and messages: <span class=tag>Read-only</span></h3>"
-              "<p>Jimmy reads the cars from Kintone and shows them here, but doesn't change anything in Kintone "
-              "and doesn't send any texts or emails (sign-in codes still go out). Buttons that change things are off.</p>"
-              "<form method=post action='/dashboard/owner' onsubmit=\"return confirm('Let Jimmy write to Kintone and "
-              "start texting and emailing people?')\"><input type=hidden name=action value=read_only_off>"
-              "<button>Go live: let Jimmy write and send</button></form></div>")
-    else:
-        ro = ("<div class=card><h3 style='margin-top:0'>Kintone and messages: <span class='tag late'>Live</span></h3>"
-              "<p>Jimmy writes to Kintone and sends texts and emails.</p>"
-              "<form method=post action='/dashboard/owner'><input type=hidden name=action value=read_only_on>"
-              "<button class=sec>Switch to read-only</button></form></div>")
-    ro = ("<div class=card><b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
-          "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · "
-          "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a></div>"
-          + ro.replace("<div class=card>", "<div class=card id=kintone>", 1) + sheetsetup.settings_card(j) + _fields_card(j, snap)
-          + approvalrules.settings_card(j, snap)
-          + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j))
-    body = (f"{f}{ro}<h3 id=signin>Who can sign in</h3><p class=muted>Owners and Managers on <a href='/dashboard/people'>People</a> with an email. "
-            f"Roles are managed there (owners only) and apply on the person's next click. The Render list "
-            f"JIMMY_OWNER_EMAILS is only a break-glass fallback.</p>"
-            f"<div class=tw><table><tr><th>Name</th><th>Role</th><th>Email</th><th>From</th></tr>{who}</table></div>"
-            f"<h3>Sign-ins and edits (last 30 days)</h3><div class=tw><table><tr><th>When</th><th>Who</th><th>What</th></tr>"
-            f"{erows or '<tr><td colspan=3>Nothing yet.</td></tr>'}</table></div>"
-            f"<div class=card><b>Lost phone or laptop?</b> Sign out every device. Everyone, you included, signs in again "
-            f"with a new code.<form method=post action='/dashboard/owner' style='margin-top:8px'>"
-            f"<input type=hidden name=action value=signout_all><button class=sec>Sign out every device</button></form></div>"
-            f"<h3 id=links>Everyone's private page links</h3><p class=muted>If a link leaks, tap New link: the old one stops working "
+    return (f"<h3 id=signins>Sign-ins and edits (last 30 days)</h3><div class=tw><table><tr><th>When</th><th>Who</th><th>What</th></tr>"
+            f"{erows or '<tr><td colspan=3>Nothing yet.</td></tr>'}</table></div>")
+
+
+SIGNOUT_CARD = ("<div class=card id=signout><b>Lost phone or laptop?</b> Sign out every device. Everyone, you included, signs in again "
+                "with a new code.<form method=post action='/dashboard/owner' style='margin-top:8px'>"
+                "<input type=hidden name=action value=signout_all><button class=sec>Sign out every device</button></form></div>")
+
+
+def links_card(j: "Jimmy", snap: Snapshot, vendors_only: bool = False) -> str:
+    """Everyone's private page links, with New link (vendors_only: just the vendors, for Settings > Vendors)."""
+    from . import board, carmap, todo
+    links = [] if vendors_only else [("Recon board (shared)", board.BOARD, board.link(j)),
+                                     ("Inventory map (shared)", "", carmap.link(j))]
+    links += [] if vendors_only else [
+        (p.name + (f" ({p.role})" if p.role else ""), p.name, todo.page_link(j.cfg, p.name, j.db))
+        for p in sorted(snap.team, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
+    links += [(p.name + " (vendor)", p.name, todo.page_link(j.cfg, p.name, j.db))
+              for p in sorted(snap.vendors, key=lambda x: x.name.lower()) if p.contact_status != "Inactive"]
+    def full(url: str) -> str:
+        # adapt() shortens this site's own links to dashboard paths; a &#47; keeps the real, shareable link intact
+        # here (the browser reads it as "/"), so owners see, open and copy exactly what the person gets texted.
+        return escape(url, quote=True).replace("://", ":&#47;&#47;", 1).replace("/", "&#47;")
+
+    def row(label: str, name: str, url: str) -> str:
+        u = full(url)
+        view = (f"<a class=lnk-view href='{u}' target=_blank rel=noopener style='display:inline-block;background:#c62828;color:#fff;"
+                f"border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;text-decoration:none'>View</a> "
+                f"<button type=button class=sec data-url='{u}' onclick=\"navigator.clipboard.writeText(this.dataset.url)"
+                f".then(()=>{{this.textContent='Copied'}})\">Copy</button>")
+        who = "the shared recon board" if name == board.BOARD else name
+        warn = (f"This resets {who}'s link. If they saved or bookmarked the old one, it will stop working. "
+                "Jimmy sends the new link in the next morning text.")
+        new = (f"<form method=post action='/dashboard/owner' data-warn='{escape(warn, quote=True)}' "
+               f"onsubmit='return confirm(this.dataset.warn)'><input type=hidden name=action value=rotate>"
+               f"<input type=hidden name=name value='{escape(name, quote=True)}'><button class=sec>New link</button></form>"
+               if name else "")
+        return (f"<tr><td>{escape(label)}</td><td><code>{u}</code></td>"
+                f"<td class=lnk-acts style='white-space:nowrap'>{view}</td><td>{new}</td></tr>")
+    lrows = "".join(row(*x) for x in links)
+    head = "Vendors' private page links" if vendors_only else "Everyone's private page links"
+    return (f"<h3 id=links>{head}</h3><p class=muted>View opens the person's page in a new tab; Copy puts "
+            f"the link on your clipboard. If a link leaks, tap New link: the old one stops working "
             f"and Jimmy uses the new one in the next morning text.</p>"
-            f"<div class=tw><table><tr><th>Who</th><th>Link</th><th></th></tr>{lrows}</table></div>")
-    return page("Owner settings", "Glenside Auto Sales · owners only", body)
+            f"<div class=tw><table><tr><th>Who</th><th>Link</th><th>Open</th><th>Reset</th></tr>{lrows}</table></div>")
+
+
+def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:
+    """Every owner setting on one long page (Settings > Advanced > All settings on one page).
+    The grouped Settings home (settingshome.py) shows the same cards a few at a time."""
+    from . import approvalrules, askpage, auctionsheet, consent, sheetsetup, walkaround
+    f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+    ro = ("<div class=card><a href='/dashboard/settings'>&larr; Settings</a> &nbsp;<b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
+          "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
+          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · "
+          "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a> · <a href='#tv'>TV recon board</a></div>"
+          + kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
+          + approvalrules.settings_card(j, snap)
+          + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j)
+          + walkaround.settings_card(j))
+    from . import tv
+    body = f"{f}{ro}{signin_card(j, snap)}{signins_log(j)}{SIGNOUT_CARD}{links_card(j, snap)}{tv.settings_card(j)}"
+    return page("All owner settings", "Glenside Auto Sales · owners only · every setting on one page", body)
 
 
 FIELD_LABELS = {"stock": "Stock #", "vin": "VIN", "year": "Year", "make": "Make", "model": "Model & trim",
@@ -910,7 +962,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from fastapi import HTTPException
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-    from . import auction, board, carmap, carpage, cover, people, scorecard, search, todo
+    from . import auction, board, carmap, carpage, cover, people, scorecard, search, speed, todo
+    speed.install(app)  # one database read per kind of question while a page is drawn
 
     def ip_ua(req: Request) -> tuple[str, str]:
         ip = (req.headers.get("x-forwarded-for", "").split(",")[0].strip()
@@ -959,11 +1012,11 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     # -- sign in / out --
     @app.get("/dashboard/login", response_class=H)
-    def login_form(req: Request, next: str = "", msg: str = "") -> str:
+    def login_form(req: Request, next: str = "", msg: str = "", e: str = "") -> str:
         _, u = current(req)
         if u is not None:
             raise HTTPException(303, headers={"Location": safe_next(next)})
-        return login_page("email", flash=msg, nxt=next)
+        return login_page("email", _norm(e)[:200], flash=msg, nxt=next)  # e: filled in from the welcome email
 
     @app.post("/dashboard/login", response_class=H)
     async def login_send(req: Request) -> str:
@@ -1068,6 +1121,22 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         _, msg = inspections.save(j, snap, car_, u.person, form.get("kind", ""), form, files)
         return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(msg[:600])}#iflash", status_code=303)
 
+    @app.post("/dashboard/car/{c}/{vin}/video/start")
+    async def car_video_start(req: Request, c: str, vin: str) -> Response:
+        """Final inspection from the dashboard: one-time Cloudflare upload link (jimmy/walkaround.py)."""
+        from fastapi.responses import JSONResponse
+        from . import inspections, walkaround
+        snap, u = need(req)
+        car_ = car_of(snap, c, vin)
+        if not inspections.can_inspect(j, u.person, inspections.FINAL):
+            raise HTTPException(403)
+        try:
+            body = await req.json()
+            size = int(body.get("size") or 0)
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400)
+        return JSONResponse(walkaround.start(j, car_, u.name, size, str(body.get("name", ""))[:200]))
+
     @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
     def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:
         snap, _ = need(req)
@@ -1125,10 +1194,22 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         form = {k: str(v) for k, v in data.items()}
         edited(u, "people", form, req)
         act = form.get("action", "")
-        if act in ("contact", "add_person", "contact_reset"):  # phone, email, role: owners only
+        if act == "welcome":  # Resend welcome (jimmy/welcome.py): owners only
+            from . import welcome
+            if not u.owner:
+                raise HTTPException(404)
+            ok, msg = welcome.resend(j, snap, u.person, form.get("who", ""))
+            return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
+        if act in ("contact", "add_person", "contact_reset", "delete_person", "restore"):  # owners only
             from . import teamedits
             if not u.owner:
                 raise HTTPException(404)
+            if act == "delete_person":
+                ok, msg = teamedits.delete(j.db, snap, u.person, form.get("who", ""), form.get("confirm", ""))
+                return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
+            if act == "restore":
+                ok, msg = teamedits.restore(j.db, snap, u.person, form.get("who", ""))
+                return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
             if act == "contact_reset":
                 return go("/dashboard/people", teamedits.reset(j.db, snap, u.person, form.get("who", "")))
             from . import consent
@@ -1139,7 +1220,13 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                                      add=act == "add_person")
             if ok and act == "add_person":
                 try:
-                    if consent.auto_send(j, j.k.snapshot()):
+                    snap2 = j.k.snapshot()
+                    new = snap2.person(form.get("who", ""))
+                    if new is not None and (new.email or "").strip():  # one welcome email, consent link inside
+                        from . import welcome
+                        _ok, m = welcome.send(j, snap2, new, u.person.name, with_consent=consent.auto_on(j.db))
+                        msg += " " + m
+                    elif consent.auto_send(j, snap2):
                         msg += " Jimmy sent them a link to sign text consent."
                 except Exception as e:  # noqa: BLE001
                     j.db.log("consent_auto_failed", error=repr(e)[:500])
@@ -1177,7 +1264,18 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = date.fromisoformat(sale) if sale else None
         except ValueError:
             day = None
-        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else ""), u, "/auction")
+        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard"), u, "/auction")
+
+    @app.get("/dashboard/auction/videos.csv")
+    def auction_videos_csv(req: Request, sale: str = "") -> Response:
+        from . import walkaround
+        snap, _u = need(req)
+        try:
+            day = date.fromisoformat(sale) if sale else auction.sale_for(j)
+        except ValueError:
+            day = auction.sale_for(j)
+        return Response(walkaround.csv_for(j, auction.cars_for(snap, day)), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="walkaround-videos-{day:%Y-%m-%d}.csv"'})
 
     @app.get("/dashboard/auction-sheet", response_class=H)
     def auction_sheet_get(req: Request, sale: str = "", msg: str = "") -> str:
@@ -1239,9 +1337,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         fields, files_by = {}, {}
         for k, v in data.multi_items():
             if hasattr(v, "read"):
-                b = await v.read()
-                if b and len(b) <= 15 * 1024 * 1024:
-                    files_by.setdefault(k, []).append((b, v.content_type or "application/octet-stream"))
+                from . import imagefix
+                got = await imagefix.read_upload(v, k)  # HEIC -> JPEG, photos shrunk (paper kept readable)
+                if got:
+                    files_by.setdefault(k, []).append(got)
             else:
                 fields[k] = str(v)
         edited(u, "my list", fields, req)
@@ -1269,10 +1368,18 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     reportbuilder.register(app, j, need, go, edited)
     from . import consent
     consent.register(app, j, need, go, ip_ua)
+    from . import agreement  # vendor agreement + insurance certificates (signed on the same /c/ link)
+    agreement.register(app, j, need, go)
     from . import bills
     bills.register(app, j, need, go, edited)
+    from . import arbitration  # Cars > Arbitration (owners and managers)
+    arbitration.register(app, j, need, go, edited)
     from . import help as help_
     help_.register(app, j, need, go)
+    from . import overview  # Help > What Jimmy does (every feature in plain words)
+    overview.register_dashboard(app, j, need)
+    from . import onboarding  # POST /dashboard/tour: first-time walkthrough finished or skipped
+    onboarding.register_dashboard(app, j, need)
 
     @app.get("/dashboard/days", response_class=H)
     def days_get(req: Request, days: int = 0) -> str:
@@ -1299,12 +1406,76 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         need(req, owner=True)
         return RedirectResponse("/dashboard/owner#fields", status_code=303)
 
+    def here_of(req: Request) -> str:
+        proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
+        return f"{proto}://{req.headers.get('x-forwarded-host') or req.headers.get('host') or req.url.netloc}"
+
+    # -- TV recon board (tv.py): public, no sign-in; the secret link is the key, owners turn it on/off --
+    @app.get("/tv/{token}", response_class=H)
+    def tv_board(token: str, part: str = "") -> Response:
+        from . import tv
+        if not tv.matches(j, token):
+            raise HTTPException(404)
+        snap = j.k.snapshot()
+        if not part:
+            j.db.log("tv_board_opened")
+        html = tv.body(j, snap) if part else tv.page(j, snap)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                           "X-Robots-Tag": "noindex, nofollow"})
+
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
         snap, u = need(req, owner=True)
-        proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
-        here = f"{proto}://{req.headers.get('x-forwarded-host') or req.headers.get('host') or req.url.netloc}"
-        return adapt(j, owner_page(j, snap, msg, here), u, "/owner")
+        return adapt(j, owner_page(j, snap, msg, here_of(req)), u, "/owner")
+
+    # -- Settings home: grouped cards with status, launch checklist and search (settingshome.py) --
+    @app.get("/dashboard/settings", response_class=H)
+    def settings_home(req: Request, msg: str = "") -> str:
+        from . import settingshome
+        snap, u = need(req)
+        return adapt(j, settingshome.home(j, snap, u, here_of(req), msg), u, "/settings")
+
+    @app.get("/dashboard/pilot", response_class=H)
+    def pilot_page(req: Request, msg: str = "") -> str:
+        """Test mode and pilot list: Owners, Admins and Managers (Marc, Dec 16)."""
+        from . import pilot
+        snap, u = need(req)
+        f = f"<p class=flash>{escape(msg)}</p>" if msg else ""
+        return adapt(j, page("Test mode and pilot list", "Settings · who gets texts and emails",
+                             f + pilot.card(j, snap)), u, "/settings")
+
+    @app.post("/dashboard/pilot")
+    async def pilot_post(req: Request) -> Response:
+        from . import pilot
+        snap, u = need(req)
+        data = await req.form()
+        form = {k: str(v) for k, v in data.items()}
+        edited(u, "test mode and pilot list", form, req)
+        msg = pilot.save(j, snap, u.name, form, [str(x) for x in data.getlist("pilot")])
+        back = "/dashboard/settings/texting#pilot" if u.owner and "/dashboard/settings/" in req.headers.get("referer", "") \
+            else "/dashboard/pilot"
+        return go(back, msg)
+
+    @app.get("/dashboard/settings/{key}", response_class=H)
+    def settings_group(req: Request, key: str, msg: str = "") -> str:
+        from . import settingshome
+        if key not in settingshome.BY_KEY:
+            raise HTTPException(404)
+        snap, u = need(req, owner=True)
+        return adapt(j, settingshome.group_page(j, snap, key, here_of(req), msg), u, "/settings")
+
+    @app.middleware("http")
+    async def back_to_settings_group(req: Request, call_next):  # noqa: ANN001, ANN202
+        """The setting boxes post to /dashboard/owner (and a few other places) and come back there.
+        When the save was made from a Settings group page, come back to that page instead."""
+        resp = await call_next(req)
+        loc = resp.headers.get("location", "")
+        if req.method == "POST" and resp.status_code == 303 and re.match(r"/dashboard/owner(?=$|[?#])", loc):
+            from urllib.parse import urlsplit
+            ref = urlsplit(req.headers.get("referer", ""))
+            if re.fullmatch(r"/dashboard/settings/[a-z]+", ref.path or "") and ref.netloc in ("", req.headers.get("host", "")):
+                resp.headers["location"] = ref.path + loc[len("/dashboard/owner"):]
+        return resp
 
     @app.post("/dashboard/owner")
     async def owner_post(req: Request) -> Response:
@@ -1323,6 +1494,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             switch(j.cfg, j.db, on, u.name)
             return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
                       else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
+        if form.get("action") == "pilot_save":
+            from . import pilot
+            data = await req.form()
+            return go("/dashboard/owner#pilot", pilot.save(j, snap, u.name, form, [str(x) for x in data.getlist("pilot")]))
         if form.get("action") in ("sheet_save", "sheet_test"):
             from . import sheetsetup
             if form["action"] == "sheet_save":
@@ -1398,6 +1573,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             j.db.log("dash_fields_picked", person=u.name, actor=u.name,
                      picks={n: j.cfg.field_picks.get(n, "") for n in PICKS})
             return go("/dashboard/owner", "Saved. Jimmy now reads the Inventory fields you picked.")
+        if form.get("action") in ("tv_on", "tv_new", "tv_off", "tv_money"):
+            from . import tv
+            return go("/dashboard/owner#tv", tv.save(j, form["action"], form, u.name))
+        if form.get("action") == "walkaround":
+            from . import walkaround
+            return go("/dashboard/owner", walkaround.save_settings(j, form, u.name))
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:

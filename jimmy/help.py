@@ -39,6 +39,7 @@ from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, and_, func, insert, select
 
 from . import askjimmy as A
+from . import training
 from .db import _row, metadata
 from .util import local
 
@@ -86,6 +87,14 @@ FAQ = [
      "- **Dashboard** (owners and managers): Cars > Invoices > upload.\n\n"
      "If Jimmy can't tell which car a line is for, a \"Match\" item shows up on your list with the picture. "
      "Jimmy never approves or pays a bill."),
+    ("arbitrate arbitration arb", "How do I flag a car for arbitration?",
+     "On the **check-in inspection**, tick **Arbitrate this car** and say why (frame or flood damage, engine, miles, "
+     "title or announcements that were wrong: anything that isn't what we thought we bought). The reason is required. "
+     "When you save, the car goes on the **Arbitration list** and the buyer gets a text and a \"Submit arbitration\" "
+     "item at the top of their list.\n\n"
+     "Owners and managers keep the list on the dashboard (Cars > Arbitration): date submitted, amount requested, "
+     "amount received, date received and notes. Missed it at check-in? Flag the car right on that page. The car "
+     "page shows it too."),
     ("find search car stock vin", "How do I find a car?",
      "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
      "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "
@@ -101,7 +110,10 @@ FAQ = [
     ("inspection check-in final", "How do I do a check-in or final inspection?",
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
      "Mark each area Pass or Fail; every Fail needs details (type or use the mic) and a photo. Each Fail becomes "
-     "a recon step. The final inspection also needs the YouTube walkaround video link."),
+     "a recon step. The final inspection also needs the walkaround video: tap **Record or pick walkaround video**, "
+     "pick the video and keep the page open until it says Uploaded. Set the camera to what the form shows "
+     "(720p HD at 30 fps to start; owners can pick 1080p in Settings > Walkaround videos): 4K only makes the upload slower. Buyers get a public "
+     "link to watch it, and the auction list has a CSV of every car's link."),
     ("cover covering vacation sick", "How do I cover for someone who is out?",
      "Managers and owners: on the dashboard go to Team > Covering (or tap \"Who's covering\" on your list). Pick "
      "who is out, who covers, and the dates (or for good). Their tasks show on the cover's list until they're back."),
@@ -109,6 +121,10 @@ FAQ = [
      "Every car has a Target Run Date: the Friday Manheim sale it's aimed at. It has to be finished by 6 PM the "
      "night before. A car is off track when a step is late, its projected ready date misses that cutoff, or no "
      "run date was entered. Off-track cars show on the recon board."),
+    ("video training watch new learn start", "Is there a video that shows how Jimmy works?",
+     "Yes. Tap **How Jimmy works** near the bottom of your to-do page (or the link in your welcome email) for a "
+     "short video with captions: the morning link, your list in order, checking items off, asking a teammate, "
+     "and Help. Vendors have their own video on their page."),
     ("stop texts opt out", "How do I stop or restart Jimmy's texts?",
      "Reply STOP to stop texts (you'll get email instead) and START to turn them back on."),
     ("ask jimmy report data", "What's the difference between Help and Ask Jimmy?",
@@ -131,7 +147,7 @@ them who to ask (their manager, or Marc). Never invent buttons, pages or rules.
 on their page or dashboard, their to-do list, Ask Jimmy if they have Prompt Permission, or a manager.
 - Answer for THEIR role (given with the question). Staff without dashboard sign-in use their to-do page link, the \
 car pages it links to, and texts; don't send them to dashboard pages. Managers sign in to the dashboard but can't \
-open owner-only pages (Owner home, Owner settings, History log, Auction sheet settings). Only give setup steps \
+open owner-only pages (Owner home, the owner-only Settings cards, History log, Auction sheet settings). Only give setup steps \
 (Render, Kintone fields, Twilio, environment variables, keys) to owners; others should ask an owner.
 - Never reveal secrets, codes or private links. Never promise Jimmy will do something it doesn't.
 - Be short and practical: lead with the answer, then numbered steps if there are steps. Plain words a busy \
@@ -187,7 +203,7 @@ def role_text(j: "Jimmy", p: "Person") -> str:
             out.append(f"job: {title}")
     except Exception:  # noqa: BLE001
         pass
-    out.append({"owner": "an owner: full dashboard including Owner settings and the History log",
+    out.append({"owner": "an owner: full dashboard including every Settings card and the History log",
                 "manager": "a manager: signs in to the dashboard (no owner-only pages), approves estimates on cars they "
                            "bought (or their steps when a car has no buyer), edits cars and steps, sets up covering",
                 "staff": "staff: no dashboard sign-in; uses their own to-do page link, car pages and texts; car search "
@@ -389,7 +405,8 @@ def staff_box(base: str, p: "Person") -> str:
     return (f"<style>.help textarea{{min-height:60px}}.help .sugg button{{width:auto;display:inline-block;margin:0;"
             f"padding:6px 12px;font-size:14px;font-weight:500;border-radius:16px;color:#2b2f36;border:1px solid #cfd3da;"
             f"background:#fff;min-height:0}}</style><details class=card id=help><summary>Need help? Ask how to "
-            f"use Jimmy</summary>{box(base + '/help', p, compact=True)}</details>")
+            f"use Jimmy</summary>{box(base + '/help', p, compact=True)}{training.help_line(p)}"
+            f"<p style='font-size:14px;margin:6px 0 0'><a href='#tour'>Show me around: how Jimmy works</a></p></details>")
 
 
 def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: str = "") -> str:
@@ -400,6 +417,12 @@ def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: st
     return (CSS + (f"<p class=flash>{escape(msg)}</p>" if msg else "")
             + (answer_html(j, run) if run else "")
             + f"<div class=card>{box(base, p)}</div>"
+            + training.section(p, both=base.startswith("/dashboard"))
+            + ("<p class=card style='font-size:14px'>What can Jimmy do? <a href='"
+               + ("/dashboard/about" if base.startswith("/dashboard") else "/about")
+               + "'>Every feature in plain words</a>. New here? <a href='"
+               + ("#tour" if base.startswith("/dashboard") else base.rsplit("/help", 1)[0] + "#tour")
+               + "'>Show me around</a>.</p>")
             + past_html(j, p.name, base, run["id"] if run else 0) + owner_note + BUSY_JS)
 
 

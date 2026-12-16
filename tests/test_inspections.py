@@ -148,12 +148,13 @@ def test_final_inspection_video_fail_offtrack_then_pass(make, clock):
     j.run()
     snap = j.k.snapshot()
     car = snap.car(cid)
-    assert car.off_track == "No" and car.walkaround_video == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    # a YouTube link still works; the car gets Jimmy's one public link, which plays the YouTube video
+    assert car.off_track == "No" and car.walkaround_video == f"{j.cfg.public_base_url}/v/4999"
     assert cid not in [c.id for c in I.waiting(j, snap, I.FINAL)]
     page = carpage.render(j, snap, car, "/car/x/y")
     assert "img.youtube.com/vi/dQw4w9WgXcQ" in page and "Walkaround video" in page
     al = auction.render(j, snap, date(2026, 12, 18))
-    assert "Final check / walkaround video" in al and "youtube.com/watch?v=dQw4w9WgXcQ" in al and "Passed" in al
+    assert "Final check / walkaround video" in al and "/v/4999" in al and "Passed" in al
 
 
 @pytest.mark.parametrize("url,ok", [

@@ -6,6 +6,7 @@ Marc (Dec 14): "we get people texting us images with invoices, emails with invoi
 - **Text** a photo or screenshot to (717) 899-9707.
 - **Email** it (PDF or photo attached) to Jimmy's inbound address (Postmark, `/email/inbound`).
 - **Upload** it on the dashboard: Cars > Invoices.
+- **Vendors: "Send final invoice" on the car's card** on their Jimmy page (photo or PDF). It's tied to that car and that vendor, so Jimmy doesn't ask which vendor; a one-car paper is filed to that car even with no stock number written (a different car's stock or VIN written on it goes to a person). The card stays on their page until the invoice is in. Same duplicate checks and Bill.com send as everything else.
 - **Bill.com (later):** call `bills.ingest(j, snap, source="billcom", blob=..., ctype=...)` with the bill's file. Same reading, matching and duplicate checks.
 
 **Jimmy always asks which vendor it's from** (Marc, Dec 14: Jimmy Shine wrote its bill on a Mahorsky Group pad, so the letterhead is never trusted). The reply to the text or email says what the paper is ("Got the invoice ($2,925.00, 9 cars). Which vendor is it from? The paper says Mahorsky Group, but that may be someone else's pad.") and nothing is filed until it's answered. Answer any of three ways: reply with the name (or YES when the printed name is one of our vendors), on the "Which vendor is this invoice from?" card at the top of the sender's list, or on the paper's page. The upload form asks for the vendor up front. Not asked: a vendor sending its own bill (the sender is the vendor) and Bill.com (names the vendor). A name not on the Vendors tab is accepted and noted on the paper. The question waits 48 hours for a text answer; after that the card and the page still work. In read-only mode the text is held like every reply, so the card and Cars > Invoices are where it gets answered.
@@ -23,6 +24,14 @@ Anyone can forward: team members, vendors, and unknown numbers (an unknown sende
 5. Filed lines show on the car page under **Invoices and bills**, each with a thumbnail of the paper. If that vendor has a recon step on the car, an invoice puts the amount and Bill Status "Received" on the step (only when Jimmy is live).
 6. Lines Jimmy couldn't match put **one to-do** at the top of the sender's Jimmy list ("Match 1 car on the Jimmy Shine invoice"), with the picture. If a vendor sent it, the to-do goes to that vendor's step manager; otherwise to the escalation owner.
 7. Money that doesn't fit the estimate is flagged for the step's manager (to-do + Cars > Invoices): billed over the approved estimate, or no approved estimate. **Jimmy never approves a bill.**
+
+## On to Bill.com (Marc, Dec 15)
+Vendors email final invoices to **jimmy@glensideauto.com** (or text a photo) instead of info@glensideauto.com. Once a paper is an **invoice** and its **vendor is named**, Jimmy emails the original file to Glenside's Bill.com inbox (**glenside@bill.com**, set in Settings > Vendors > Bill.com). Code: `jimmy/billcom.py`.
+- **Off until an owner turns it on** (Settings > Vendors > Bill.com). While off, invoices wait; "Send them now" sends the waiting ones. When on it sends even in read-only or test mode (the address was picked by an owner, like the auction sheet).
+- **Never twice:** one send per file (SHA-256, unique in `billcom_sends`), and one per vendor + invoice number + total. A paper bills.py calls a duplicate never goes. Same number with a different total is held: an owner or manager presses **Send to Bill.com** on the paper's page if it's a real revised invoice.
+- **Not sent:** estimates, statements, papers still asking "which vendor?", invoices with a line held as a possible duplicate (it goes once a person files or skips that line), papers whose lines were all left off our cars, and anything that came from Bill.com.
+- **Shown:** "Sent to Bill.com" with the time on the paper's page, in Cars > Invoices and on the car page. Logged as `billcom_sent`, `billcom_held`, `billcom_skipped`, `billcom_failed` (a failed send alerts Marc and can be sent again), `billcom_settings`.
+- A team member who forwards an invoice gets "Sent to Bill.com" in Jimmy's reply. Jimmy never approves a bill: Bill.com's own approval still applies, and over-estimate flags stay on the step manager's list.
 
 ## Never twice
 | Case | Result |

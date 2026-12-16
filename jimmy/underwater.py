@@ -221,6 +221,6 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
             + ", Purchase Price "
             + (f"from <code>{escape(used['purchase_price'])}</code>" if used.get("purchase_price") else
                "<span class='tag late'>no field found yet</span>")
-            + ". <a href='/dashboard/owner#fields'>Pick the fields in Settings &gt; Owner settings</a> (owners).</div>")
+            + ". <a href='/dashboard/settings/connections#fields'>Pick the fields in Settings &gt; Kintone &amp; Jimmy Lists</a> (owners).</div>")
     body = css + fl + top + pick + sec_under + sec_above + sec_unknown + form
     return page("Underwater cars", "Glenside Auto Sales · owners and managers", body)

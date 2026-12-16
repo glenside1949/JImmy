@@ -147,13 +147,14 @@ def main_page(j: "Jimmy", u: "User", flash: str = "", q: str = "", everyone: boo
                f"<b>${sp:,.2f}</b> of <b>${c:,.0f}</b> this month"
                f"<div class=spend><i class='{'hi' if pct >= 80 else ''}' style='width:{pct}%'></i></div>"
                f"<p style='font-size:14px'><b>Prompt Permission:</b> {escape(who)}.</p>"
-               f"<p class=muted style='font-size:13px;margin-bottom:0'>Change the monthly cap, who can ask, and see the "
-               f"texting check in <a href='/dashboard/owner#ask'>Settings &gt; Owner settings</a>.</p></div>")
+               f"<p class=muted style='font-size:13px;margin-bottom:0'>Change the monthly cap and who can ask in "
+               f"<a href='/dashboard/settings/reports#ask'>Settings &gt; Auction sheet &amp; Ask Jimmy</a>; the texting "
+               f"check is in <a href='/dashboard/settings/texting#texting'>Settings &gt; Texting &amp; consent</a>.</p></div>")
     body = f"{CSS}{f}{box}<h3>Starter reports</h3><div class=tpls>{tpls}</div>{reps}{hist}{own}{SPEECH_JS}{BUSY_JS}"
     return page("Ask Jimmy", "Questions and reports from Jimmy's records · read-only", body)
 
 
-def settings_card(j: "Jimmy", here: str = "") -> str:
+def settings_card(j: "Jimmy", here: str = "", check: bool = True) -> str:
     """Ask Jimmy's settings and the texting check, shown on Owner settings (Marc, Dec 13: every setting under Settings)."""
     sp, c = A.spent(j), A.cap(j)
     pct = min(100, round(100 * sp / c)) if c else 100
@@ -172,7 +173,7 @@ def settings_card(j: "Jimmy", here: str = "") -> str:
             f"the 1st or until you raise it. You get a text at 80%.</p>"
             f"<p style='font-size:14px'><b>Prompt Permission:</b> {escape(who)}. Change it on the "
             f"<a href='/dashboard/people'>People page</a> or the Team tab's Prompt Permission column.</p></div>"
-            + check_card(j, here))
+            + (check_card(j, here) if check else ""))
 
 
 def report_form(j: "Jimmy", u: "User", rep: dict, action: str, button: str) -> str:

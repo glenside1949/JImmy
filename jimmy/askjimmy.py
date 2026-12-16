@@ -980,6 +980,9 @@ def live_outbox(j: "Jimmy", direct: bool = True) -> Any:
         return j.out
     key = "_ask_outbox_direct" if direct else "_ask_outbox"
     ob = getattr(j, key, None)
+    if ob is not None and not direct:  # test mode / pilot list can change on Settings (pilot.py): follow it
+        for f in ("test_mode", "test_email", "test_phone", "allow_list"):
+            setattr(ob.cfg, f, getattr(j.cfg, f))
     if ob is None:
         cfg = copy.copy(j.cfg)
         cfg.read_only = False
@@ -1251,7 +1254,7 @@ def texting_check(j: "Jimmy", here: str) -> dict:
         if norm_phone(num):
             owners.append((f"{cfg.escalation_backup or 'Marc'} ({label})", norm_phone(num)))
     since = j.now() - timedelta(days=2)
-    evs = [e for e in j.db.events(since=since) if e["kind"] in WATCH]
+    evs = j.db.events(since=since, kinds=WATCH)
     texts = []
     def arrived(e: dict) -> bool:  # every way a text from Twilio shows up in the log
         d = e.get("data") or {}

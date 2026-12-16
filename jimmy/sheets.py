@@ -480,11 +480,13 @@ class ListsCache:
         self.cfg, self.db, self.source = cfg, db, source
         self.pending_alerts: list[str] = []
         self._defaults: dict[str, Any] = {}
+        from .speed import Recent
+        self.recent = Recent("sheet")  # recent reads, web service only (speed.py); Jimmy's sheet writes clear it
 
     def load(self) -> Lists:
         raw: dict | None
         try:
-            raw = self.source.fetch()
+            raw = self.recent.get(self.cfg.sheet_id, self.source.fetch)
             err = ""
         except Exception as e:  # noqa: BLE001
             raw, err = None, f"couldn't read the Jimmy Lists sheet ({e.__class__.__name__})"
@@ -558,12 +560,14 @@ class SheetBackedStore:
         L = self.cache.load()
         self.lists = L
         base = self.cars.snapshot()
+        states = self.db.get_prefix("person:")  # one query for everyone, not two per person
+        contacts = self.db.contacts()
         for p in L.vendors + L.team:
-            st = json.loads(self.db.get(f"person:{p.name.lower()}") or "{}")
+            st = json.loads(states.get(f"person:{p.name.lower()}") or "{}")
             if "contact status" not in L.headers.get("Vendors" if p.kind == "vendor" else "Team", []):
                 p.contact_status = st.get("contact_status", p.contact_status)
             p.flag = st.get("flag", p.flag)
-            if self.db.contact(p.name).get("opted_out"):
+            if (contacts.get(p.name) or {}).get("opted_out"):
                 p.opted_in = False
         return Snapshot(cars=base.cars, vendors=L.vendors, team=L.team)
 
@@ -622,6 +626,7 @@ class SheetBackedStore:
             if col_name in head:
                 try:
                     self.source.update_cell(tab, row, head.index(col_name), enc(v))
+                    self.cache.recent.clear()
                 except Exception as e:  # noqa: BLE001
                     self.db.log("sheet_write_failed", tab=tab, person=person.name, field=k, error=repr(e))
 

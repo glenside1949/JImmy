@@ -83,7 +83,7 @@ FIELD_NAMES = {
     "next_destination": "Next stop", "off_track": "Off track", "days_behind": "Days behind", "waiting_on": "Waiting on",
     "done_reported": "Vendor said done", "est_ready_date": "Projected ready", "friday_slips": "Missed sales",
 }
-SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
+SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "job_status_at", "job_status_note", "job_status_eta", "job_status_by", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
                "photos_link", "jimmy_page", "off_track_reason", "before_photos", "after_photos", "approval_tier",
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status", "checkin_inspection", "final_inspection", "walkaround_video"}
@@ -145,12 +145,21 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
         elif kind == "step_added":
             text = f"Step added: {d.get('type')}" + (f" for {d.get('vendor')}" if d.get("vendor") else "") \
                 + (f" ({who}, from the {str(d.get('source', '')).replace('_', ' ')})" if d.get("source") else "")
+        elif kind == "arb_flagged":
+            text = f"Flagged for arbitration by {who} ({d.get('source', '')}): {str(d.get('reason', ''))[:120]}"
+        elif kind == "arb_updated":
+            ch = d.get("changes") or {}
+            text = "Arbitration: " + "; ".join(
+                f"{k.replace('_on', ' date').replace('_', ' ')} {_fmt_val(v.get('old')) if v.get('old') not in (None, '') else 'blank'}"
+                f" → {_fmt_val(v.get('new')) if v.get('new') not in (None, '') else 'blank'}" for k, v in ch.items()) + f" ({who})"
+        elif kind == "arb_note":
+            text = f"Arbitration note ({who}): {str(d.get('text', ''))[:120]}"
         elif kind == "major_mechanical":
             text = f"Major mechanical issue sent to {e['person'] or 'the buyer'}: {d.get('details', '')[:120]}"
         else:
             text = kind.replace("_", " ").capitalize() + (f" ({who})" if who and who != "jimmy" else "")
         out.append((e["ts"], text, category(kind)))
-    for m in j.db.messages():
+    for m in j.db.messages(car_id=car.id):
         if car.id in (m.get("car_ids") or []):
             who = m["person"] or m["from_addr"] or "?"
             body = (m["body"] or "").replace("Jimmy at Glenside Auto Sales: ", "")
@@ -329,6 +338,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     from . import inspections
     h.append(inspections.car_section(j, snap, car, base, viewer, me, lambda ts: _when(j, ts)))
 
+    # ---- arbitration: the car isn't what we thought we bought (Marc, Dec 15); team only
+    from . import arbitration
+    h.append(arbitration.car_section(j, car, viewer))
+
     # ---- where the days went (Marc, Dec 13)
     from . import daysplit
     h.append(daysplit.car_section(j, car, snap))
@@ -380,7 +393,13 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     for s in sorted(car.steps, key=lambda s: s.order):
         late = s.status != DONE and ((s.due and s.due < today) or (s.planned_due and s.due and s.due > s.planned_due))
         cls = "done" if s.status == DONE else ("late" if late else "")
-        rows = [("Status", escape(s.status) + (f" · waiting on {escape(s.waiting_on)}" if s.waiting_on else ""))]
+        from . import jobstatus
+        st = jobstatus.current(j, car, s)
+        rows = [("Status", jobstatus.tag(j, st, with_age=False) + " "
+                 + escape(jobstatus.line(j, st).removeprefix(st.label).strip(" ·")))]
+        hist = jobstatus.history_html(j, s.id)
+        if hist:
+            rows.append(("Status history", hist))
         if s.owner:
             rows.append(("Manager", escape(s.owner)))
         if s.drop_off:

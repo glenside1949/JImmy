@@ -86,6 +86,16 @@ def car_comments(j: "Jimmy", car_id: str) -> list[dict]:
 
 def asks(j: "Jimmy", *, to: str | None = None, frm: str | None = None, car_id: str | None = None,
          status: str | None = None, comment_ids: list[int] | None = None, ids: list[int] | None = None) -> list[dict]:
+    from . import speed
+    if speed.active() and status and not (frm or car_id or comment_ids is not None or ids is not None):
+        # a page lists asks person by person: read them once for the page (speed.py)
+        every = speed.rows(("team_asks", status), lambda: _asks(j, status=status))
+        return [a for a in every if not to or a["to_person"] == to]
+    return _asks(j, to=to, frm=frm, car_id=car_id, status=status, comment_ids=comment_ids, ids=ids)
+
+
+def _asks(j: "Jimmy", *, to: str | None = None, frm: str | None = None, car_id: str | None = None,
+          status: str | None = None, comment_ids: list[int] | None = None, ids: list[int] | None = None) -> list[dict]:
     q = select(team_asks).order_by(team_asks.c.id)
     if to:
         q = q.where(team_asks.c.to_person == to)

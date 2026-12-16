@@ -12,6 +12,7 @@ from html import escape
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from . import imagefix
 from . import photos as P
 from . import board, carmap, carpage, todo
 
@@ -21,6 +22,10 @@ from .wiring import build
 
 app = FastAPI(title="Jimmy")
 jimmy = build()
+from . import speed  # noqa: E402
+
+speed.turn_on()  # pages reuse a Kintone / sheet read from the last few seconds (speed.py)
+speed.install(app)  # and ask the database each kind of question once per page
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 
 
@@ -48,6 +53,23 @@ from . import icons as _icons  # noqa: E402
 
 _icons.install(app)  # G49 logo as browser tab / home-screen icon on every page (jimmy/icons.py)
 install_error_pages(app, jimmy.db.log)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
+
+
+@app.middleware("http")
+async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
+    """Every page with a photo box gets the small script that turns iPhone HEIC photos into
+    JPEGs and shrinks big photos on the phone before they are sent (jimmy/imagefix.py)."""
+    resp = await call_next(req)
+    if req.method != "GET" or not resp.headers.get("content-type", "").startswith("text/html"):
+        return resp
+    body = b"".join([chunk async for chunk in resp.body_iterator])
+    html = body.decode("utf-8", "replace")
+    out = imagefix.add_client_js(html)
+    data = out.encode("utf-8") if out is not html else body
+    fixed = Response(data, status_code=resp.status_code, background=resp.background)
+    fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
+        (b"content-length", str(len(data)).encode())]  # (raw headers keep every Set-Cookie)
+    return fixed
 
 
 @app.middleware("http")
@@ -220,8 +242,9 @@ async def email_inbound(req: Request, token: str = "") -> dict:
     media = []
     for a in data.get("Attachments", []) or []:
         ctype = a.get("ContentType", "")
-        if ctype.startswith("image/") or ctype == "application/pdf":
-            media.append((base64.b64decode(a.get("Content", "")), ctype))
+        blob = base64.b64decode(a.get("Content", ""))
+        if imagefix.accepted(blob, ctype, a.get("Name", "")):  # iPhone HEIC can come as application/octet-stream
+            media.append(imagefix.fix(blob, ctype, a.get("Name", "")))
     jimmy.handle_inbound("email", sender, body, media)
     return {"ok": True}
 
@@ -313,9 +336,9 @@ async def _multipart(req: Request) -> tuple[dict[str, str], dict[str, list[tuple
     files_by: dict[str, list[tuple[bytes, str]]] = {}
     for k, v in form.multi_items():
         if hasattr(v, "read"):
-            data = await v.read()
-            if data and len(data) <= MAX_UPLOAD:
-                files_by.setdefault(k, []).append((data, v.content_type or "application/octet-stream"))
+            got = await imagefix.read_upload(v, k)  # HEIC -> JPEG, photos shrunk (paper kept readable)
+            if got:
+                files_by.setdefault(k, []).append(got)
         else:
             fields[k] = str(v)
     return fields, files_by
@@ -334,6 +357,35 @@ async def car_inspect(c: str, vin: str, req: Request) -> Response:
         raise HTTPException(403)
     _, msg = inspections.save(jimmy, snap, car, p, form.get("kind", ""), form, files)
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:600])}#iflash", status_code=303)
+
+
+@app.post("/car/{c}/{vin}/video/start")
+async def car_video_start(c: str, vin: str, req: Request) -> Response:
+    """Final inspection: the phone asks for a one-time Cloudflare upload link, then sends
+    the walkaround straight there (jimmy/walkaround.py). Inspectors and managers only."""
+    from fastapi.responses import JSONResponse
+    from . import inspections, walkaround
+    snap, car = _car(c, vin)
+    try:
+        body = await req.json()
+    except ValueError:
+        raise HTTPException(400)
+    p = _viewer(snap, str(body.get("me", "")))
+    if p is None or not inspections.can_inspect(jimmy, p, inspections.FINAL):
+        raise HTTPException(403)
+    try:
+        size = int(body.get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    return JSONResponse(walkaround.start(jimmy, car, p.name, size, str(body.get("name", ""))[:200]))
+
+
+@app.get("/v/{stock}", response_class=HTMLResponse)
+def walkaround_video(stock: str) -> Response:
+    """Public walkaround page for buyers at the sale: player, no sign-in (Marc, Dec 16)."""
+    from . import walkaround
+    code, html = walkaround.page(jimmy, stock[:32])
+    return HTMLResponse(html, status_code=code)
 
 
 @app.get("/car/{c}/{vin}/photo/{photo_id}")
@@ -401,12 +453,34 @@ def _me(c: str):
     return snap, snap.person(name)
 
 
+from . import onboarding  # noqa: E402  POST /t/<code>/tour: first-time walkthrough finished or skipped
+
+onboarding.register(app, jimmy, lambda c: _me(c)[1])
+
+
 @app.get("/t/{c}", response_class=HTMLResponse)
 def my_page(c: str, msg: str = "") -> str:
     snap, name = _who(c)
     if name == board.BOARD:
         return board.render(jimmy, snap)
     return todo.render(jimmy, snap, snap.person(name), f"/t/{c}", msg)
+
+
+@app.get("/t/{c}/car/{key}", response_class=HTMLResponse)
+def my_car(c: str, key: str, msg: str = "") -> Response:
+    """One car from a text (Marc, Dec 15): just this person's items on it; once none are left, their list."""
+    from urllib.parse import quote
+    snap, p = _me(c)
+    car = todo.find_car(snap, key)
+    tasks = todo.car_tasks(jimmy, snap, p, car) if car is not None else []
+    if not tasks and car is not None and p.kind == "team" and not msg:
+        # nothing for them to tap on it: staff get the car's own page (vendors never do)
+        return RedirectResponse(f"{carpage.path(jimmy.cfg, car)}?me={quote(c)}", status_code=303)
+    if not tasks:
+        done = "Nothing else needs you on that car. Here's your list." if car is not None else \
+            "That car isn't on your list. Here's your list."
+        return RedirectResponse(f"/t/{c}?msg={quote((msg + ' ' if msg else '') + done)[:600]}", status_code=303)
+    return HTMLResponse(todo.render_car(jimmy, snap, p, f"/t/{c}", car, tasks, msg))
 
 
 @app.get("/t/{c}/search", response_class=HTMLResponse)
@@ -508,7 +582,24 @@ def auction_list(c: str, sale: str = "") -> str:
         day = _date.fromisoformat(sale) if sale else None
     except ValueError:
         day = None
-    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "")
+    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "", csv_base=f"/t/{c}")
+
+
+@app.get("/t/{c}/auction/videos.csv")
+def auction_videos_csv(c: str, sale: str = "") -> Response:
+    """Every car on the sale with its public walkaround link (Marc: export the URLs)."""
+    from datetime import date as _date
+    from . import auction, walkaround
+    snap, name = _who(c)
+    p = snap.person(name)
+    if name != board.BOARD and (p is None or p.kind != "team"):
+        raise HTTPException(404)
+    try:
+        day = _date.fromisoformat(sale) if sale else auction.sale_for(jimmy)
+    except ValueError:
+        day = auction.sale_for(jimmy)
+    return Response(walkaround.csv_for(jimmy, auction.cars_for(snap, day)), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="walkaround-videos-{day:%Y-%m-%d}.csv"'})
 
 
 @app.get("/t/{c}/vendors", response_class=HTMLResponse)
@@ -532,22 +623,31 @@ def inventory_map(c: str) -> str:
     return carmap.render(jimmy, snap)
 
 
-MAX_UPLOAD = 15 * 1024 * 1024
 
 
 @app.post("/t/{c}/act")
 async def my_action(c: str, req: Request) -> Response:
     _, p = _me(c)
-    form = await req.form()
-    fields, files_by = {}, {}
-    for k, v in form.multi_items():
-        if hasattr(v, "read"):
-            data = await v.read()
-            if data and len(data) <= MAX_UPLOAD:
-                files_by.setdefault(k, []).append((data, v.content_type or "application/octet-stream"))
-        else:
-            fields[k] = str(v)
+    fields, files_by = await _multipart(req)
     msg = todo.act(jimmy, p, fields.get("task", ""), fields.get("action", ""), fields, files_by)
+    from urllib.parse import quote
+    if fields.get("car"):  # tapped on the one-car view: back there (which returns to the list once it's empty)
+        return RedirectResponse(f"/t/{c}/car/{quote(fields['car'], safe='')}?msg={quote(msg[:300])}", status_code=303)
+    return RedirectResponse(f"/t/{c}?msg={quote(msg[:300])}", status_code=303)
+
+
+@app.post("/t/{c}/insurance")
+async def my_insurance(c: str, req: Request) -> Response:
+    """A vendor uploads their certificate of insurance from their to-do page (agreement.py)."""
+    from . import agreement
+    _, p = _me(c)
+    if p is None or p.kind != "vendor":
+        raise HTTPException(404)
+    form = await req.form()
+    f = form.get("coi")
+    blob = await f.read() if hasattr(f, "read") else b""
+    ok, msg = agreement.add_coi(jimmy, p.name, blob, getattr(f, "content_type", "") or "",
+                                getattr(f, "filename", "") or "", str(form.get("coi_expires", "")), f"{p.name} (to-do page)")
     from urllib.parse import quote
     return RedirectResponse(f"/t/{c}?msg={quote(msg[:300])}", status_code=303)
 
@@ -575,6 +675,14 @@ def my_estimate_file(c: str, est_id: int) -> Response:
 from . import dashboard  # noqa: E402  owner and manager dashboard: /dashboard (sign in by emailed code)
 
 dashboard.register(app, jimmy)
+
+from . import training  # noqa: E402  public training videos: /training/team, /training/vendors
+
+training.register(app, jimmy)
+
+from . import overview  # noqa: E402  public "What Jimmy does": /about (team) and /about/vendors
+
+overview.register(app, jimmy)
 
 
 @app.post("/admin/rotate-link")

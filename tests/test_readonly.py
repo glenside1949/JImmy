@@ -109,6 +109,8 @@ def test_web_buttons_off_but_sign_in_and_inbound_ok(tmp_path, monkeypatch):
     assert appmod.jimmy.db.events("inbound_ignored")
     assert c.post("/email/inbound?token=e", json={"From": "a@b.c", "TextBody": "x"}).status_code == 200
     assert c.post("/dashboard/login", data={"email": "nobody@example.com"}).status_code == 200
+    # People (add a person, phones, roles) is Jimmy's own database: not blocked before Go live
+    assert c.post("/dashboard/people", data={"action": "add_person"}, follow_redirects=False).status_code != 403
     from jimmy.readonly import switch
     before = len(appmod.jimmy.db.events("inbound_ignored"))
     switch(appmod.jimmy.cfg, appmod.jimmy.db, False, "Marc")  # owner presses Go live

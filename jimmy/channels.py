@@ -120,6 +120,45 @@ def twilio_signature_ok(auth_token: str, url: str, params: dict[str, str], signa
     return hmac.compare_digest(base64.b64encode(digest).decode(), signature or "")
 
 
+# Postmark's ErrorCode (in the JSON of a 4xx answer) in plain words, with the fix (Dec 16).
+# https://postmarkapp.com/developer/api/overview#error-codes
+POSTMARK_CODES = {
+    10: "Postmark didn't accept Jimmy's server token. Check POSTMARK_SERVER_TOKEN in Render.",
+    300: ("Postmark says the email is invalid: usually the From address (JIMMY_EMAIL_FROM) isn't a verified "
+          "sender or domain in Postmark, or the To address isn't a real email."),
+    400: ("The From address isn't a sender Postmark knows. In Postmark, add and verify jimmy@glensideauto.com "
+          "(Sender Signatures) or verify the glensideauto.com domain."),
+    401: ("The From address's sender signature isn't confirmed yet in Postmark. Click the link in Postmark's "
+          "confirmation email, or verify the glensideauto.com domain."),
+    406: ("Postmark has turned this address off (it bounced before or marked an email as spam). In Postmark, "
+          "open Suppressions (or Activity), find the address and reactivate it, then resend."),
+    412: ("Postmark's account is still pending approval, so it only sends to addresses on the sender's own "
+          "domain (@glensideauto.com). Ask Postmark to approve the account (Account > Request approval)."),
+    413: "Postmark hasn't approved this account to send yet. Ask Postmark to approve it.",
+}
+
+
+class PostmarkError(httpx.HTTPStatusError):
+    """Postmark refused an email. str() is Postmark's reason in plain words, with its ErrorCode."""
+
+    def __init__(self, r: httpx.Response):
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        self.code = int(data.get("ErrorCode") or 0) if str(data.get("ErrorCode") or "0").isdigit() else 0
+        self.postmark_message = str(data.get("Message") or r.text or "")[:300]
+        plain = POSTMARK_CODES.get(self.code, "")
+        words = (f"{plain} (Postmark {r.status_code}, ErrorCode {self.code}: {self.postmark_message})" if plain
+                 else f"Postmark refused it ({r.status_code}, ErrorCode {self.code}): {self.postmark_message}")
+        super().__init__(words, request=r.request, response=r)
+
+    @property
+    def recipient(self) -> bool:
+        """About this one address (not Jimmy's Postmark setup)."""
+        return self.code == 406 or (self.code == 300 and "from" not in self.postmark_message.lower())
+
+
 class PostmarkEmail:
     def __init__(self, cfg: Config, client: httpx.Client | None = None):
         self.cfg = cfg
@@ -138,6 +177,8 @@ class PostmarkEmail:
                                    "Content": base64.b64encode(a["Content"]).decode()
                                    if isinstance(a["Content"], bytes) else a["Content"]} for a in attachments]
         r = self.http.post("/email", json=msg)
+        if 400 <= r.status_code < 500:
+            raise PostmarkError(r)
         r.raise_for_status()
         return r.json().get("MessageID", "")
 
@@ -148,6 +189,27 @@ class SendCapReached(Exception):
 
 class SendFailed(RuntimeError):
     """A message the provider (Twilio / Postmark) didn't take."""
+
+
+def why_blocked(ob: Any, first: str, channel: str = "email") -> str:
+    """A plain sentence for the person who pressed the button: why Outbox.send() returned False."""
+    what = "texts" if channel == "sms" else "emails"
+    return {
+        "test mode: no test email": (f"Jimmy is in test mode, so {what} to staff and vendors go to the test email "
+                                     f"instead of to {first}, and no test email is set. On Settings > Texting & consent > "
+                                     "Test mode and pilot list, add a test email, or turn test mode off and check "
+                                     f"{first} on the pilot list."),
+        "test mode: no test phone": (f"Jimmy is in test mode, so {what} to staff and vendors go to the test phone "
+                                     f"instead of to {first}, and no test phone is set. On Settings > Texting & consent > "
+                                     "Test mode and pilot list, add a test phone, or turn test mode off and check "
+                                     f"{first} on the pilot list."),
+        "not on pilot list": (f"{first} isn't on the pilot list. Check them on Settings > Texting & consent > "
+                              "Test mode and pilot list."),
+        "no address": f"Jimmy has no address for {first}.",
+        "opted out": f"{first} texted STOP, so Jimmy can't text them.",
+        "test phone opted out": "The test phone texted STOP, so test texts can't go out.",
+        "read-only mode": "Jimmy is in read-only mode, so it sends nothing yet.",
+    }.get(getattr(ob, "last_block", ""), "Jimmy didn't send it.")
 
 
 class RecipientRejected(SendFailed):
@@ -162,7 +224,10 @@ RECIPIENT_CODES = {21211, 21217, 21265, 21401, 21407, 21408, 21610, 21612, 21614
 def _recipient_problem(channel: str, e: Exception) -> bool:
     if channel == "sms":
         return isinstance(e, TwilioError) and e.code in RECIPIENT_CODES
-    # Postmark answers 422 for a bad or inactive (bounced / spam-complaint) address
+    # Postmark answers 422 for a bad or inactive (bounced / spam-complaint) address, but also for
+    # account problems (pending approval, unverified sender) that are not about this one address
+    if isinstance(e, PostmarkError):
+        return e.recipient
     return isinstance(e, httpx.HTTPStatusError) and e.response is not None and e.response.status_code == 422
 
 
@@ -171,6 +236,7 @@ class Outbox:
         self.cfg, self.db, self.sms, self.email, self.kintone = cfg, db, sms, email, kintone
         self.count = 0
         self.clock = utcnow
+        self.last_block = ""  # why the last send() returned False (see why_blocked)
 
     def _allowed(self, addr: str) -> bool:
         if not self.cfg.allow_list:
@@ -193,8 +259,11 @@ class Outbox:
         html: str = "",
         attachments: list[dict] | None = None,
     ) -> bool:
-        """Send one message. Returns False if it was blocked (opt-out, allow-list, read-only)."""
+        """Send one message. Returns False if it was blocked (opt-out, allow-list, read-only);
+        self.last_block then says why (why_blocked turns it into a sentence)."""
+        self.last_block = ""
         if self.cfg.read_only:
+            self.last_block = "read-only mode"
             # JIMMY_READ_ONLY=1: keep it in the History log, send nothing, mark nothing as sent.
             self.db.add_message(
                 ts=self.clock(), direction="out", channel=channel, person=person, intended_to=to, actual_to="",
@@ -208,6 +277,7 @@ class Outbox:
             raise SendCapReached(f"over {self.cfg.max_messages_per_run} messages in one run")
         state = self.db.contact(person)
         if channel == "sms" and (state.get("opted_out") or self._phone_opted_out(to)):
+            self.last_block = "opted out"
             self.db.log("message_blocked", person=person, channel=channel, reason="opted out", body=body)
             return False
         actual = to
@@ -219,13 +289,19 @@ class Outbox:
             # so Marc's reply is read as coming from this person
             self.db.put("test_last_recipient", person)
         if not actual:
-            self.db.log("message_blocked", person=person, channel=channel, reason="no address", body=body)
+            # In test mode the message goes to the test phone/email instead of the person, so a missing
+            # JIMMY_TEST_PHONE / JIMMY_TEST_EMAIL (Render) blocks it even when the person has an address (Dec 16).
+            self.last_block = ("test mode: no test " + ("phone" if channel == "sms" else "email")) if self.cfg.test_mode \
+                else "no address"
+            self.db.log("message_blocked", person=person, channel=channel, reason=self.last_block, to=to, body=body)
             return False
         if channel == "sms" and self.cfg.test_mode and self._phone_opted_out(actual):
+            self.last_block = "test phone opted out"
             self.db.log("message_blocked", person=person, channel=channel, reason="test phone opted out", body=body)
             return False
         if not self.cfg.test_mode and not self._allowed(actual):
-            self.db.log("message_blocked", person=person, channel=channel, reason="not on pilot list", body=body)
+            self.last_block = "not on pilot list"
+            self.db.log("message_blocked", person=person, channel=channel, reason="not on pilot list", to=to, body=body)
             return False
         status, err, rejected = "sent", "", False
         try:

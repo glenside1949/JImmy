@@ -211,13 +211,20 @@ class DB:
             url = "postgresql+psycopg://" + url[len("postgresql://"):]
         self.engine: Engine = create_engine(url, future=True, pool_pre_ping=True)
         self.clock = utcnow  # Jimmy replaces this with his own clock
+
+        @event.listens_for(self.engine, "before_cursor_execute")
+        def _wrote(conn, cursor, statement, params, context, many):  # noqa: ANN001, ANN202
+            # a page keeps its reads while it is drawn (speed.memo); any write starts them over
+            if not statement.lstrip()[:6].upper().startswith(("SELECT", "PRAGMA")):
+                from .speed import forget
+                forget()
         if self.engine.dialect.name == "sqlite":
             @event.listens_for(self.engine, "connect")
             def _fk(dbapi_conn, _):  # noqa: ANN001
                 dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     def create_all(self) -> None:
-        from . import askjimmy, bills, help, inspections, mirror, teamasks  # noqa: F401  (registers the analysis, team-ask, Ask Jimmy and Help tables)
+        from . import arbitration, askjimmy, billcom, bills, help, inspections, mirror, teamasks, walkaround  # noqa: F401  (registers the analysis, Bill.com sends, team-ask, Ask Jimmy, Help and arbitration tables)
         metadata.create_all(self.engine)
         self._add_new_columns()
         askjimmy.ensure_views(self.engine)
@@ -272,16 +279,33 @@ class DB:
                 )
             )
 
-    def events(self, kind: str | None = None, since: datetime | None = None, **where: Any) -> list[dict]:
-        q = select(events).order_by(events.c.id)
+    def events(self, kind: str | None = None, since: datetime | None = None, *, kinds: Iterable[str] | None = None,
+               kind_prefix: str | None = None, not_kinds: Iterable[str] | None = None, last: int | None = None,
+               **where: Any) -> list[dict]:
+        """Logged events, oldest first. kinds / kind_prefix / not_kinds pick kinds in the database (so a page
+        doesn't read every page view of the last 30 days to show a few sign-ins); last keeps only the newest N."""
+        q = select(events).order_by(events.c.id.desc() if last else events.c.id)
         if kind:
             q = q.where(events.c.kind == kind)
+        if kinds is not None or kind_prefix:
+            from sqlalchemy import or_
+            ors = []
+            if kinds is not None:
+                ors.append(events.c.kind.in_(list(kinds)))
+            if kind_prefix:
+                ors.append(events.c.kind.startswith(kind_prefix, autoescape=True))
+            q = q.where(or_(*ors))
+        if not_kinds:
+            q = q.where(events.c.kind.not_in(list(not_kinds)))
+        if last:
+            q = q.limit(last)
         if since:
             q = q.where(events.c.ts >= since)
         for k, v in where.items():
             q = q.where(getattr(events.c, k) == v)
         with self.engine.connect() as c:
-            return [_row(r) for r in c.execute(q)]
+            out = [_row(r) for r in c.execute(q)]
+        return out[::-1] if last else out
 
     def events_after_id(self, last_id: int) -> Iterable[dict]:
         with self.engine.connect() as c:
@@ -297,10 +321,15 @@ class DB:
         with self.engine.begin() as c:
             return c.execute(insert(messages).values(**vals)).inserted_primary_key[0]
 
-    def messages(self, direction: str | None = None) -> list[dict]:
+    def messages(self, direction: str | None = None, car_id: str | None = None) -> list[dict]:
+        """car_id: only messages that may be about this car (the caller still checks car_ids),
+        so a car page doesn't read every text Jimmy ever sent."""
         q = select(messages).order_by(messages.c.id)
         if direction:
             q = q.where(messages.c.direction == direction)
+        if car_id:
+            from sqlalchemy import String, cast
+            q = q.where(cast(messages.c.car_ids, String).contains(f'"{car_id}"', autoescape=True))
         with self.engine.connect() as c:
             return [_row(r) for r in c.execute(q)]
 
@@ -308,6 +337,19 @@ class DB:
     def already_sent(self, key: str) -> bool:
         with self.engine.connect() as c:
             return c.execute(select(sent_keys.c.key).where(sent_keys.c.key == key)).first() is not None
+
+    def sent_keys(self, prefix: str, suffix: str = "") -> set[str]:
+        """Every sent key that starts with prefix and ends with suffix, in one query."""
+        q = select(sent_keys.c.key).where(sent_keys.c.key.startswith(prefix, autoescape=True))
+        if suffix:
+            q = q.where(sent_keys.c.key.endswith(suffix, autoescape=True))
+        with self.engine.connect() as c:
+            return {r[0] for r in c.execute(q)}
+
+    def contacts(self) -> dict[str, dict]:
+        """Every person's contact state, by name, in one query."""
+        with self.engine.connect() as c:
+            return {r.person: _row(r) for r in c.execute(select(contact_state))}
 
     def mark_sent(self, key: str) -> None:
         if self.already_sent(key):

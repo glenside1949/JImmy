@@ -11,14 +11,14 @@ Marc, Dec 14: "the text consent should be a text link from the platform to a hos
 
 The list page shows everyone's status (Not asked, Link texted/emailed, opened, Signed, Withdrawn, texted STOP), a count of who has signed, and a CSV download of every record. Each person has a record page with the signature, details and every link sent.
 
-**Only text people who signed** (Settings > Owner settings > Text consent; default Off): when On, anyone without a signed consent counts as Text Opt-in = No.
+**Only text people who signed** (Settings > Texting & consent; default Off): when On, anyone without a signed consent counts as Text Opt-in = No.
 
 ## Automatic links (Marc, Dec 15)
 "Shouldn't the system automatically send the consent once we add the vendor?" Yes:
 - Every hourly run (also in read-only mode, since consents are collected before Go live) and right after an owner adds someone on People, Jimmy sends **one** link to each vendor or team member who is new on the lists and hasn't been asked: **by email if they have one, otherwise one text** inside the consent-text hours (outside them it waits for the next run).
 - **People already on the lists the first time this runs don't get an automatic link** (no surprise blast at deploy). Use **Send to everyone not asked yet** (owners) or the per-person buttons for them.
 - Held while **test mode** is on; sent once it's off. Never texted to a STOP number (email only).
-- Switch: Owner settings > Text consent > **Send consent links automatically** (default On).
+- Switch: Settings > Texting & consent > **Send consent links automatically** (default On).
 - Logged as `consent_request_sent` with `auto: true` (sender "Jimmy (automatic)"), plus `consent_auto_baseline`, `consent_auto_held`, `consent_auto_skipped`, `consent_send_all`.
 
 ## Status badges

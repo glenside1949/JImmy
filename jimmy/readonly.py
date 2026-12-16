@@ -39,12 +39,19 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 # POSTs that still work in read-only mode: signing in/out, asking Jimmy a question, owner settings, typed MMRs.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
+                "/dashboard/arbitration",  # the Arbitration list is kept in Jimmy's own database (arbitration.py)
                 "/dashboard/underwater",  # MMRs are saved in Jimmy's own database, never in Kintone
+                "/dashboard/agreement",  # vendor agreement links, wording and insurance certificates (agreement.py)
                 "/dashboard/consent",  # text consent links: one message an owner/manager asked for (consent.py)
+                # People: adding people and setting phones, emails, roles and Prompt Permission is saved in
+                # Jimmy's own database (teamedits.py), never Kintone, so onboarding works before Go live (Dec 15)
+                "/dashboard/people",
+                "/dashboard/pilot",  # test mode and pilot list: Jimmy's own database (pilot.py)
+                "/dashboard/billcom",  # Bill.com address and on/off switch (billcom.py)
                 "/dashboard/bills")  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
 POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
-BILL_PAGE = r"^/t/[^/]+/(bills/\d+|help)$"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
+BILL_PAGE = r"^/t/[^/]+/(bills/\d+|help|insurance)$"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
 KEY = "setting:read_only"
 
 NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn't change anything "
@@ -66,6 +73,10 @@ def load(cfg: Any, db: Any) -> bool:
     cfg.hidden_fields = set(_json.loads(db.get("setting:hidden_fields") or "[]"))
     from . import search
     search.HIDDEN = cfg.hidden_fields
+    from . import walkaround
+    walkaround.load(cfg, db)  # the walkaround video's Kintone field (Settings > Walkaround videos)
+    from . import pilot
+    pilot.load(cfg, db)  # test mode, test email/phone and pilot list set in Jimmy win over Render
     return cfg.read_only
 
 
@@ -86,7 +97,10 @@ class ReadOnlyStore:
     def snapshot(self) -> Snapshot:
         from . import consent, teamedits  # Settings > People edits win over the Team tab; signed consent sets Text Opt-in
         try:
-            return consent.apply(self.db, teamedits.apply(self.db, self.inner.snapshot()))
+            snap = consent.apply(self.db, teamedits.apply(self.db, self.inner.snapshot()))
+            from . import pilot
+            pilot.refresh(self.cfg, self.db, snap)  # pilot people's current email/mobile into the allow-list
+            return snap
         except Exception as e:  # noqa: BLE001
             if self.cars_only is None or not self.cfg.read_only:
                 raise

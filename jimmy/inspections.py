@@ -19,7 +19,8 @@ What Jimmy does with it:
   Parts step for the Parts department (Joey). A Fail whose kind of step is
   already open on the car is added to that step's notes instead.
 * Final check, done when recon is finished, before the Manheim run. Same form,
-  plus the YouTube walkaround video link (required). Any Fail adds a redo step
+  plus the walkaround video (required): recorded or picked on the phone and
+  sent straight to Cloudflare Stream (jimmy/walkaround.py), or a YouTube link. Any Fail adds a redo step
   (the vendor who did that work first is filled in) and puts the car off
   track until a new final check passes.
 
@@ -94,6 +95,13 @@ def all_rows(j: "Jimmy", car_id: str | None = None) -> list[dict]:
     for r in rows:
         r["results"] = json.loads(r["results"] or "{}")
     return rows
+
+
+def _by_car(rows: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for r in rows:
+        out.setdefault(str(r.get("car_id")), []).append(r)
+    return out
 
 
 def latest(j: "Jimmy") -> dict[str, dict[str, dict]]:
@@ -182,7 +190,10 @@ def waiting(j: "Jimmy", snap: Snapshot, kind: str) -> list[Car]:
 
 def final_fail(j: "Jimmy", car: Car) -> str:
     """Why the car is off track because of its final check, or ''."""
-    rows = [r for r in all_rows(j, car.id) if r["kind"] == FINAL]
+    from .speed import active, memo
+    mine = memo("inspections_by_car", lambda: _by_car(all_rows(j))).get(str(car.id), []) if active() \
+        else all_rows(j, car.id)
+    rows = [r for r in mine if r["kind"] == FINAL]
     if not rows or rows[-1]["outcome"] != "fail":
         return ""
     r = rows[-1]
@@ -254,7 +265,7 @@ def _recon_manager(j: "Jimmy", snap: Snapshot, inspector: Person) -> str:
     return j.cfg.escalation_owner
 
 
-def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]) -> list[str]:
+def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list], car: Car | None = None) -> list[str]:
     errs = []
     absent = form.get("car_absent") == "1"
     for key, label in CATEGORIES:
@@ -268,8 +279,17 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
                 errs.append(f"{label}: add a photo (or tick 'The car isn't here')")
     if form.get("parts") not in ("Yes", "No"):
         errs.append("Parts: pick Yes or No")
-    if kind == FINAL and not youtube_id(form.get("video", "")):
-        errs.append("Walkaround video: paste the YouTube link (youtube.com or youtu.be)")
+    if kind == CHECKIN and form.get("arb") == "1" and not form.get("arb_reason", "").strip():
+        errs.append("Arbitration: say why we're arbitrating it")
+    if kind == FINAL:
+        from . import walkaround as W
+        uid = form.get("video_uid", "").strip()
+        if uid:
+            if car is None or not W.ok_uid(j, car, uid):
+                errs.append("Walkaround video: that upload wasn't found. Pick the video again")
+        elif not youtube_id(form.get("video", "")):
+            errs.append("Walkaround video: record or pick the video" if W.enabled(j.cfg) else
+                        "Walkaround video: paste the YouTube link (youtube.com or youtu.be)")
     return errs
 
 
@@ -280,21 +300,29 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
         return False, "Unknown inspection."
     if not can_inspect(j, p, kind):
         return False, f"Only a {ROLE_NAMES[kind]} or a manager can save this."
-    errs = validate(j, kind, form, files)
+    errs = validate(j, kind, form, files, car)
     if errs:
         j.db.log("inspection_rejected", car_id=car.id, person=p.name, kind=kind, problems=errs)
         return False, "Not saved yet. " + "; ".join(errs)
     absent = form.get("car_absent") == "1"
     fails = [k for k, _ in CATEGORIES if form.get(f"r_{k}") == "fail"]
     major = "mechanical" in fails and form.get("major_mech") == "1"
-    video = youtube_url(form.get("video", "")) if kind == FINAL else ""
+    video_uid = form.get("video_uid", "").strip() if kind == FINAL else ""
+    yt = youtube_id(form.get("video", "")) if kind == FINAL and not video_uid else ""
     results = {k: {"result": form.get(f"r_{k}"), "details": form.get(f"d_{k}", "").strip()[:2000],
                    "vendor": "", "photos": 0, "step_id": ""} for k, _ in CATEGORIES}
     with j.db.engine.begin() as c:
         iid = c.execute(insert(inspections).values(
             ts=j.now(), car_id=car.id, kind=kind, inspector=p.name, outcome="fail" if fails else "pass",
             car_present=0 if absent else 1, results=json.dumps(results), parts=form.get("parts"),
-            notes=form.get("notes", "").strip()[:4000], video_url=video, major_mech=int(major))).inserted_primary_key[0]
+            notes=form.get("notes", "").strip()[:4000], video_url="", major_mech=int(major))).inserted_primary_key[0]
+    # the car's walkaround: one public link per car for buyers at the sale (<public url>/v/<stock>)
+    video = ""
+    if video_uid or yt:
+        from . import walkaround as W
+        video = W.attach(j, car, p.name, iid, uid=video_uid, youtube=yt)
+        with j.db.engine.begin() as c:
+            c.execute(inspections.update().where(inspections.c.id == iid).values(video_url=video))
 
     # each Fail becomes a recon step (several Fails of one kind of work share one step)
     tag = "Check-in" if kind == CHECKIN else "Final check"
@@ -380,10 +408,16 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     j.db.log("inspection_saved", car_id=car.id, person=p.name, actor=p.name, kind=kind, inspection=iid,
              outcome="fail" if fails else "pass", fails=[LABEL[k] for k in fails], parts=form.get("parts"),
              car_present=not absent, photos=n_photos, steps_added=made, video=video, major_mechanical=major,
-             results=results, notes=form.get("notes", "").strip()[:4000])  # the full record, for the nightly backup
+             results=results, notes=form.get("notes", "").strip()[:4000],
+             arbitrate=form.get("arb_reason", "").strip()[:2000] if kind == CHECKIN and form.get("arb") == "1" else "")  # the full record, for the nightly backup
 
     snap2 = j.k.snapshot()
     car2 = snap2.car(car.id) or car
+    # "Arbitrate this car" box (Marc, Dec 15): onto the Arbitration list, buyer texted
+    arb_new = None
+    if kind == CHECKIN and form.get("arb") == "1":
+        from . import arbitration
+        _aid, arb_new = arbitration.flag(j, snap2, car2, p.name, form.get("arb_reason", ""), "check-in inspection", iid)
     if major:
         _tell_buyer(j, snap2, car2, p, results["mechanical"]["details"])
     if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
@@ -402,6 +436,11 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
     if major:
         msg += " The buyer was told about the major mechanical issue."
+    if arb_new is not None:
+        from . import arbitration
+        who = (arbitration.for_car(j, car.id) or {}).get("assigned_to") or "the person who handles arbitration"
+        msg += (f" It's on the Arbitration list and {who} was texted." if arb_new else
+                " It was already on the Arbitration list; your reason was added as a note.")
     return True, msg
 
 
@@ -437,6 +476,7 @@ function paint(){f.querySelectorAll('.ic').forEach(function(ic){var v=(ic.queryS
 ic.classList.toggle('failing',v=='fail');ic.querySelectorAll('.pf label').forEach(function(l){
 l.classList.toggle('on',l.querySelector('input').checked)})});
 f.querySelectorAll('.pf2 label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
+var ab=f.querySelector('input[name=arb]'),aw=f.querySelector('.arbwhy');if(ab&&aw)aw.style.display=ab.checked?'block':'none';
 var mm=f.querySelector('.majr');if(mm){var mf=f.querySelector('input[name=r_mechanical][value=fail]');mm.style.display=mf&&mf.checked?'block':'none'}}
 f.addEventListener('change',paint);paint();
 f.addEventListener('submit',function(e){var bad=[],abs=f.querySelector('input[name=car_absent]').checked;
@@ -445,7 +485,9 @@ if(!v){bad.push(n+': pick Pass or Fail');return}if(v!='fail')return;
 if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
 if(!abs&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
 if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
-var vid=f.querySelector('input[name=video]');if(vid&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
+var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('textarea[name=arb_reason]').value.trim())bad.push('Arbitration: say why we are arbitrating it');
+var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');if(vu&&!vu.value&&!vid.value.trim())bad.push('Walkaround video: record or pick the video');
+else if(vid&&!(vu&&vu.value)&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
 bad.push('Walkaround video: paste the YouTube link');
 var box=f.querySelector('.ierr');if(bad.length){e.preventDefault();box.innerHTML=bad.join('<br>');box.style.display='block';
 box.scrollIntoView({behavior:'smooth',block:'center'})}else{f.querySelector('button.save').textContent='Saving...'}})})})();</script>"""
@@ -465,7 +507,10 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
     # what was known at purchase: light, CR, Carfax, pre-existing conditions (Marc, Dec 14)
     from . import purchase
     h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
-    if kind == FINAL:
+    from . import walkaround as W
+    if kind == FINAL and W.enabled(j.cfg):
+        h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start"))
+    elif kind == FINAL:
         h.append("<label class=lb>Walkaround video (YouTube link, required)</label>"
                  "<input type=url name=video inputmode=url placeholder='https://youtu.be/...' required>"
                  "<div class=note>Upload the walkaround to YouTube (Unlisted is fine), then paste its link here. "
@@ -485,6 +530,9 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                      "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>")
         h.append(f"<label>Vendor for this ({escape(typ)} step)</label><select class=vend name=v_{key}>{sel}</select>"
                  "</div></div>")
+    if kind == CHECKIN:  # Marc, Dec 15: flag cars that aren't what we thought we were buying
+        from .arbitration import FORM_HTML
+        h.append(FORM_HTML)
     h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
              "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
              + "</span></div><div class=note>Yes puts a Parts task on Joey's list.</div></div>"
@@ -529,17 +577,31 @@ def result_html(j: "Jimmy", car: Car, r: dict, base: str, when: Any) -> str:
             f"{' · car was not here' if not r['car_present'] else ''} · Parts: {escape(r['parts'] or '?')}"
             f"{' · major mechanical, buyer told' if r['major_mech'] else ''}</div>")
     notes = f"<div class=d style='margin-top:6px'><b>Inventory Review Notes:</b> {escape(r['notes'])}</div>" if r["notes"] else ""
-    return (f"<div class='card ires'>{head}{video_html(r['video_url'])}"
+    return (f"<div class='card ires'>{head}{video_html(j, r['video_url'])}"
             f"<table style='margin-top:6px'>{''.join(rows)}</table>{notes}</div>")
 
 
-def video_html(url: str) -> str:
+def video_link(j: "Jimmy", url: str) -> tuple[str, str]:
+    """(link to open, thumbnail) for a walkaround: Jimmy's own /v/<stock> page or a YouTube link."""
+    from . import walkaround as W
+    stock = W.is_link(j.cfg, url)
+    if stock:
+        r = W.current(j, stock=stock)
+        return W.public_link(j.cfg, stock), (r or {}).get("thumb") or ""
     vid = youtube_id(url)
-    if not vid:
+    if vid:
+        return f"https://www.youtube.com/watch?v={vid}", f"https://img.youtube.com/vi/{vid}/mqdefault.jpg"
+    return "", ""
+
+
+def video_html(j: "Jimmy", url: str) -> str:
+    href, thumb = video_link(j, url)
+    if not href:
         return ""
-    return (f"<div class=yt><a href='https://www.youtube.com/watch?v={vid}' target=_blank rel=noopener>"
-            f"<img src='https://img.youtube.com/vi/{vid}/mqdefault.jpg' alt='Walkaround video'></a>"
-            f"<a href='https://www.youtube.com/watch?v={vid}' target=_blank rel=noopener><b>▶ Walkaround video</b></a></div>")
+    img = (f"<a href='{escape(href)}' target=_blank rel=noopener><img src='{escape(thumb)}' alt='Walkaround video'></a>"
+           if thumb else "")
+    return (f"<div class=yt>{img}<a href='{escape(href)}' target=_blank rel=noopener><b>▶ Walkaround video</b></a>"
+            f"<span class=note>{escape(href.split('://', 1)[-1])}</span></div>")
 
 
 def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person | None, me: str, when: Any) -> str:
@@ -560,7 +622,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
         h.append("</div>")
     vid = car.walkaround_video or next((r["video_url"] for r in reversed(rows) if r["video_url"]), "")
     if vid and not any(r["video_url"] == vid for r in rows[-1:]):
-        h.append(f"<div class=card>{video_html(vid)}</div>")
+        h.append(f"<div class=card>{video_html(j, vid)}</div>")
     for r in reversed(rows[-4:]):
         h.append(result_html(j, car, r, base, when))
     if not rows and not need:
@@ -642,8 +704,8 @@ def auction_cell(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> t
     last = last if last is not None else {r["kind"]: r for r in all_rows(j, car.id)}
     fin = last.get(FINAL)
     vid = car.walkaround_video or (fin or {}).get("video_url") or ""
-    link = (f" <a href='{escape(youtube_url(vid))}'>{escape(youtube_url(vid).replace('https://www.', ''))}</a>"
-            if youtube_id(vid) else "")
+    href, _ = video_link(j, vid)
+    link = f" <a href='{escape(href)}'>{escape(href.split('://', 1)[-1].replace('www.', ''))}</a>" if href else ""
     if fin and fin["outcome"] == "pass" and not needs_final(j, car, last):
         return f"Passed {fmt_date(_ts_date(j, fin['ts']))}.{link}", "yes"
     if fin and fin["outcome"] == "fail":
@@ -651,3 +713,10 @@ def auction_cell(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> t
     if car.open_steps():
         return "After recon", ""
     return "Final check needed", "no"
+
+
+# the walkaround video button on the final inspection (jimmy/walkaround.py)
+from .walkaround import CSS as _VIDEO_CSS, JS as _VIDEO_JS  # noqa: E402
+
+CSS += _VIDEO_CSS
+JS += _VIDEO_JS

@@ -580,8 +580,9 @@ EDIT_KINDS = {"page_action", "field_change", "profile_edit", "cover_set", "cover
               "estimate_decision", "vendor_assigned", "steps_reordered", "date_change", "move_override",
               "team_ask_created", "team_ask_answered", "comment_posted", "link_rotated", "dash_edit",
               "dash_link_rotated", "person_update", "contact_update", "opt_out", "opt_in",
-              "role_change", "team_contact_edit", "askjimmy_permission",
-              "consent_request_sent", "consent_signed", "consent_withdrawn", "consent_required_changed"}
+              "role_change", "team_contact_edit", "person_deleted", "person_restored", "askjimmy_permission",
+              "consent_request_sent", "consent_signed", "consent_withdrawn", "consent_required_changed",
+              "welcome_sent"}
 SIGNIN_KINDS = {"dash_signin", "dash_signout", "dash_signout_all", "dash_code_sent", "dash_code_rejected",
                 "dash_denied", "dash_code_limited", "dash_code_failed"}
 
@@ -637,7 +638,7 @@ def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: in
         status = "" if m["direction"] == "held" or m.get("status") in (None, "sent", "received") else f" [{m['status']}]"
         rows.append((ts, "text", f"{arrow} {m.get('person') or m.get('from_addr') or '?'}",
                      (m.get("body") or "")[:400] + status, ",".join(m.get("car_ids") or [])))
-    for e in j.db.events(since=since):
+    for e in j.db.events(since=since, not_kinds=NOISE):  # (page views etc. left out in the database)
         k = e["kind"]
         if k in NOISE:
             continue
@@ -651,8 +652,16 @@ def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: in
         elif k == "role_change":
             what = (f"{e.get('person') or ''}'s role: {d.get('before', '')} → {d.get('after', '')}"
                     + ("" if d.get("active", True) else " (turned off)") + (f" ({d['why']})" if d.get("why") else ""))
+        elif k == "person_deleted":
+            what = f"deleted {e.get('person') or ''} ({d.get('role', '')})"
+        elif k == "person_restored":
+            what = f"restored {e.get('person') or ''} ({d.get('role', '')})"
         elif k == "askjimmy_permission":
             what = f"{e.get('person') or ''}'s Prompt Permission: {'on' if d.get('after') else 'off'}"
+        elif k == "welcome_sent":
+            what = (f"Welcome email to {e.get('person') or ''} ({d.get('role', '')}) at {d.get('to', '')}"
+                    + (", with their text consent link" if d.get("consent_link") else "")
+                    + (" (test mode)" if d.get("test_mode") else ""))
         elif k == "page_action":
             what = f"{d.get('page', '')} page: {d.get('action', '')}"
         else:
