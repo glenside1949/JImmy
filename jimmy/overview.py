@@ -147,7 +147,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Team notes and @asks", "Tag a teammate with a request and a due date. It sits at the top of their list, the "
          "answer posts back on the car, and one text goes out only if it's overdue.", "Car pages; Team > Team asks", "/asks"),
         ("Recon board", "Every off-track car, top priorities right now, cars waiting for check-in or final inspection, "
-         "vendors waiting on us, pending sales and overdue asks.", "Cars > Recon board", ""),
+         "vendors waiting on us, pending sales and overdue asks. Every car card has a mark: a green check on track, an "
+         "amber ! at risk (its step is due), a red ! off track, plus days in step and days in stock. Each column says how "
+         "many need attention.", "Cars > Recon board", ""),
         ("Map", "A Manheim-area map with every lot, vendor and the auction as a pin with its car count. Tap a pin for its "
          "cars.", "Cars > Map", "/map"),
         ("Who's covering", "Hand someone's role and tasks to another person for a few days (it switches back on its own) "
@@ -157,6 +159,10 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Owner home", "Days from purchase to sale against the 12-day goal, recon by stage, off-track cars, this Friday's "
          "run and slips, holding cost, recon spend per car, estimates waiting, approval speed, vendor highlights and "
          "team items by person.", "Home", "/home"),
+        ("TV recon board", "A full-screen board for the TV in the owners' area, at a secret link with no sign-in: headline "
+         "numbers, off-track cars, this Friday's auction, vendors waiting on us and top priorities. It refreshes every "
+         "minute and never shows VINs, phone numbers or prices; dollar totals only if an owner turns them on.",
+         "Settings > TV recon board", "/settings/tv"),
         ("Underwater", "Each car's cost so far (purchase, recon and holding cost) against its MMR at purchase. MMR comes "
          "from Kintone or is typed in, never guessed.", "Cars > Underwater", "/underwater"),
         ("Where the days go", "Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, "
@@ -189,6 +195,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Runaway stop", "If one run tries to send too many messages, Jimmy pauses all texting and alerts Marc.", "Texts", ""),
         ("Kintone stays lean", "Only Jimmy writes to Kintone, and only the fields people act on, so we keep Kintone seats to "
          "a minimum. Everything else lives on the car page.", "Kintone", ""),
+        ("Jimmy gets better every night", "Each night a Claude run tests Jimmy and looks for ways to make him faster and "
+         "more reliable. Small fixes come as changes for an owner to approve; bigger ideas come back as suggestions. It "
+         "never sends texts or emails.", "", ""),
         ("Everything kept", "Every message, change and decision is logged with who and when, copied to reporting tables "
          "every hour, and backed up offsite every night. If a run is missed or something breaks, Marc gets a text.",
          "Settings > History log", "/activity"),

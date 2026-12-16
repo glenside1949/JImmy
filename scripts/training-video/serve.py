@@ -53,6 +53,11 @@ for name, email in (("Keystone Collision", "office@keystone.example.com"), ("Dee
     mails[name] = (s, h, url)
     codes[name + " consent"] = r["token"]
 json.dump(codes, open("codes.json", "w"), indent=1)
+# the first-time tour (onboarding.py) would pop over every first page: mark it seen; capture.js films it with #tour
+from jimmy import onboarding
+for p in list(snap.team) + list(snap.vendors) + [type("P", (), {"name": n})() for n in ("Nick Inspector", "Ray Final", "Bucks Glass Co")]:
+    for kind in ("team", "vendors", "dashboard"):
+        onboarding.mark_done(j, kind, p.name)
 
 @A.app.get("/preview/mail/{name}", response_class=HTMLResponse)
 def mail(name: str):

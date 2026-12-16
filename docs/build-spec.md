@@ -111,7 +111,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Menu section | Page | What it does | Who |
 | --- | --- | --- | --- |
 | Home | Owner home | Days purchase to sale vs the 12-day goal, recon by stage, off-track cars, this Friday's run and slips, holding cost ($27 per car per day), recon spend per car vs $1,220, estimates waiting, second-quote compliance, vendor highlights, team items by person, Goals, weekly partner numbers, underwater tile, V2 money and title placeholder | Owners |
-| Cars | Recon board | Every off-track car, top priorities right now, cars waiting for check-in or final inspection, overdue team asks. Each car card shows the vendor's job status tag (Car here, Working on it, Waiting on parts, Waiting on Glenside...) with how long, and **Vendors waiting on us** lists every vendor waiting on Glenside, longest first | Owners, managers |
+| Cars | Recon board | Every off-track car, top priorities right now, cars waiting for check-in or final inspection, overdue team asks. Each car card shows the vendor's job status tag (Car here, Working on it, Waiting on parts, Waiting on Glenside...) with how long, and **Vendors waiting on us** lists every vendor waiting on Glenside, longest first. **Cars by step** columns: each car card has a mark (green check on track, amber ! at risk = its step is due today, tomorrow or past due, red ! off track = behind its Target Run Date), days in step and days in stock (amber at 12, red at 20); each column header says how many need attention, with a green/amber/red bar (Dec 16) | Owners, managers |
 | Cars | Map | Manheim-area map: every lot, vendor and the auction as a pin with its car count; tap for the cars; filter by off track and status | Owners, managers |
 | Cars | Auction list | This Thursday's run list: stock, VIN, car, where it is now, ready or not, what's left, walkaround video, driver notes; printable. **Download walkaround video links (CSV)**: stock, VIN, car, video name and public link for every car in that sale | Owners, managers |
 | Cars | Underwater | Cost so far (purchase + recon + $27/day) vs MMR at purchase; MMR from Kintone or typed in, never guessed | Owners, managers |
@@ -135,11 +135,13 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Settings | Settings home | Search box, Launch checklist (owners), and one card per group with its status: People & access, Kintone & Jimmy Lists, Texting & consent, Estimate approvals, Auction sheet & Ask Jimmy, Walkaround videos, TV recon board, Security & history. Each card opens a page with only those settings | Owners (managers see People and Text consent) |
 | Settings | Settings > each group (and Advanced > All owner settings on one page) | Go live or read-only switch, Jimmy Lists sheet (paste link, Jimmy's email to share with, Test connection), who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
 | Help | Help | Ask how to use Jimmy ("How do I approve an estimate?"); answers from Jimmy's docs for your role, with common questions to tap; can't see cars or numbers | Everyone who signs in |
+| Help | What Jimmy does | Every feature in plain words, grouped by area, each linking to its page; training videos link at the top. Public versions for the team (/about) and vendors (/about/vendors: no dollars, no other vendors) (Dec 16) | Everyone who signs in |
 
 **Approval wait (PR 33):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
 
 ### Personal pages (no login, private link)
 
+- **First-time tour** (Dec 16): the first time someone opens their to-do page (staff, vendors) or the dashboard (owners, managers), a 6-card walkthrough for their role opens over the page. It pops up once per person; **Show me around** on the to-do page, Need help box and Help page opens it again. The last card links the training video and What Jimmy does
 - **Daily to-do page** for every team member and vendor at a permanent link (jimmy.glensideauto.com/t/code). Order: teammate @asks first, then items someone else is waiting on (by dollars held up, with who is waiting), then the rest. Only the top 10 show, the rest behind "Show more". Tap an item done and it disappears. Opens with a role-worded "Do this next". Vendors also see an insurance box (upload a certificate) until a current one is on file.
 - **Signing page** (/c/code, 14 days, one use): text consent for staff; for vendors the vendor agreement (required), text consent (optional) and an optional certificate of insurance upload, on one page.
 - **Automatic prioritization:** ranked by what waiting costs Glenside ($27 a car per day; a missed Friday sale is about 7 days, $189), per minute of effort. Each item shows a short "why". Vendors never see dollars or other vendors' names.
@@ -152,7 +154,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Mic button** on every text box for speech to text.
 - **Need help?** box at the bottom of every team member's list: ask how to use Jimmy and get an answer for your role (not on vendor pages).
 - Pages for search, board, map, people, cover, auction list and vendor scorecard also open from a team member's link, with the same role rules.
-- **Training videos** (public, no login), all three on jimmy.glensideauto.com/training: /training/team (employees, about 2.5 minutes), /training/process (How a car moves through Jimmy, about 6 minutes) and /training/vendors (about 3.25 minutes), each with a voiceover, captions and a step-by-step guide. Updated Dec 16 for vendor job statuses, walkaround videos recorded in Jimmy with the public buyer page and CSV, and iPhone photos. Linked from the welcome email, a "How Jimmy works" card on every to-do page (staff and vendors), the Help box and the dashboard Help page.
+- **Training videos** (public, no login), all three on jimmy.glensideauto.com/training: /training/team (employees, about 2.75 minutes), /training/process (How a car moves through Jimmy, about 6.5 minutes) and /training/vendors (about 3.5 minutes), each with a voiceover, captions and a step-by-step guide. Updated Dec 16 for vendor job statuses, walkaround videos recorded in Jimmy with the public buyer page and CSV, and iPhone photos. Linked from the welcome email, a "How Jimmy works" card on every to-do page (staff and vendors), the Help box and the dashboard Help page.
 
 ### Texts (Twilio) and email (Postmark)
 
@@ -191,6 +193,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | --- | --- | --- |
 | jimmy-hourly | 5 minutes past every hour | Reads Kintone and the sheet, updates reporting tables, plans steps, sends due texts, writes lean Kintone fields |
 | jimmy-reports | Every 15 minutes | Scheduled Ask Jimmy and Report builder reports; Thursday 8 PM auction sheet |
+| Nightly tune-up (Claude scheduled task, not Render) | 12:47 AM Eastern | Claude runs both test suites and looks for ways to make Jimmy faster and more reliable: at most one small PR a night, with tests, never merged by itself (Marc merges), no texts, emails or changes to Render, Twilio, Kintone or the sheet; bigger ideas come back as suggestions |
 | jimmy-nightly-backup | 2:30 AM Eastern | Kintone records and the day's history to Backblaze; deletes walkaround videos older than `CF_STREAM_KEEP_DAYS` |
 
 ## Who sees what

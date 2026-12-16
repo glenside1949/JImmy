@@ -49,6 +49,11 @@ out = json.dumps(codes)
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
     geolocation: { latitude: 40.1898, longitude: -76.4104 }, permissions: ['geolocation'] });
+  // Marc: no phone numbers in the videos. Pages that show Jimmy's number say "Jimmy" instead (filming only).
+  await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const re = /\(?\b\d{3}\)?[ .-]\d{3}-\d{4}\b/g, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) if (re.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(re, 'Jimmy');
+  }));
   const p = await ctx.newPage();
   async function box(loc) {
     return await loc.first().evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height]; });
@@ -158,6 +163,9 @@ out = json.dumps({"vendor": vr, "parts": pr, "msgs": msgs})`));
   await p.evaluate(() => document.querySelectorAll('*').forEach(e => { if (getComputedStyle(e).position !== 'fixed') return;
     if (e.getBoundingClientRect().top > 200) e.style.display = 'none'; else e.style.position = 'absolute'; }));
   await shot('p_status_board', [p.locator('#waitingonus + table'), p.locator('.tg', { hasText: 'Waiting on' }).first()]);
+  // car cards (PR 98): on track / at risk / off track mark, days in step and in stock, "N need attention" per column
+  const col = p.locator('section.col').first();
+  await shot('p_board_cards', [col.locator('.ccard').first(), col.locator('.col-h')]);
   const J = 'Jimmy at Glenside Auto Sales: ';
   const mgr = js.msgs.find(m => m[1].includes('waiting on Glenside')) || ['', ''];
   const convos = {
