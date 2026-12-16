@@ -763,7 +763,8 @@ class Jimmy:
     def _handle_inbound(self, channel: str, from_addr: str, body: str,
                         media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None) -> list[str]:
         body = (body or "").strip()
-        media = media or []
+        from . import imagefix
+        media = [imagefix.fix(b, c) for b, c in (media or [])]  # HEIC -> JPEG, big photos shrunk
         now = self.now()
         self.db.add_message(ts=now, direction="in", channel=channel, from_addr=from_addr, body=body,
                             status="received", person=None)

@@ -338,6 +338,8 @@ def parse_expiry(s: str) -> str:
 def add_coi(j: "Jimmy", name: str, blob: bytes, ctype: str, filename: str, expires: str, by: str) -> tuple[bool, str]:
     if not blob:
         return False, "Pick the certificate file (PDF or photo)."
+    from . import imagefix
+    blob, ctype = imagefix.fix(blob, ctype, filename)  # iPhone HEIC -> JPEG, big photos shrunk
     if len(blob) > COI_MAX:
         return False, "That file is over 10 MB. Send a smaller PDF or photo."
     if not (ctype.startswith("image/") or ctype == "application/pdf"):
