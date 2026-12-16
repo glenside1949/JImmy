@@ -958,8 +958,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     if p.kind == "team":
         html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
                     f"{fmt_date(j.friday_for(j.today()))}</a></p>")
+    from . import onboarding  # first-time walkthrough for the person's role (Dec 16); reopens from #tour
+    html.append(onboarding.again_link())
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
-                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras() + "</body></html>")
+                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras()
+                + onboarding.html(j, onboarding.kind_for(p), p.name, f"{base}/tour") + "</body></html>")
     j.db.log("page_opened", person=p.name, tasks=len(tasks))
     return "".join(html)
 

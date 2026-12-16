@@ -594,6 +594,10 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = cardify(html)
     for old, new in RECOLOR.items():  # navy blue pages -> the dashboard's charcoal + red look
         html = html.replace(old, new)
+    from . import onboarding  # the dashboard's first-time walkthrough replaces a to-do page's (Dec 16)
+    html = onboarding.strip(html)
+    tour = onboarding.html(j, "dashboard", u.name, "/dashboard/tour")
+    html = html.replace("</body>", tour + "</body>", 1) if "</body>" in html else html + tour
     bar = nav(u, active)
     if j.cfg.read_only:
         from .readonly import NOTICE
@@ -1372,6 +1376,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     help_.register(app, j, need, go)
     from . import overview  # Help > What Jimmy does (every feature in plain words)
     overview.register_dashboard(app, j, need)
+    from . import onboarding  # POST /dashboard/tour: first-time walkthrough finished or skipped
+    onboarding.register_dashboard(app, j, need)
 
     @app.get("/dashboard/days", response_class=H)
     def days_get(req: Request, days: int = 0) -> str:

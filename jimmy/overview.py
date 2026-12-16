@@ -68,6 +68,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Mic button", "Every text box has a mic button, so you can talk instead of type.", "Every text box", ""),
         ("Welcome email", "New people get a welcome email with their page link, a short video and what to do first. "
          "Employees and vendors get different versions. A manager can send it again from People.", "Email", "/people"),
+        ("First-time walkthrough", "The first time anyone opens Jimmy, a short tour for their role explains what Jimmy "
+         "does for them and how to use it. Open it again any time from Show me around.",
+         "To-do pages and the dashboard; Help", "/help"),
         ("Training videos", "Short videos with captions: how Jimmy works for the team, how a car moves through Jimmy, and "
          "how Jimmy works for vendors. No sign-in needed.", "jimmy.glensideauto.com/training", ""),
         ("Help", "Ask how to do something in your own words (\"How do I approve an estimate?\") and get an answer for "
@@ -212,6 +215,8 @@ VENDOR_INTRO = [
 ]
 VENDOR_SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
     ("start", "Getting started", "", [
+        ("A short tour", "The first time you open your page, a quick tour shows how it works. Open it again from "
+         "Show me around at the bottom of your page.", "Your page", ""),
         ("Your welcome email", "It has the link to your own work page and a short video. The page is private, so please "
          "don't share the link.", "Email", ""),
         ("Sign the vendor agreement", "On one page: read and sign the agreement, agree to texts, and upload your certificate "
