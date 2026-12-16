@@ -205,9 +205,9 @@ def test_owner_sets_test_mode_and_pilot_list_in_jimmy_without_render(site, clock
     assert not mails_to(j, "carlos@example.com")
     page = c.get("/dashboard/settings/texting").text
     assert "id=pilot" in page and "No test email is set" in page
-    r = c.post("/dashboard/owner", data={"action": "pilot_save", "test_email": "", "test_phone": "",
+    r = c.post("/dashboard/pilot", data={"test_email": "", "test_phone": "",
                                          "pilot": ["Carlos Detail"]}, headers={"referer": "https://testserver/dashboard/settings/texting"})
-    assert "only Carlos Detail gets messages" in r.text
+    assert "only Carlos Detail gets messages" in r.text and "id=pilot" in r.text
     assert j.cfg.test_mode is False and "carlos@example.com" in j.cfg.allow_list and "+12157847099" in j.cfg.allow_list
     assert j.db.events("pilot_settings")[-1]["data"]["after"]["pilot"] == ["Carlos Detail"]
     clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
@@ -217,17 +217,27 @@ def test_owner_sets_test_mode_and_pilot_list_in_jimmy_without_render(site, clock
     assert not mails_to(j, "other@example.com")  # not on the pilot list
     assert j.db.events("welcome_blocked")[-1]["data"]["reason"] == "not on pilot list"
     # back to test mode with a test email: goes there, labeled
-    c.post("/dashboard/owner", data={"action": "pilot_save", "test_mode": "on", "test_email": "boss@example.com",
+    c.post("/dashboard/pilot", data={"test_mode": "on", "test_email": "boss@example.com",
                                      "test_phone": "215-784-7052", "pilot": ["Carlos Detail"]})
     assert j.cfg.test_mode and j.cfg.test_email == "boss@example.com"
     clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
     c.post("/dashboard/people", data={"action": "welcome", "who": "Other Person"})
     assert j.email.sent[-1][0] == "boss@example.com" and "Other Person" in j.email.sent[-1][1]
-    bad = c.post("/dashboard/owner", data={"action": "pilot_save", "test_phone": "nope"}).text
+    bad = c.post("/dashboard/pilot", data={"test_phone": "nope"}).text
     assert "isn&#x27;t a phone number" in bad or "isn't a phone number" in bad
 
 
-def test_pilot_page_is_owners_only(site):
+def test_managers_can_set_test_mode_and_pilot_list(site):
+    """Marc, Dec 16: give managers access too."""
     j, c = site
+    j.cfg.read_only = True
+    j.db.put("setting:read_only", "1")
     sign_in(j, c, "sam@example.com")  # a manager
-    assert c.post("/dashboard/owner", data={"action": "pilot_save"}).status_code in (403, 404)
+    assert "id=pilot" in c.get("/dashboard/pilot").text
+    assert "/dashboard/pilot" in c.get("/dashboard/settings").text
+    r = c.post("/dashboard/pilot", data={"test_mode": "on", "test_email": "sam@example.com"})
+    assert r.status_code == 200 and "Test mode is on" in r.text
+    assert j.cfg.test_email == "sam@example.com"
+    assert j.db.events("pilot_settings")
+    c2 = TestClient(c.app, base_url="https://testserver")
+    assert c2.post("/dashboard/pilot", data={}, follow_redirects=False).status_code == 303  # signed out: to sign-in
