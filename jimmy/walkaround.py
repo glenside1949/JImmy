@@ -349,8 +349,7 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
     """(status, html) for <JIMMY_PUBLIC_URL>/v/<stock>: public, no sign-in."""
     from .util import FOOTER
     r = current(j, stock=stock)
-    head = ("<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<link rel=icon href='/favicon.ico'>")
+    head = ("<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>")
     css = ("<style>body{margin:0;background:#1f2328;color:#fff;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif}"
            "header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#111}header img{width:40px;height:40px;"
            "border-radius:50%;object-fit:cover}header b{font-size:16px}main{max-width:960px;margin:auto;padding:12px}"

@@ -372,7 +372,7 @@ def public_page(kind: str) -> str:
     sub = "Glenside Auto Sales · for vendors" if kind == "vendors" else "Glenside Auto Sales · every feature in plain words"
     return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><title>{escape(title)} · Jimmy</title><meta property='og:title' content='{escape(title)}'>"
-            f"<link rel=icon href='/jimmy.jpg'><style>{PUBLIC_CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
+            f"<style>{PUBLIC_CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             f"<div><b>{escape(title)}</b><span>{escape(sub)}</span></div></header><main>{body(kind)}</main>"
             "<footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 

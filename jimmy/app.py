@@ -49,6 +49,9 @@ async def kintone_problem(req: Request, e: KintoneError) -> HTMLResponse:
 
 from .shell import home_for as _home, install_error_pages  # noqa: E402
 
+from . import icons as _icons  # noqa: E402
+
+_icons.install(app)  # G49 logo as browser tab / home-screen icon on every page (jimmy/icons.py)
 install_error_pages(app, jimmy.db.log)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
 
 
