@@ -77,6 +77,12 @@ envVarGroups:
         sync: false
       - key: BACKUP_APP_KEY
         sync: false
+      - key: CF_ACCOUNT_ID
+        sync: false            # Cloudflare account id: walkaround videos (jimmy/walkaround.py)
+      - key: CF_STREAM_TOKEN
+        sync: false            # Cloudflare API token with Stream: Edit
+      - key: CF_STREAM_KEEP_DAYS
+        value: "365"           # nightly job deletes walkaround videos this many days after filming (0 = never)
 
 services:
   - type: web

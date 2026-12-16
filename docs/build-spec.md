@@ -35,13 +35,14 @@ Jimmy runs on about a dozen outside services. The running cost is roughly **$100
 | **Google Sheet "Jimmy Lists"** | Vendors, Team, Price Book, Locations, Step Templates, Settings, Goals, Vendor Stats tabs | Easy for people to edit; avoided new Kintone apps (Marc, Dec 10) | Free | `JIMMY_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` |
 | **Grok sync** | Fills Purchase Price, Floored Date and Date We Paid in Kintone; weekly NextGear audit (V2) | Already in place at Glenside | Existing | None. Jimmy reads these fields and is blocked from writing them |
 | **Backblaze B2** | Nightly offsite backup and repair photos, locked 90 days so nothing can be deleted | A separate company from Render; very cheap | First 10 GB free, then $6.95 per TB a month. Expect under $1/mo | `BACKUP_BUCKET`, `BACKUP_S3_ENDPOINT` (with https://), `BACKUP_KEY_ID`, `BACKUP_APP_KEY` |
+| **Cloudflare Stream** | Walkaround videos: the phone uploads straight to it, it converts them to play on any device, and buyers watch on Jimmy's public /v/<stock> page | Resumable phone uploads, plays everywhere, no YouTube copy and paste | $5 per 1,000 minutes stored a month + $1 per 1,000 minutes watched. At ~80 two-minute videos a week kept a year: about $10/mo at first, about $50/mo after a year (\~$17/mo if kept 90 days) | `CF_ACCOUNT_ID`, `CF_STREAM_TOKEN`, `CF_STREAM_KEEP_DAYS` (default 365) |
 | **GitHub** (glenside1949/jimmy, private) | Holds the code; Render deploys each merged change | Version history and reviewable changes | Free | None |
 | **Leaflet + OpenStreetMap** | The inventory map and car-page map, loaded in the browser | Free and needs no account or key | Free | Coordinates on the Locations and Vendors tabs |
 | **jimmy.glensideauto.com** | Jimmy's web address (CNAME at Glenside's DNS to Render) | Links in texts look like Glenside, matching the Twilio samples | Existing domain | `JIMMY_PUBLIC_URL` |
 
 Reports are made into PDFs inside Jimmy (ReportLab), and Ask Jimmy's lookups are safety-checked before they run (sqlglot). Both are free code libraries, not services.
 
-Sources: [Render pricing](https://render.com/pricing), [Twilio US SMS pricing](https://www.twilio.com/en-us/sms/pricing/us), [Postmark pricing](https://postmarkapp.com/pricing), [Backblaze B2 pricing](https://www.backblaze.com/cloud-storage/pricing). Claude prices from Anthropic's published model rates.
+Sources: [Render pricing](https://render.com/pricing), [Twilio US SMS pricing](https://www.twilio.com/en-us/sms/pricing/us), [Postmark pricing](https://postmarkapp.com/pricing), [Backblaze B2 pricing](https://www.backblaze.com/cloud-storage/pricing), [Cloudflare Stream pricing](https://developers.cloudflare.com/stream/pricing/). Claude prices from Anthropic's published model rates.
 
 ## What it's written in
 
@@ -92,6 +93,8 @@ All settings live in Render under Environment Groups, then **jimmy-settings**, s
 | `POSTMARK_SERVER_TOKEN` | Email in and out | Postmark server token |
 | `ANTHROPIC_API_KEY` | Claude | Added Dec 11 |
 | `BACKUP_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_KEY_ID`, `BACKUP_APP_KEY` | Backblaze backup and photos | Endpoint must start with https:// |
+| `CF_ACCOUNT_ID`, `CF_STREAM_TOKEN` | Cloudflare Stream walkaround videos | Token needs Stream: Edit. Without them the final check asks for a YouTube link |
+| `CF_STREAM_KEEP_DAYS` | Days to keep walkaround videos on Cloudflare | Default 365; 0 keeps them forever |
 
 **Optional tuning (defaults are built in, change only if needed):** texting hours (`JIMMY_HOURS_START`, `JIMMY_HOURS_END_BY_DAY`, `JIMMY_TZ`), daily text limit per person (`JIMMY_TEAM_DAILY_LIMIT`, default 5), approval round and morning-list times (`JIMMY_APPROVAL_HOURS`, `JIMMY_DIGEST_HOURS`, `JIMMY_DRIVER_DIGEST_HOURS`, `JIMMY_VENDOR_DIGEST_HOURS`), runaway stop (`JIMMY_MAX_MESSAGES_PER_RUN`), second quote threshold (`JIMMY_SECOND_QUOTE_OVER`, $1,000), escalation people (`JIMMY_ESCALATION_OWNER` = Ben, `JIMMY_ESCALATION_BACKUP` = Marc), car-total owner limit (`JIMMY_CAR_TOTAL_OWNER_LIMIT`, $2,500), day cost (`JIMMY_DAILY_OVERHEAD_COST` $20, `JIMMY_DAILY_INTEREST_COST` $7), auction (`JIMMY_AUCTION_LOCATION` = Manheim Auto Auction), home lot (`JIMMY_HOME_LOCATION`), steps with no estimate (`JIMMY_NO_ESTIMATE_TYPES`: Detail, Parts, Transport), inspection settings (`JIMMY_INSPECTIONS_START`, `JIMMY_INSPECTION_STEP_TYPES`), and AI model (`JIMMY_MODEL`, default Claude Opus 5.5). Most of these can also be set on the Settings tab of the Jimmy Lists sheet.
 
@@ -138,7 +141,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Signing page** (/c/code, 14 days, one use): text consent for staff; for vendors the vendor agreement (required), text consent (optional) and an optional certificate of insurance upload, on one page.
 - **Automatic prioritization:** ranked by what waiting costs Glenside ($27 a car per day; a missed Friday sale is about 7 days, $189), per minute of effort. Each item shows a short "why". Vendors never see dollars or other vendors' names.
 - **Car page** for each car (jimmy.glensideauto.com/car/code/VIN), linked from Kintone's Jimmy Page field. Edit controls only through a person's own list; the Kintone link is view only.
-- **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required YouTube walkaround link. The check-in form has an **Arbitrate this car** box with a required reason, which puts the car on Cars > Arbitration. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Settings > Inventory fields > Purchase info.
+- **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required walkaround video: **Record or pick walkaround video** sends it from the phone straight to Cloudflare Stream, and buyers get a public page with a player at jimmy.glensideauto.com/v/<stock> (no sign-in). That link goes on the car page, Kintone and the auction list, whose **Download walkaround video links (CSV)** exports every car's link for the sale. A YouTube link still works as a backup. The check-in form has an **Arbitrate this car** box with a required reason, which puts the car on Cars > Arbitration. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Settings > Inventory fields > Purchase info.
 - **Photo page** for each car's before and after photos.
 - **Mic button** on every text box for speech to text.
 - **Need help?** box at the bottom of every team member's list: ask how to use Jimmy and get an answer for your role (not on vendor pages).
@@ -179,7 +182,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | --- | --- | --- |
 | jimmy-hourly | 5 minutes past every hour | Reads Kintone and the sheet, updates reporting tables, plans steps, sends due texts, writes lean Kintone fields |
 | jimmy-reports | Every 15 minutes | Scheduled Ask Jimmy and Report builder reports; Thursday 8 PM auction sheet |
-| jimmy-nightly-backup | 2:30 AM Eastern | Kintone records and the day's history to Backblaze |
+| jimmy-nightly-backup | 2:30 AM Eastern | Kintone records and the day's history to Backblaze; deletes walkaround videos older than `CF_STREAM_KEEP_DAYS` |
 
 ## Who sees what
 

@@ -257,6 +257,10 @@ class Config:
     backup_key_id: str = field(default_factory=lambda: _env("BACKUP_KEY_ID"))
     backup_key: str = field(default_factory=lambda: _env("BACKUP_APP_KEY"))
     backup_local_dir: str = field(default_factory=lambda: _env("BACKUP_LOCAL_DIR", "backups"))
+    # Walkaround videos (jimmy/walkaround.py, Dec 16): Cloudflare Stream
+    cf_account_id: str = field(default_factory=lambda: _env("CF_ACCOUNT_ID"))
+    cf_stream_token: str = field(default_factory=lambda: _env("CF_STREAM_TOKEN"))
+    cf_stream_keep_days: int = field(default_factory=lambda: int(_env("CF_STREAM_KEEP_DAYS", "365") or 365))
 
     support_line: str = field(
         default_factory=lambda: _env(

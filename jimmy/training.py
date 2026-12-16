@@ -92,7 +92,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Over $1,000? Two quotes', 'Jimmy gets a second quote, and Ben picks A or B. Extra work on a job needs a new approval first.'),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for the final inspector.'),
-        ('Same form, plus the walkaround video', 'Paste the YouTube walkaround link. A Fail adds a redo step and marks the car off track.'),
+        ('Same form, plus the walkaround video', 'Record or pick the walkaround video; it uploads on its own. A Fail adds a redo step and marks the car off track.'),
         ('Ready for the Manheim run', 'The video goes on the car page and the auction list.'),
         ("Thursday's auction list", "A preview at noon, the final list at 5 PM. Every car's last stop is Manheim Auto Auction."),
     ],
