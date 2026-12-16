@@ -120,6 +120,45 @@ def twilio_signature_ok(auth_token: str, url: str, params: dict[str, str], signa
     return hmac.compare_digest(base64.b64encode(digest).decode(), signature or "")
 
 
+# Postmark's ErrorCode (in the JSON of a 4xx answer) in plain words, with the fix (Dec 16).
+# https://postmarkapp.com/developer/api/overview#error-codes
+POSTMARK_CODES = {
+    10: "Postmark didn't accept Jimmy's server token. Check POSTMARK_SERVER_TOKEN in Render.",
+    300: ("Postmark says the email is invalid: usually the From address (JIMMY_EMAIL_FROM) isn't a verified "
+          "sender or domain in Postmark, or the To address isn't a real email."),
+    400: ("The From address isn't a sender Postmark knows. In Postmark, add and verify jimmy@glensideauto.com "
+          "(Sender Signatures) or verify the glensideauto.com domain."),
+    401: ("The From address's sender signature isn't confirmed yet in Postmark. Click the link in Postmark's "
+          "confirmation email, or verify the glensideauto.com domain."),
+    406: ("Postmark has turned this address off (it bounced before or marked an email as spam). In Postmark, "
+          "open Suppressions (or Activity), find the address and reactivate it, then resend."),
+    412: ("Postmark's account is still pending approval, so it only sends to addresses on the sender's own "
+          "domain (@glensideauto.com). Ask Postmark to approve the account (Account > Request approval)."),
+    413: "Postmark hasn't approved this account to send yet. Ask Postmark to approve it.",
+}
+
+
+class PostmarkError(httpx.HTTPStatusError):
+    """Postmark refused an email. str() is Postmark's reason in plain words, with its ErrorCode."""
+
+    def __init__(self, r: httpx.Response):
+        try:
+            data = r.json()
+        except ValueError:
+            data = {}
+        self.code = int(data.get("ErrorCode") or 0) if str(data.get("ErrorCode") or "0").isdigit() else 0
+        self.postmark_message = str(data.get("Message") or r.text or "")[:300]
+        plain = POSTMARK_CODES.get(self.code, "")
+        words = (f"{plain} (Postmark {r.status_code}, ErrorCode {self.code}: {self.postmark_message})" if plain
+                 else f"Postmark refused it ({r.status_code}, ErrorCode {self.code}): {self.postmark_message}")
+        super().__init__(words, request=r.request, response=r)
+
+    @property
+    def recipient(self) -> bool:
+        """About this one address (not Jimmy's Postmark setup)."""
+        return self.code == 406 or (self.code == 300 and "from" not in self.postmark_message.lower())
+
+
 class PostmarkEmail:
     def __init__(self, cfg: Config, client: httpx.Client | None = None):
         self.cfg = cfg
@@ -138,6 +177,8 @@ class PostmarkEmail:
                                    "Content": base64.b64encode(a["Content"]).decode()
                                    if isinstance(a["Content"], bytes) else a["Content"]} for a in attachments]
         r = self.http.post("/email", json=msg)
+        if 400 <= r.status_code < 500:
+            raise PostmarkError(r)
         r.raise_for_status()
         return r.json().get("MessageID", "")
 
@@ -183,7 +224,10 @@ RECIPIENT_CODES = {21211, 21217, 21265, 21401, 21407, 21408, 21610, 21612, 21614
 def _recipient_problem(channel: str, e: Exception) -> bool:
     if channel == "sms":
         return isinstance(e, TwilioError) and e.code in RECIPIENT_CODES
-    # Postmark answers 422 for a bad or inactive (bounced / spam-complaint) address
+    # Postmark answers 422 for a bad or inactive (bounced / spam-complaint) address, but also for
+    # account problems (pending approval, unverified sender) that are not about this one address
+    if isinstance(e, PostmarkError):
+        return e.recipient
     return isinstance(e, httpx.HTTPStatusError) and e.response is not None and e.response.status_code == 422
 
 

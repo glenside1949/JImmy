@@ -28,8 +28,8 @@ class FakeStream:
         self.deleted.append(uid)
 
 
-def _setup(make):
-    j = make()
+def _setup(make, **kw):
+    j = make(**kw)
     j.cfg.cf_account_id, j.cfg.cf_stream_token = "acct", "tok"
     j.cfg.public_base_url = "https://jimmy.example.com"
     j.stream = FakeStream()
@@ -170,3 +170,28 @@ def test_quality_setting_starts_at_720_and_can_change(make, clock):
     I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(video_uid=UID), {})
     clock.dt = clock.dt + timedelta(days=91)
     assert W.cleanup(j) == 1 and j.stream.deleted == [UID]
+
+
+def test_link_is_written_to_kintone_final_check_video(make):
+    from jimmy import kintone
+    from jimmy.readonly import load
+    j, cid = _setup(make, lean=True)  # lean Kintone: only the listed fields reach Kintone
+    load(j.cfg, j.db)  # done at startup and each hourly run
+    assert "walkaround_video" in j.cfg.kintone_car_fields
+    assert kintone.CAR_OVERRIDES["walkaround_video"] == "final_check_video"
+    snap = j.k.snapshot()
+    W.start(j, snap.car(cid), "Fran Final", 10, "a.mov")
+    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(video_uid=UID), {})
+    assert j.k.inner.snapshot().car(cid).walkaround_video == "https://jimmy.example.com/v/4999"  # reached Kintone
+    # the real Kintone store sends it under the field code
+    enc = object.__new__(kintone.RealKintone)
+    enc.fm, enc.cfg = kintone.load_field_map(), j.cfg
+    assert "final_check_video" in enc._encode("car", {"walkaround_video": "https://x/v/1"})
+    # change the code, or switch it off, on Settings > Walkaround videos
+    W.save_settings(j, {"quality": "720", "keep_days": "365", "kintone_field": "walk_link"}, "Marc")
+    assert "walk_link" in enc._encode("car", {"walkaround_video": "u"})
+    W.save_settings(j, {"quality": "720", "keep_days": "365", "kintone_field": ""}, "Marc")
+    assert "walkaround_video" not in j.cfg.kintone_car_fields
+    load(j.cfg, j.db)
+    assert "walkaround_video" not in j.cfg.kintone_car_fields
+

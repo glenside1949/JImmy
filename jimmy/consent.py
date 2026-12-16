@@ -333,7 +333,7 @@ def _deliver(j: "Jimmy", p: "Person", channel: str, to: str, by: str, auto: bool
         r["status"] = "failed"
         _save_request(j.db, r)
         j.db.log("consent_request_failed", person=p.name, actor=by, channel=channel, to=to, auto=auto, error=str(e)[:600])
-        return False, f"The {'text' if channel == 'sms' else 'email'} to {first} didn't go out: {str(e)[:200]}"
+        return False, f"The {'text' if channel == 'sms' else 'email'} to {first} didn't go out. {str(e)[:450]}"
     if not ok:
         r["status"] = "blocked"
         _save_request(j.db, r)
