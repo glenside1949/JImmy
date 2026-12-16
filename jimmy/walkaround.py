@@ -53,6 +53,7 @@ videos = Table(
     Column("stock", String(32), index=True),
     Column("title", String(200)),  # "2019 Honda Accord EX" when recorded, so the public page needs no Kintone call
     Column("vin", String(32)),
+    Column("name", String(300)),  # "Glenside Auto Sales - VIN - Year - Make - Model" (Marc, Dec 16)
     Column("source", String(16)),  # cloudflare / youtube
     Column("ref", String(64)),  # Cloudflare video uid or YouTube id
     Column("state", String(16)),  # uploading / attached / deleted
@@ -61,6 +62,64 @@ videos = Table(
     Column("thumb", String(400)),
     Column("host", String(200)),  # https://customer-xxxx.cloudflarestream.com
 )
+
+
+# ---- settings (Settings > Walkaround videos; Marc, Dec 16: "start with the recommended lowest") ----
+QUALITIES = {720: ("720p HD at 30 fps", "Recommended. Clear enough to see scratches and dents, and about half the "
+                   "size of 1080p, so it uploads twice as fast."),
+             1080: ("1080p HD at 30 fps", "Sharper, the most buyers can see (Cloudflare plays up to 1080p). "
+                    "About twice the size and upload time of 720p.")}
+KEY_QUALITY, KEY_KEEP = "setting:walkaround_quality", "setting:walkaround_keep_days"
+
+
+def quality(j: "Jimmy") -> int:
+    try:
+        q = int(j.db.get(KEY_QUALITY) or 720)
+    except ValueError:
+        q = 720
+    return q if q in QUALITIES else 720
+
+
+def keep_days(j: "Jimmy") -> int:
+    v = j.db.get(KEY_KEEP)
+    try:
+        return max(0, int(v)) if v not in (None, "") else int(j.cfg.cf_stream_keep_days)
+    except ValueError:
+        return int(j.cfg.cf_stream_keep_days)
+
+
+def settings_card(j: "Jimmy") -> str:
+    q, keep = quality(j), keep_days(j)
+    radios = "".join(
+        f"<label style='display:block;margin:6px 0'><input type=radio name=quality value={k}{' checked' if k == q else ''}> "
+        f"<b>{escape(lbl)}</b>: {escape(why)}</label>" for k, (lbl, why) in QUALITIES.items())
+    hook = ("<p class=muted>Cloudflare is connected: inspectors record the video right on the final inspection.</p>"
+            if enabled(j.cfg) else
+            "<p class=muted><b>Cloudflare isn't connected yet</b>, so the final inspection asks for a YouTube link. "
+            "Add <code>CF_ACCOUNT_ID</code> and <code>CF_STREAM_TOKEN</code> in Render to turn on recording "
+            "(steps in docs/walkaround-videos.md).</p>")
+    return ("<div class=card id=videos><h3 style='margin-top:0'>Walkaround videos</h3>" + hook +
+            "<form method=post action='/dashboard/owner'><input type=hidden name=action value=walkaround>"
+            "<p><b>Video quality</b>. The inspection phone's camera decides the size, so Jimmy tells the inspector "
+            "which camera setting to use and flags a video that's bigger.</p>" + radios +
+            "<p><b>Keep videos for</b> <input name=keep_days type=number min=0 step=1 style='width:90px' "
+            f"value='{keep}'> days after filming (0 = keep forever). The nightly job deletes older ones from "
+            "Cloudflare, and their links stop playing.</p><p><button>Save</button></p></form></div>")
+
+
+def save_settings(j: "Jimmy", form: dict, by: str) -> str:
+    try:
+        q = int(form.get("quality") or 720)
+        keep = max(0, int(form.get("keep_days") or 0))
+    except ValueError:
+        return "Not saved: days must be a whole number."
+    if q not in QUALITIES:
+        return "Not saved: pick a quality."
+    j.db.put(KEY_QUALITY, str(q))
+    j.db.put(KEY_KEEP, str(keep))
+    j.db.log("walkaround_settings", person=by, actor=by, quality=q, keep_days=keep)
+    return (f"Saved. Inspectors are asked for {QUALITIES[q][0]}; videos are "
+            + (f"kept {keep} days." if keep else "kept forever."))
 
 
 def enabled(cfg: Any) -> bool:
@@ -94,7 +153,7 @@ class Cloudflare:
         b64 = lambda s: base64.b64encode(str(s).encode()).decode()  # noqa: E731
         r = httpx.post(API.format(acct=self.cfg.cf_account_id) + "?direct_user=true", timeout=20, headers={
             **self._h(), "Tus-Resumable": "1.0.0", "Upload-Length": str(size),
-            "Upload-Metadata": f"maxDurationSeconds {b64(MAX_SECONDS)},name {b64(name[:120])}"})
+            "Upload-Metadata": f"maxDurationSeconds {b64(MAX_SECONDS)},name {b64(name[:200])}"})
         if r.status_code >= 300 or not r.headers.get("location"):
             raise RuntimeError(f"Cloudflare said {r.status_code}: {r.text[:300]}")
         url = r.headers["location"]
@@ -156,14 +215,23 @@ def start(j: "Jimmy", car: Car, by: str, size: int, name: str) -> dict:
     if size <= 0 or size > MAX_BYTES:
         return {"error": "That video is too big (over 4 GB). Record a shorter walkaround."}
     try:
-        url, uid = _client(j).start(size, f"{car.stock} {car.year} {car.make} {car.model}".strip())
+        url, uid = _client(j).start(size, name_for(car))
     except Exception as e:  # noqa: BLE001
         j.db.log("walkaround_upload_failed", car_id=car.id, person=by, error=repr(e)[:500])
         return {"error": "Cloudflare didn't take the video just now. Try again, or paste a YouTube link."}
-    _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, source="cloudflare", ref=uid,
+    _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, name=name_for(car), source="cloudflare", ref=uid,
             state="uploading", by=by)
     j.db.log("walkaround_upload_started", car_id=car.id, person=by, actor=by, uid=uid, bytes=size)
     return {"url": url, "uid": uid}
+
+
+def video_name(vin: str, year: Any, make: str, model: str) -> str:
+    """Marc, Dec 16: every walkaround is named "Glenside Auto Sales - VIN - Year - Make - Model"."""
+    return " - ".join(["Glenside Auto Sales"] + [str(x).strip() for x in (vin, year, make, model) if str(x or "").strip()])
+
+
+def name_for(car: Car) -> str:
+    return video_name(car.vin, car.year, car.make, car.model)
 
 
 def _title(car: Car) -> str:
@@ -188,9 +256,9 @@ def attach(j: "Jimmy", car: Car, by: str, inspection_id: int, uid: str = "", you
         except Exception as e:  # noqa: BLE001  (still processing, or a blip: the player works without these)
             j.db.log("walkaround_details_failed", car_id=car.id, uid=uid, error=repr(e)[:300])
         _update(j, row["id"], state="attached", inspection_id=inspection_id, thumb=thumb, host=host,
-                title=_title(car), stock=car.stock, by=by)
+                title=_title(car), name=name_for(car), stock=car.stock, by=by)
     else:
-        _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, source="youtube", ref=youtube,
+        _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, name=name_for(car), source="youtube", ref=youtube,
                 state="attached", by=by, inspection_id=inspection_id,
                 thumb=f"https://img.youtube.com/vi/{youtube}/hqdefault.jpg")
     return public_link(j.cfg, car.stock)
@@ -201,7 +269,7 @@ def cleanup(j: "Jimmy") -> int:
     that were never attached to a final inspection after 2 days. Returns how many."""
     if not enabled(j.cfg):
         return 0
-    keep = j.cfg.cf_stream_keep_days
+    keep = keep_days(j)
     now = j.now()
     n = 0
     for r in rows(j, source="cloudflare"):
@@ -252,7 +320,7 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
         return 404, (head + f"<title>Walkaround video</title>{css}</head><body>{top}<main><h1>No walkaround video "
                      f"for stock {escape(stock)} yet</h1><p class=sub>Check back after the car's final inspection.</p>"
                      f"</main>{FOOTER}</body></html>")
-    title = f"{r['title']} · Stock {r['stock']}"
+    title = r.get("name") or video_name(r.get("vin") or "", "", "", r.get("title") or "")
     og = (f"<meta property='og:title' content='{escape(title)}'><meta property='og:description' "
           f"content='Walkaround video from Glenside Auto Sales'>"
           + (f"<meta property='og:image' content='{escape(r['thumb'])}'>" if r.get("thumb") else ""))
@@ -260,7 +328,7 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
     when = local(j.cfg, r["ts"]).strftime("%m/%d/%Y") if r.get("ts") else ""
     j.db.log("walkaround_viewed", car_id=r["car_id"], stock=stock)
     return 200, (head + f"<title>{escape(title)}</title>{og}{css}</head><body>{top}<main>"
-                 f"<h1>{escape(r['title'] or 'Walkaround video')}</h1>"
+                 f"<h1>{escape(title)}</h1>"
                  f"<p class=sub>Stock {escape(r['stock'])}{' · VIN ' + escape(r['vin']) if r.get('vin') else ''}"
                  f"{' · filmed ' + when if when else ''}</p>{player(r)}</main>{FOOTER}</body></html>")
 
@@ -269,10 +337,11 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
 def csv_for(j: "Jimmy", cars: list[Car]) -> str:
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Walkaround video"])
+    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Video name", "Walkaround video"])
     for c in cars:
+        link = link_for(j, c)
         w.writerow([c.stock, c.vin, c.year, c.make, c.model, c.color, c.miles if c.miles is not None else "",
-                    link_for(j, c)])
+                    name_for(c) if link else "", link])
     return out.getvalue()
 
 
@@ -293,12 +362,15 @@ def form_html(j: "Jimmy", start_url: str) -> str:
             "<div class=wv><label class='go wvb'>🎥 Record or pick walkaround video"
             "<input type=file accept='video/*' class=wvf style='display:none'></label>"
             "<input type=hidden name=video_uid class=wvu>"
-            "<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div></div>"
+            "<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div>"
+            "<div class='note wvq' style='display:none;color:#a15c00;font-weight:600'></div></div>"
             "<div class=note>Film the walk around the car, then tap the button and pick the video. It uploads "
-            "on its own (keep this page open) and buyers get a public link to watch it at the sale.</div>"
+            "on its own (keep this page open) and buyers get a public link to watch it at the sale. "
+            f"Camera setting: <b>{QUALITIES[quality(j)][0]}</b> (iPhone: Settings &gt; Camera &gt; Record Video). "
+            "Bigger than that only makes the upload slower.</div>"
             "<details class=wvy><summary class=note>Or paste a YouTube link instead</summary>"
             "<input type=url name=video inputmode=url placeholder='https://youtu.be/...'></details>"
-            f"<script>window.JIMMY_VIDEO_START={_js_str(start_url)}</script>")
+            f"<script>window.JIMMY_VIDEO_START={_js_str(start_url)};window.JIMMY_VIDEO_Q={quality(j)}</script>")
 
 
 def _js_str(s: str) -> str:
@@ -317,7 +389,14 @@ box=form.querySelector('.wv'),bar=box.querySelector('.wvbar span'),txt=box.query
 btn=box.querySelector('.wvb'),save=form.querySelector('button.save'),CH=8*1024*1024;
 function say(t){box.querySelector('.wvp').style.display='block';txt.textContent=t}
 function mb(n){return (n/1048576).toFixed(0)+' MB'}
-f.addEventListener('change',function(){var file=f.files[0];if(!file)return;uid.value='';box.classList.remove('done');
+var q=box.querySelector('.wvq');
+function check(file){q.style.display='none';try{var v=document.createElement('video'),u=URL.createObjectURL(file);v.preload='metadata';
+v.onloadedmetadata=function(){var s=Math.min(v.videoWidth,v.videoHeight),bps=v.duration?file.size/v.duration:0;URL.revokeObjectURL(u);
+var Q=window.JIMMY_VIDEO_Q||720;if(s>Q||bps>(Q>720?4e6:2.5e6)){q.textContent='This video is '+(s>1080?'4K':s>Q?s+'p':'very high quality')+
+', bigger than the '+Q+'p we use. It will still upload, just slower. Next time set the camera to '+Q+'p HD at 30 fps '+
+'(iPhone: Settings > Camera > Record Video).';q.style.display='block'}};
+v.onerror=function(){URL.revokeObjectURL(u)};v.src=u}catch(e){}}
+f.addEventListener('change',function(){var file=f.files[0];if(!file)return;uid.value='';box.classList.remove('done');check(file);
 save.disabled=true;say('Starting upload...');bar.style.width='0';
 var me=(form.querySelector('input[name=me]')||{}).value||'';
 fetch(window.JIMMY_VIDEO_START,{method:'POST',headers:{'Content-Type':'application/json'},

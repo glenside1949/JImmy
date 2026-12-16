@@ -93,6 +93,10 @@ GROUPS = [
         Item("Ask Jimmy: monthly cap, who can ask", "/dashboard/settings/reports#ask",
              "ask jimmy claude cap budget spend prompt permission reports"),
     ]),
+    Group("videos", "Walkaround videos", "car", "Video quality for the final inspection, and how long videos are kept.", [
+        Item("Walkaround video quality and keep days", "/dashboard/settings/videos#videos",
+             "walkaround video quality 720p 1080p 4k cloudflare stream youtube keep delete days resolution camera"),
+    ]),
     Group("security", "Security & history", "clock", "Everything Jimmy did, sign-ins, and signing out a lost phone.", [
         Item("History log", "/dashboard/activity", "history log activity audit texts emails what happened"),
         Item("Sign-ins and edits", "/dashboard/settings/security#signins", "sign in edits who changed"),
@@ -221,6 +225,11 @@ def status(j: "Jimmy", snap: Snapshot, key: str, u: "User", here: str = "") -> t
         lvl = "warn" if cap and sp >= 0.8 * cap else ("warn" if not to else "ok")
         return lvl, (f"Auction sheet to {len(to)} {'person' if len(to) == 1 else 'people'}" if to
                      else "Auction sheet email is off") + f" · Ask Jimmy ${sp:,.0f} of ${cap:,.0f}"
+    if key == "videos":
+        from . import walkaround as W
+        k = W.keep_days(j)
+        words = f"{W.quality(j)}p · kept {f'{k} days' if k else 'forever'}"
+        return ("ok", words) if W.enabled(j.cfg) else ("warn", "Cloudflare not connected: YouTube links only · " + words)
     if key == "security":
         return "info", "History log and sign-ins"
     return "info", ""
@@ -384,6 +393,11 @@ def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
     return auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
 
 
+def _videos(j: "Jimmy", snap: Snapshot, here: str) -> str:
+    from . import walkaround
+    return walkaround.settings_card(j)
+
+
 def _security(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from .dashboard import SIGNOUT_CARD, signins_log
     return ("<div class=card><h3 style='margin-top:0'>History log</h3><p>Every text, email, approval and change Jimmy "
@@ -435,7 +449,7 @@ def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 BODIES: dict[str, Callable[["Jimmy", Snapshot, str], str]] = {
     "vendors": _vendors, "people": _people, "connections": _connections, "texting": _texting_page, "approvals": _approvals,
-    "reports": _reports, "security": _security}
+    "reports": _reports, "security": _security, "videos": _videos}
 
 
 def group_page(j: "Jimmy", snap: Snapshot, key: str, here: str = "", flash: str = "") -> str:

@@ -792,15 +792,16 @@ def links_card(j: "Jimmy", snap: Snapshot, vendors_only: bool = False) -> str:
 def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> str:
     """Every owner setting on one long page (Settings > Advanced > All settings on one page).
     The grouped Settings home (settingshome.py) shows the same cards a few at a time."""
-    from . import approvalrules, askpage, auctionsheet, consent, sheetsetup
+    from . import approvalrules, askpage, auctionsheet, consent, sheetsetup, walkaround
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     ro = ("<div class=card><a href='/dashboard/settings'>&larr; Settings</a> &nbsp;<b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · "
+          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a></div>"
           + kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
-          + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j))
+          + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j)
+          + walkaround.settings_card(j))
     body = f"{f}{ro}{signin_card(j, snap)}{signins_log(j)}{SIGNOUT_CARD}{links_card(j, snap)}"
     return page("All owner settings", "Glenside Auto Sales · owners only · every setting on one page", body)
 
@@ -1549,6 +1550,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             j.db.log("dash_fields_picked", person=u.name, actor=u.name,
                      picks={n: j.cfg.field_picks.get(n, "") for n in PICKS})
             return go("/dashboard/owner", "Saved. Jimmy now reads the Inventory fields you picked.")
+        if form.get("action") == "walkaround":
+            from . import walkaround
+            return go("/dashboard/owner", walkaround.save_settings(j, form, u.name))
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:

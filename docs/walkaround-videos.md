@@ -6,6 +6,9 @@ watch them on a public Glenside page.
 
 ## How it works
 
+Every video is named **Glenside Auto Sales - VIN - Year - Make - Model** (Marc, Dec 16): the
+name in Cloudflare, the title of the buyer page and the "Video name" column of the CSV.
+
 1. On the final inspection, the inspector taps **Record or pick walkaround video**.
    On a phone this opens the camera or the photo library.
 2. The phone sends the video straight to Cloudflare Stream in 8 MB pieces
@@ -19,12 +22,26 @@ watch them on a public Glenside page.
    Cloudflare player, which works on any phone or computer. Link previews in texts show the
    video's thumbnail. A new final inspection replaces the video, and the link stays the same.
 5. **Export:** the auction list has **Download walkaround video links (CSV)**. It lists
-   stock, VIN, year, make, model, color, miles and the link for every car in that sale.
+   stock, VIN, year, make, model, color, miles, the video name and the link for every car in that sale.
    It's at `/dashboard/auction/videos.csv?sale=YYYY-MM-DD`, or `/t/<code>/auction/videos.csv`.
 
 A YouTube link still works as a backup ("Or paste a YouTube link instead"), and it's the
 only option until Cloudflare is set up. The car still gets the same `/v/<stock>` link,
 which then plays the YouTube video.
+
+## Quality (Marc, Dec 16: good quality, not full resolution)
+
+Cloudflare plays videos at up to **1080p**. It makes 1080p, 720p, 480p and 360p copies and
+picks the best one for each buyer's connection. Filming in 4K doesn't make the video any
+sharper for buyers, but it makes the upload 3 to 4 times bigger.
+
+**Settings > Walkaround videos** (owners) picks the quality, and it starts at **720p HD at 30 fps**,
+the lowest we recommend. 1080p is the other choice. The phone's camera decides the file size, so the
+final inspection tells the inspector which camera setting to use (iPhone: Settings > Camera >
+Record Video). If a bigger video is picked, it still uploads, and a tip appears to switch the camera.
+A 2-minute walkaround is about 130 to 180 MB at 720p and 250 to 350 MB at 1080p. Quality doesn't
+change Cloudflare's price, which is per minute. The same box sets how many days videos are kept.
+It starts at `CF_STREAM_KEEP_DAYS` (365).
 
 ## Setup (once)
 
