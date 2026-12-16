@@ -1098,10 +1098,11 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         for v in data.getlist("file"):
             if not hasattr(v, "read"):
                 continue
-            b = await v.read()
-            if not b or len(b) > 20 * 1024 * 1024:
+            from . import imagefix
+            got = await imagefix.read_upload(v, "file")  # HEIC -> JPEG, kept readable
+            if not got:
                 continue
-            ctype = v.content_type or "application/octet-stream"
+            b, ctype = got
             if not (ctype.startswith("image/") or ctype == "application/pdf"):
                 continue
             res = ingest(j, snap, source="upload", blob=b, ctype=ctype, sender=u.person if u.on_sheet else None,

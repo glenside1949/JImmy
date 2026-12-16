@@ -12,6 +12,7 @@ from html import escape
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from . import imagefix
 from . import photos as P
 from . import board, carmap, carpage, todo
 
@@ -45,6 +46,23 @@ async def kintone_problem(req: Request, e: KintoneError) -> HTMLResponse:
 from .shell import home_for as _home, install_error_pages  # noqa: E402
 
 install_error_pages(app, jimmy.db.log)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
+
+
+@app.middleware("http")
+async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
+    """Every page with a photo box gets the small script that turns iPhone HEIC photos into
+    JPEGs and shrinks big photos on the phone before they are sent (jimmy/imagefix.py)."""
+    resp = await call_next(req)
+    if req.method != "GET" or not resp.headers.get("content-type", "").startswith("text/html"):
+        return resp
+    body = b"".join([chunk async for chunk in resp.body_iterator])
+    html = body.decode("utf-8", "replace")
+    out = imagefix.add_client_js(html)
+    data = out.encode("utf-8") if out is not html else body
+    fixed = Response(data, status_code=resp.status_code, background=resp.background)
+    fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
+        (b"content-length", str(len(data)).encode())]  # (raw headers keep every Set-Cookie)
+    return fixed
 
 
 @app.middleware("http")
@@ -217,8 +235,9 @@ async def email_inbound(req: Request, token: str = "") -> dict:
     media = []
     for a in data.get("Attachments", []) or []:
         ctype = a.get("ContentType", "")
-        if ctype.startswith("image/") or ctype == "application/pdf":
-            media.append((base64.b64decode(a.get("Content", "")), ctype))
+        blob = base64.b64decode(a.get("Content", ""))
+        if imagefix.accepted(blob, ctype, a.get("Name", "")):  # iPhone HEIC can come as application/octet-stream
+            media.append(imagefix.fix(blob, ctype, a.get("Name", "")))
     jimmy.handle_inbound("email", sender, body, media)
     return {"ok": True}
 
@@ -310,9 +329,9 @@ async def _multipart(req: Request) -> tuple[dict[str, str], dict[str, list[tuple
     files_by: dict[str, list[tuple[bytes, str]]] = {}
     for k, v in form.multi_items():
         if hasattr(v, "read"):
-            data = await v.read()
-            if data and len(data) <= MAX_UPLOAD:
-                files_by.setdefault(k, []).append((data, v.content_type or "application/octet-stream"))
+            got = await imagefix.read_upload(v, k)  # HEIC -> JPEG, photos shrunk (paper kept readable)
+            if got:
+                files_by.setdefault(k, []).append(got)
         else:
             fields[k] = str(v)
     return fields, files_by
@@ -546,21 +565,12 @@ def inventory_map(c: str) -> str:
     return carmap.render(jimmy, snap)
 
 
-MAX_UPLOAD = 15 * 1024 * 1024
 
 
 @app.post("/t/{c}/act")
 async def my_action(c: str, req: Request) -> Response:
     _, p = _me(c)
-    form = await req.form()
-    fields, files_by = {}, {}
-    for k, v in form.multi_items():
-        if hasattr(v, "read"):
-            data = await v.read()
-            if data and len(data) <= MAX_UPLOAD:
-                files_by.setdefault(k, []).append((data, v.content_type or "application/octet-stream"))
-        else:
-            fields[k] = str(v)
+    fields, files_by = await _multipart(req)
     msg = todo.act(jimmy, p, fields.get("task", ""), fields.get("action", ""), fields, files_by)
     from urllib.parse import quote
     if fields.get("car"):  # tapped on the one-car view: back there (which returns to the list once it's empty)

@@ -1303,9 +1303,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         fields, files_by = {}, {}
         for k, v in data.multi_items():
             if hasattr(v, "read"):
-                b = await v.read()
-                if b and len(b) <= 15 * 1024 * 1024:
-                    files_by.setdefault(k, []).append((b, v.content_type or "application/octet-stream"))
+                from . import imagefix
+                got = await imagefix.read_upload(v, k)  # HEIC -> JPEG, photos shrunk (paper kept readable)
+                if got:
+                    files_by.setdefault(k, []).append(got)
             else:
                 fields[k] = str(v)
         edited(u, "my list", fields, req)
