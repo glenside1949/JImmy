@@ -60,6 +60,11 @@ def main(argv: list[str]) -> int:
             j.alert(f"nightly backup failed: {e!r}"[:300])
             return 1
         print("\n".join(files))
+        try:  # old walkaround videos off Cloudflare (CF_STREAM_KEEP_DAYS)
+            from .walkaround import cleanup
+            print(f"walkaround videos deleted={cleanup(j)}")
+        except Exception as e:  # noqa: BLE001
+            j.db.log("walkaround_cleanup_failed", error=repr(e)[:300])
         return 0
     if cmd == "demo":
         from .demo import main as demo_main

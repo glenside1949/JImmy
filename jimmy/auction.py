@@ -66,8 +66,9 @@ header img{display:none}body{font-size:11px}td,th{padding:4px}}
 @media (max-width:600px){.wide{display:none}}"""
 
 
-def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "") -> str:
-    """base is the viewer's own list (/t/<code>), where drivers tap Picked up / Delivered."""
+def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "", csv_base: str = "") -> str:
+    """base is the viewer's own list (/t/<code>), where drivers tap Picked up / Delivered.
+    csv_base is where the video-links CSV lives (/t/<code> or /dashboard)."""
     sale = sale or sale_for(j)
     cars = cars_for(snap, sale)
     n_ready = sum(1 for c in cars if ready(c))
@@ -81,7 +82,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "")
         left = "; ".join(f"{s.type}{' at ' + s.vendor if s.vendor else ''} ({s.status.lower()}"
                          f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps())
         there = c.location_type == LOC_AUCTION
-        fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + YouTube walkaround link
+        fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + walkaround video link
         rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
@@ -99,6 +100,9 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "")
             f"<div class=sum><b>{len(cars)}</b> car{'s' if len(cars) != 1 else ''} · "
             f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready} not ready</span> · "
             f"<b>{n_there}</b> at the auction</div>"
+            + (f"<p class=noprint style='font-size:14px'><a href='{escape(csv_base)}/auction/videos.csv?sale={sale.isoformat()}'>"
+               "⬇ Download walkaround video links (CSV)</a>: stock, VIN, car and its public video link, "
+               "for the auction listing.</p>" if cars and csv_base else "")
             + (f"<p class=noprint style='font-size:14px'>Drivers: tap <b>Picked up</b> and <b>Delivered</b> on "
                f"<a href='{escape(base)}'>your Jimmy list</a> at the car, same as every other move.</p>" if base else "")
             + ("<table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"

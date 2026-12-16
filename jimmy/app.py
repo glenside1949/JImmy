@@ -333,6 +333,35 @@ async def car_inspect(c: str, vin: str, req: Request) -> Response:
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:600])}#iflash", status_code=303)
 
 
+@app.post("/car/{c}/{vin}/video/start")
+async def car_video_start(c: str, vin: str, req: Request) -> Response:
+    """Final inspection: the phone asks for a one-time Cloudflare upload link, then sends
+    the walkaround straight there (jimmy/walkaround.py). Inspectors and managers only."""
+    from fastapi.responses import JSONResponse
+    from . import inspections, walkaround
+    snap, car = _car(c, vin)
+    try:
+        body = await req.json()
+    except ValueError:
+        raise HTTPException(400)
+    p = _viewer(snap, str(body.get("me", "")))
+    if p is None or not inspections.can_inspect(jimmy, p, inspections.FINAL):
+        raise HTTPException(403)
+    try:
+        size = int(body.get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    return JSONResponse(walkaround.start(jimmy, car, p.name, size, str(body.get("name", ""))[:200]))
+
+
+@app.get("/v/{stock}", response_class=HTMLResponse)
+def walkaround_video(stock: str) -> Response:
+    """Public walkaround page for buyers at the sale: player, no sign-in (Marc, Dec 16)."""
+    from . import walkaround
+    code, html = walkaround.page(jimmy, stock[:32])
+    return HTMLResponse(html, status_code=code)
+
+
 @app.get("/car/{c}/{vin}/photo/{photo_id}")
 def car_photo(c: str, vin: str, photo_id: int) -> Response:
     _, car = _car(c, vin)
@@ -522,7 +551,24 @@ def auction_list(c: str, sale: str = "") -> str:
         day = _date.fromisoformat(sale) if sale else None
     except ValueError:
         day = None
-    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "")
+    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "", csv_base=f"/t/{c}")
+
+
+@app.get("/t/{c}/auction/videos.csv")
+def auction_videos_csv(c: str, sale: str = "") -> Response:
+    """Every car on the sale with its public walkaround link (Marc: export the URLs)."""
+    from datetime import date as _date
+    from . import auction, walkaround
+    snap, name = _who(c)
+    p = snap.person(name)
+    if name != board.BOARD and (p is None or p.kind != "team"):
+        raise HTTPException(404)
+    try:
+        day = _date.fromisoformat(sale) if sale else auction.sale_for(jimmy)
+    except ValueError:
+        day = auction.sale_for(jimmy)
+    return Response(walkaround.csv_for(jimmy, auction.cars_for(snap, day)), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="walkaround-videos-{day:%Y-%m-%d}.csv"'})
 
 
 @app.get("/t/{c}/vendors", response_class=HTMLResponse)

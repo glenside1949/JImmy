@@ -1114,6 +1114,22 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         _, msg = inspections.save(j, snap, car_, u.person, form.get("kind", ""), form, files)
         return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(msg[:600])}#iflash", status_code=303)
 
+    @app.post("/dashboard/car/{c}/{vin}/video/start")
+    async def car_video_start(req: Request, c: str, vin: str) -> Response:
+        """Final inspection from the dashboard: one-time Cloudflare upload link (jimmy/walkaround.py)."""
+        from fastapi.responses import JSONResponse
+        from . import inspections, walkaround
+        snap, u = need(req)
+        car_ = car_of(snap, c, vin)
+        if not inspections.can_inspect(j, u.person, inspections.FINAL):
+            raise HTTPException(403)
+        try:
+            body = await req.json()
+            size = int(body.get("size") or 0)
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400)
+        return JSONResponse(walkaround.start(j, car_, u.name, size, str(body.get("name", ""))[:200]))
+
     @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
     def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:
         snap, _ = need(req)
@@ -1241,7 +1257,18 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = date.fromisoformat(sale) if sale else None
         except ValueError:
             day = None
-        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else ""), u, "/auction")
+        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard"), u, "/auction")
+
+    @app.get("/dashboard/auction/videos.csv")
+    def auction_videos_csv(req: Request, sale: str = "") -> Response:
+        from . import walkaround
+        snap, _u = need(req)
+        try:
+            day = date.fromisoformat(sale) if sale else auction.sale_for(j)
+        except ValueError:
+            day = auction.sale_for(j)
+        return Response(walkaround.csv_for(j, auction.cars_for(snap, day)), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="walkaround-videos-{day:%Y-%m-%d}.csv"'})
 
     @app.get("/dashboard/auction-sheet", response_class=H)
     def auction_sheet_get(req: Request, sale: str = "", msg: str = "") -> str:

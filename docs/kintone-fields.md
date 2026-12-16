@@ -34,7 +34,7 @@ Fields Jimmy reads that already exist (confirmed by Marc, Dec 10):
 |---|---|---|---|
 | Check-in Inspection | Text | checkin_inspection | checkin_inspection (e.g. "3 Fails: Body Damage, Glass, Fluids (Fri 12/11, Nick)") |
 | Final Inspection | Text | final_inspection | final_inspection (e.g. "Passed all 8 (Mon 12/14, Ray)") |
-| Walkaround Video | Link (Web URL) | walkaround_video | walkaround_video (the YouTube link from the final check) |
+| Walkaround Video | Link (Web URL) | walkaround_video | walkaround_video (the car's public walkaround link, jimmy.glensideauto.com/v/<stock>, from the final check) |
 
 Each inspection Fail adds a row to the Recon Steps table (Type, Owner, Vendor, Notes, Status: columns you already have), so no new step columns are needed.
 
