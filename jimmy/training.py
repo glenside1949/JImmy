@@ -132,6 +132,17 @@ def link_card(p: "Person") -> str:
             f"<span style='font-size:13px;color:#555'>{escape(v['covers'])}</span></span></a>")
 
 
+def top_link(p: "Person") -> str:
+    """A slim link at the top of a to-do page: the person's video, then What Jimmy does (Marc, Dec 16)."""
+    k = kind_for(p)
+    about = "/about/vendors" if k == "vendors" else "/about"
+    href = path(k) if k == "vendors" else "/training"  # team: the training page with all its videos (Marc, Dec 16)
+    return (f"<p class=vtop style='margin:8px 0 12px;font-size:14px;text-align:center'><a href='{href}' target=_blank "
+            f"rel=noopener style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; Watch the training "
+            f"videos</a> &middot; <a href='{about}' target=_blank rel=noopener>"
+            f"What Jimmy does</a></p>")
+
+
 def help_line(p: "Person") -> str:
     """One line for the Help box and the Help page."""
     k = kind_for(p)

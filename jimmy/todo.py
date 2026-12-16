@@ -873,6 +873,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         html.append(f"<style>{search.BOX_CSS}</style>" + search.box(f"{base}/search"))
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")
+    from . import training as _training  # the video link at the top (Marc, Dec 16)
+    html.append(_training.top_link(p))
     if p.kind == "team":
         from . import cover
         html.append(cover.banner(j, p))
