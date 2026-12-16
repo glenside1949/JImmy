@@ -446,6 +446,11 @@ def _me(c: str):
     return snap, snap.person(name)
 
 
+from . import onboarding  # noqa: E402  POST /t/<code>/tour: first-time walkthrough finished or skipped
+
+onboarding.register(app, jimmy, lambda c: _me(c)[1])
+
+
 @app.get("/t/{c}", response_class=HTMLResponse)
 def my_page(c: str, msg: str = "") -> str:
     snap, name = _who(c)

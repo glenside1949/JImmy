@@ -405,7 +405,8 @@ def staff_box(base: str, p: "Person") -> str:
     return (f"<style>.help textarea{{min-height:60px}}.help .sugg button{{width:auto;display:inline-block;margin:0;"
             f"padding:6px 12px;font-size:14px;font-weight:500;border-radius:16px;color:#2b2f36;border:1px solid #cfd3da;"
             f"background:#fff;min-height:0}}</style><details class=card id=help><summary>Need help? Ask how to "
-            f"use Jimmy</summary>{box(base + '/help', p, compact=True)}{training.help_line(p)}</details>")
+            f"use Jimmy</summary>{box(base + '/help', p, compact=True)}{training.help_line(p)}"
+            f"<p style='font-size:14px;margin:6px 0 0'><a href='#tour'>Show me around: how Jimmy works</a></p></details>")
 
 
 def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: str = "") -> str:
@@ -419,7 +420,9 @@ def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: st
             + training.section(p, both=base.startswith("/dashboard"))
             + ("<p class=card style='font-size:14px'>What can Jimmy do? <a href='"
                + ("/dashboard/about" if base.startswith("/dashboard") else "/about")
-               + "'>Every feature in plain words</a>.</p>")
+               + "'>Every feature in plain words</a>. New here? <a href='"
+               + ("#tour" if base.startswith("/dashboard") else base.rsplit("/help", 1)[0] + "#tour")
+               + "'>Show me around</a>.</p>")
             + past_html(j, p.name, base, run["id"] if run else 0) + owner_note + BUSY_JS)
 
 
