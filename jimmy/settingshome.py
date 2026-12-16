@@ -78,6 +78,8 @@ GROUPS = [
     ]),
     Group("texting", "Texting & consent", "check", "Signed text consents, and whether Jimmy's texting is hooked up.", [
         Item("Text consent list", "/dashboard/consent", "consent sign signed link opt-in stop withdrawn csv", owner=False),
+        Item("Test mode and pilot list", "/dashboard/settings/texting#pilot",
+             "test mode pilot list allow list test email test phone who gets texts emails welcome"),
         Item("Consent switches", "/dashboard/settings/texting#consent", "automatic links only text people who signed required"),
         Item("Texting check (Twilio)", "/dashboard/settings/texting#texting", "twilio webhook sms phone number 717 sid token"),
     ], manager_blurb="Who signed text consent, and sending them the link."),
@@ -252,8 +254,8 @@ def checklist(j: "Jimmy", snap: Snapshot, here: str = "") -> list[tuple[bool, st
         (bool(c.get("account_sid") and c.get("auth_token") and c.get("sender")), "Texting hooked up (Twilio)",
          "Account, token and sending number in Render", "/dashboard/settings/texting#texting"),
     ] + ([(bool(j.cfg.test_email or j.cfg.alert_email) and bool(j.cfg.test_phone), "Test mode has a test phone and email",
-            "Test mode sends staff and vendor texts/emails to JIMMY_TEST_PHONE / JIMMY_TEST_EMAIL in Render, "
-            "so with none set, welcomes and consent links go nowhere", "")] if j.cfg.test_mode else []) + [
+            "Test mode sends staff and vendor texts/emails to the test phone and email, so with none set, "
+            "welcomes and consent links go nowhere", "/dashboard/settings/texting#pilot")] if j.cfg.test_mode else []) + [
         (j.db.get(approvalrules.KEY) is not None, "Estimate approval rules saved", "Who approves, and up to how much",
          "/dashboard/settings/approvals#approvals"),
         (bool(total) and n == total, "Everyone signed text consent", f"{n} of {total} signed", "/dashboard/consent"),
@@ -363,12 +365,12 @@ def _connections(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 
 def _texting_page(j: "Jimmy", snap: Snapshot, here: str) -> str:
-    from . import askpage, consent
+    from . import askpage, consent, pilot
     n, total = _consent_counts(j, snap)
     return (f"<div class=card><h3 style='margin-top:0'>Text consent list</h3><p><b>{n} of {total}</b> people signed. "
             "Send links, see who signed, download the signed copies.</p><a class=btn href='/dashboard/consent' "
             "style='text-decoration:none;display:inline-block'>Open Text consent</a></div>"
-            + consent.settings_card(j)
+            + pilot.card(j, snap) + consent.settings_card(j)
             + askpage.check_card(j, here).replace("<div class=card>", "<div class=card id=texting>", 1))
 
 

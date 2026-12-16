@@ -170,7 +170,7 @@ def test_staff_welcome_in_test_mode_with_no_test_email_says_why(site, clock):
     assert blocked["reason"] == "test mode: no test email" and blocked["to"] == "carlos@example.com"
     clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
     page = c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"}).text
-    assert "no test email is set" in page and "JIMMY_TEST_EMAIL" in page and "pilot list" in page
+    assert "no test email is set" in page and "Test mode and pilot list" in page
     from jimmy import settingshome
     rows = settingshome.checklist(j, j.k.snapshot())
     assert any(w == "Test mode has a test phone and email" and not done for done, w, _, _ in rows)
@@ -185,9 +185,49 @@ def test_staff_welcome_not_on_pilot_list_says_so(site, clock):
     assert j.db.events("welcome_blocked")[-1]["data"]["reason"] == "not on pilot list"
     clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
     page = c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"}).text
-    assert "on the pilot list" in page and "JIMMY_ALLOW_LIST" in page
+    assert "on the pilot list" in page and "Test mode and pilot list" in page
     j.cfg.allow_list.append("carlos@example.com")
     j._ask_outbox = None
     clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
     c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"})
     assert mails_to(j, "carlos@example.com")
+
+
+def test_owner_sets_test_mode_and_pilot_list_in_jimmy_without_render(site, clock):
+    """Dec 16: Marc had no Render access; Connor turns test mode off and picks the pilot people in Jimmy."""
+    j, c = site
+    j.cfg.read_only, j.cfg.test_mode = True, True
+    j.cfg.test_email = j.cfg.alert_email = ""
+    j.db.put("setting:read_only", "1")
+    sign_in(j, c, "marc@example.com")
+    add(c, "Carlos Detail", "carlos@example.com", "Staff", mobile="215-784-7099")
+    add(c, "Other Person", "other@example.com", "Staff", mobile="215-784-7098")
+    assert not mails_to(j, "carlos@example.com")
+    page = c.get("/dashboard/settings/texting").text
+    assert "id=pilot" in page and "No test email is set" in page
+    r = c.post("/dashboard/owner", data={"action": "pilot_save", "test_email": "", "test_phone": "",
+                                         "pilot": ["Carlos Detail"]}, headers={"referer": "https://testserver/dashboard/settings/texting"})
+    assert "only Carlos Detail gets messages" in r.text
+    assert j.cfg.test_mode is False and "carlos@example.com" in j.cfg.allow_list and "+12157847099" in j.cfg.allow_list
+    assert j.db.events("pilot_settings")[-1]["data"]["after"]["pilot"] == ["Carlos Detail"]
+    clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
+    c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"})
+    assert mails_to(j, "carlos@example.com")  # the real Carlos, in read-only mode
+    c.post("/dashboard/people", data={"action": "welcome", "who": "Other Person"})
+    assert not mails_to(j, "other@example.com")  # not on the pilot list
+    assert j.db.events("welcome_blocked")[-1]["data"]["reason"] == "not on pilot list"
+    # back to test mode with a test email: goes there, labeled
+    c.post("/dashboard/owner", data={"action": "pilot_save", "test_mode": "on", "test_email": "boss@example.com",
+                                     "test_phone": "215-784-7052", "pilot": ["Carlos Detail"]})
+    assert j.cfg.test_mode and j.cfg.test_email == "boss@example.com"
+    clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
+    c.post("/dashboard/people", data={"action": "welcome", "who": "Other Person"})
+    assert j.email.sent[-1][0] == "boss@example.com" and "Other Person" in j.email.sent[-1][1]
+    bad = c.post("/dashboard/owner", data={"action": "pilot_save", "test_phone": "nope"}).text
+    assert "isn&#x27;t a phone number" in bad or "isn't a phone number" in bad
+
+
+def test_pilot_page_is_owners_only(site):
+    j, c = site
+    sign_in(j, c, "sam@example.com")  # a manager
+    assert c.post("/dashboard/owner", data={"action": "pilot_save"}).status_code in (403, 404)

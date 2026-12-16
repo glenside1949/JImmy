@@ -72,6 +72,8 @@ def load(cfg: Any, db: Any) -> bool:
     cfg.hidden_fields = set(_json.loads(db.get("setting:hidden_fields") or "[]"))
     from . import search
     search.HIDDEN = cfg.hidden_fields
+    from . import pilot
+    pilot.load(cfg, db)  # test mode, test email/phone and pilot list set in Jimmy win over Render
     return cfg.read_only
 
 
@@ -92,7 +94,10 @@ class ReadOnlyStore:
     def snapshot(self) -> Snapshot:
         from . import consent, teamedits  # Settings > People edits win over the Team tab; signed consent sets Text Opt-in
         try:
-            return consent.apply(self.db, teamedits.apply(self.db, self.inner.snapshot()))
+            snap = consent.apply(self.db, teamedits.apply(self.db, self.inner.snapshot()))
+            from . import pilot
+            pilot.refresh(self.cfg, self.db, snap)  # pilot people's current email/mobile into the allow-list
+            return snap
         except Exception as e:  # noqa: BLE001
             if self.cars_only is None or not self.cfg.read_only:
                 raise
