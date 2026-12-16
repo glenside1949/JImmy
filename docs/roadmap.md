@@ -25,6 +25,17 @@ cars that aren't what we thought we were buying. Built right away (see docs/feat
 hold recon on a car while its arbitration is open, track each auction's arbitration deadline, and an owner-home tile with
 dollars requested vs received.
 
+## Planned (Marc, Dec 16, not started): estimated costs until the invoice arrives
+
+Marc: the office should be able to add estimates onto the cost of a car for items we haven't got the invoice for yet.
+
+- **Estimate line** on the car page: what it's for, vendor, amount, who added it, date.
+- **Car cost** = purchase price + invoiced costs + open estimate lines, with the estimated part shown separately.
+- **Swap in the real invoice:** when an invoice for that car and vendor is filed (forwarded bills, vendor upload, Bill.com later), Jimmy replaces the estimate line with it and shows the difference.
+- **Stale estimates:** an estimate with no invoice after a set number of days goes on the office's list.
+
+Open for the build: who can add estimate lines, whether approved vendor estimates count automatically, and whether the total is written to a Kintone cost field.
+
 ## Other items not built yet
 
 - Pre-approval at the price-book rate (needs owner sign-off)
