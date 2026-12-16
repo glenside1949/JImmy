@@ -295,8 +295,10 @@ def send(j: "Jimmy", snap: "Snapshot", p: "Person", by: str, auto: bool = False,
         j.db.log("welcome_failed", person=p.name, actor=by, to=to, role=role, error=str(e)[:600])
         return False, f"The welcome email to {first} didn't go out: {str(e)[:200]}"
     if not ok:
-        j.db.log("welcome_blocked", person=p.name, actor=by, to=to, role=role)
-        return False, f"Jimmy didn't send {first} a welcome: they aren't on the pilot list. See the History log."
+        from .channels import why_blocked
+        why = getattr(ob, "last_block", "")
+        j.db.log("welcome_blocked", person=p.name, actor=by, to=to, role=role, reason=why or "blocked")
+        return False, f"Jimmy didn't send {first} a welcome. {why_blocked(ob, first)} See the History log."
     if req is not None:
         consent.record_sent(j, req)
     test = bool(j.cfg.test_mode) and not direct

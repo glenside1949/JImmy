@@ -247,6 +247,9 @@ def checklist(j: "Jimmy", snap: Snapshot, here: str = "") -> list[tuple[bool, st
          "JIMMY_PUBLIC_URL in Render (jimmy.glensideauto.com)", ""),
         (bool(c.get("account_sid") and c.get("auth_token") and c.get("sender")), "Texting hooked up (Twilio)",
          "Account, token and sending number in Render", "/dashboard/settings/texting#texting"),
+    ] + ([(bool(j.cfg.test_email or j.cfg.alert_email) and bool(j.cfg.test_phone), "Test mode has a test phone and email",
+            "Test mode sends staff and vendor texts/emails to JIMMY_TEST_PHONE / JIMMY_TEST_EMAIL in Render, "
+            "so with none set, welcomes and consent links go nowhere", "")] if j.cfg.test_mode else []) + [
         (j.db.get(approvalrules.KEY) is not None, "Estimate approval rules saved", "Who approves, and up to how much",
          "/dashboard/settings/approvals#approvals"),
         (bool(total) and n == total, "Everyone signed text consent", f"{n} of {total} signed", "/dashboard/consent"),

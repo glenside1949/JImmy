@@ -337,8 +337,10 @@ def _deliver(j: "Jimmy", p: "Person", channel: str, to: str, by: str, auto: bool
     if not ok:
         r["status"] = "blocked"
         _save_request(j.db, r)
-        j.db.log("consent_request_blocked", person=p.name, actor=by, channel=channel, to=to, auto=auto)
-        return False, (f"Jimmy didn't send it: {first} isn't on the pilot list, or has no address. See the History log.")
+        from .channels import why_blocked
+        j.db.log("consent_request_blocked", person=p.name, actor=by, channel=channel, to=to, auto=auto,
+                 reason=getattr(ob, "last_block", "") or "blocked")
+        return False, f"Jimmy didn't send it. {why_blocked(ob, first, channel)} See the History log."
     record_sent(j, r)
     how = "texted" if channel == "sms" else "emailed"
     extra = " (test mode: it went to the test phone/email)" if j.cfg.test_mode else ""

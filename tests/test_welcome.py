@@ -153,3 +153,41 @@ def test_compose_admin_role(site, monkeypatch):
     p = j.k.snapshot().person("Ben Catanese")
     subject, body, _ = welcome.compose(j, p, "Marc")
     assert "set up as Admin" in subject and "launch checklist" in body
+
+
+def test_staff_welcome_in_test_mode_with_no_test_email_says_why(site, clock):
+    """Dec 16: Carlos's welcome was blocked with "no address" though his email was saved: test mode sends
+    staff emails to the test email, and none was set. The banner said "not on the pilot list"."""
+    j, c = site
+    j.cfg.read_only, j.cfg.test_mode = True, True
+    j.cfg.test_email = j.cfg.alert_email = ""
+    sign_in(j, c, "marc@example.com")
+    add(c, "Carlos Detail", "carlos@example.com", "Staff")
+    assert not mails_to(j, "carlos@example.com")
+    ev = j.db.events("welcome_blocked")[-1]["data"]
+    assert ev["to"] == "carlos@example.com" and ev["reason"] == "test mode: no test email"
+    blocked = j.db.events("message_blocked")[-1]["data"]
+    assert blocked["reason"] == "test mode: no test email" and blocked["to"] == "carlos@example.com"
+    clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
+    page = c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"}).text
+    assert "no test email is set" in page and "JIMMY_TEST_EMAIL" in page and "pilot list" in page
+    from jimmy import settingshome
+    rows = settingshome.checklist(j, j.k.snapshot())
+    assert any(w == "Test mode has a test phone and email" and not done for done, w, _, _ in rows)
+
+
+def test_staff_welcome_not_on_pilot_list_says_so(site, clock):
+    j, c = site
+    j.cfg.read_only, j.cfg.test_mode = True, False
+    j.cfg.allow_list = ["marc@example.com"]
+    sign_in(j, c, "marc@example.com")
+    add(c, "Carlos Detail", "carlos@example.com", "Staff")
+    assert j.db.events("welcome_blocked")[-1]["data"]["reason"] == "not on pilot list"
+    clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
+    page = c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"}).text
+    assert "on the pilot list" in page and "JIMMY_ALLOW_LIST" in page
+    j.cfg.allow_list.append("carlos@example.com")
+    j._ask_outbox = None
+    clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
+    c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"})
+    assert mails_to(j, "carlos@example.com")
