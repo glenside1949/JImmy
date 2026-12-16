@@ -155,7 +155,7 @@ For cars that aren't what we thought we were buying.
 
 ### Setup to go live
 2. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
-3. **Cloudflare Stream:** create the account and add `CF_ACCOUNT_ID` and `CF_STREAM_TOKEN` in Render, so walkaround videos record in Jimmy.
+3. **Walkaround videos:** Cloudflare Stream is set up in Render (Dec 16); record a test video on a final inspection.
 4. **Kintone fields:** add Jimmy's fields to the Inventory app.
 5. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
 6. **Pilot:** tick the pilot people in Settings, press Go live, then turn test mode off.

@@ -228,7 +228,8 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 - [ ] Collect signed text consents from pilot vendors and staff
 - [ ] Approve the vendor agreement wording (attorney review), then send it to the pilot vendors
 - [ ] Confirm the real Kintone field codes under Settings, Car details
-- [ ] Create the Cloudflare account and Stream subscription, then add `CF_ACCOUNT_ID` and `CF_STREAM_TOKEN` in Render (walkaround videos)
+- [x] Cloudflare Stream account and `CF_ACCOUNT_ID` / `CF_STREAM_TOKEN` in Render (walkaround videos, Dec 16)
+- [ ] Record a test walkaround on a final inspection
 - [ ] Tick the pilot people on Settings > Test mode and pilot list
 - [ ] Press Go live, then turn test mode off in Settings
 
