@@ -21,3 +21,13 @@ Jimmy Lists sheet), Jimmy sends one welcome email from Postmark.
 - Every send is in the History log: "Welcome email to Connor Smith (Owner) at ..., with their text consent link".
 
 Screenshots: `screenshots/welcome/`.
+
+## When a welcome is blocked (Dec 16)
+
+The banner and the History log now say why. The usual reasons:
+
+- **Test mode, no test email**: in test mode, staff and vendor emails go to `JIMMY_TEST_EMAIL` (or
+  `JIMMY_ALERT_EMAIL`) instead of the person. If neither is set in Render, nothing goes out, even
+  though the person's email is saved. The launch checklist shows this as "Test mode has a test phone and email".
+- **Not on the pilot list**: with test mode off and `JIMMY_ALLOW_LIST` set, only addresses on that list
+  get messages. Add the person's email and mobile to it.

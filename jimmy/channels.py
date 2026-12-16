@@ -150,6 +150,26 @@ class SendFailed(RuntimeError):
     """A message the provider (Twilio / Postmark) didn't take."""
 
 
+def why_blocked(ob: Any, first: str, channel: str = "email") -> str:
+    """A plain sentence for the person who pressed the button: why Outbox.send() returned False."""
+    what = "texts" if channel == "sms" else "emails"
+    env = "JIMMY_TEST_PHONE" if channel == "sms" else "JIMMY_TEST_EMAIL"
+    return {
+        "test mode: no test email": (f"Jimmy is in test mode, so {what} to staff and vendors go to the test email "
+                                     f"instead of to {first}, and no test email is set. Add {env} in Render, or turn "
+                                     "test mode off and put them on the pilot list (JIMMY_ALLOW_LIST)."),
+        "test mode: no test phone": (f"Jimmy is in test mode, so {what} to staff and vendors go to the test phone "
+                                     f"instead of to {first}, and no test phone is set. Add {env} in Render, or turn "
+                                     "test mode off and put them on the pilot list (JIMMY_ALLOW_LIST)."),
+        "not on pilot list": (f"{first} isn't on the pilot list. Add their email and mobile to JIMMY_ALLOW_LIST "
+                              "in Render (comma separated)."),
+        "no address": f"Jimmy has no address for {first}.",
+        "opted out": f"{first} texted STOP, so Jimmy can't text them.",
+        "test phone opted out": "The test phone texted STOP, so test texts can't go out.",
+        "read-only mode": "Jimmy is in read-only mode, so it sends nothing yet.",
+    }.get(getattr(ob, "last_block", ""), "Jimmy didn't send it.")
+
+
 class RecipientRejected(SendFailed):
     """The provider refused this one recipient (bad number, landline, texted STOP, bad email).
     The rest of the run carries on: one bad number must not stop everyone else's texts."""
@@ -171,6 +191,7 @@ class Outbox:
         self.cfg, self.db, self.sms, self.email, self.kintone = cfg, db, sms, email, kintone
         self.count = 0
         self.clock = utcnow
+        self.last_block = ""  # why the last send() returned False (see why_blocked)
 
     def _allowed(self, addr: str) -> bool:
         if not self.cfg.allow_list:
@@ -193,8 +214,11 @@ class Outbox:
         html: str = "",
         attachments: list[dict] | None = None,
     ) -> bool:
-        """Send one message. Returns False if it was blocked (opt-out, allow-list, read-only)."""
+        """Send one message. Returns False if it was blocked (opt-out, allow-list, read-only);
+        self.last_block then says why (why_blocked turns it into a sentence)."""
+        self.last_block = ""
         if self.cfg.read_only:
+            self.last_block = "read-only mode"
             # JIMMY_READ_ONLY=1: keep it in the History log, send nothing, mark nothing as sent.
             self.db.add_message(
                 ts=self.clock(), direction="out", channel=channel, person=person, intended_to=to, actual_to="",
@@ -208,6 +232,7 @@ class Outbox:
             raise SendCapReached(f"over {self.cfg.max_messages_per_run} messages in one run")
         state = self.db.contact(person)
         if channel == "sms" and (state.get("opted_out") or self._phone_opted_out(to)):
+            self.last_block = "opted out"
             self.db.log("message_blocked", person=person, channel=channel, reason="opted out", body=body)
             return False
         actual = to
@@ -219,13 +244,19 @@ class Outbox:
             # so Marc's reply is read as coming from this person
             self.db.put("test_last_recipient", person)
         if not actual:
-            self.db.log("message_blocked", person=person, channel=channel, reason="no address", body=body)
+            # In test mode the message goes to the test phone/email instead of the person, so a missing
+            # JIMMY_TEST_PHONE / JIMMY_TEST_EMAIL (Render) blocks it even when the person has an address (Dec 16).
+            self.last_block = ("test mode: no test " + ("phone" if channel == "sms" else "email")) if self.cfg.test_mode \
+                else "no address"
+            self.db.log("message_blocked", person=person, channel=channel, reason=self.last_block, to=to, body=body)
             return False
         if channel == "sms" and self.cfg.test_mode and self._phone_opted_out(actual):
+            self.last_block = "test phone opted out"
             self.db.log("message_blocked", person=person, channel=channel, reason="test phone opted out", body=body)
             return False
         if not self.cfg.test_mode and not self._allowed(actual):
-            self.db.log("message_blocked", person=person, channel=channel, reason="not on pilot list", body=body)
+            self.last_block = "not on pilot list"
+            self.db.log("message_blocked", person=person, channel=channel, reason="not on pilot list", to=to, body=body)
             return False
         status, err, rejected = "sent", "", False
         try:
