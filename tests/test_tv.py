@@ -85,7 +85,7 @@ def test_board_content_and_no_sensitive_data(site):
             assert p.email not in html
     assert "<a " not in html and "<form" not in html  # nothing to click or change
     part = c.get(_path(j) + "?part=1").text
-    assert "class=tiles" in part and "<html" not in part
+    assert "class='tiles" in part and "<html" not in part
 
 
 def test_dollar_totals_only_when_owner_turns_them_on(site):
