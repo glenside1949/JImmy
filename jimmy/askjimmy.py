@@ -980,6 +980,9 @@ def live_outbox(j: "Jimmy", direct: bool = True) -> Any:
         return j.out
     key = "_ask_outbox_direct" if direct else "_ask_outbox"
     ob = getattr(j, key, None)
+    if ob is not None and not direct:  # test mode / pilot list can change on Settings (pilot.py): follow it
+        for f in ("test_mode", "test_email", "test_phone", "allow_list"):
+            setattr(ob.cfg, f, getattr(j.cfg, f))
     if ob is None:
         cfg = copy.copy(j.cfg)
         cfg.read_only = False

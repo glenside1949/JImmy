@@ -1421,6 +1421,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             switch(j.cfg, j.db, on, u.name)
             return go("/dashboard/owner", "Jimmy is read-only now: nothing is written to Kintone or sent." if on
                       else "Jimmy is live now: it writes to Kintone and sends texts and emails.")
+        if form.get("action") == "pilot_save":
+            from . import pilot
+            data = await req.form()
+            return go("/dashboard/owner#pilot", pilot.save(j, snap, u.name, form, [str(x) for x in data.getlist("pilot")]))
         if form.get("action") in ("sheet_save", "sheet_test"):
             from . import sheetsetup
             if form["action"] == "sheet_save":

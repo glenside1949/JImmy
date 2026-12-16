@@ -31,3 +31,10 @@ The banner and the History log now say why. The usual reasons:
   though the person's email is saved. The launch checklist shows this as "Test mode has a test phone and email".
 - **Not on the pilot list**: with test mode off and `JIMMY_ALLOW_LIST` set, only addresses on that list
   get messages. Add the person's email and mobile to it.
+
+## Test mode and pilot list in Jimmy (Dec 16)
+
+Settings > Texting & consent > **Test mode and pilot list** (owners). Turn test mode on/off, set the
+test email and phone, and check the pilot people. Saved in Jimmy's database (works in read-only mode)
+and wins over `JIMMY_TEST_MODE`, `JIMMY_TEST_EMAIL`, `JIMMY_TEST_PHONE`. The pilot people's current email
+and mobile are added to `JIMMY_ALLOW_LIST` (Render's list still counts). Changes are logged as `pilot_settings`.

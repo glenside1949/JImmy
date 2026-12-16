@@ -153,16 +153,17 @@ class SendFailed(RuntimeError):
 def why_blocked(ob: Any, first: str, channel: str = "email") -> str:
     """A plain sentence for the person who pressed the button: why Outbox.send() returned False."""
     what = "texts" if channel == "sms" else "emails"
-    env = "JIMMY_TEST_PHONE" if channel == "sms" else "JIMMY_TEST_EMAIL"
     return {
         "test mode: no test email": (f"Jimmy is in test mode, so {what} to staff and vendors go to the test email "
-                                     f"instead of to {first}, and no test email is set. Add {env} in Render, or turn "
-                                     "test mode off and put them on the pilot list (JIMMY_ALLOW_LIST)."),
+                                     f"instead of to {first}, and no test email is set. On Settings > Texting & consent > "
+                                     "Test mode and pilot list, add a test email, or turn test mode off and check "
+                                     f"{first} on the pilot list."),
         "test mode: no test phone": (f"Jimmy is in test mode, so {what} to staff and vendors go to the test phone "
-                                     f"instead of to {first}, and no test phone is set. Add {env} in Render, or turn "
-                                     "test mode off and put them on the pilot list (JIMMY_ALLOW_LIST)."),
-        "not on pilot list": (f"{first} isn't on the pilot list. Add their email and mobile to JIMMY_ALLOW_LIST "
-                              "in Render (comma separated)."),
+                                     f"instead of to {first}, and no test phone is set. On Settings > Texting & consent > "
+                                     "Test mode and pilot list, add a test phone, or turn test mode off and check "
+                                     f"{first} on the pilot list."),
+        "not on pilot list": (f"{first} isn't on the pilot list. Check them on Settings > Texting & consent > "
+                              "Test mode and pilot list."),
         "no address": f"Jimmy has no address for {first}.",
         "opted out": f"{first} texted STOP, so Jimmy can't text them.",
         "test phone opted out": "The test phone texted STOP, so test texts can't go out.",
