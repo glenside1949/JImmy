@@ -34,7 +34,7 @@ Fields Jimmy reads that already exist (confirmed by Marc, Dec 10):
 |---|---|---|---|
 | Check-in Inspection | Text | checkin_inspection | checkin_inspection (e.g. "3 Fails: Body Damage, Glass, Fluids (Fri 12/11, Nick)") |
 | Final Inspection | Text | final_inspection | final_inspection (e.g. "Passed all 8 (Mon 12/14, Ray)") |
-| Walkaround Video | Link (Web URL) | walkaround_video | walkaround_video (the car's public walkaround link, jimmy.glensideauto.com/v/<stock>, from the final check) |
+| Final Check Video | Link (Web URL) | final_check_video | walkaround_video: the car's public walkaround link (jimmy.glensideauto.com/v/<stock>) from the final check. **On by default** (Marc, Dec 16). The field code can be changed, or the write turned off, on Settings > Walkaround videos |
 
 Each inspection Fail adds a row to the Recon Steps table (Type, Owner, Vendor, Notes, Status: columns you already have), so no new step columns are needed.
 
@@ -124,7 +124,7 @@ Job Status is the vendor's status in plain words (Car here, Working on it, Waiti
 
 | Variable | Default |
 |---|---|
-| JIMMY_KINTONE_CAR_FIELDS | `current_location,location_type,jimmy_page` |
+| JIMMY_KINTONE_CAR_FIELDS | `current_location,location_type,jimmy_page` (plus `walkaround_video` → final_check_video, on by default from Settings > Walkaround videos) |
 | JIMMY_KINTONE_STEP_FIELDS | `status,estimate,estimate_status,approved_estimate,photos_link,ready_to_pay,pay_by,vendor,drop_off,due,completed,notes` |
 
 Leave them unset to use the defaults. Names are Jimmy's names from `FIELD_MAP` in `jimmy/kintone.py` (for example `status` is the `step_status` column).

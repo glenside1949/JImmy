@@ -27,6 +27,7 @@ from __future__ import annotations
 import base64
 import csv
 import io
+import json
 import re
 from datetime import timedelta
 from html import escape
@@ -70,6 +71,29 @@ QUALITIES = {720: ("720p HD at 30 fps", "Recommended. Clear enough to see scratc
              1080: ("1080p HD at 30 fps", "Sharper, the most buyers can see (Cloudflare plays up to 1080p). "
                     "About twice the size and upload time of 720p.")}
 KEY_QUALITY, KEY_KEEP = "setting:walkaround_quality", "setting:walkaround_keep_days"
+KEY_KFIELD = "setting:walkaround_kintone_field"  # "" = not saved yet (use the default), "-" = don't write it
+DEFAULT_KFIELD = "final_check_video"  # Marc, Dec 16
+
+
+def kintone_field(db: Any) -> str:
+    """The Inventory field the car's walkaround link is written to, or '' if it's off."""
+    v = db.get(KEY_KFIELD)
+    if v in (None, ""):
+        return DEFAULT_KFIELD
+    return "" if v == "-" else v
+
+
+def load(cfg: Any, db: Any) -> None:
+    """Point Jimmy's walkaround_video at the chosen Kintone field, and switch the write on or off."""
+    from . import kintone
+    code = kintone_field(db)
+    fields = [f for f in cfg.kintone_car_fields if f != "walkaround_video"]
+    if code:
+        kintone.CAR_OVERRIDES["walkaround_video"] = code
+        fields.append("walkaround_video")
+    else:
+        kintone.CAR_OVERRIDES.pop("walkaround_video", None)
+    cfg.kintone_car_fields = fields
 
 
 def quality(j: "Jimmy") -> int:
@@ -102,9 +126,23 @@ def settings_card(j: "Jimmy") -> str:
             "<form method=post action='/dashboard/owner'><input type=hidden name=action value=walkaround>"
             "<p><b>Video quality</b>. The inspection phone's camera decides the size, so Jimmy tells the inspector "
             "which camera setting to use and flags a video that's bigger.</p>" + radios +
+            f"<p><b>Kintone field</b> for the link: <input name=kintone_field style='width:200px' "
+            f"value='{escape(kintone_field(j.db), quote=True)}' placeholder='leave blank to not write it'> "
+            "(the field code of a Link field in your Inventory app). " + _kfield_state(j) + "</p>"
             "<p><b>Keep videos for</b> <input name=keep_days type=number min=0 step=1 style='width:90px' "
             f"value='{keep}'> days after filming (0 = keep forever). The nightly job deletes older ones from "
             "Cloudflare, and their links stop playing.</p><p><button>Save</button></p></form></div>")
+
+
+def _kfield_state(j: "Jimmy") -> str:
+    code = kintone_field(j.db)
+    if not code:
+        return "<span class=muted>Off: the link stays in Jimmy only.</span>"
+    known = set(json.loads(j.db.get("setting:field_codes") or "[]"))
+    if known and code not in known:
+        return (f"<b style='color:#b71c1c'>Jimmy hasn't seen a field called {escape(code)} in Kintone.</b> "
+                "Check the field code (Kintone app settings &gt; the field &gt; Field Code).")
+    return "<span class=muted>Each saved final inspection writes the link there; cars already filmed are copied over.</span>"
 
 
 def save_settings(j: "Jimmy", form: dict, by: str) -> str:
@@ -117,7 +155,11 @@ def save_settings(j: "Jimmy", form: dict, by: str) -> str:
         return "Not saved: pick a quality."
     j.db.put(KEY_QUALITY, str(q))
     j.db.put(KEY_KEEP, str(keep))
-    j.db.log("walkaround_settings", person=by, actor=by, quality=q, keep_days=keep)
+    if "kintone_field" in form:
+        code = re.sub(r"[^A-Za-z0-9_\-]", "", form.get("kintone_field", "").strip())[:64]
+        j.db.put(KEY_KFIELD, code or "-")
+        load(j.cfg, j.db)
+    j.db.log("walkaround_settings", person=by, actor=by, quality=q, keep_days=keep, kintone_field=kintone_field(j.db))
     return (f"Saved. Inspectors are asked for {QUALITIES[q][0]}; videos are "
             + (f"kept {keep} days." if keep else "kept forever."))
 
