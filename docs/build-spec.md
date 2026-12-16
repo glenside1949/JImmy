@@ -1,6 +1,6 @@
 # Jimmy build spec
 
-*As of December 13, 2026. Shared copy: [Jimmy build spec](https://claude.ai/artifact/8FSZao8ypVofQi2KcHmK7e)*
+*As of December 16, 2026. Shared copy: [Jimmy build spec](https://claude.ai/artifact/8FSZao8ypVofQi2KcHmK7e)*
 
 ## What Jimmy is
 
@@ -73,11 +73,11 @@ All settings live in Render under Environment Groups, then **jimmy-settings**, s
 | Setting | What it controls | Current value or source |
 | --- | --- | --- |
 | `JIMMY_FAKE` | 1 = sample cars, 0 = real Kintone cars | 0 since Dec 13 |
-| `JIMMY_TEST_MODE` | true = every text and email goes only to Marc, labeled with who it was for | true until the pilot |
+| `JIMMY_TEST_MODE` | true = every text and email goes only to Marc, labeled with who it was for. Starting value only: Settings > Test mode and pilot list wins | true until the pilot |
 | `JIMMY_READ_ONLY` | Starting value of the read-only switch; the Settings button wins | Starts read-only |
 | `JIMMY_TEST_PHONE`, `JIMMY_TEST_EMAIL` | Where test-mode messages go | Marc |
 | `JIMMY_ALERT_PHONE`, `JIMMY_ALERT_EMAIL` | Who gets "something broke" alerts | Marc |
-| `JIMMY_ALLOW_LIST` | Pilot phone numbers allowed to get texts once test mode is off | Blank until pilot |
+| `JIMMY_ALLOW_LIST` | Pilot phone numbers allowed to get texts once test mode is off. The pilot list ticked in Settings wins | Blank until pilot |
 | `JIMMY_PUBLIC_URL` | Address used in every link | https://jimmy.glensideauto.com |
 | `JIMMY_OWNER_EMAILS` | Break-glass owner emails: Owner before they're on People, or when nobody on People is an Owner with an email | Owners |
 | `JIMMY_OWNER_PHONES` | Owner phones for Ask Jimmy by text before the Team tab is filled | Owners |
@@ -111,9 +111,9 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Menu section | Page | What it does | Who |
 | --- | --- | --- | --- |
 | Home | Owner home | Days purchase to sale vs the 12-day goal, recon by stage, off-track cars, this Friday's run and slips, holding cost ($27 per car per day), recon spend per car vs $1,220, estimates waiting, second-quote compliance, vendor highlights, team items by person, Goals, weekly partner numbers, underwater tile, V2 money and title placeholder | Owners |
-| Cars | Recon board | Every off-track car, top priorities right now, cars waiting for check-in or final inspection, overdue team asks | Owners, managers |
+| Cars | Recon board | Every off-track car, top priorities right now, cars waiting for check-in or final inspection, overdue team asks. Each car card shows the vendor's job status tag (Car here, Working on it, Waiting on parts, Waiting on Glenside...) with how long, and **Vendors waiting on us** lists every vendor waiting on Glenside, longest first | Owners, managers |
 | Cars | Map | Manheim-area map: every lot, vendor and the auction as a pin with its car count; tap for the cars; filter by off track and status | Owners, managers |
-| Cars | Auction list | This Thursday's run list: stock, VIN, car, where it is now, ready or not, what's left, walkaround video, driver notes; printable | Owners, managers |
+| Cars | Auction list | This Thursday's run list: stock, VIN, car, where it is now, ready or not, what's left, walkaround video, driver notes; printable. **Download walkaround video links (CSV)**: stock, VIN, car, video name and public link for every car in that sale | Owners, managers |
 | Cars | Underwater | Cost so far (purchase + recon + $27/day) vs MMR at purchase; MMR from Kintone or typed in, never guessed | Owners, managers |
 | Cars | Arbitration | Cars that aren't what we thought we bought: flagged on the check-in inspection (Arbitrate this car + why) or on this page; status, date submitted, amount requested, amount received, date received, notes; Kintone "Purchase ARB requested" cars to add. The buyer gets a text and a Submit arbitration item. See docs/features.md | Owners, managers |
 | Cars | Invoices | Forwarded invoices, estimates and statements (text, email or upload): Jimmy always asks which vendor (never trusts the letterhead), then every car on the paper filed to its car with a copy, never twice; lines Jimmy can't match go on the sender's list; bills over the estimate flagged. Final invoices are then emailed to Bill.com (glenside@bill.com) once, when an owner turns it on in Settings > Vendors > Bill.com. Jimmy never approves a bill. See docs/bills.md | Owners, managers |
@@ -122,18 +122,20 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Reports | Vendor scorecard | Spend, turnaround vs target, cars held, holding cost, a score and advice per vendor type | Owners, managers |
 | Reports | Ask Jimmy | Ask questions in plain English (type or mic); answers with tables and "how Jimmy got this"; save as a scheduled report; starter reports | Prompt Permission (owners by default) |
 | Reports | Report builder | Describe a report in plain words; emailed as PDF or CSV once or on a schedule; Edit, Send now, Delete | Prompt Permission, own reports only |
-| Reports | Where the days go (**pending, PR 32**) | Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, detail, final check, waiting for sale) to find the bottleneck; card on each car page | Owners, managers |
+| Reports | Where the days go | Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, detail, final check, waiting for sale) to find the bottleneck; card on each car page | Owners, managers |
 | Team | My list | Your own to-do list inside the dashboard | Anyone on the Team tab |
 | Team | Team asks | Every open @ask, who owes it, due date, overdue | Owners, managers |
 | Team | Covering | Hand someone's role to another person for a few days (reverts itself) or for good (moves their open steps and estimates) | Owners, managers |
 | Settings | People | Roles, titles, watch-for focus items, Check-in and Final Inspector, Prompt Permission switch (owners only) | Owners, managers |
 | Settings | Vendor agreement | Each vendor's agreement status (green signed, amber pending or older version, gray not sent) and insurance status (green on file with expiry, amber due or expiring within 30 days, red overdue or expired); Text or Email the link; record page with signed copies, certificate history and upload; CSV. Owners: edit the wording (every save is a new draft version), Approve this version, Send to every vendor who hasn't signed, automatic links on or off | Owners, managers (wording: owners) |
+| Settings | Test mode and pilot list | Test mode on or off, the test email and phone, and tick who is on the pilot list. Saved in Jimmy and wins over Render; works in read-only mode (Dec 16) | Owners, admins, managers |
+| Settings | Walkaround videos | Video quality for the final inspection: 720p to start, or 1080p (the form tells the inspector which camera setting), and how many days videos are kept (365 to start) | Owners |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
 | Settings | Settings home | Search box, Launch checklist (owners), and one card per group with its status: People & access, Kintone & Jimmy Lists, Texting & consent, Estimate approvals, Auction sheet & Ask Jimmy, Security & history. Each card opens a page with only those settings | Owners (managers see People and Text consent) |
 | Settings | Settings > each group (and Advanced > All owner settings on one page) | Go live or read-only switch, Jimmy Lists sheet (paste link, Jimmy's email to share with, Test connection), who can sign in, everyone's page links with New link, sign-in log, sign out every device, which Kintone field feeds each car detail, estimate approval rules (small-estimate person and amount, buyer limits, per buyer) | Owners |
 | Help | Help | Ask how to use Jimmy ("How do I approve an estimate?"); answers from Jimmy's docs for your role, with common questions to tap; can't see cars or numbers | Everyone who signs in |
 
-**Pending, PR 33 (approval wait):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
+**Approval wait (PR 33):** an "avg approval wait" tile and "Approval speed, last 30 days" table on Owner home, counting working hours only, with a reminder text after 2 hours.
 
 ### Personal pages (no login, private link)
 
@@ -142,11 +144,13 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Automatic prioritization:** ranked by what waiting costs Glenside ($27 a car per day; a missed Friday sale is about 7 days, $189), per minute of effort. Each item shows a short "why". Vendors never see dollars or other vendors' names.
 - **Car page** for each car (jimmy.glensideauto.com/car/code/VIN), linked from Kintone's Jimmy Page field. Edit controls only through a person's own list; the Kintone link is view only.
 - **Check-in and final inspections** on the car page, built for a phone on the lot: Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels, Detail, each Pass or Fail with details and photos. Each Fail becomes a recon step with a suggested vendor. Final adds the required walkaround video: **Record or pick walkaround video** sends it from the phone straight to Cloudflare Stream, and buyers get a public page with a player at jimmy.glensideauto.com/v/<stock> (no sign-in). That link goes on the car page, Kintone and the auction list, whose **Download walkaround video links (CSV)** exports every car's link for the sale. A YouTube link still works as a backup. The check-in form has an **Arbitrate this car** box with a required reason, which puts the car on Cars > Arbitration. Both forms open with the car's purchase info from Kintone (light, CR, Carfax, pre-existing conditions, check-in photos) so the inspector knows what was already there. Kintone files open through Jimmy's API token (no Kintone seat needed); fields are found by name and can be re-picked on Settings > Inventory fields > Purchase info.
+- **Vendor job statuses** on each job card of a vendor's page: **Car here**, **Working on it** (only after the estimate is approved), **Waiting on something**: **Waiting on parts** (which part, date it arrives) or **Waiting on Glenside** (what for). Also Done with completed photos, New date, Send final invoice, Found more work (extra-work estimate) and Report a problem. Text replies work too ("in progress", "waiting on a fender, here Thursday", "waiting on you for the keys"). Jimmy fills in the rest (Scheduled, Needs estimate, Needs before photos, Waiting on approval, Finished, Ready for pickup, Done). The car page shows the status history and time in each status. See docs/vendor-statuses.md
+- **Photos from any phone:** iPhone HEIC photos are accepted everywhere (pages, texts, emails). Photos are shrunk on the phone before upload: car photos to about 640 x 480, photos of paper to 1600 px so they stay readable
 - **Photo page** for each car's before and after photos.
 - **Mic button** on every text box for speech to text.
 - **Need help?** box at the bottom of every team member's list: ask how to use Jimmy and get an answer for your role (not on vendor pages).
 - Pages for search, board, map, people, cover, auction list and vendor scorecard also open from a team member's link, with the same role rules.
-- **Training videos** (public, no login): jimmy.glensideauto.com/training/team (employees, about 1.5 min) and /training/vendors (about 2.5 min), with a voiceover and captions. Linked from the welcome email, a "How Jimmy works" card on every to-do page (staff and vendors), the Help box and the dashboard Help page.
+- **Training videos** (public, no login), all three on jimmy.glensideauto.com/training: /training/team (employees, about 2.5 minutes), /training/process (How a car moves through Jimmy, about 6 minutes) and /training/vendors (about 3.25 minutes), each with a voiceover, captions and a step-by-step guide. Updated Dec 16 for vendor job statuses, walkaround videos recorded in Jimmy with the public buyer page and CSV, and iPhone photos. Linked from the welcome email, a "How Jimmy works" card on every to-do page (staff and vendors), the Help box and the dashboard Help page.
 
 ### Texts (Twilio) and email (Postmark)
 
@@ -158,6 +162,8 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Off-track or late alerts, one text each | As it happens | Step manager; Ben at 5 days late |
 | Escalation over $1,000, over price book by 10%, car total over $2,500, or flagged vendor | As it happens | Ben, Marc as backup |
 | Second quote over $1,000 | Photos to a second vendor; both quotes to Ben after 1 business day | Vendors, Ben |
+| Vendor waiting on Glenside (keys, title, an answer) | Right away, a reminder after 2 working hours | The step's manager |
+| Vendor still waiting on Glenside after 4 working hours | Once | Ben (escalation owner) |
 | Overdue @ask | Once | The person who owes it |
 | Auction list preview and final | Thursday noon and 5 PM | Drivers, managers, owners |
 | Auction sheet email (PDF + table) | Thursday 8 PM | Owners (list set on the page) |
@@ -175,6 +181,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 - **Ready to Pay** when approved estimate, before photos and completed photos are all in; Pay By is 15 days later (NET15). Jimmy does not chase invoices.
 - Every car's last stop is Manheim Auto Auction; done by 6 PM the night before its Target Run Date. Jimmy never sets or moves that date; he flags it and counts a Friday Slip.
 - Only a driver's tap at the right spot (phone GPS) moves a car.
+- A vendor can't mark a job Working on it before its estimate is approved.
 
 ### Scheduled jobs (Render)
 
@@ -211,9 +218,7 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 
 ## Status and what's next
 
-**Built and merged:** PRs 1 to 31 and 34 (car pages, lean Kintone, to-do pages, prioritization, search, team asks, covering, vendor scorecard, dashboard, inspections, Ask Jimmy, report builder, auction sheet, underwater, read-only mode, sectioned menu). Real Kintone cars have loaded on the dashboard in read-only mode since Dec 13.
-
-**Pending review:** PR 32 (Where the days go) and PR 33 (approval wait and 2-hour reminders).
+**Built and merged:** everything above, through PR 87 on Dec 16 (car pages, lean Kintone, to-do pages, prioritization, search, team asks, covering, vendor scorecard, dashboard, inspections, arbitration, Ask Jimmy, report builder, auction sheet, underwater, where the days go, approval wait, read-only mode, text consent, vendor agreement, welcome emails, training videos, test mode and pilot list in Settings, iPhone photos, walkaround videos on Cloudflare Stream, vendor job statuses). Real Kintone cars have loaded on the dashboard in read-only mode since Dec 13.
 
 **Left before go-live:**
 
@@ -223,7 +228,9 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 - [ ] Collect signed text consents from pilot vendors and staff
 - [ ] Approve the vendor agreement wording (attorney review), then send it to the pilot vendors
 - [ ] Confirm the real Kintone field codes under Settings, Car details
-- [ ] Press Go live, then turn test mode off for the pilot list
+- [ ] Create the Cloudflare account and Stream subscription, then add `CF_ACCOUNT_ID` and `CF_STREAM_TOKEN` in Render (walkaround videos)
+- [ ] Tick the pilot people on Settings > Test mode and pilot list
+- [ ] Press Go live, then turn test mode off in Settings
 
 **Roadmap:**
 
@@ -233,4 +240,5 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 | Jan 4 | All vendors on |
 | Jan 15 | V2: money and title (title clerk, NextGear, payments, payoff audit, cash-car pay-seller-by date) and purchase and sale verification |
 | Later | Bill.com matching: match vendor bills to the approved estimate and mark clear to pay |
+| Later | Estimated costs until the invoice arrives: the office adds estimate lines to a car's cost; the real invoice replaces them and shows the difference (Marc, Dec 16, planned) |
 | Later | Pre-approval at price-book rates (needs owner sign-off); Monday partner scorecard |

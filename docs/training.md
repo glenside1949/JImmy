@@ -3,20 +3,25 @@
 Three short videos show how Jimmy works, using Jimmy's real pages with made-up sample cars and names.
 They have a voiceover and captions, so they work with the sound off too.
 
-- **How Jimmy works for the Glenside team** (about 2 minutes): jimmy.glensideauto.com/training/team.
+- **How Jimmy works for the Glenside team** (about 2.5 minutes): jimmy.glensideauto.com/training/team.
   The morning text with the link to your list, your list in order (#1 is always next), answering a
-  teammate who needs you, tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
+  teammate who needs you, the text a manager gets when a vendor is waiting on Glenside (answer fast: a reminder
+  after 2 working hours, the owner after 4), tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
   Need help box, and texting "Help" with a question.
-- **How a car moves through Jimmy** (about 4.75 minutes): jimmy.glensideauto.com/training/process.
+- **How a car moves through Jimmy** (about 6 minutes): jimmy.glensideauto.com/training/process.
   The narrated version of the team guide of the same name: the check-in inspection (and flagging a car for
-  arbitration when it isn't what we bought: the Arbitration duty, the assignee's list and the Arbitration list), recon steps planned back
-  from the Target Run Date, picking vendors, driver moves, estimates with before photos, who approves and
-  second quotes over $1,000, completed photos and Ready to Pay, the final inspection with the walkaround
-  video, and the Thursday auction list. Team members see it next to their own video on the Help page.
-- **How Jimmy works for vendors** (about 2.5 minutes): jimmy.glensideauto.com/training/vendors.
+  arbitration when it isn't what we bought: the Arbitration duty, the assignee's list and the Arbitration list), photos straight
+  from any phone (iPhone too), recon steps planned back from the Target Run Date, picking vendors, driver moves, estimates with
+  before photos, who approves and second quotes over $1,000, vendor job statuses and the "Vendors waiting on us" alerts,
+  completed photos and Ready to Pay, the final inspection with the walkaround video recorded in Jimmy, the buyers' public
+  video page (/v/ and the stock number, named Glenside Auto Sales - VIN - Year - Make - Model), and the Thursday auction
+  list with its walkaround video links CSV. Team members see it next to their own video on the Help page.
+- **How Jimmy works for vendors** (about 3.25 minutes): jimmy.glensideauto.com/training/vendors.
   The welcome email, signing the vendor agreement and text consent, uploading the insurance
-  certificate, the vendor's page, sending an estimate with before photos and waiting for approval
-  (no work before approval; a change needs a new approval), adding completed photos, sending the
+  certificate, the vendor's page, sending an estimate with before photos (straight from the phone's camera,
+  iPhone too) and waiting for approval (no work before approval; a change needs a new approval), telling Glenside
+  where the job stands (Car here, Working on it, Waiting on parts or Waiting on Glenside, by tap or text),
+  adding completed photos, sending the
   final invoice (on the car, by email to jimmy@glensideauto.com, or a photo texted to Jimmy), with the stock number (always the last 6 of the VIN),
   and replying to Jimmy's texts. Texting is essential: replies keep car locations and dates up to date.
 
@@ -31,3 +36,6 @@ Every video says that staff on the lot and vendors never sign in to a dashboard:
 (Marc, Dec 15).
 
 The voice says VIN as one word ("vin"), never V-I-N: the voiceover text in scenes.py writes it `vin`, and the captions show VIN.
+
+Updated Dec 16 for vendor job statuses (PR 86), walkaround videos recorded in Jimmy (PRs 85 and 87) and iPhone photos (PR 84).
+The narration no longer mentions YouTube.

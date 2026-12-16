@@ -82,12 +82,12 @@ def test_heic_from_the_to_do_page_is_stored_as_a_small_jpeg(tmp_path, monkeypatc
     c = TestClient(appmod.app)
     j = appmod.jimmy
     vendor = next(v.name for v in j.k.snapshot().vendors
-                  if any(t.form in ("before", "photos", "done") for t in todo.tasks_for(j, j.k.snapshot(), v)))
+                  if any(t.form in ("before", "photos", "done", "job") for t in todo.tasks_for(j, j.k.snapshot(), v)))
     base = "/t/" + todo.page_link(j.cfg, vendor, j.db).split("/t/")[1]
     page = c.get(base)
     assert page.status_code == 200 and "shrink phone photos" in page.text
     snap = j.k.snapshot()
-    t = next(t for t in todo.tasks_for(j, snap, snap.person(vendor)) if t.form in ("before", "photos", "done"))
+    t = next(t for t in todo.tasks_for(j, snap, snap.person(vendor)) if t.form in ("before", "photos", "done", "job"))
     action = "before" if t.form == "before" else "after"
     before = len(j.db.photos())
     c.post(f"{base}/act", data={"task": t.id, "action": action},

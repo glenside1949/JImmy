@@ -129,9 +129,46 @@ out = A.receive(j, s, s.person("Route 309 Body Works"), car, st, 1290, "Front bu
   // 4. completed photos (Keystone, Escape 254903 is approved)
   await p.goto(page('Keystone Collision'));
   const esc = card('stock 254903, VIN').first();
-  await esc.locator('summary').first().click();
+  await esc.locator('summary:has-text("Done")').click();
   await esc.locator('input[name=files]').first().setInputFiles([M('after1.jpg'), M('after2.jpg')]).catch(e => console.log('nofiles', e.message));
   await shot('p_done', [esc.locator('button[value=done]'), esc]);
+
+  // vendor job statuses (PR 86): Keystone is waiting on Glenside for the Escape's spare key, another vendor waits on a part
+  const js = JSON.parse(await run(`
+import json
+from datetime import timedelta
+from jimmy import jobstatus as JS
+k = keep["k"]; s = j.k.snapshot()
+n0 = max(m["id"] for m in j.db.messages())
+car = next(c for c in s.cars if c.stock == "254903")
+st = next(x for x in car.steps if x.vendor == "Keystone Collision" and x.is_open)
+vr = JS.set_status(j, s, s.person("Keystone Collision"), car, st, JS.GLENSIDE, "need the spare key", via="text")
+other = next(((c, x) for c in s.cars for x in c.steps if x.is_open and c.stock != "254903"
+              and x.vendor in ("Route 309 Body Works", "Hatboro Auto Repair")), None)
+pr = JS.set_status(j, s, s.person(other[1].vendor), other[0], other[1], JS.PARTS, "Front bumper cover",
+                   j.today() + timedelta(days=2)) if other else ""
+for c in k.cars:
+    for x in c.steps:
+        if x.job_status == JS.GLENSIDE: x.job_status_at = j.now() - timedelta(hours=3)
+        elif x.job_status == JS.PARTS: x.job_status_at = j.now() - timedelta(hours=20)
+msgs = [(m["person"], m["body"]) for m in sorted(j.db.messages(), key=lambda m: m["id"]) if m["id"] > n0 and m["direction"] != "in"]
+out = json.dumps({"vendor": vr, "parts": pr, "msgs": msgs})`));
+  console.log('statuses', JSON.stringify(js));
+  await p.goto(B + '/dashboard/board');
+  await p.evaluate(() => document.querySelectorAll('*').forEach(e => { if (getComputedStyle(e).position !== 'fixed') return;
+    if (e.getBoundingClientRect().top > 200) e.style.display = 'none'; else e.style.position = 'absolute'; }));
+  await shot('p_status_board', [p.locator('#waitingonus + table'), p.locator('.tg', { hasText: 'Waiting on' }).first()]);
+  const J = 'Jimmy at Glenside Auto Sales: ';
+  const mgr = js.msgs.find(m => m[1].includes('waiting on Glenside')) || ['', ''];
+  const convos = {
+    v_waiting: [['me', '254903 waiting on you, need the spare key'], ['them', J + 'thanks, got it:\n- ' + js.vendor]],
+    s_waiting: [['them', mgr[1]]],
+  };
+  for (const [k2, v] of Object.entries(convos)) {
+    await fetch(B + '/preview/phone/' + k2, { method: 'POST', body: JSON.stringify(v) });
+    await p.goto(B + '/preview/phone/' + k2); await p.screenshot({ path: `shots/${k2}.png` });
+    meta[k2] = { boxes: [], focus: 0, height: 844 };
+  }
 
   // 5. final inspection (Ray, Mazda 254912)
   await p.goto(page('Ray Final'));
@@ -139,19 +176,35 @@ out = A.receive(j, s, s.person("Route 309 Body Works"), car, st, 1290, "Front bu
   await shot('p_final_list', [fc]);
   await submit(fc.locator('a:has-text("Start final inspection")'));
   const g = p.locator('form.insp').first();
-  await g.locator('input[name=video]').fill('https://youtu.be/dQw4w9WgXcQ');
+  // the walkaround video goes straight from the phone to Cloudflare Stream: answer the upload here (nothing leaves this machine)
+  const vsize = fs.statSync(M('walkaround.mp4')).size;
+  await p.route('https://upload.videodelivery.net/**', r => r.fulfill({ status: 204, headers: {
+    'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'PATCH, HEAD, OPTIONS',
+    'Access-Control-Expose-Headers': 'Upload-Offset', 'Upload-Offset': String(vsize), 'Tus-Resumable': '1.0.0' } }));
+  await g.locator('input.wvf').setInputFiles(M('walkaround.mp4'));
+  await p.waitForSelector('form.insp .wv.done', { timeout: 30000 }).catch(e => console.log('upload?', e.message));
   for (const key of ['body', 'pdr', 'glass', 'upholstery', 'mechanical', 'fluids', 'wheels', 'detail']) await pick(g, 'r_' + key, 'pass');
   await pick(g, 'parts', 'No');
-  await shot('p_final_form', [g.locator('input[name=video]'), g.locator('.ic[data-label="Body Damage"]')]);
+  await shot('p_final_form', [g.locator('.wv'), g.locator('.ic[data-label="Body Damage"]')]);
   await submit(g.locator('button.save'));
   await shot('p_final_saved', [p.locator('#iflash, .flash').first()]);
 
+  // the buyers' public page, /v/<stock>, with a stand-in for Cloudflare's player
+  const poster = 'data:image/jpeg;base64,' + fs.readFileSync(M('walkaround.jpg')).toString('base64');
+  await p.route('https://iframe.videodelivery.net/**', r => r.fulfill({ contentType: 'text/html', body:
+    `<body style="margin:0;background:#000 url(${poster}) center/cover;font-family:system-ui;height:100vh;position:relative">
+     <div style="position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:76px;height:76px;border-radius:50%;
+     background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center"><div style="margin-left:8px;width:0;height:0;
+     border-left:28px solid #fff;border-top:18px solid transparent;border-bottom:18px solid transparent"></div></div>
+     <div style="position:absolute;left:0;right:0;bottom:0;padding:8px 10px;color:#fff;font-size:13px;background:linear-gradient(transparent,rgba(0,0,0,.7))">0:00 / 2:04</div></body>` }));
+  await p.goto(B + '/v/254912');
+  await shot('p_buyer', [p.locator('h1'), p.locator('.pl')]);
+
   // 6. Thursday's auction list
   await p.goto(page('Dan Driver') + '/auction');
-  await shot('p_auction', [p.locator('.sum').first()]);
+  await shot('p_auction', [p.locator('.sum').first(), p.locator('a:has-text("Download walkaround video links")')]);
 
   // a text: Ben's approval round
-  const J = 'Jimmy at Glenside Auto Sales: ';
   const convo = [['them', J + '2 estimates to approve, with photos, on your list:\n' + 'https://jimmy.glensideauto.com/t/' + codes['Ben Catanese'] +
     '\n41) stock 254931 BodyShop: Route 309 Body Works $640\n42) stock 254931 Glass: Bucks Glass Co $240\nOr reply by text, e.g. 41Y 42Y (Y approve, N decline, Q 2nd quote, A/B pick a quote).'],
   ['me', '41Y 42Y'], ['them', J + 'done:\n- 2018 Toyota Highlander XLE, stock 254931: approved $640, Route 309 Body Works told to start\n- 2018 Toyota Highlander XLE, stock 254931: approved $240, Bucks Glass Co told to start']];
