@@ -11,6 +11,11 @@ async function run(py) {
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: false, geolocation: { latitude: 40.1898, longitude: -76.4104 }, permissions: ['geolocation'] });
+  // Marc: no phone numbers in the videos. Pages that show Jimmy's number say "Jimmy" instead (filming only).
+  await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const re = /\(?\b\d{3}\)?[ .-]\d{3}-\d{4}\b/g, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) if (re.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(re, 'Jimmy');
+  }));
   const p = await ctx.newPage();
   async function box(loc) {
     return await loc.first().evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height]; });
@@ -28,6 +33,12 @@ async function run(py) {
   async function phone(key, lines) {
     await fetch(B + '/preview/phone/' + key, { method: 'POST', body: JSON.stringify(lines) });
     await p.goto(B + '/preview/phone/' + key); await shot('ph_' + key, [], 0);
+  }
+  async function tour(name, who, nexts = 0) {  // the first-time tour, opened as "Show me around" does (#tour)
+    await p.goto(page(who) + '#tour'); await p.waitForSelector('#tour.open, .tour.open', { timeout: 5000 }).catch(e => console.log('tour?', e.message));
+    for (let i = 0; i < nexts; i++) { await p.locator('#tour .nx').click(); await p.waitForTimeout(200); }
+    await p.waitForTimeout(400); await p.screenshot({ path: `shots/${name}.png` });
+    meta[name] = { boxes: [], focus: 0, height: 844 }; console.log('shot', name);
   }
   async function submit(loc) { await Promise.all([p.waitForNavigation({ timeout: 20000 }).catch(e => console.log('nav?', e.message)), loc.click()]); await p.waitForLoadState('networkidle'); }
   const card = (txt) => p.locator('div.card', { hasText: txt });
@@ -54,7 +65,8 @@ async function run(py) {
   await shot('v_sign_form', [p.locator('form.card')]);
   await submit(p.locator('form.card button:has-text("I agree and sign")'));
   await shot('v_signed', [], 0);
-  // vendor page
+  // vendor page: the first-time tour, then the page
+  await tour('v_tour', 'Keystone Collision', 3);
   await p.goto(page('Keystone Collision'));
   await shot('v_page', [p.locator('.next, .hero, [class*=next]').first()], 0);
   const acc = card('stock 254901, VIN');
@@ -98,6 +110,7 @@ async function run(py) {
   await p.goto(B + '/preview/mail/Dee%20Detail');
   await shot('s_mail_top', [], 0);
   await shot('s_mail_steps', [p.getByText('What to do first').locator('..')]);
+  await tour('s_tour', 'Dee Detail', 0);
   await p.goto(page('Dee Detail'));
   await shot('s_page', [p.getByText('DO THIS NEXT').locator('..')], 0);
   const c1 = card('needs you').filter({ has: p.locator('textarea[name=answer]') }).first();

@@ -3,14 +3,14 @@ employees").
 
 Short videos with a voiceover and captions, made from Jimmy's real pages with made-up sample data:
 * /training/team     How Jimmy works for the Glenside team (morning link, the to-do list in order, checking
-                     items off, @asks, the Help box and "Help" texts, a vendor waiting on us, flagging a car for arbitration). About 2.5 minutes.
+                     items off, @asks, the Help box and "Help" texts, a vendor waiting on us, flagging a car for arbitration, the first-time tour). About 2.75 minutes.
 * /training/process  How a car moves through Jimmy (Marc, Dec 15): check-in inspection, recon steps, vendors,
                      driver moves, estimates and approvals, completed photos, final inspection, auction list.
                      A narrated version of the team guide, including arbitration, vendor job statuses and the
-                     walkaround video recorded in Jimmy. About 6 minutes.
+                     walkaround video recorded in Jimmy, car card status marks. About 6.5 minutes.
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
-                     approval, completed photos, final invoice, job statuses, replying to texts). About 3.25 minutes.
+                     approval, completed photos, final invoice, job statuses, replying to texts, the first-time tour). About 3.5 minutes.
 
 The pages are public (no names, no data) so a link can be texted or emailed to anyone. Files live in
 jimmy/static/training/ (<kind>.mp4, .vtt captions, .jpg poster). To remake them after the pages change, see
@@ -31,18 +31,18 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "2½ min",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "2¾ min",
              "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-             "covers": "The morning link, your list in order, checking items off, when a vendor is waiting on us, asking a teammate, and Help."},
-    "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "3¼ min",
+             "covers": "The first-time tour, the morning link, your list in order, checking items off, when a vendor is waiting on us, asking a teammate, and Help."},
+    "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "3½ min",
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
-                "covers": "Signing up, your page, estimates and approvals, telling us where the job stands, completed photos, "
+                "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
                           "final invoices, and replying to Jimmy's texts."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "6 min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "6½ min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "One car from the check-in inspection (and flagging it for arbitration) to the Manheim auction: recon steps, vendors, driver "
-                          "moves, estimates with before photos, approvals and second quotes, vendor job statuses, completed photos, the "
+                          "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, completed photos, the "
                           "final inspection with the walkaround video, the buyers' video page and the auction list."},
 }
 # The written guide: the same steps as the video, word for word with its on-screen captions
@@ -50,6 +50,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 GUIDE: dict[str, list[tuple[str, str]]] = {
     'team': [
         ('Your welcome email', 'It has the link to your own to-do page. Bookmark it or add it to your home screen. No sign-in, no dashboard: everything is a text and a link.'),
+        ('A quick tour the first time', 'The first time you open your list, a short tour shows how it works. Open it again any time from Show me around. What Jimmy does explains every feature in plain words.'),
         ('One text each morning', 'Jimmy texts you one link to your list, plus urgent texts only. Texting is essential: it keeps car locations up to date and work moving.'),
         ('Number one is always next', 'Your list is already in order. #1 is the most important thing to do next.'),
         ('Teammates who need you come first', 'Type an answer and tap Send answer, or tap Done.'),
@@ -68,6 +69,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Read the agreement', 'It covers estimates and approvals, turnaround times, payment, and insurance for our cars.'),
         ('Sign and add your insurance', "Type your name, upload your insurance certificate, sign with your finger, and tick both boxes. Texting is essential: it's how Jimmy keeps car locations and jobs up to date."),
         ('All set', 'Jimmy keeps a copy for you, and reminds you before your insurance expires.'),
+        ('A quick tour the first time', 'The first time you open your page, a short tour shows how it works. Open it again any time from Show me around. What Jimmy does explains every feature in plain words.'),
         ('Your page', "Every Glenside car that's with you or coming your way, the job we need most on top. The stock number is always the last 6 of the VIN."),
         ('One link each morning', 'Jimmy texts you a link to your list. Keep texts on: your replies keep car locations and dates current.'),
         ('Send your estimate first', "Tap Send estimate. Enter the total and the work, then add the estimate and a few BEFORE photos. Photos straight from your phone's camera are fine, iPhone too."),
@@ -95,6 +97,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('The buyer approves', "The car's buyer approves up to $1,000. Estimates come in rounds at 10, 1 and end of day. Reply 41Y, or tap Approve on your list."),
         ('Over $1,000? Two quotes', 'Jimmy gets a second quote, and Ben picks A or B. Extra work on a job needs a new approval first.'),
         ('Vendors say where each job stands', 'Car here, Working on it, Waiting on parts, or Waiting on Glenside, by tap or text. Waiting on Glenside texts the manager now, again at 2 working hours, then the owner at 4.'),
+        ("Every car card says if it's on track", 'A green check is on track, an amber ! at risk (its step is due), a red ! off track. Tags show days in step and days in stock: amber at 12, red at 20. Each column says how many need attention.'),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for the final inspector.'),
         ('Same form, plus the walkaround video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step and marks the car off track.'),

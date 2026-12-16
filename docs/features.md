@@ -39,7 +39,7 @@ Replaces filming, uploading to YouTube and pasting the link into Kintone.
 - **Recorded in Jimmy.** On the final inspection the inspector taps **Record or pick walkaround video**. The phone sends it straight to Cloudflare Stream, in pieces, and picks up where it left off if the signal drops.
 - **Public buyer page:** every car has one link, `jimmy.glensideauto.com/v/<stock>`, with the Glenside header, the car and the player. No sign-in, any phone or computer, so buyers can watch while they bid. A redo replaces the video and keeps the same link.
 - **Named** "Glenside Auto Sales - VIN - Year - Make - Model" in Cloudflare, on the buyer page and in the export.
-- **The link goes everywhere:** car page, Kintone's walkaround video field and the Thursday auction list. **Download walkaround video links (CSV)** on the auction list exports stock, VIN, car, video name and link for every car in that sale.
+- **The link goes everywhere:** car page, Kintone's **Final Check Video** field (`final_check_video`, on by default; the field code can be changed or turned off in Settings > Walkaround videos) and the Thursday auction list. **Download walkaround video links (CSV)** on the auction list exports stock, VIN, car, video name and link for every car in that sale.
 - **Quality setting:** Settings > Walkaround videos, **720p** to start (good quality, smaller uploads) or 1080p, plus how many days videos are kept (365 to start). The form tells the inspector which camera setting to use.
 - **Before Cloudflare is set up**, a pasted YouTube link still works, and the car gets the same `/v/<stock>` link.
 - About $10 a month at first, about $50 a month once a year of videos is stored (~80 a week).
@@ -55,6 +55,20 @@ Replaces filming, uploading to YouTube and pasting the link into Kintone.
 - **Waiting on parts** with a date after the due date asks the vendor for a new date; when the part's date passes, the card asks "still waiting?"
 - Jimmy fills in the rest himself: Scheduled, Needs estimate, Needs before photos, Waiting on approval, Finished, Ready for pickup, Done.
 - Every car card on the recon board shows a coloured status tag with how long; the car page shows the status history and time in each status. Optional Kintone field: `job_status`.
+
+### Learning Jimmy (Dec 16)
+- **First-time tour.** The first time someone opens their to-do page or the dashboard, a short tour for their role opens over the page (6 cards). It pops up only once per person; **Show me around** opens it again any time.
+- **What Jimmy does:** every feature in plain words. On the dashboard under Help, and public pages for the team (`/about`) and vendors (`/about/vendors`, no dollars or other vendors). Linked from every to-do page, Help, the training page and the welcome email.
+- **Training videos** at jimmy.glensideauto.com/training (team, car process, vendors), linked at the top of every to-do page and What Jimmy does.
+
+### Recon board at a glance (Dec 16)
+- **Every car card says how it's doing:** green check on track, amber ! at risk (its step is due today, tomorrow or past due), red ! off track (behind its Target Run Date). Cars with no run date keep their yellow "No run date" tag instead.
+- **Days in step and days in stock** on every card; days in stock turns amber at 12 (the goal) and red at 20.
+- **Each column says how many need attention**, with a green/amber/red bar.
+- **TV recon board:** a full-screen board for the TV in the owners' area at a secret link, no sign-in, refreshing every minute: headline numbers, Off track, this Friday's auction, Vendors waiting on us and Top priorities. Never VINs, phones, prices or MMRs; dollar totals only if an owner turns them on. Owners turn it on, copy it, make a new link or turn it off in Settings > TV recon board.
+
+### Jimmy improves himself every night (Dec 16)
+- At 12:47 AM a Claude run checks Jimmy (both test suites) and looks for ways to make him faster and more reliable. At most one small, tested change a night, as a PR for Marc to merge; bigger ideas come back as suggestions. It never sends texts or emails and never touches Render, Twilio, Kintone or the sheet.
 
 ### Arbitration (Dec 15)
 For cars that aren't what we thought we were buying.
