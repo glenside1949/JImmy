@@ -178,8 +178,8 @@ def body(j: "Jimmy", snap: Snapshot) -> str:
               f"longest {approvalwait.fmt_hours(longest)}" if n_wait else "no vendor waiting",
               "bad" if n_wait and longest >= nudge else ("warn" if n_wait else "good")),
         _tile(f"{d['avg_age']:.0f}" if d["avg_age"] is not None else "-", "days in stock", "average in recon"),
-        _tile(f"{d['d30']:.1f}" if d["d30"] is not None else "-", "days to sale",
-              f"goal {d['goal']:g} · last 30 days",
+        _tile(f"{d['d30']:.1f}" if d["d30"] is not None else "-", "days to sale (30d)",
+              f"goal {d['goal']:g} days",
               ("good" if d["d30"] <= d["goal"] else "warn") if d["d30"] is not None else ""),
     ]
     if money:
@@ -231,12 +231,12 @@ def body(j: "Jimmy", snap: Snapshot) -> str:
                      if p_rows else _empty("Nothing urgent on anyone's list")))
 
     from .util import fmt_time
-    return (f"<div class=tiles>{''.join(tiles)}</div><div class=grid>{off_box}{run_box}{wait_box}{prio_box}</div>"
+    return (f"<div class='tiles n{len(tiles)}'>{''.join(tiles)}</div><div class=grid>{off_box}{run_box}{wait_box}{prio_box}</div>"
             f"<p class=foot>Updated {fmt_time(j.cfg, j.now(), '%-I:%M %p')} · refreshes every minute · "
             f"Jimmy · Glenside Auto Sales · Since 1949!</p>")
 
 
-CSS = """*{box-sizing:border-box}html{font-size:clamp(12px,1.05vw,48px);background:#16181c}
+CSS = """*{box-sizing:border-box}html{font-size:1.05vw;font-size:clamp(9px,min(1.05vw,1.87vh),48px);background:#16181c}
 body{margin:0;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;color:#f1f2f4;background:#16181c;
 height:100vh;overflow:hidden;cursor:none;padding:1.4rem 1.8rem 1rem;display:flex;flex-direction:column}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -246,9 +246,11 @@ header h1{margin:0;font-size:2.3rem;letter-spacing:.01em}header .sub{color:#9aa1
 header .clock{margin-left:auto;text-align:right;font-size:2.3rem;font-weight:700;font-variant-numeric:tabular-nums}
 header .clock small{display:block;font-size:1.1rem;color:#9aa1ab;font-weight:500}
 .stale{display:none;background:#5c1a1a;color:#fff;border-radius:.6rem;padding:.4rem .9rem;font-size:1.1rem;margin-left:1rem}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.9rem;margin-bottom:1rem}
-.tile{background:#24272d;border-radius:1rem;padding:.9rem 1.2rem;border-top:.35rem solid #3a3f47}
-.tile b{display:block;font-size:3.6rem;line-height:1.05;font-variant-numeric:tabular-nums}.tile b i{font-style:normal;color:#9aa1ab;font-size:2.4rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.9rem;margin-bottom:1rem;flex:none}
+.tiles.n6{grid-template-columns:repeat(6,minmax(0,1fr))}.tiles.n7{grid-template-columns:repeat(7,minmax(0,1fr))}
+.tile{background:#24272d;border-radius:1rem;padding:.9rem 1.2rem;border-top:.35rem solid #3a3f47;min-width:0;overflow:hidden}
+.tile b{display:block;font-size:3.6rem;line-height:3.8rem;height:3.8rem;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.box,.grid{min-width:0}header{flex:none}.foot{flex:none}.tile b i{font-style:normal;color:#9aa1ab;font-size:2.4rem}
 .tile span{display:block;font-size:1.3rem;font-weight:600;margin-top:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile small{display:block;color:#9aa1ab;font-size:1.05rem;margin-top:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile.bad{border-top-color:#e53935}.tile.bad b{color:#ff6b66}.tile.warn{border-top-color:#f5a623}.tile.good{border-top-color:#43a047}
@@ -268,7 +270,8 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 font-size:1.1rem;cursor:pointer}body.idle #fs{display:none}
 .off{display:flex;flex-direction:column;align-items:center;justify-content:center;height:80vh;text-align:center}
 .off h1{font-size:3rem;margin:0 0 1rem}.off p{font-size:1.5rem;color:#9aa1ab}
-@media (max-aspect-ratio:4/3){body{height:auto;overflow:auto;cursor:auto}.grid{grid-template-columns:1fr;grid-template-rows:none}}"""
+@media (max-aspect-ratio:4/3){body{height:auto;overflow:auto;cursor:auto}.grid{grid-template-columns:1fr;grid-template-rows:none}
+.tiles.n6,.tiles.n7{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}}"""
 
 JS = """<script>(function(){
 var tz=document.body.dataset.tz,last=Date.now();
@@ -277,17 +280,28 @@ document.getElementById('clk').firstChild.nodeValue=d.toLocaleTimeString('en-US'
 document.getElementById('day').textContent=d.toLocaleDateString('en-US',Object.assign({weekday:'long',month:'long',day:'numeric'},o));
 var m=Math.round((Date.now()-last)/60000),s=document.getElementById('stale');
 if(m>=3){s.style.display='inline-block';s.textContent='Not updated for '+m+' min: checking again'}else s.style.display='none'}
-// fit: hide rows that don't fit their box, and count them in "+N more"
-function fit(){document.querySelectorAll('.box').forEach(function(b){var m=b.querySelector('.more');if(!m)return;
+// fit (Marc's TV, Dec 16: tiles overlapped): 1) shrink the whole page until the header, numbers and
+// footer fit the screen, 2) shrink any big number that's wider than its tile, 3) hide rows that don't
+// fit their box and count them in "+N more". Works on any TV or browser size.
+var H=document.documentElement,tall=matchMedia('(max-aspect-ratio:4/3)');
+function fitPage(){H.style.fontSize='';if(tall.matches)return;var f=parseFloat(getComputedStyle(H).fontSize),i=0,
+g=document.querySelector('.grid'),ft=document.querySelector('.foot');
+function over(){return !g||!ft||ft.getBoundingClientRect().bottom>innerHeight-2||g.getBoundingClientRect().height<innerHeight*.32||
+H.scrollWidth>innerWidth+1}
+while(i++<30&&over()&&f>7){f*=.95;H.style.fontSize=f+'px'}}
+function fitNums(){document.querySelectorAll('.tile b').forEach(function(b){b.style.fontSize='';var s=parseFloat(getComputedStyle(b).fontSize),i=0;
+while(i++<30&&b.scrollWidth>b.clientWidth+1&&s>8){s*=.92;b.style.fontSize=s+'px'}})}
+function fit(){fitPage();fitNums();fitRows()}
+function fitRows(){document.querySelectorAll('.box').forEach(function(b){var m=b.querySelector('.more');if(!m)return;
 var rows=[].slice.call(b.querySelectorAll('tr')).slice(1),n=+m.dataset.n||0;rows.forEach(function(r){r.style.display=''});
 m.textContent=n?'+'+n+' more':'+0';var lim=b.getBoundingClientRect().bottom-8,i=rows.length-1;
 while(i>0&&m.getBoundingClientRect().bottom>lim){rows[i].style.display='none';n++;i--;m.textContent='+'+n+' more'}
 if(!n)m.textContent=''})}
 function load(){fetch(location.pathname+'?part=1',{cache:'no-store'}).then(function(r){
 if(r.status===404){document.getElementById('tv').innerHTML="<div class=off><h1>This TV link was turned off</h1><p>An owner can make a new one in Jimmy: Settings, TV recon board.</p></div>";return}
-if(!r.ok)throw 0;return r.text().then(function(t){if(t.indexOf('class=tiles')<0)throw 0;document.getElementById('tv').innerHTML=t;last=Date.now();fit();tick()})
+if(!r.ok)throw 0;return r.text().then(function(t){if(t.indexOf("class='tiles")<0)throw 0;document.getElementById('tv').innerHTML=t;last=Date.now();fit();tick()})
 }).catch(function(){tick()})}
-tick();fit();addEventListener('resize',fit);setInterval(tick,15000);setInterval(load,REFRESH*1000);
+tick();fit();addEventListener('load',fit);addEventListener('resize',fit);setInterval(tick,15000);setInterval(load,REFRESH*1000);
 setTimeout(function(){location.reload()},6*3600*1000);
 var t;function wake(){document.body.classList.remove('idle');document.body.style.cursor='auto';clearTimeout(t);
 t=setTimeout(function(){document.body.classList.add('idle');document.body.style.cursor='none'},4000)}
