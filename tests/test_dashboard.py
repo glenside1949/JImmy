@@ -441,3 +441,29 @@ def test_private_links_have_view_copy_and_a_warned_new_link(site):
     assert f"data-url='{full}'" in _h.unescape(links) and ">Copy</button>" in links
     assert f"This resets {joey.name}'s link. If they saved or bookmarked the old one, it will stop working." \
         in _h.unescape(links) and "onsubmit='return confirm(this.dataset.warn)'" in links
+
+
+def test_car_card_status_and_days_sitting(make):
+    """Marc, Dec 16: tiles show on track / at risk / off track and days sitting."""
+    from datetime import timedelta
+
+    from jimmy import boardcols as B
+    j = make()
+    snap = j.k.snapshot()
+    today = j.today()
+    c = next(x for x in snap.cars if x.status == "IN STOCK" and x.open_steps())
+    s = c.open_steps()[0]
+    c.off_track, c.target_sale = "No", today + timedelta(days=10)
+    s.due, s.planned_due, s.drop_off = today + timedelta(days=5), None, today - timedelta(days=3)
+    c.purchase_date = today - timedelta(days=21)
+    assert B.status(j, c)[0] == B.ON
+    assert B.days_in_step(j, c) == 3 and B.days_in_stock(j, c) == 21 and B.stock_tone(21) == "red"
+    s.due = today + timedelta(days=1)
+    assert B.status(j, c) == (B.RISK, "Step due tomorrow") and B.step_tone(j, c) == "yel"
+    s.due = today - timedelta(days=1)
+    assert B.status(j, c) == (B.RISK, "Step past due") and B.step_tone(j, c) == "red"
+    c.off_track, c.days_behind = "Yes", 4
+    assert B.status(j, c) == (B.OFF, "4 days behind")
+    html, _ = B._card(j, c, "")
+    assert "STK" in html and "mk off" in html and "3d in step" in html and "21d in stock" in html
+    assert "need" in B.html(j, snap) and "attention" in B.html(j, snap)

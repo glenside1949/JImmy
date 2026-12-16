@@ -149,7 +149,9 @@ def data(j: "Jimmy", snap: Snapshot) -> dict:
                 pass
     ages = [(today - c.purchase_date).days for c in recon if c.purchase_date]
     hold = owner.holding(j, live)
-    return {"recon": recon, "pending": len(live) - len(recon), "off": off,
+    from . import boardcols
+    risk = sum(1 for c in recon if c.off_track != "Yes" and boardcols.status(j, c)[0] != boardcols.ON)
+    return {"recon": recon, "risk": risk, "pending": len(live) - len(recon), "off": off,
             "no_date": sum(1 for c in recon if not c.target_sale),
             "sale": sale, "cutoff": j.cutoff_for(sale), "run": run,
             "ready": [c for c in run if auction.ready(c)], "not_ready": [c for c in run if not auction.ready(c)],
@@ -169,8 +171,9 @@ def body(j: "Jimmy", snap: Snapshot) -> str:
     nudge = j.cfg.manager_nudge_hours
     tiles = [
         _tile(str(len(d["recon"])), "cars in recon", f"{d['pending']} pending sale" if d["pending"] else "&nbsp;"),
-        _tile(str(n_off), "off track", f"{d['no_date']} with no run date" if d["no_date"] else "all have a run date",
-              "bad" if n_off else "good"),
+        _tile(str(n_off), "off track", f"{d['risk']} more at risk" if d["risk"] else
+              (f"{d['no_date']} with no run date" if d["no_date"] else "none at risk"),
+              "bad" if n_off else ("warn" if d["risk"] else "good")),
         _tile(f"{len(ready)}<i>/{len(run)}</i>", f"ready Fri {sale.month}/{sale.day}",
               f"done by {d['cutoff']:%a} 6 PM" if run else "no cars set for this sale",
               "good" if run and len(ready) == len(run) else ("warn" if run else "")),
@@ -187,11 +190,20 @@ def body(j: "Jimmy", snap: Snapshot) -> str:
                            f"{owner._money(d['hold_total'])} held so far"))
 
     # off track
+    from . import boardcols as B
+
+    def sitting(c: Car) -> str:  # days in step / days in stock pills (Marc, Dec 16)
+        ds, dk = B.days_in_step(j, c), B.days_in_stock(j, c)
+        tone = {"red": " bad", "yel": " amb"}
+        return (f"<td class='n{tone.get(B.step_tone(j, c), '')}'>{'' if ds is None else f'{ds}<small>d</small>'}</td>"
+                f"<td class='n{tone.get(B.stock_tone(dk), '')}'>{'' if dk is None else f'{dk}<small>d</small>'}</td>")
     rows = "".join(f"<tr><td>{_car(c)}</td><td class='n bad'>{c.days_behind or ''}<small>{'d' if c.days_behind else ''}</small></td>"
-                   f"<td class=why>{escape(_no_money(c.off_track_reason or '') if not money else c.off_track_reason or '')}</td></tr>"
+                   f"<td class=why>{escape(_no_money(c.off_track_reason or '') if not money else c.off_track_reason or '')}</td>"
+                   f"{sitting(c)}</tr>"
                    for c in d["off"][:ROWS])
     off_box = _box("Off track", str(n_off),
-                   (f"<table><col style='width:36%'><col style='width:11%'><col><tr><th>Car</th><th class=n>Behind</th><th>Why</th></tr>"
+                   (f"<table><col style='width:32%'><col style='width:10%'><col><col style='width:10%'><col style='width:10%'>"
+                    f"<tr><th>Car</th><th class=n>Late</th><th>Why</th><th class=n>Step</th><th class=n>Stock</th></tr>"
                     f"{rows}</table>{_more(n_off - ROWS)}"
                     if rows else _empty("Every car is on track")), "red" if n_off else "")
 
@@ -259,9 +271,10 @@ header .clock small{display:block;font-size:1.1rem;color:#9aa1ab;font-weight:500
 .box.red{box-shadow:inset .35rem 0 0 #e53935}
 .box h2{margin:0 0 .5rem;font-size:1.55rem;display:flex;align-items:baseline;gap:.8rem}
 .box h2 .cnt{margin-left:auto;font-size:1.55rem;color:#c9cdd3;font-variant-numeric:tabular-nums}
-table{width:100%;border-collapse:collapse;font-size:1.3rem;table-layout:fixed}th{text-align:left;color:#9aa1ab;font-weight:600;font-size:1rem;
+table{width:100%;border-collapse:collapse;font-size:1.3rem;table-layout:fixed}th{text-align:left;color:#9aa1ab;font-weight:600;font-size:.9rem;overflow:hidden;text-overflow:clip;
 text-transform:uppercase;letter-spacing:.05em;padding:.2rem .4rem}td{padding:.38rem .4rem;border-top:1px solid #33373e;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}td small{font-size:.8em;color:#9aa1ab}
+.amb{color:#ffcf66;font-weight:700}
 .dim{color:#9aa1ab}.why{color:#d5d8dd}.bad{color:#ff6b66;font-weight:700}
 .ok{color:#81c784;font-size:1.5rem;font-weight:600;margin:1.2rem 0}.more{color:#9aa1ab;margin:.15rem .4rem 0;font-size:1.05rem;line-height:1.2}
 .bar{height:.75rem;background:#3a3f47;border-radius:.4rem;margin:.1rem 0 .6rem}.bar i{display:block;height:100%;border-radius:.4rem;background:#43a047}
