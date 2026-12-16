@@ -98,3 +98,22 @@ def test_dashboard_page_for_a_manager(make, monkeypatch):
     page = c.get("/dashboard/about").text
     assert "What Jimmy does" in page and "href='/dashboard/arbitration'" in page and "href='/about/vendors'" in page
     assert "href='/dashboard/about'" in c.get("/dashboard/help").text
+
+
+def test_videos_link_at_the_top(site, make):
+    """Marc, Dec 16: the videos should be a link at the top, opening the training page."""
+    j, c = site
+    team = c.get("/about").text
+    top = team[:team.index("class=lead")]
+    assert "href='/training'" in top
+    vend = c.get("/about/vendors").text
+    top = vend[:vend.index("class=lead")]
+    assert "href='/training/vendors'" in top and "href='/training'" not in top and "/training/team" not in top
+    snap = j.k.snapshot()
+    vendor = next(p for p in snap.vendors)
+    staff = next(p for p in snap.team if (p.role or "").lower() not in ("owner", "manager"))
+    page = todo.render(j, snap, staff, "/t/y")
+    assert "class=vtop" in page and page.index("class=vtop") < page.index("Show me around")
+    assert re.search(r"class=vtop[^>]*><a href='/training'", page)
+    v = todo.render(j, snap, vendor, "/t/x")
+    assert re.search(r"class=vtop[^>]*><a href='/training/vendors'", v) and v.index("class=vtop") < v.index("Final invoices")

@@ -269,7 +269,11 @@ margin:2px 0 8px;font-size:14px}.ov dl{margin:0}.ov .f{padding:10px 0;border-top
 .ov dt{font-weight:700;font-size:15px}.ov dd{margin:3px 0 0;font-size:15px;line-height:1.5;color:#33373d}
 .ov .w{display:block;font-size:12px;color:#6b717b;margin-top:3px}.ov .w a{color:#c62828}
 .ov .how{margin:6px 0 4px;padding-left:20px;line-height:1.5}.ov .never{background:#fff8e1;border-radius:10px;
-padding:10px 14px;font-size:15px}.ov .asof{color:#6b717b;font-size:12px}.ov .none{display:none;color:#6b717b}"""
+padding:10px 14px;font-size:15px}.ov .videos{background:#33373d;color:#fff;border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.ov .videos{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}.ov .videos span{font-size:14px;color:#dfe2e6}
+.ov .vb{background:#c62828;color:#fff!important;text-decoration:none;border-radius:8px;padding:10px 14px;font-weight:600;
+font-size:15px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px}.ov .vb span{opacity:.8;
+font-weight:400}.ov .asof{color:#6b717b;font-size:12px}.ov .none{display:none;color:#6b717b}"""
 
 FIND_JS = """<script>(function(){var b=document.getElementById('ovfind');if(!b)return;b.addEventListener('input',function(){
 var q=b.value.toLowerCase().trim(),n=0;document.querySelectorAll('.ov .f').forEach(function(f){var s=!q||f.textContent.toLowerCase().indexOf(q)>=0;
@@ -296,6 +300,17 @@ def _features(items: list[Feature], dash: bool) -> str:
     return "<dl>" + "".join(out) + "</dl>"
 
 
+def videos_bar(kind: str, dash: bool = False) -> str:
+    """The training videos page, as a link at the very top (Marc, Dec 16: "the videos ... should be a link at the top",
+    "the training page is what it should open to"). Vendors get their own video page, never the team's."""
+    from . import training
+    href = training.path("vendors") if kind == "vendors" else "/training"
+    what = (f"{training.VIDEOS['vendors']['title']} ({training.VIDEOS['vendors']['length']})" if kind == "vendors"
+            else "How Jimmy works, how a car moves through Jimmy" + (", and for vendors" if dash else ""))
+    return (f"<div class=videos id=videos><a class=vb href='{href}' target=_blank rel=noopener>&#9654; Watch the "
+            f"training videos</a><span>{escape(what)}. Short, with captions.</span></div>")
+
+
 def body(kind: str = "team", dash: bool = False) -> str:
     """The page body. kind: team (everyone at Glenside) or vendors. dash: links into the dashboard."""
     vendors = kind == "vendors"
@@ -304,7 +319,7 @@ def body(kind: str = "team", dash: bool = False) -> str:
     chips = "".join(f"<a href='#{k}'>{escape(t)}</a>" for k, t, _, _ in sections)
     if not vendors:
         chips = "<a href='#how'>How it runs</a>" + chips + "<a href='#coming'>Coming next</a>"
-    h = [f"<style>{CSS}</style><div class=ov><div class=lead>{lead}</div>"]
+    h = [f"<style>{CSS}</style><div class=ov>{videos_bar(kind, dash)}<div class=lead>{lead}</div>"]
     if not vendors:
         h.append("<section id=how><h2>How Jimmy runs</h2><ol class=how>"
                  + "".join(f"<li>{escape(s)}</li>" for s in HOW_IT_RUNS) + f"</ol><p class=never>{escape(NEVER)}</p></section>")
