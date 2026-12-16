@@ -31,10 +31,10 @@ def test_to_do_page_tour_by_role_opens_until_done(j):
     assert "href='#tour'" in page and "/training/team" in page and "data-done='/t/y/tour'" in page
     v = todo.render(j, snap, vendor, "/t/x")
     assert "Estimate and before photos first" in v and "/about/vendors" in v and "data-auto=1" in v
-    onboarding.mark_done(j, "team", staff.name)
+    # shown once: the next page view doesn't pop it up again, even without tapping Skip (Marc, Dec 16)
     page = todo.render(j, snap, staff, "/t/y")
     assert "id=tour" in page and "data-auto=1" not in page  # still there for Show me around, but doesn't pop up
-    assert "data-auto=1" in todo.render(j, snap, vendor, "/t/x")
+    assert "data-auto=1" not in todo.render(j, snap, vendor, "/t/x")
 
 
 def test_wording_rules():
@@ -66,14 +66,15 @@ def test_dashboard_tour_and_help(j):
     mgr = next(p for p in j.k.team if p.role == "Manager")
     c.post("/dashboard/login", data={"email": mgr.email})
     code = re.search(r"\b(\d{6})\b", j.email.sent[-1][2]).group(1)
-    c.post("/dashboard/login/verify", data={"email": mgr.email, "code": code})
-    page = c.get("/dashboard").text
+    page = c.post("/dashboard/login/verify", data={"email": mgr.email, "code": code}).text  # lands on the dashboard
     assert page.count("id=tour") == 1 and "Welcome to the Jimmy dashboard" in page and "data-auto=1" in page
     my = c.get("/dashboard/my").text  # the to-do page inside the dashboard shows only the dashboard tour
     assert my.count("id=tour") == 1 and "Welcome to the Jimmy dashboard" in my
+    assert "data-auto=1" not in my  # only the first page pops it up, never every screen
+    for path in ("/dashboard", "/dashboard/help", "/dashboard/map", "/dashboard/about"):
+        assert "data-auto=1" not in c.get(path).text, path
     assert "href='#tour'" in c.get("/dashboard/help").text
     assert c.post("/dashboard/tour").status_code == 204
-    assert "data-auto=1" not in c.get("/dashboard").text
 
 
 def test_staff_help_page_links_back_to_the_tour(j):
