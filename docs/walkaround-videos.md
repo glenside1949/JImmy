@@ -6,6 +6,9 @@ watch them on a public Glenside page.
 
 ## How it works
 
+Every video is named **Glenside Auto Sales - VIN - Year - Make - Model** (Marc, Dec 16): the
+name in Cloudflare, the title of the buyer page and the "Video name" column of the CSV.
+
 1. On the final inspection, the inspector taps **Record or pick walkaround video**.
    On a phone this opens the camera or the photo library.
 2. The phone sends the video straight to Cloudflare Stream in 8 MB pieces
@@ -19,7 +22,7 @@ watch them on a public Glenside page.
    Cloudflare player, which works on any phone or computer. Link previews in texts show the
    video's thumbnail. A new final inspection replaces the video, and the link stays the same.
 5. **Export:** the auction list has **Download walkaround video links (CSV)**. It lists
-   stock, VIN, year, make, model, color, miles and the link for every car in that sale.
+   stock, VIN, year, make, model, color, miles, the video name and the link for every car in that sale.
    It's at `/dashboard/auction/videos.csv?sale=YYYY-MM-DD`, or `/t/<code>/auction/videos.csv`.
 
 A YouTube link still works as a backup ("Or paste a YouTube link instead"), and it's the

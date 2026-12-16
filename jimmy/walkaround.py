@@ -53,6 +53,7 @@ videos = Table(
     Column("stock", String(32), index=True),
     Column("title", String(200)),  # "2019 Honda Accord EX" when recorded, so the public page needs no Kintone call
     Column("vin", String(32)),
+    Column("name", String(300)),  # "Glenside Auto Sales - VIN - Year - Make - Model" (Marc, Dec 16)
     Column("source", String(16)),  # cloudflare / youtube
     Column("ref", String(64)),  # Cloudflare video uid or YouTube id
     Column("state", String(16)),  # uploading / attached / deleted
@@ -94,7 +95,7 @@ class Cloudflare:
         b64 = lambda s: base64.b64encode(str(s).encode()).decode()  # noqa: E731
         r = httpx.post(API.format(acct=self.cfg.cf_account_id) + "?direct_user=true", timeout=20, headers={
             **self._h(), "Tus-Resumable": "1.0.0", "Upload-Length": str(size),
-            "Upload-Metadata": f"maxDurationSeconds {b64(MAX_SECONDS)},name {b64(name[:120])}"})
+            "Upload-Metadata": f"maxDurationSeconds {b64(MAX_SECONDS)},name {b64(name[:200])}"})
         if r.status_code >= 300 or not r.headers.get("location"):
             raise RuntimeError(f"Cloudflare said {r.status_code}: {r.text[:300]}")
         url = r.headers["location"]
@@ -156,14 +157,23 @@ def start(j: "Jimmy", car: Car, by: str, size: int, name: str) -> dict:
     if size <= 0 or size > MAX_BYTES:
         return {"error": "That video is too big (over 4 GB). Record a shorter walkaround."}
     try:
-        url, uid = _client(j).start(size, f"{car.stock} {car.year} {car.make} {car.model}".strip())
+        url, uid = _client(j).start(size, name_for(car))
     except Exception as e:  # noqa: BLE001
         j.db.log("walkaround_upload_failed", car_id=car.id, person=by, error=repr(e)[:500])
         return {"error": "Cloudflare didn't take the video just now. Try again, or paste a YouTube link."}
-    _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, source="cloudflare", ref=uid,
+    _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, name=name_for(car), source="cloudflare", ref=uid,
             state="uploading", by=by)
     j.db.log("walkaround_upload_started", car_id=car.id, person=by, actor=by, uid=uid, bytes=size)
     return {"url": url, "uid": uid}
+
+
+def video_name(vin: str, year: Any, make: str, model: str) -> str:
+    """Marc, Dec 16: every walkaround is named "Glenside Auto Sales - VIN - Year - Make - Model"."""
+    return " - ".join(["Glenside Auto Sales"] + [str(x).strip() for x in (vin, year, make, model) if str(x or "").strip()])
+
+
+def name_for(car: Car) -> str:
+    return video_name(car.vin, car.year, car.make, car.model)
 
 
 def _title(car: Car) -> str:
@@ -188,9 +198,9 @@ def attach(j: "Jimmy", car: Car, by: str, inspection_id: int, uid: str = "", you
         except Exception as e:  # noqa: BLE001  (still processing, or a blip: the player works without these)
             j.db.log("walkaround_details_failed", car_id=car.id, uid=uid, error=repr(e)[:300])
         _update(j, row["id"], state="attached", inspection_id=inspection_id, thumb=thumb, host=host,
-                title=_title(car), stock=car.stock, by=by)
+                title=_title(car), name=name_for(car), stock=car.stock, by=by)
     else:
-        _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, source="youtube", ref=youtube,
+        _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, name=name_for(car), source="youtube", ref=youtube,
                 state="attached", by=by, inspection_id=inspection_id,
                 thumb=f"https://img.youtube.com/vi/{youtube}/hqdefault.jpg")
     return public_link(j.cfg, car.stock)
@@ -252,7 +262,7 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
         return 404, (head + f"<title>Walkaround video</title>{css}</head><body>{top}<main><h1>No walkaround video "
                      f"for stock {escape(stock)} yet</h1><p class=sub>Check back after the car's final inspection.</p>"
                      f"</main>{FOOTER}</body></html>")
-    title = f"{r['title']} · Stock {r['stock']}"
+    title = r.get("name") or video_name(r.get("vin") or "", "", "", r.get("title") or "")
     og = (f"<meta property='og:title' content='{escape(title)}'><meta property='og:description' "
           f"content='Walkaround video from Glenside Auto Sales'>"
           + (f"<meta property='og:image' content='{escape(r['thumb'])}'>" if r.get("thumb") else ""))
@@ -260,7 +270,7 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
     when = local(j.cfg, r["ts"]).strftime("%m/%d/%Y") if r.get("ts") else ""
     j.db.log("walkaround_viewed", car_id=r["car_id"], stock=stock)
     return 200, (head + f"<title>{escape(title)}</title>{og}{css}</head><body>{top}<main>"
-                 f"<h1>{escape(r['title'] or 'Walkaround video')}</h1>"
+                 f"<h1>{escape(title)}</h1>"
                  f"<p class=sub>Stock {escape(r['stock'])}{' · VIN ' + escape(r['vin']) if r.get('vin') else ''}"
                  f"{' · filmed ' + when if when else ''}</p>{player(r)}</main>{FOOTER}</body></html>")
 
@@ -269,10 +279,11 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
 def csv_for(j: "Jimmy", cars: list[Car]) -> str:
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Walkaround video"])
+    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Video name", "Walkaround video"])
     for c in cars:
+        link = link_for(j, c)
         w.writerow([c.stock, c.vin, c.year, c.make, c.model, c.color, c.miles if c.miles is not None else "",
-                    link_for(j, c)])
+                    name_for(c) if link else "", link])
     return out.getvalue()
 
 

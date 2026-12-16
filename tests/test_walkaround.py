@@ -57,7 +57,7 @@ def test_final_form_has_record_button_and_upload_attaches_public_link(make):
     assert not ok and "wasn't found" in msg
     got = W.start(j, car, fran.name, 250_000_000, "IMG_0001.MOV")
     assert got == {"url": f"https://upload.videodelivery.net/tus/{UID}?tusv2=true", "uid": UID}
-    assert j.stream.started == [(250_000_000, "4999 2019 Honda Accord EX")]
+    assert j.stream.started == [(250_000_000, "Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX")]
     ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(video_uid=UID), {})
     assert ok and "Ready for the Manheim run" in msg
     car = j.k.snapshot().car(cid)
@@ -80,11 +80,13 @@ def test_public_page_plays_without_sign_in_and_csv_export(make):
     I.save(j, snap, car, fran, I.FINAL, _form(video_uid=UID), {})
     code, html = W.page(j, "4999")
     assert code == 200 and f"https://customer-abc.cloudflarestream.com/{UID}/iframe" in html
-    assert "2019 Honda Accord EX" in html and "Stock 4999" in html and "og:image" in html
+    assert "<title>Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX</title>" in html
+    assert "Stock 4999" in html and "og:image" in html
     rows = list(csv.reader(io.StringIO(W.csv_for(j, auction.cars_for(j.k.snapshot(), date(2026, 12, 18))))))
     assert rows[0][-1] == "Walkaround video"
     mine = next(r for r in rows if r[0] == "4999")
     assert mine[-1] == "https://jimmy.example.com/v/4999" and mine[1].endswith("4999")
+    assert mine[-2] == "Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX"
 
 
 def test_youtube_link_still_works_and_page_shows_youtube_player(make):
