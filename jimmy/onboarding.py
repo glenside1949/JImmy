@@ -7,8 +7,8 @@ them and how to use it, ending with the training video and "What Jimmy does" (ov
 * Vendors: on their work page (/t/<code>). No dollars, no other vendors, no pay pitch.
 * Owners and managers: on the dashboard, whichever page they land on first after signing in.
 
-Skip or finish it and it doesn't open again for that person (saved in Jimmy's database, so it follows them to any
-phone). It reopens any time from "Show me around" on the to-do page, the Help box and the dashboard Help page (#tour).
+It pops up by itself only once per person: it's marked seen as soon as it's shown (saved in Jimmy's database, so it
+follows them to any phone). It reopens any time from "Show me around" on the to-do page, the Help box and the dashboard Help page (#tour).
 Wording rules (Marc): say VIN, no phone numbers, texting is essential, every setting lives in Settings."""
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ t.querySelector('.cnt').textContent=(i+1)+' of '+s.length}function open(){show(0
 function close(){t.classList.remove('open');if(!sent&&t.dataset.done){sent=true;try{fetch(t.dataset.done,{method:'POST',
 credentials:'same-origin'})}catch(e){}}if(location.hash==='#tour')history.replaceState(null,'',location.pathname+location.search)}
 t.querySelector('.nx').onclick=function(){i===s.length-1?close():show(i+1)};t.querySelector('.bk').onclick=function(){show(i-1)};
-t.querySelector('.sk').onclick=close;document.addEventListener('keydown',function(e){if(e.key==='Escape'&&t.classList.contains('open'))close()});
+t.querySelector('.sk').onclick=close;t.addEventListener('click',function(e){if(e.target===t)close()});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&t.classList.contains('open'))close()});
 window.addEventListener('hashchange',function(){if(location.hash==='#tour')open()});
 if(t.dataset.auto||location.hash==='#tour')open()})();</script>"""
 
@@ -128,7 +128,12 @@ def html(j: "Jimmy", kind: str, name: str, done_url: str) -> str:
     cards = "".join(f"<div class='step{' on' if n == 0 else ''}'><h2>{escape(t)}</h2><p>{escape(x)}</p>"
                     + (last if n == len(steps) - 1 else "") + "</div>" for n, (t, x) in enumerate(steps))
     dots = "".join(f"<i{' class=on' if n == 0 else ''}></i>" for n in range(len(steps)))
-    auto = "" if done(j, kind, name) else " data-auto=1"
+    # Pops up by itself once per person: it's marked seen the moment it's shown, so moving to another page, closing
+    # the tab or tapping outside never brings it back (Marc, Dec 16: it was popping up on every screen).
+    auto = ""
+    if not done(j, kind, name):
+        auto = " data-auto=1"
+        mark_done(j, kind, name)
     return (f"{START}<style>{CSS}</style><div id=tour class=tour role=dialog aria-modal=true aria-label='How Jimmy works'"
             f" data-done='{escape(done_url)}'{auto}><div class=tc><div class=th><b>How Jimmy works</b><span class=cnt>"
             f"1 of {len(steps)}</span></div><div class=tb>{cards}<div class=dots>{dots}</div></div><div class=tf>"
