@@ -35,12 +35,22 @@ def ready(c: Car) -> bool:
     return not c.open_steps()
 
 
+def _jobs_by_car(j: "Jimmy") -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for x in j.db.jobs(status=None):
+        out.setdefault(str(x["car_id"]), []).append(x)
+    return out
+
+
 def move(j: "Jimmy", c: Car) -> tuple[str, str]:
     """The car's driver move to the auction, tracked like every other move
     (Picked up / Delivered taps on the driver's page, GPS checked). Returns
     (text, css class)."""
     to = j.cfg.auction_location
-    jobs = [x for x in j.db.jobs(status=None, car_id=c.id) if x["to_loc"] == to and x["status"] != "cancelled"]
+    from .speed import active, memo
+    mine = memo("jobs_by_car", lambda: _jobs_by_car(j)).get(str(c.id), []) if active() \
+        else j.db.jobs(status=None, car_id=c.id)
+    jobs = [x for x in mine if x["to_loc"] == to and x["status"] != "cancelled"]
     jb = jobs[-1] if jobs else None
     if c.location_type == LOC_AUCTION or (jb and jb["status"] == "delivered"):
         when = f" {local(j.cfg, jb['delivered_ts']):%a %I:%M %p}" if jb and jb["delivered_ts"] else ""

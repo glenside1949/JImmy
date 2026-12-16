@@ -302,11 +302,19 @@ def send_for_approval(j: "Jimmy", snap: Snapshot, car: Car, s: Step, est_ids: li
 def pending_for(j: "Jimmy", name: str, covered: bool = True) -> list[dict]:
     """Estimates waiting on name, plus (covered=True) those waiting on anyone
     name is covering for today."""
-    out = j.db.estimates(status="pending", approver=name)
+    from . import speed
+    if speed.active():  # a page asks person by person: read the pending estimates once (speed.py)
+        every = speed.rows("pending_estimates", lambda: j.db.estimates(status="pending"))
+        def mine(who: str) -> list[dict]:
+            return [e for e in every if e["approver"] == who]
+    else:
+        def mine(who: str) -> list[dict]:
+            return j.db.estimates(status="pending", approver=who)
+    out = mine(name)
     if covered:
         from . import cover
         for other in cover.covering(j, name):
-            out += j.db.estimates(status="pending", approver=other)
+            out += mine(other)
     return out
 
 

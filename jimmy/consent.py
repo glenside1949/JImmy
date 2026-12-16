@@ -101,7 +101,9 @@ def _rkey(name: str) -> str:
 def history(db: Any, name: str) -> list[dict]:
     """Every signed consent and withdrawal for this person, oldest first."""
     try:
-        return json.loads(db.get(_rkey(name)) or "[]")
+        from .speed import active, memo
+        raw = memo("consent_records", lambda: db.get_prefix(REC)).get(_rkey(name)) if active() else db.get(_rkey(name))
+        return json.loads(raw or "[]")
     except ValueError:
         return []
 
@@ -155,6 +157,11 @@ def apply(db: Any, snap: "Snapshot") -> "Snapshot":
 
 # ---- requests (the link) ----------------------------------------------------------------
 def _requests(db: Any) -> list[dict]:
+    from .speed import memo
+    return [dict(r) for r in memo("consent_requests", lambda: _read_requests(db))]
+
+
+def _read_requests(db: Any) -> list[dict]:
     out = []
     for raw in db.get_prefix(REQ).values():
         try:
@@ -750,7 +757,8 @@ def status(j: "Jimmy", p: "Person | str") -> tuple[str, str]:
     """(short status, color): green Signed, amber Link sent, gray Not sent, red STOP or withdrawn."""
     name = p if isinstance(p, str) else p.name
     c = current(j.db, name)
-    stopped = j.db.contact(name).get("opted_out")
+    from .speed import active, memo
+    stopped = ((memo("contacts", j.db.contacts).get(name) or {}) if active() else j.db.contact(name)).get("opted_out")
     if c and c.get("type") == "signed":
         s = f"Signed {fmt_time(j.cfg, _dt(c['at']))}"
         return (s + " · texted STOP since", "red") if stopped else (s, "green")

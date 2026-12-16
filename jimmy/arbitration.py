@@ -76,6 +76,13 @@ arbitrations = Table(
 
 # ---- storage ----------------------------------------------------------------------------
 def rows(j: "Jimmy", car_id: str | None = None, ids: list[int] | None = None) -> list[dict]:
+    if not car_id and not ids:
+        from . import speed
+        return speed.rows("arbitrations", lambda: _rows(j))
+    return _rows(j, car_id, ids)
+
+
+def _rows(j: "Jimmy", car_id: str | None = None, ids: list[int] | None = None) -> list[dict]:
     q = select(arbitrations).order_by(arbitrations.c.id)
     if car_id:
         q = q.where(arbitrations.c.car_id == car_id)

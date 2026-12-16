@@ -57,7 +57,9 @@ def _key(name: str) -> str:
 
 def get(db: Any, name: str) -> dict[str, Any]:
     try:
-        return json.loads(db.get(_key(name)) or "{}")
+        from .speed import active, memo
+        raw = memo("team_edits", lambda: db.get_prefix(PREFIX)).get(_key(name)) if active() else db.get(_key(name))
+        return json.loads(raw or "{}")
     except ValueError:
         return {}
 

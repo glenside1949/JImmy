@@ -56,7 +56,8 @@ def record(j: "Jimmy", snap: Snapshot, v: Person, today: date) -> dict[str, Any]
     finished = [s for c in snap.cars for s in c.steps
                 if s.vendor == v.name and s.status == DONE and s.completed and (s.original_due or s.due)]
     on_time = sum(1 for s in finished if s.completed <= (s.original_due or s.due))
-    changes = [e for e in j.db.events("date_change", since=j.now() - timedelta(days=30))
+    from .speed import memo
+    changes = [e for e in memo("date_changes_30d", lambda: j.db.events("date_change", since=j.now() - timedelta(days=30)))
                if (e["data"] or {}).get("vendor") == v.name]
     return {"open_cars": len({c.id for c, _ in open_steps}),
             "late_now": sum(1 for _, s in open_steps if s.due and s.due < today),

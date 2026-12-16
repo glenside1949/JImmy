@@ -638,7 +638,7 @@ def activity(j: "Jimmy", snap: Snapshot, show: str = "", who: str = "", days: in
         status = "" if m["direction"] == "held" or m.get("status") in (None, "sent", "received") else f" [{m['status']}]"
         rows.append((ts, "text", f"{arrow} {m.get('person') or m.get('from_addr') or '?'}",
                      (m.get("body") or "")[:400] + status, ",".join(m.get("car_ids") or [])))
-    for e in j.db.events(since=since):
+    for e in j.db.events(since=since, not_kinds=NOISE):  # (page views etc. left out in the database)
         k = e["kind"]
         if k in NOISE:
             continue

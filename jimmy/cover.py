@@ -47,7 +47,9 @@ SKIP_WHEN_COVERED = {"digest", "morning_list"}
 
 # ---- storage --------------------------------------------------------------------
 def _all(j: "Jimmy") -> list[dict]:
-    rows = [json.loads(v) for v in j.db.get_prefix(PREFIX).values()]
+    from .speed import active, memo
+    raw = memo("cover_rows", lambda: j.db.get_prefix(PREFIX)) if active() else j.db.get_prefix(PREFIX)
+    rows = [json.loads(v) for v in raw.values()]
     for r in rows:
         r["start"] = date.fromisoformat(r["start"])
         r["end"] = date.fromisoformat(r["end"]) if r.get("end") else None

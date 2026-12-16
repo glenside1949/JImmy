@@ -130,6 +130,15 @@ def _upd(j: "Jimmy", table: Table, row_id: int, **vals: Any) -> None:
 
 
 def docs(j: "Jimmy", **where: Any) -> list[dict]:
+    from . import speed
+    if speed.active() and set(where) == {"status", "assigned_to"} and isinstance(where["status"], str):
+        # each person's list asks for their own: read them once for the page (speed.py)
+        every = speed.rows(("bill_docs", where["status"]), lambda: _docs(j, status=where["status"]))
+        return [d for d in every if d["assigned_to"] == where["assigned_to"]]
+    return _docs(j, **where)
+
+
+def _docs(j: "Jimmy", **where: Any) -> list[dict]:
     q = select(bill_docs).order_by(bill_docs.c.id)
     for k, v in where.items():
         col = getattr(bill_docs.c, k)
@@ -761,7 +770,8 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
         out.append(todo.Task(f"bill:{d['id']}", "Invoices to file", title, detail,
                              [("open", "Match the cars")], href=f"/t/{code}/bills/{d['id']}", urgent=True,
                              images=img))
-    for x in lines(j, status="filed"):
+    from . import speed
+    for x in speed.rows("filed_bill_lines", lambda: lines(j, status="filed")):
         f = [f for f in (x["flags"] or []) if f.startswith(("over_estimate", "no_estimate"))]
         if not f or x["flag_seen_by"]:
             continue

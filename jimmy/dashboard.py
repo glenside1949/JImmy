@@ -740,8 +740,8 @@ def signin_card(j: "Jimmy", snap: Snapshot) -> str:
 
 def signins_log(j: "Jimmy") -> str:
     """Dashboard sign-ins and edits, last 30 days."""
-    evs = [e for e in j.db.events(since=_now(j) - timedelta(days=30)) if (e["kind"].startswith("dash_")
-           or e["kind"] == "read_only_changed") and e["kind"] != "dash_view"][-150:]
+    evs = j.db.events(since=_now(j) - timedelta(days=30), kinds=["read_only_changed"], kind_prefix="dash_",
+                      not_kinds=["dash_view"], last=150)
     erows = "".join(
         f"<tr><td><small>{local(j.cfg, e['ts']).strftime('%a %-m/%-d %-I:%M %p')}</small></td>"
         f"<td>{escape(e['person'] or (e['data'] or {}).get('email', ''))}</td><td>{escape(_what(e))}</td></tr>"
@@ -962,7 +962,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from fastapi import HTTPException
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-    from . import auction, board, carmap, carpage, cover, people, scorecard, search, todo
+    from . import auction, board, carmap, carpage, cover, people, scorecard, search, speed, todo
+    speed.install(app)  # one database read per kind of question while a page is drawn
 
     def ip_ua(req: Request) -> tuple[str, str]:
         ip = (req.headers.get("x-forwarded-for", "").split(",")[0].strip()

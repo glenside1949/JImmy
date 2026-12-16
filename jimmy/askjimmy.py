@@ -1254,7 +1254,7 @@ def texting_check(j: "Jimmy", here: str) -> dict:
         if norm_phone(num):
             owners.append((f"{cfg.escalation_backup or 'Marc'} ({label})", norm_phone(num)))
     since = j.now() - timedelta(days=2)
-    evs = [e for e in j.db.events(since=since) if e["kind"] in WATCH]
+    evs = j.db.events(since=since, kinds=WATCH)
     texts = []
     def arrived(e: dict) -> bool:  # every way a text from Twilio shows up in the log
         d = e.get("data") or {}

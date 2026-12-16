@@ -97,6 +97,13 @@ def all_rows(j: "Jimmy", car_id: str | None = None) -> list[dict]:
     return rows
 
 
+def _by_car(rows: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for r in rows:
+        out.setdefault(str(r.get("car_id")), []).append(r)
+    return out
+
+
 def latest(j: "Jimmy") -> dict[str, dict[str, dict]]:
     """car_id -> {"checkin": newest row, "final": newest row}."""
     out: dict[str, dict[str, dict]] = {}
@@ -183,7 +190,10 @@ def waiting(j: "Jimmy", snap: Snapshot, kind: str) -> list[Car]:
 
 def final_fail(j: "Jimmy", car: Car) -> str:
     """Why the car is off track because of its final check, or ''."""
-    rows = [r for r in all_rows(j, car.id) if r["kind"] == FINAL]
+    from .speed import active, memo
+    mine = memo("inspections_by_car", lambda: _by_car(all_rows(j))).get(str(car.id), []) if active() \
+        else all_rows(j, car.id)
+    rows = [r for r in mine if r["kind"] == FINAL]
     if not rows or rows[-1]["outcome"] != "fail":
         return ""
     r = rows[-1]

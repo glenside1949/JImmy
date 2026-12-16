@@ -22,6 +22,10 @@ from .wiring import build
 
 app = FastAPI(title="Jimmy")
 jimmy = build()
+from . import speed  # noqa: E402
+
+speed.turn_on()  # pages reuse a Kintone / sheet read from the last few seconds (speed.py)
+speed.install(app)  # and ask the database each kind of question once per page
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 
 
