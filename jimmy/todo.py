@@ -953,6 +953,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         html.append(help_.staff_box(base, p))
     from . import training  # the 2-minute "how Jimmy works" video, for staff and vendors (Dec 15)
     html.append(training.link_card(p))
+    from . import overview  # "What Jimmy does": every feature in plain words (Dec 16)
+    html.append(overview.link_line(p))
     if p.kind == "team":
         html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
                     f"{fmt_date(j.friday_for(j.today()))}</a></p>")

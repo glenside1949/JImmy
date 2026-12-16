@@ -417,6 +417,9 @@ def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: st
             + (answer_html(j, run) if run else "")
             + f"<div class=card>{box(base, p)}</div>"
             + training.section(p, both=base.startswith("/dashboard"))
+            + ("<p class=card style='font-size:14px'>What can Jimmy do? <a href='"
+               + ("/dashboard/about" if base.startswith("/dashboard") else "/about")
+               + "'>Every feature in plain words</a>.</p>")
             + past_html(j, p.name, base, run["id"] if run else 0) + owner_note + BUSY_JS)
 
 

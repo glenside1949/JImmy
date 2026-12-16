@@ -668,6 +668,10 @@ from . import training  # noqa: E402  public training videos: /training/team, /t
 
 training.register(app, jimmy)
 
+from . import overview  # noqa: E402  public "What Jimmy does": /about (team) and /about/vendors
+
+overview.register(app, jimmy)
+
 
 @app.post("/admin/rotate-link")
 async def admin_rotate_link(req: Request) -> dict:
