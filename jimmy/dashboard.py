@@ -801,12 +801,13 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
     ro = ("<div class=card><a href='/dashboard/settings'>&larr; Settings</a> &nbsp;<b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
           "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · "
-          "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a></div>"
+          "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a> · <a href='#tv'>TV recon board</a></div>"
           + kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
           + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j)
           + walkaround.settings_card(j))
-    body = f"{f}{ro}{signin_card(j, snap)}{signins_log(j)}{SIGNOUT_CARD}{links_card(j, snap)}"
+    from . import tv
+    body = f"{f}{ro}{signin_card(j, snap)}{signins_log(j)}{SIGNOUT_CARD}{links_card(j, snap)}{tv.settings_card(j)}"
     return page("All owner settings", "Glenside Auto Sales · owners only · every setting on one page", body)
 
 
@@ -1408,6 +1409,19 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
         return f"{proto}://{req.headers.get('x-forwarded-host') or req.headers.get('host') or req.url.netloc}"
 
+    # -- TV recon board (tv.py): public, no sign-in; the secret link is the key, owners turn it on/off --
+    @app.get("/tv/{token}", response_class=H)
+    def tv_board(token: str, part: str = "") -> Response:
+        from . import tv
+        if not tv.matches(j, token):
+            raise HTTPException(404)
+        snap = j.k.snapshot()
+        if not part:
+            j.db.log("tv_board_opened")
+        html = tv.body(j, snap) if part else tv.page(j, snap)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                           "X-Robots-Tag": "noindex, nofollow"})
+
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
         snap, u = need(req, owner=True)
@@ -1558,6 +1572,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             j.db.log("dash_fields_picked", person=u.name, actor=u.name,
                      picks={n: j.cfg.field_picks.get(n, "") for n in PICKS})
             return go("/dashboard/owner", "Saved. Jimmy now reads the Inventory fields you picked.")
+        if form.get("action") in ("tv_on", "tv_new", "tv_off", "tv_money"):
+            from . import tv
+            return go("/dashboard/owner#tv", tv.save(j, form["action"], form, u.name))
         if form.get("action") == "walkaround":
             from . import walkaround
             return go("/dashboard/owner", walkaround.save_settings(j, form, u.name))

@@ -97,6 +97,10 @@ GROUPS = [
         Item("Walkaround video quality and keep days", "/dashboard/settings/videos#videos",
              "walkaround video quality 720p 1080p 4k cloudflare stream youtube keep delete days resolution camera"),
     ]),
+    Group("tv", "TV recon board", "reports", "The full-screen board for the owners' TV: its secret link, and dollar totals.", [
+        Item("TV board link: turn on, copy, new link, turn off", "/dashboard/settings/tv#tv",
+             "tv television screen monitor wall board kiosk display public link full screen dollars money"),
+    ]),
     Group("security", "Security & history", "clock", "Everything Jimmy did, sign-ins, and signing out a lost phone.", [
         Item("History log", "/dashboard/activity", "history log activity audit texts emails what happened"),
         Item("Sign-ins and edits", "/dashboard/settings/security#signins", "sign in edits who changed"),
@@ -230,6 +234,11 @@ def status(j: "Jimmy", snap: Snapshot, key: str, u: "User", here: str = "") -> t
         k = W.keep_days(j)
         words = f"{W.quality(j)}p · kept {f'{k} days' if k else 'forever'}"
         return ("ok", words) if W.enabled(j.cfg) else ("warn", "Cloudflare not connected: YouTube links only · " + words)
+    if key == "tv":
+        from . import tv
+        if not tv.is_on(j):
+            return "info", "Off: no TV link works"
+        return "ok", "On · " + ("shows dollar totals" if tv.money_on(j) else "no dollar amounts")
     if key == "security":
         return "info", "History log and sign-ins"
     return "info", ""
@@ -398,6 +407,11 @@ def _videos(j: "Jimmy", snap: Snapshot, here: str) -> str:
     return walkaround.settings_card(j)
 
 
+def _tv(j: "Jimmy", snap: Snapshot, here: str) -> str:
+    from . import tv
+    return tv.settings_card(j)
+
+
 def _security(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from .dashboard import SIGNOUT_CARD, signins_log
     return ("<div class=card><h3 style='margin-top:0'>History log</h3><p>Every text, email, approval and change Jimmy "
@@ -449,7 +463,7 @@ def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 BODIES: dict[str, Callable[["Jimmy", Snapshot, str], str]] = {
     "vendors": _vendors, "people": _people, "connections": _connections, "texting": _texting_page, "approvals": _approvals,
-    "reports": _reports, "security": _security, "videos": _videos}
+    "reports": _reports, "security": _security, "videos": _videos, "tv": _tv}
 
 
 def group_page(j: "Jimmy", snap: Snapshot, key: str, here: str = "", flash: str = "") -> str:
