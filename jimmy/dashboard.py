@@ -79,7 +79,7 @@ MENU = [
     ("Settings", [("/settings", "Settings home", False), ("/people", "People", False), ("/consent", "Text consent", False),
                   ("/agreement", "Vendor agreement", False),
                   ("/activity", "History log", True)]),  # Settings home: grouped cards (settingshome.py)
-    ("Help", [("/help", "Help", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
+    ("Help", [("/help", "Help", False), ("/about", "What Jimmy does", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
 ]
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
 OFF_MENU = {"/search": ("Cars", "Find a car"), "/owner": ("Settings", "All owner settings")}
@@ -1370,6 +1370,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbitration.register(app, j, need, go, edited)
     from . import help as help_
     help_.register(app, j, need, go)
+    from . import overview  # Help > What Jimmy does (every feature in plain words)
+    overview.register_dashboard(app, j, need)
 
     @app.get("/dashboard/days", response_class=H)
     def days_get(req: Request, days: int = 0) -> str:

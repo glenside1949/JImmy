@@ -216,7 +216,10 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
         t += [f"What you can do as {role}: {can}", ""]
     if extra:
         t += [extra, ""]
-    t += [f"{main_label}:", main_url, how, "", f"New to Jimmy? {video_txt}", video_url, "", "What to do first:"]
+    from . import overview  # "What Jimmy does", every feature in plain words (Dec 16)
+    about_url = (j.cfg.public_base_url or "").rstrip("/") + overview.path_for(p)
+    t += [f"{main_label}:", main_url, how, "", f"New to Jimmy? {video_txt}", video_url, "",
+          "What Jimmy does, every feature in plain words:", about_url, "", "What to do first:"]
     t += [f"{i}. {s}" for i, s in enumerate(steps, 1)]
     if consent_txt:
         t += ["", f"{consent_head}:", consent_url, consent_txt]
@@ -257,6 +260,8 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
              f"{escape(video['title'])} (video)' style='display:block;width:100%;height:auto;border:0'>"
              f"<span style='display:block;padding:10px 14px;font-size:14px'><b style='color:#c62828'>&#9654; Watch the "
              f"{escape(video['length'])} video:</b> {escape(video['title'])}. {escape(video['covers'])}</span></a>")
+    h.append(f"<p style='margin:-8px 0 20px;font-size:14px'><a href='{escape(about_url)}' style='color:#c62828'>"
+             "What Jimmy does</a>: every feature in plain words.</p>")
     h.append(f"<h3 style='margin:0 0 8px;font-size:16px'>What to do first</h3><ol style='padding-left:20px;margin:0 0 20px'>"
              f"{li}</ol>")
     if consent_txt:
