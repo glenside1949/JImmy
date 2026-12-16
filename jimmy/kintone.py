@@ -346,6 +346,8 @@ class RealKintone:
         self.form_types: dict[str, str] = {}  # field code -> Kintone field type, from the form
         self.purchase_codes: dict[str, str] = {}  # purchase item -> field code used on the last read (purchase.py)
         self.file_codes: list[str] = []  # FILE fields on the Inventory app (pickable for purchase files)
+        from .speed import Recent
+        self.recent = Recent("kintone")  # recent reads, web service only (speed.py); every write clears it
 
     def probe_fields(self) -> list[str]:
         """Read ONE Inventory record (any status) just to learn its field codes, for when the
@@ -394,6 +396,9 @@ class RealKintone:
 
     # ---- low level ----------------------------------------------------------
     def _get_all(self, app: str, query: str = "") -> list[dict]:
+        return self.recent.get((self.cfg.kintone_domain, app, query), lambda: self._read_all(app, query))
+
+    def _read_all(self, app: str, query: str = "") -> list[dict]:
         out: list[dict] = []
         offset = 0
         while True:
@@ -411,16 +416,20 @@ class RealKintone:
             offset += 500
 
     def _put(self, app: str, rec_id: str, record: dict, revision: str | None = None) -> None:
+        self.recent.clear()
         body: dict[str, Any] = {"app": app, "id": rec_id, "record": record}
         if revision:
             body["revision"] = revision
         r = self.http.put("/k/v1/record.json", json=body)
+        self.recent.clear()  # (again: a background read may have started during the write)
         _check(r, f"updating app {app} record {rec_id}")
 
     def _post(self, app: str, record: dict) -> str:
+        self.recent.clear()
         if not app:
             return ""
         r = self.http.post("/k/v1/record.json", json={"app": app, "record": record})
+        self.recent.clear()
         _check(r, f"adding to app {app}")
         return str(r.json().get("id", ""))
 

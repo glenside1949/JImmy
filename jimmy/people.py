@@ -81,7 +81,9 @@ def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
 
 
 def profile(j: "Jimmy", p: "Person") -> dict[str, Any]:
-    raw = j.db.get(f"profile:{p.name.lower()}")
+    from .speed import active, memo
+    key = f"profile:{p.name.lower()}"
+    raw = memo("profiles", lambda: j.db.get_prefix("profile:")).get(key) if active() else j.db.get(key)
     if raw:
         try:
             got = json.loads(raw)

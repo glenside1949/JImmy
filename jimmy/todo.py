@@ -46,7 +46,9 @@ COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispa
 def link_version(db: Any, name: str) -> int:
     if db is None:
         return 0
-    return int(db.get(f"link_version:{name.lower()}") or 0)
+    from .speed import active, memo
+    key = f"link_version:{name.lower()}"
+    return int((memo("link_versions", lambda: db.get_prefix("link_version:")).get(key) if active() else db.get(key)) or 0)
 
 
 def rotate(db: Any, name: str) -> int:
@@ -150,7 +152,12 @@ class Task:
 
 
 def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
-    return j.db.already_sent(f"seen:{p.name}:{tid}:{j.today()}")
+    from .speed import active, memo
+    key = f"seen:{p.name}:{tid}:{j.today()}"
+    today = f":{j.today()}"
+    if not active():
+        return j.db.already_sent(key)
+    return key in memo(("seen", today), lambda: j.db.sent_keys("seen:", today))
 
 
 def tasks_for(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
@@ -327,7 +334,8 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     from . import bills
     out.extend(bills.tasks(j, snap, p))
     # notices Jimmy held instead of texting
-    for m in j.db.held():
+    from . import speed
+    for m in speed.rows("held", j.db.held):
         if m["person"] == p.name and m["provider_id"] not in COVERED_KINDS:
             out.append(Task(f"note:{m['id']}", "Updates", _first_line(m["body"]), _rest(m["body"]),
                             [("seen", "Got it")]))
@@ -399,9 +407,14 @@ def _invoiced(j: "Jimmy", car: Any, s: Any) -> bool:
     if s.bill_status == BILL_RECEIVED or s.has_invoice_file:
         return True
     from . import bills
+    from .speed import active, memo
     vk = bills.vendor_key(s.vendor or "")
-    return any(x["doc_type"] == "invoice" for x in bills.lines(j, car_id=car.id, vendor_key=vk)
-               if x["status"] in ("filed", "duplicate", "review"))
+    if not active():
+        return any(x["doc_type"] == "invoice" for x in bills.lines(j, car_id=car.id, vendor_key=vk)
+                   if x["status"] in ("filed", "duplicate", "review"))
+    have = memo("invoiced", lambda: {(str(x["car_id"]), x["vendor_key"]) for x in bills.lines(j, doc_type="invoice")
+                                     if x["status"] in ("filed", "duplicate", "review")})
+    return (str(car.id), vk) in have
 
 
 def _vneed(s: Any, today: date | None = None) -> str:

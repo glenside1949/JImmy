@@ -185,6 +185,8 @@ def check(j: "Jimmy", sheet: Any = None) -> list[tuple[str, str]]:
         out.append(("ok", "Other tabs Jimmy ignores: " + ", ".join(extra[:8]) + "."))
     try:
         raw = s.fetch()
+        from . import speed
+        speed.clear_all()  # the sheet was just edited, most likely: pages read it fresh again
         _, fatal, probs = parse(raw)
         for p in fatal:
             if not any(t in p and "tab is missing or empty" in p and t in missing for t in TABS):

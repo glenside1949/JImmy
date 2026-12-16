@@ -159,7 +159,7 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
         else:
             text = kind.replace("_", " ").capitalize() + (f" ({who})" if who and who != "jimmy" else "")
         out.append((e["ts"], text, category(kind)))
-    for m in j.db.messages():
+    for m in j.db.messages(car_id=car.id):
         if car.id in (m.get("car_ids") or []):
             who = m["person"] or m["from_addr"] or "?"
             body = (m["body"] or "").replace("Jimmy at Glenside Auto Sales: ", "")
