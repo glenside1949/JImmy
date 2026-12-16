@@ -241,3 +241,35 @@ def test_managers_can_set_test_mode_and_pilot_list(site):
     assert j.db.events("pilot_settings")
     c2 = TestClient(c.app, base_url="https://testserver")
     assert c2.post("/dashboard/pilot", data={}, follow_redirects=False).status_code == 303  # signed out: to sign-in
+
+
+def test_postmark_refusal_is_shown_in_plain_words(site, clock):
+    """Dec 16: Carlos's welcome email failed with a bare "422 Unprocessable Entity". Show Postmark's reason."""
+    import httpx
+
+    from jimmy.channels import PostmarkEmail, PostmarkError
+    from jimmy.config import Config
+    answer = {"ErrorCode": 412, "Message": "While your account is pending approval, all recipient addresses must "
+                                          "share the same domain as the 'From' address."}
+    pm = PostmarkEmail(Config(), client=httpx.Client(base_url="https://api.postmarkapp.com", transport=httpx.MockTransport(
+        lambda r: httpx.Response(422, json=answer))))
+    try:
+        pm.send("carlos@gmail.com", "Hi", "Hi")
+        raise AssertionError("should have raised")
+    except PostmarkError as e:
+        assert e.code == 412 and not e.recipient and "pending approval" in str(e) and "ErrorCode 412" in str(e)
+    j, c = site
+    j.cfg.read_only, j.cfg.test_mode, j.cfg.allow_list = True, False, []
+    sign_in(j, c, "marc@example.com")
+    sent_before = len(j.email.sent)
+
+    def refuse(*a, **k):
+        pm.send("carlos@gmail.com", "Hi", "Hi")
+    j.email.send = refuse
+    j._ask_outbox = None
+    add(c, "Carlos Detail", "carlos@gmail.com", "Staff")
+    clock.dt = clock.dt.replace(minute=clock.dt.minute + 5)
+    page = c.post("/dashboard/people", data={"action": "welcome", "who": "Carlos Detail"}).text
+    assert "pending approval" in page and "Request approval" in page
+    assert "pending approval" in j.db.events("welcome_failed")[-1]["data"]["error"]
+    assert len(j.email.sent) == sent_before

@@ -38,3 +38,18 @@ Settings > Texting & consent > **Test mode and pilot list** (`/dashboard/pilot`;
 test email and phone, and check the pilot people. Saved in Jimmy's database (works in read-only mode)
 and wins over `JIMMY_TEST_MODE`, `JIMMY_TEST_EMAIL`, `JIMMY_TEST_PHONE`. The pilot people's current email
 and mobile are added to `JIMMY_ALLOW_LIST` (Render's list still counts). Changes are logged as `pilot_settings`.
+
+## When Postmark refuses a welcome email (Dec 16)
+
+"welcome failed" in the History log means Postmark (Jimmy's email service) refused the email, so it never
+left. Jimmy now shows Postmark's reason in plain words with its ErrorCode. The common ones:
+
+- **412, account pending approval**: a new Postmark account only sends to addresses on the sender's own
+  domain (@glensideauto.com), so a Gmail address is refused. Fix: in Postmark, request account approval.
+- **400 / 401, sender not verified**: verify jimmy@glensideauto.com (Sender Signatures) or the
+  glensideauto.com domain in Postmark.
+- **406, inactive address**: the address bounced before or marked an email as spam. Reactivate it under
+  Suppressions in Postmark.
+- **10, bad token**: check POSTMARK_SERVER_TOKEN in Render.
+
+After the fix, press Resend welcome on People. The text part of a welcome is not affected.

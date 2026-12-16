@@ -307,7 +307,7 @@ def send(j: "Jimmy", snap: "Snapshot", p: "Person", by: str, auto: bool = False,
                      kind="welcome", count_toward_cap=False)
     except Exception as e:  # noqa: BLE001
         j.db.log("welcome_failed", person=p.name, actor=by, to=to, role=role, error=str(e)[:600])
-        return False, f"The welcome email to {first} didn't go out: {str(e)[:200]}"
+        return False, f"The welcome email to {first} didn't go out. {str(e)[:450]}"
     if not ok:
         from .channels import why_blocked
         why = getattr(ob, "last_block", "")
