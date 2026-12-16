@@ -83,7 +83,7 @@ FIELD_NAMES = {
     "next_destination": "Next stop", "off_track": "Off track", "days_behind": "Days behind", "waiting_on": "Waiting on",
     "done_reported": "Vendor said done", "est_ready_date": "Projected ready", "friday_slips": "Missed sales",
 }
-SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
+SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "job_status_at", "job_status_note", "job_status_eta", "job_status_by", "location_since", "location_source", "gps_lat", "gps_lng", "gps_at", "gps_by",
                "photos_link", "jimmy_page", "off_track_reason", "before_photos", "after_photos", "approval_tier",
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status", "checkin_inspection", "final_inspection", "walkaround_video"}
@@ -393,7 +393,13 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     for s in sorted(car.steps, key=lambda s: s.order):
         late = s.status != DONE and ((s.due and s.due < today) or (s.planned_due and s.due and s.due > s.planned_due))
         cls = "done" if s.status == DONE else ("late" if late else "")
-        rows = [("Status", escape(s.status) + (f" · waiting on {escape(s.waiting_on)}" if s.waiting_on else ""))]
+        from . import jobstatus
+        st = jobstatus.current(j, car, s)
+        rows = [("Status", jobstatus.tag(j, st, with_age=False) + " "
+                 + escape(jobstatus.line(j, st).removeprefix(st.label).strip(" ·")))]
+        hist = jobstatus.history_html(j, s.id)
+        if hist:
+            rows.append(("Status history", hist))
         if s.owner:
             rows.append(("Manager", escape(s.owner)))
         if s.drop_off:

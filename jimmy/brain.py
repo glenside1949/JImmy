@@ -23,6 +23,8 @@ ACTIONS = [
     "dropped_off",     # car arrived at a vendor or the lot
     "location",        # says where the car is
     "waiting_on_glenside",  # vendor is waiting on us (approval, part, pickup)
+    "in_progress",     # vendor started / is working on the car
+    "waiting_parts",   # vendor is waiting on a part (note = which part, new_date = when it arrives)
     "invoice_info",    # mentions invoice / amount
     "estimate",        # vendor quotes a price for the work (amount + what the work is)
     "contact_update",  # a manager sends a new phone/email for someone
@@ -107,7 +109,9 @@ Rules:
 - If the reply clearly refers to one car but you cannot tell which listed item, or it could be more than one, set needs_human true and leave step_id null.
 - Dates: resolve relative dates ("Thursday", "tomorrow", "end of next week") against today's date, always to a future or today's date, and give them as YYYY-MM-DD.
 - A new date needs a reason. Map it to one of: Parts, Glenside approval, Backlog, Other. Use null if none was given.
-- "waiting on you/your approval/the part you're sending/your pickup" means waiting_on_glenside.
+- "waiting on you/your approval/the part you're sending/your pickup/the keys" means waiting_on_glenside; put what they are waiting for in note.
+- "started", "working on it", "in progress", "on it now" means in_progress.
+- Waiting on a part they ordered themselves ("waiting on a fender", "parts on order, here Thursday") is waiting_parts: note = which part, new_date = when the PART arrives (null if not given). Only when they give a new finish date for the job itself is it new_date with reason Parts.
 - A price quote for work ("bumper repaint $640", "needs 2 more panels, another $300") is action estimate with amount and a short note describing the work. Extra work found after a job started is also an estimate.
 - Anything angry, about money disputes, damage, injury, or that asks for a person: action problem and needs_human true.
 - summary: one short plain-English line saying what you understood.
@@ -384,6 +388,10 @@ class FakeBrain:
                 acts.append(Action("done", i["step_id"]))
             elif "waiting on you" in t or "your approval" in t:
                 acts.append(Action("waiting_on_glenside", i["step_id"]))
+            elif re.search(r"waiting (on|for) (a |the )?parts?\b", t):
+                acts.append(Action("waiting_parts", i["step_id"], new_date=d, note=text))
+            elif re.search(r"\b(in progress|working on it|started)\b", t):
+                acts.append(Action("in_progress", i["step_id"]))
             elif d:
                 acts.append(Action("new_date", i["step_id"], new_date=d, reason=reason))
             elif "picked up" in t or "picked" in t:

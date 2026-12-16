@@ -116,6 +116,9 @@ Recon Steps:
 | Date Changes | Number | date_changes |
 | Waiting On | Text | waiting_on |
 | Slip Reason | Text | slip_reason |
+| Job Status | Text | job_status |
+
+Job Status is the vendor's status in plain words (Car here, Working on it, Waiting on parts, Waiting on Glenside, Problem; see `jimmy/jobstatus.py`). It is separate from the Status drop-down, so the drop-down never needs new options. Use a Text field, not a drop-down. When it is on, the step's "since" time, note and part date still stay in Jimmy.
 
 ## Settings (Render environment)
 

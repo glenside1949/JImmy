@@ -109,6 +109,12 @@ class Step:
     ready_to_pay: date | None = None  # estimate approved + before + completed photos: Net 15 starts
     pay_by: date | None = None
     planned_due: date | None = None  # when this step must finish to hit the car's Target Run Date
+    # vendor job status (jimmy/jobstatus.py, Marc Dec 16): what the vendor last told us
+    job_status: str = ""  # Car here, Working on it, Waiting on parts, Waiting on Glenside, Problem
+    job_status_at: datetime | None = None
+    job_status_note: str = ""  # which part / what they're waiting on / the problem
+    job_status_eta: date | None = None  # Waiting on parts: when the part should arrive
+    job_status_by: str = ""  # who set it; ignored once the step goes to another vendor
 
     @property
     def is_open(self) -> bool:

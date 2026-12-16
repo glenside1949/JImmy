@@ -60,6 +60,8 @@ a.ccard.off{border-left:4px solid #c62828;padding-left:11px}
  background:#f5f6f8;color:#33373d}
 .ccard .tg.red{background:#fdecea;border-color:#f6c9c4;color:#b3261e}
 .ccard .tg.yel{background:#fff8e1;border-color:#f1e2a8;color:#6d4c00}
+.ccard .tg.blu{background:#e8f0fe;border-color:#c6d8fb;color:#1a4fb5}
+.ccard .tg.grn{background:#e7f5ec;border-color:#bfe3cb;color:#1e6b3a}
 .col .none{border:1px dashed #d5d9e0;border-radius:12px;padding:18px 12px;text-align:center;color:#6b7280;font-size:14px}
 .cols-dots{display:none}
 @media screen and (max-width:760px){
@@ -121,11 +123,12 @@ def _card(j: "Jimmy", c: Car, q: str) -> tuple[str, float]:
     sub = []
     if s is not None:
         sub.append(s.vendor or (f"{s.owner}" if s.owner else "Not assigned"))
-        if s.status:
-            sub.append(s.status.lower())
     elif c.current_location:
         sub.append(c.current_location)
     tags = []
+    if s is not None:  # the vendor's job status, coloured (jimmy/jobstatus.py)
+        from . import jobstatus
+        tags.append(jobstatus.tag(j, jobstatus.current(j, c, s)))
     pending = c.status == PENDING
     if pending:
         tags.append("<span class=tg>Pending</span>")

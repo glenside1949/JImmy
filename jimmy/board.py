@@ -35,6 +35,8 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
     on = len(cars) - len(off)
     n_in = len(inspections.waiting(j, snap, inspections.CHECKIN))
     n_fin = len(inspections.waiting(j, snap, inspections.FINAL))
+    from . import jobstatus
+    n_wait = len(jobstatus.waiting_on_us(j, snap))
     rows = []
     for c in off:
         late_steps = [s for s in c.open_steps() if s.planned_due and (s.due or s.planned_due) >= s.planned_due]
@@ -66,7 +68,9 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
             f"<div class=warn><a href='#waiting'><b>{n_in}</b></a>waiting for check-in</div>"
             f"<div class=warn><a href='#waiting'><b>{n_fin}</b></a>waiting for final check</div>"
-            f"</div>{boardcols.html(j, snap, q)}{priority.board_html(j, snap, q)}<h3>Off track</h3>"
+            + (f"<div class=bad><a href='#waitingonus'><b>{n_wait}</b></a>vendors waiting on us</div>" if n_wait else "")
+            + f"</div>{boardcols.html(j, snap, q)}{jobstatus.board_html(j, snap, q)}"
+            f"{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else
                shell.empty("check", "Every car is on track", "No car is behind its Target Run Date right now.", good=True))
