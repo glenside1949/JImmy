@@ -151,3 +151,22 @@ def test_web_routes(tmp_path, monkeypatch):
     board_code = todo.code(j.cfg, mgr.name, j.db)
     r = c.get(f"/t/{board_code}/auction/videos.csv")
     assert r.status_code == 200 and r.text.startswith("Stock,VIN")
+
+
+def test_quality_setting_starts_at_720_and_can_change(make, clock):
+    j, cid = _setup(make)
+    snap = j.k.snapshot()
+    assert W.quality(j) == 720 and W.keep_days(j) == 365
+    html = I.form_html(j, snap, snap.car(cid), I.FINAL, "/car/x/y/inspect", "me")
+    assert "720p HD at 30 fps" in html and "JIMMY_VIDEO_Q=720" in html
+    card = W.settings_card(j)
+    assert "value=720 checked" in card and "Recommended" in card
+    assert W.save_settings(j, {"quality": "1080", "keep_days": "90"}, "Marc").startswith("Saved")
+    assert W.quality(j) == 1080 and W.keep_days(j) == 90
+    assert "1080p HD at 30 fps" in I.form_html(j, snap, snap.car(cid), I.FINAL, "/car/x/y/inspect", "me")
+    assert W.save_settings(j, {"quality": "4000", "keep_days": "1"}, "Marc").startswith("Not saved")
+    # the keep-days setting drives the nightly cleanup
+    W.start(j, snap.car(cid), "Fran Final", 10, "a.mov")
+    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(video_uid=UID), {})
+    clock.dt = clock.dt + timedelta(days=91)
+    assert W.cleanup(j) == 1 and j.stream.deleted == [UID]

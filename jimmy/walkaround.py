@@ -64,6 +64,64 @@ videos = Table(
 )
 
 
+# ---- settings (Settings > Walkaround videos; Marc, Dec 16: "start with the recommended lowest") ----
+QUALITIES = {720: ("720p HD at 30 fps", "Recommended. Clear enough to see scratches and dents, and about half the "
+                   "size of 1080p, so it uploads twice as fast."),
+             1080: ("1080p HD at 30 fps", "Sharper, the most buyers can see (Cloudflare plays up to 1080p). "
+                    "About twice the size and upload time of 720p.")}
+KEY_QUALITY, KEY_KEEP = "setting:walkaround_quality", "setting:walkaround_keep_days"
+
+
+def quality(j: "Jimmy") -> int:
+    try:
+        q = int(j.db.get(KEY_QUALITY) or 720)
+    except ValueError:
+        q = 720
+    return q if q in QUALITIES else 720
+
+
+def keep_days(j: "Jimmy") -> int:
+    v = j.db.get(KEY_KEEP)
+    try:
+        return max(0, int(v)) if v not in (None, "") else int(j.cfg.cf_stream_keep_days)
+    except ValueError:
+        return int(j.cfg.cf_stream_keep_days)
+
+
+def settings_card(j: "Jimmy") -> str:
+    q, keep = quality(j), keep_days(j)
+    radios = "".join(
+        f"<label style='display:block;margin:6px 0'><input type=radio name=quality value={k}{' checked' if k == q else ''}> "
+        f"<b>{escape(lbl)}</b>: {escape(why)}</label>" for k, (lbl, why) in QUALITIES.items())
+    hook = ("<p class=muted>Cloudflare is connected: inspectors record the video right on the final inspection.</p>"
+            if enabled(j.cfg) else
+            "<p class=muted><b>Cloudflare isn't connected yet</b>, so the final inspection asks for a YouTube link. "
+            "Add <code>CF_ACCOUNT_ID</code> and <code>CF_STREAM_TOKEN</code> in Render to turn on recording "
+            "(steps in docs/walkaround-videos.md).</p>")
+    return ("<div class=card id=videos><h3 style='margin-top:0'>Walkaround videos</h3>" + hook +
+            "<form method=post action='/dashboard/owner'><input type=hidden name=action value=walkaround>"
+            "<p><b>Video quality</b>. The inspection phone's camera decides the size, so Jimmy tells the inspector "
+            "which camera setting to use and flags a video that's bigger.</p>" + radios +
+            "<p><b>Keep videos for</b> <input name=keep_days type=number min=0 step=1 style='width:90px' "
+            f"value='{keep}'> days after filming (0 = keep forever). The nightly job deletes older ones from "
+            "Cloudflare, and their links stop playing.</p><p><button>Save</button></p></form></div>")
+
+
+def save_settings(j: "Jimmy", form: dict, by: str) -> str:
+    try:
+        q = int(form.get("quality") or 720)
+        keep = max(0, int(form.get("keep_days") or 0))
+    except ValueError:
+        return "Not saved: days must be a whole number."
+    if q not in QUALITIES:
+        return "Not saved: pick a quality."
+    j.db.put(KEY_QUALITY, str(q))
+    j.db.put(KEY_KEEP, str(keep))
+    j.db.log("walkaround_settings", person=by, actor=by, quality=q, keep_days=keep)
+    return (f"Saved. Inspectors are asked for {QUALITIES[q][0]}; videos are "
+            + (f"kept {keep} days." if keep else "kept forever."))
+
+
 def enabled(cfg: Any) -> bool:
     return bool(getattr(cfg, "cf_account_id", "") and getattr(cfg, "cf_stream_token", ""))
 
@@ -211,7 +269,7 @@ def cleanup(j: "Jimmy") -> int:
     that were never attached to a final inspection after 2 days. Returns how many."""
     if not enabled(j.cfg):
         return 0
-    keep = j.cfg.cf_stream_keep_days
+    keep = keep_days(j)
     now = j.now()
     n = 0
     for r in rows(j, source="cloudflare"):
@@ -304,12 +362,15 @@ def form_html(j: "Jimmy", start_url: str) -> str:
             "<div class=wv><label class='go wvb'>🎥 Record or pick walkaround video"
             "<input type=file accept='video/*' class=wvf style='display:none'></label>"
             "<input type=hidden name=video_uid class=wvu>"
-            "<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div></div>"
+            "<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div>"
+            "<div class='note wvq' style='display:none;color:#a15c00;font-weight:600'></div></div>"
             "<div class=note>Film the walk around the car, then tap the button and pick the video. It uploads "
-            "on its own (keep this page open) and buyers get a public link to watch it at the sale.</div>"
+            "on its own (keep this page open) and buyers get a public link to watch it at the sale. "
+            f"Camera setting: <b>{QUALITIES[quality(j)][0]}</b> (iPhone: Settings &gt; Camera &gt; Record Video). "
+            "Bigger than that only makes the upload slower.</div>"
             "<details class=wvy><summary class=note>Or paste a YouTube link instead</summary>"
             "<input type=url name=video inputmode=url placeholder='https://youtu.be/...'></details>"
-            f"<script>window.JIMMY_VIDEO_START={_js_str(start_url)}</script>")
+            f"<script>window.JIMMY_VIDEO_START={_js_str(start_url)};window.JIMMY_VIDEO_Q={quality(j)}</script>")
 
 
 def _js_str(s: str) -> str:
@@ -328,7 +389,14 @@ box=form.querySelector('.wv'),bar=box.querySelector('.wvbar span'),txt=box.query
 btn=box.querySelector('.wvb'),save=form.querySelector('button.save'),CH=8*1024*1024;
 function say(t){box.querySelector('.wvp').style.display='block';txt.textContent=t}
 function mb(n){return (n/1048576).toFixed(0)+' MB'}
-f.addEventListener('change',function(){var file=f.files[0];if(!file)return;uid.value='';box.classList.remove('done');
+var q=box.querySelector('.wvq');
+function check(file){q.style.display='none';try{var v=document.createElement('video'),u=URL.createObjectURL(file);v.preload='metadata';
+v.onloadedmetadata=function(){var s=Math.min(v.videoWidth,v.videoHeight),bps=v.duration?file.size/v.duration:0;URL.revokeObjectURL(u);
+var Q=window.JIMMY_VIDEO_Q||720;if(s>Q||bps>(Q>720?4e6:2.5e6)){q.textContent='This video is '+(s>1080?'4K':s>Q?s+'p':'very high quality')+
+', bigger than the '+Q+'p we use. It will still upload, just slower. Next time set the camera to '+Q+'p HD at 30 fps '+
+'(iPhone: Settings > Camera > Record Video).';q.style.display='block'}};
+v.onerror=function(){URL.revokeObjectURL(u)};v.src=u}catch(e){}}
+f.addEventListener('change',function(){var file=f.files[0];if(!file)return;uid.value='';box.classList.remove('done');check(file);
 save.disabled=true;say('Starting upload...');bar.style.width='0';
 var me=(form.querySelector('input[name=me]')||{}).value||'';
 fetch(window.JIMMY_VIDEO_START,{method:'POST',headers:{'Content-Type':'application/json'},

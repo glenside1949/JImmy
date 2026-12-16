@@ -111,7 +111,8 @@ FAQ = [
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
      "Mark each area Pass or Fail; every Fail needs details (type or use the mic) and a photo. Each Fail becomes "
      "a recon step. The final inspection also needs the walkaround video: tap **Record or pick walkaround video**, "
-     "pick the video and keep the page open until it says Uploaded (a YouTube link works too). Buyers get a public "
+     "pick the video and keep the page open until it says Uploaded (a YouTube link works too). Film at 1080p HD, "
+     "30 fps: buyers see up to 1080p and 4K only makes the upload slower. Buyers get a public "
      "link to watch it, and the auction list has a CSV of every car's link."),
     ("cover covering vacation sick", "How do I cover for someone who is out?",
      "Managers and owners: on the dashboard go to Team > Covering (or tap \"Who's covering\" on your list). Pick "
