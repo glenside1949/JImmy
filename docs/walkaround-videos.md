@@ -43,6 +43,12 @@ A 2-minute walkaround is about 130 to 180 MB at 720p and 250 to 350 MB at 1080p.
 change Cloudflare's price, which is per minute. The same box sets how many days videos are kept.
 It starts at `CF_STREAM_KEEP_DAYS` (365).
 
+## Kintone
+
+The link is written to the Inventory field **final_check_video** (Marc, Dec 16), a Link field.
+Settings > Walkaround videos can change the field code, or turn the write off when the box is
+left blank. Cars filmed before the field was turned on are copied over on the next run.
+
 ## Setup (once)
 
 1. Create a Cloudflare account (free) at dash.cloudflare.com with a Glenside email.

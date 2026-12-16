@@ -65,7 +65,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         # inspections (off until added in Kintone and listed in JIMMY_KINTONE_CAR_FIELDS)
         "checkin_inspection": "checkin_inspection",
         "final_inspection": "final_inspection",
-        "walkaround_video": "walkaround_video",  # Link field: YouTube walkaround
+        "walkaround_video": "final_check_video",  # Link field: the car's public walkaround link (Marc, Dec 16)
         "steps_subtable": "recon_steps",  # only used when steps are a subtable
     },
     "step": {
@@ -121,6 +121,11 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "contact_status": "contact_status",
     },
 }
+
+
+# Field codes an owner set in Settings (readonly.load keeps it current), e.g. the walkaround
+# video's Kintone field on Settings > Walkaround videos.
+CAR_OVERRIDES: dict[str, str] = {}
 
 
 def load_field_map() -> dict[str, dict[str, str]]:
@@ -528,7 +533,7 @@ class RealKintone:
 
     def snapshot(self) -> Snapshot:
         self.purchase_codes = {}
-        cf, sf = self.fm["car"], self.fm["step"]
+        cf, sf = {**self.fm["car"], **CAR_OVERRIDES}, self.fm["step"]
         cars_raw = self._get_all(self.cfg.kintone_car_app, self.OPEN_CAR_QUERY)
         cars: dict[str, Car] = {}
         for r in cars_raw:
@@ -676,7 +681,7 @@ class RealKintone:
 
     def _encode(self, section: str, changes: dict[str, Any]) -> dict:
         _guard(changes)
-        f = self.fm[section]
+        f = {**self.fm[section], **CAR_OVERRIDES} if section == "car" else self.fm[section]
         return {f[k]: {"value": self._enc(v)} for k, v in changes.items() if k in f}
 
     def update_car(self, car_id: str, changes: dict[str, Any]) -> None:
