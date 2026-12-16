@@ -147,7 +147,7 @@ def card(j: "Jimmy", snap: "Snapshot") -> str:
           "Everything else waits for Go live.</p>") if cfg.read_only else ""
     return (f"<div class=card id=pilot><h3 style='margin-top:0'>Test mode and pilot list: {state[0]}</h3>"
             f"<p>{state[1]}</p>{warn}{ro}"
-            "<form method=post action='/dashboard/owner'><input type=hidden name=action value=pilot_save>"
+            "<form method=post action='/dashboard/pilot'>"
             f"<label style='display:block;margin:6px 0'><input type=checkbox name=test_mode value=on"
             f"{' checked' if cfg.test_mode else ''}> <b>Test mode</b>: send everything to the test phone and email</label>"
             f"<label>Test email <input type=email name=test_email value='{escape(cfg.test_email or '')}' "

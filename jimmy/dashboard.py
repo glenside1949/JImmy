@@ -1383,6 +1383,27 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         return adapt(j, settingshome.home(j, snap, u, here_of(req), msg), u, "/settings")
 
+    @app.get("/dashboard/pilot", response_class=H)
+    def pilot_page(req: Request, msg: str = "") -> str:
+        """Test mode and pilot list: Owners, Admins and Managers (Marc, Dec 16)."""
+        from . import pilot
+        snap, u = need(req)
+        f = f"<p class=flash>{escape(msg)}</p>" if msg else ""
+        return adapt(j, page("Test mode and pilot list", "Settings · who gets texts and emails",
+                             f + pilot.card(j, snap)), u, "/settings")
+
+    @app.post("/dashboard/pilot")
+    async def pilot_post(req: Request) -> Response:
+        from . import pilot
+        snap, u = need(req)
+        data = await req.form()
+        form = {k: str(v) for k, v in data.items()}
+        edited(u, "test mode and pilot list", form, req)
+        msg = pilot.save(j, snap, u.name, form, [str(x) for x in data.getlist("pilot")])
+        back = "/dashboard/settings/texting#pilot" if u.owner and "/dashboard/settings/" in req.headers.get("referer", "") \
+            else "/dashboard/pilot"
+        return go(back, msg)
+
     @app.get("/dashboard/settings/{key}", response_class=H)
     def settings_group(req: Request, key: str, msg: str = "") -> str:
         from . import settingshome

@@ -78,8 +78,8 @@ GROUPS = [
     ]),
     Group("texting", "Texting & consent", "check", "Signed text consents, and whether Jimmy's texting is hooked up.", [
         Item("Text consent list", "/dashboard/consent", "consent sign signed link opt-in stop withdrawn csv", owner=False),
-        Item("Test mode and pilot list", "/dashboard/settings/texting#pilot",
-             "test mode pilot list allow list test email test phone who gets texts emails welcome"),
+        Item("Test mode and pilot list", "/dashboard/pilot",
+             "test mode pilot list allow list test email test phone who gets texts emails welcome", owner=False),
         Item("Consent switches", "/dashboard/settings/texting#consent", "automatic links only text people who signed required"),
         Item("Texting check (Twilio)", "/dashboard/settings/texting#texting", "twilio webhook sms phone number 717 sid token"),
     ], manager_blurb="Who signed text consent, and sending them the link."),
@@ -255,7 +255,7 @@ def checklist(j: "Jimmy", snap: Snapshot, here: str = "") -> list[tuple[bool, st
          "Account, token and sending number in Render", "/dashboard/settings/texting#texting"),
     ] + ([(bool(j.cfg.test_email or j.cfg.alert_email) and bool(j.cfg.test_phone), "Test mode has a test phone and email",
             "Test mode sends staff and vendor texts/emails to the test phone and email, so with none set, "
-            "welcomes and consent links go nowhere", "/dashboard/settings/texting#pilot")] if j.cfg.test_mode else []) + [
+            "welcomes and consent links go nowhere", "/dashboard/pilot")] if j.cfg.test_mode else []) + [
         (j.db.get(approvalrules.KEY) is not None, "Estimate approval rules saved", "Who approves, and up to how much",
          "/dashboard/settings/approvals#approvals"),
         (bool(total) and n == total, "Everyone signed text consent", f"{n} of {total} signed", "/dashboard/consent"),
