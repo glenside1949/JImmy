@@ -223,6 +223,11 @@ class Jimmy:
                 teamasks.overdue_texts(self, snap)
                 from . import cover
                 cover.tick(self, snap)
+                try:  # vendors waiting on Glenside: remind the manager at 2 working hours, owner at 4
+                    from . import jobstatus
+                    jobstatus.tick(self, snap)
+                except Exception as e:  # noqa: BLE001
+                    self.db.log("job_status_tick_failed", error=repr(e)[:500])
                 TT.flush(self, snap)
             if hasattr(self.k, "write_vendor_stats"):
                 self.k.write_vendor_stats(snap, self.today(), self.now())
@@ -1061,12 +1066,20 @@ class Jimmy:
                 else:
                     lines += self._mark_done(car, s, actor, today)
             elif a.action == "problem":
-                self._write_step(car, s, {"status": PROBLEM, "last_contact": self.now()}, actor, "problem reported")
+                self._write_step(car, s, {"status": PROBLEM, "last_contact": self.now(), "job_status": "Problem",
+                                          "job_status_at": self.now(), "job_status_note": (a.note or "")[:200],
+                                          "job_status_by": p.name}, actor, "problem reported")
                 self.db.log("step_event", car_id=car.id, step_id=s.id, event="problem", by=p.name, note=a.note)
                 self._send(self._owner_of(snap, s), f"{T.SIGN}: {p.name} reports a problem on {car.label} "
                                                     f"({s.type}): {a.note[:300]}", kind="problem",
                            cars=[car], steps=[s])
                 lines.append(f"{car.label}: problem noted, the manager will call you")
+            elif a.action in ("in_progress", "waiting_parts") or (
+                    a.action == "waiting_on_glenside" and p.kind == "vendor" and s.vendor == p.name):
+                from . import jobstatus as JS
+                label = {"in_progress": JS.WORKING, "waiting_parts": JS.PARTS}.get(a.action, JS.GLENSIDE)
+                eta = a.new_date if a.action == "waiting_parts" else None
+                lines.append(JS.set_status(self, snap, p, car, s, label, a.note or "", eta, via="text"))
             elif a.action == "waiting_on_glenside":
                 self._write_step(car, s, {"waiting_on": "Glenside", "last_contact": self.now()}, actor,
                                  "vendor waiting on Glenside")
@@ -1076,6 +1089,10 @@ class Jimmy:
                 lines.append(f"{car.label}: noted you're waiting on us; I've told the manager")
             elif a.action in ("picked_up", "dropped_off", "location"):
                 lines += self._apply_location(car, s, p, a)
+                if a.action == "dropped_off" and p.kind == "vendor" and s.vendor == p.name and s.is_open:
+                    from . import jobstatus as JS
+                    if JS.current(self, car, s).label in (JS.SCHED, JS.NOT_SET, JS.CAR_HERE):
+                        JS.set_status(self, snap, p, car, s, JS.CAR_HERE, via="text", move=False)
             elif a.action == "estimate":
                 lines.append(A.receive(self, snap, p, car, s, a.amount, a.note))
             elif a.action == "invoice_info" and a.amount:

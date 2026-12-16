@@ -100,6 +100,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
         "ready_to_pay": "ready_to_pay",
         "pay_by": "pay_by",
         "planned_due": "planned_due",
+        "job_status": "job_status",  # Text, optional (jimmy/jobstatus.py): vendor's job status in plain words
     },
     "vendor": {
         "name": "name",
@@ -628,6 +629,7 @@ class RealKintone:
             ready_to_pay=_d(self._v(rec, sf["ready_to_pay"], None)),
             pay_by=_d(self._v(rec, sf["pay_by"], None)),
             planned_due=_d(self._v(rec, sf["planned_due"], None)),
+            job_status=self._v(rec, sf["job_status"]),
         )
 
     def _person(self, r: dict, kind: str) -> Person:
