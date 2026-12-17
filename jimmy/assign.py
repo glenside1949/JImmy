@@ -119,6 +119,9 @@ def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor:
         return "Only a manager or this step's manager can change the vendor."
     if s.status == DONE:
         return f"{car.label}: {s.type} is already done."
+    from . import roles
+    if new_vendor.startswith(roles.INHOUSE):
+        return assign_inhouse(j, snap, p, car, s, new_vendor[len(roles.INHOUSE):], why)
     v = snap.person(new_vendor)
     if v is None or v.kind != "vendor":
         return f"{new_vendor} isn't on the Vendors list."
@@ -130,6 +133,9 @@ def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor:
              # the old vendor's part, kept for the record
              before={k: getattr(s, k) for k in FRESH} | {"status": s.status, "vendor": old})
     ch: dict[str, Any] = {"vendor": v.name}
+    prev = roles.inhouse_prev_owner(j, s.id)
+    if prev is not None:  # was with one of our in-house people: the step manager goes back
+        ch["owner"] = prev
     if old:
         ch.update(FRESH)
         ch["status"] = SCHEDULED if s.status in (AT_VENDOR, SCHEDULED) else s.status
@@ -146,6 +152,7 @@ def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor:
     elif s.status == NOT_SCHEDULED:
         ch["status"] = SCHEDULED
     j._write_step(car, s, ch, p.name, f"vendor {'changed' if old else 'picked'}" + (f": {why}" if why else ""))
+    roles.clear_inhouse(j, s.id)  # it's a vendor's job now
     from . import approvals as A
     ask = ("Before starting, please send your ESTIMATE and a few BEFORE photos. No work until we text the "
            "approval." if A.needs_estimate(j, s) else "")
@@ -154,6 +161,38 @@ def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor:
     if old:
         return f"{car.label}: {s.type} moved from {old} to {v.name}. Both vendors have been told."
     return f"{car.label}: {s.type} given to {v.name}. They've been told."
+
+
+def assign_inhouse(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, who: str, why: str = "") -> str:
+    """Give a step to one of our in-house people (Internal Mechanic, Wheel, Wash, Misc, Detail), whatever
+    its step type (Marc, Dec 17: no new Kintone step types needed). It goes on their daily list; Kintone's
+    step keeps its type with no vendor and the person as its step manager."""
+    from . import roles
+    person = snap.person(who)
+    if person is None or person.kind != "team" or not any(roles.has(j, person, r) for r in roles.INTERNAL):
+        return f"{who} doesn't have an in-house role on People."
+    if roles.inhouse_of(j, s.id) == person.name and not s.vendor:
+        return f"{car.label}: {s.type} is already with {person.name}."
+    old = s.vendor
+    if old:  # moving from a vendor: same clean-up as a vendor change
+        for e in j.db.estimates(step_id=s.id):
+            if e["status"] in OPEN_EST:
+                j.db.update_estimate(e["id"], status="superseded", decided_by=p.name, decided_ts=j.now())
+        j.db.close_asks(old, step_id=s.id, status="closed")
+        j._send(snap.person(old), f"{T.SIGN}: {car.label} ({s.type}) is being done in-house instead. Please don't "
+                f"start or continue work on it. Thanks. {T.STOP}", kind="vendor_removed", cars=[car], steps=[s])
+    ch: dict[str, Any] = {"vendor": "", "owner": person.name}
+    if old:
+        ch.update(FRESH)
+    if s.status == NOT_SCHEDULED or old:
+        ch["status"] = SCHEDULED
+    roles.mark_inhouse(j, s.id, person.name, p.name, prev_owner=s.owner)
+    j._write_step(car, s, ch, p.name, f"in-house: {person.name}" + (f": {why}" if why else ""))
+    j.db.log("inhouse_assigned", car_id=car.id, step_id=s.id, actor=p.name, person=person.name, old=old, reason=why)
+    j._send(person, f"{T.SIGN}: {car.label} ({s.type}) is on your list.{' ' + s.notes if s.notes else ''} {T.STOP}",
+            kind="inhouse_assigned", cars=[car], steps=[s])
+    return (f"{car.label}: {s.type} moved from {old} to {person.name} (in-house). {old} has been told." if old
+            else f"{car.label}: {s.type} given to {person.name} (in-house). It's on their list.")
 
 
 def _retarget_moves(j: "Jimmy", snap: Snapshot, car: Car, old: str, new: Person) -> None:

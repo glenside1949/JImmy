@@ -161,11 +161,14 @@ class Jimmy:
         if s.type in self.cfg.departments:
             return True
         from . import roles
-        return s.type in roles.active_dept_types(self)
+        return s.type in roles.active_dept_types(self) or bool(roles.inhouse_of(self, s.id))
 
     def dept_doer(self, snap: Snapshot, s: Step, car: Car | None = None) -> str:
         """Who does an in-house step: the role holder at the car's location (jimmy/roles.py)."""
         from . import roles
+        who = roles.inhouse_of(self, s.id)  # given to one in-house person (car page or check-in)
+        if who:
+            return who
         return roles.dept_doer(self, snap, s.type, car if car is not None else snap.car(s.car_id))
 
     def _owner_of(self, snap: Snapshot, step: Step) -> Person | None:
@@ -655,7 +658,12 @@ class Jimmy:
         what is coming to them, what is ready to start, what is due and late."""
         today = self.today()
         from . import roles
-        for dept, mgr_name in roles.dept_pairs(self, snap):
+        pairs = list(roles.dept_pairs(self, snap))
+        for car in snap.cars:  # plus steps given to one in-house person (any step type)
+            for s in car.open_steps():
+                if not s.vendor and roles.inhouse_of(self, s.id) and (s.type, self.dept_doer(snap, s, car)) not in pairs:
+                    pairs.append((s.type, self.dept_doer(snap, s, car)))
+        for dept, mgr_name in pairs:
             k = (f"dept:{dept}:{today}" if self.cfg.departments.get(dept) == mgr_name
                  else f"dept:{dept}:{mgr_name}:{today}")
             if self.db.already_sent(k):
@@ -667,7 +675,7 @@ class Jimmy:
                     continue
                 opens = car.open_steps()
                 for s in opens:
-                    if s.type != dept or s.vendor or roles.dept_doer(self, snap, dept, car) != mgr_name:
+                    if s.type != dept or not self.is_dept(s) or self.dept_doer(snap, s, car) != mgr_name:
                         continue
                     earlier = [o for o in opens if o.order < s.order]
                     if s.status in (NOT_SCHEDULED, SCHEDULED) and not s.due:
