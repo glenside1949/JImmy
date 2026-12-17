@@ -1,0 +1,692 @@
+"""Small recon costs (Marc, Dec 17: "Ideally everything is from a vendor and approved. That
+doesn't happen on a lot of little costs. We have girls that track down credit card receipts
+and other items. I need a way to add those costs and catalog them as any vendor type and then
+add: credit card.")
+
+Cutoff (Marc, Dec 17): costs through Thu Dec 17 stay in Kintone; every cost from Fri Dec 18 on
+is entered here, never typed into Kintone's Vehicle Costing boxes again.
+
+How it works
+* A cost line = car, type (the vendor types: Transport, Parts, Service, Body, PDR, Detail,
+  Other), paid by (Credit card, Vendor bill, Cash / check), paid to, amount, receipt date,
+  note and the receipt (photo or PDF; required when paid by credit card).
+* Three ways in:
+    - the car page: "Add a cost" (team with the Costs duty, managers and owners);
+    - Costs page (dashboard Cars > Costs, or /t/<code>/costs from the person's own list):
+      a quick-entry grid for a stack of receipts, one row per receipt and car; a receipt
+      for several cars is attached once and "same receipt as the row above" on the rest;
+    - receipts forwarded to Jimmy (text or email, bills.py) since the cutoff show on the
+      Costs page with one button to turn each into a cost line.
+* Kintone boxes: each line belongs to one Vehicle Costing box. Lines paid by credit card go
+  in the Credit Card box (how the office does it today); the rest go in their type's box.
+  The Costs page and the car page show the totals per box. Writing them to Kintone comes
+  with the field codes (box_totals() is what will be written).
+* Nothing is ever erased: a wrong line is voided with who, when and why, and stays listed.
+  Every add and void is logged (cost_added / cost_voided), so it's in the nightly backup.
+* Same car + amount + date + paid to as another live line: saved, but marked "possible
+  duplicate" in red until someone voids one of them.
+* Vendors never see cost lines. Everything lives in Jimmy's own database (table
+  cost_lines), so it works in read-only mode too.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import re
+from datetime import date
+from html import escape
+from typing import TYPE_CHECKING, Any
+
+from fastapi import Request
+from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select
+
+from .db import _row, metadata
+from .models import Car, Snapshot
+from .util import fmt_date, local
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .engine import Jimmy
+
+TYPES = ("Transport", "Parts", "Service", "Body", "PDR", "Detail", "Other")
+CREDIT_CARD, VENDOR_BILL, CASH = "Credit card", "Vendor bill", "Cash / check"
+PAID_BY = (CREDIT_CARD, VENDOR_BILL, CASH)
+# Kintone Vehicle Costing boxes, in the order Kintone shows them (Marc's screenshot, Dec 17)
+BOXES = ("Transport", "Parts", "Service", "Body", "PDR", "Detail", "Other", "Credit Card")
+START_KEY = "setting:costs_start"
+DEFAULT_START = "2026-12-18"  # Marc, Dec 17: "the cutoff is tonight"
+ROWS = 6  # rows on the quick-entry grid
+
+cost_lines = Table(
+    "cost_lines",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False, index=True),  # when it was added
+    Column("car_id", String(64), index=True),
+    Column("kind", String(20)),  # Transport / Parts / Service / Body / PDR / Detail / Other
+    Column("paid_by", String(20)),  # Credit card / Vendor bill / Cash / check
+    Column("paid_to", String(200)),
+    Column("amount", Float),
+    Column("paid_on", String(10)),  # receipt date, YYYY-MM-DD
+    Column("note", Text),
+    Column("receipt_key", String(400)),
+    Column("receipt_type", String(64)),
+    Column("bill_line_id", Integer, index=True),  # made from a forwarded receipt (bills.py)
+    Column("source", String(20)),  # car page / costs page / forwarded
+    Column("added_by", String(200)),
+    Column("status", String(10), index=True),  # active / void
+    Column("void_by", String(200)),
+    Column("void_ts", DateTime(timezone=True)),
+    Column("void_why", Text),
+)
+
+
+# ---- storage --------------------------------------------------------------------------------
+def lines(j: "Jimmy", car_id: str | None = None, ids: list[int] | None = None, live: bool = False) -> list[dict]:
+    if not car_id and not ids and not live:
+        from . import speed
+        return speed.rows("cost_lines", lambda: _lines(j))
+    out = _lines(j, car_id, ids)
+    return [x for x in out if x["status"] == "active"] if live else out
+
+
+def _lines(j: "Jimmy", car_id: str | None = None, ids: list[int] | None = None) -> list[dict]:
+    q = select(cost_lines).order_by(cost_lines.c.id)
+    if car_id:
+        q = q.where(cost_lines.c.car_id == car_id)
+    if ids:
+        q = q.where(cost_lines.c.id.in_(ids))
+    with j.db.engine.begin() as c:
+        return [_row(r) for r in c.execute(q)]
+
+
+def get(j: "Jimmy", lid: int) -> dict | None:
+    return next(iter(lines(j, ids=[lid])), None)
+
+
+def start(j: "Jimmy") -> date:
+    """First day costs are entered in Jimmy instead of Kintone."""
+    try:
+        return date.fromisoformat(j.db.get(START_KEY) or DEFAULT_START)
+    except ValueError:
+        return date.fromisoformat(DEFAULT_START)
+
+
+def box(line: dict) -> str:
+    """The Kintone Vehicle Costing box a line adds to."""
+    return "Credit Card" if line["paid_by"] == CREDIT_CARD else (line["kind"] if line["kind"] in TYPES else "Other")
+
+
+def box_totals(j: "Jimmy", car_id: str) -> dict[str, float]:
+    """Live cost lines per Kintone box for one car (only boxes with money in them)."""
+    out: dict[str, float] = {}
+    for x in lines(j, car_id, live=True):
+        out[box(x)] = round(out.get(box(x), 0) + (x["amount"] or 0), 2)
+    return {b: out[b] for b in BOXES if b in out}
+
+
+def total(j: "Jimmy", car_id: str) -> float:
+    return round(sum(box_totals(j, car_id).values()), 2)
+
+
+# ---- who ------------------------------------------------------------------------------------
+def handles(j: "Jimmy", p: Any) -> bool:
+    """Has the Costs duty: ticked on Settings > People, or a Team tab role of Costs / Office."""
+    if p is None or getattr(p, "kind", "") != "team" or getattr(p, "contact_status", "") == "Inactive":
+        return False
+    if (p.role or "").strip().lower() in ("costs", "office", "bookkeeper", "accounting"):
+        return True
+    from . import people
+    return "costs" in (people.profile(j, p).get("inspects") or [])
+
+
+def can_edit_costs(j: "Jimmy", p: Any) -> bool:
+    """The one gate for adding and voiding costs (pages, car page, routes). Owners, Admins,
+    Managers and people with the Costs duty today; the roles work extends it (e.g. Billing),
+    so never check role strings for costs anywhere else."""
+    if p is None or getattr(p, "kind", "") != "team":
+        return False
+    return (p.role or "").lower() in ("owner", "admin", "manager") or handles(j, p)
+
+
+# ---- adding and voiding ---------------------------------------------------------------------
+def _money(s: Any) -> float | None:
+    s = str(s or "").replace("$", "").replace(",", "").strip()
+    if not s:
+        return None
+    v = round(float(s), 2)
+    return v
+
+
+def _date(s: str, default: date) -> str:
+    s = (s or "").strip()
+    if not s:
+        return default.isoformat()
+    try:
+        return date.fromisoformat(s).isoformat()
+    except ValueError:
+        m = re.match(r"^(\d{1,2})/(\d{1,2})(?:/(\d{2}|\d{4}))?$", s)
+        if not m:
+            raise
+        y = int(m.group(3) or default.year)
+        return date(y + 2000 if y < 100 else y, int(m.group(1)), int(m.group(2))).isoformat()
+
+
+def find_car(snap: Snapshot, key: str) -> Car | None:
+    from .arbitration import find_car as _f
+    return _f(snap, key)
+
+
+def store(j: "Jimmy", blob: bytes, ctype: str) -> str:
+    sha = hashlib.sha256(blob).hexdigest()
+    ext = {"image/png": "png", "image/heic": "heic", "image/gif": "gif", "application/pdf": "pdf",
+           "image/webp": "webp"}.get(ctype, "jpg")
+    key = f"costs/{j.now():%Y-%m}/{sha[:24]}.{ext}"
+    j.photo_store.put(key, blob, ctype)
+    return key
+
+
+def add(j: "Jimmy", car: Car, by: str, fields: dict[str, str], receipt: tuple[bytes, str] | None = None,
+        source: str = "car page", receipt_key: str = "", receipt_type: str = "",
+        bill_line_id: int | None = None) -> tuple[int | None, str]:
+    """Save one cost line. Returns (id, message); id None when it wasn't saved."""
+    kind = (fields.get("kind") or "").strip()
+    paid_by = (fields.get("paid_by") or "").strip()
+    if kind not in TYPES:
+        return None, "Pick a type (Transport, Parts, Service, Body, PDR, Detail or Other)."
+    if paid_by not in PAID_BY:
+        return None, "Pick how it was paid."
+    try:
+        amount = _money(fields.get("amount"))
+    except ValueError:
+        return None, "The amount must be a number, like 84.17."
+    if amount is None or amount == 0:
+        return None, "Enter the amount."
+    if abs(amount) > 25000:
+        return None, "That amount looks too big for a small cost. Check it, or enter it as a vendor estimate."
+    try:
+        on = _date(fields.get("on", ""), j.today())
+    except ValueError:
+        return None, "The date must look like 12/18/2026."
+    if receipt is not None:
+        receipt_key, receipt_type = store(j, *receipt), receipt[1]
+    if paid_by == CREDIT_CARD and not receipt_key:
+        return None, "Credit card costs need the receipt: take a photo of it."
+    paid_to = (fields.get("paid_to") or "").strip()[:200]
+    note = (fields.get("note") or "").strip()[:1000]
+    now = j.now()
+    with j.db.engine.begin() as c:
+        lid = c.execute(insert(cost_lines).values(
+            ts=now, car_id=car.id, kind=kind, paid_by=paid_by, paid_to=paid_to, amount=amount, paid_on=on, note=note,
+            receipt_key=receipt_key or "", receipt_type=receipt_type or "", bill_line_id=bill_line_id,
+            source=source, added_by=by, status="active")).inserted_primary_key[0]
+    j.db.log("cost_added", car_id=car.id, person=by, actor=by, cost=lid, kind=kind, paid_by=paid_by,
+             paid_to=paid_to, amount=amount, on=on, note=note, receipt=bool(receipt_key), source=source,
+             box=box({"kind": kind, "paid_by": paid_by}), bill_line=bill_line_id)
+    dup = twin(j, lid)
+    msg = f"Added {_m(amount)} {kind.lower()} ({paid_by.lower()}) to {car.stock or car.vin[-6:]}."
+    if dup:
+        msg += f" It looks like line #{dup['id']} (same car, amount, date and store): void one if it's the same receipt."
+    return lid, msg
+
+
+def twin(j: "Jimmy", lid: int) -> dict | None:
+    """Another live line with the same car, amount, date and paid to."""
+    x = get(j, lid)
+    if x is None or x["status"] != "active":
+        return None
+    key = (x["amount"], x["paid_on"], (x["paid_to"] or "").strip().lower())
+    return next((y for y in lines(j, x["car_id"], live=True)
+                 if y["id"] != lid and (y["amount"], y["paid_on"], (y["paid_to"] or "").strip().lower()) == key), None)
+
+
+def void(j: "Jimmy", lid: int, by: str, why: str) -> str:
+    x = get(j, lid)
+    if x is None:
+        return "That cost line isn't there."
+    if x["status"] != "active":
+        return f"Line #{lid} was already voided."
+    why = (why or "").strip()[:500]
+    if not why:
+        return "Say why it's being voided (duplicate, wrong car, refunded ...)."
+    with j.db.engine.begin() as c:
+        c.execute(cost_lines.update().where(cost_lines.c.id == lid).values(
+            status="void", void_by=by, void_ts=j.now(), void_why=why))
+    j.db.log("cost_voided", car_id=x["car_id"], person=by, actor=by, cost=lid, amount=x["amount"], why=why)
+    return f"Voided line #{lid} ({_m(x['amount'])}). It stays listed, crossed out."
+
+
+def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
+    """Receipts and bills forwarded to Jimmy since the cutoff, filed to a car, with no recon
+    step and no cost line made from them yet: (bill line, paper, car)."""
+    from . import bills
+    used = {x["bill_line_id"] for x in lines(j) if x["bill_line_id"]}
+    first = start(j)
+    out = []
+    for ln in bills.lines(j, status="filed"):
+        if ln["id"] in used or ln["step_id"] or ln["doc_type"] == "statement":
+            continue
+        d = bills.doc(j, ln["doc_id"])
+        car = snap.car(ln["car_id"] or "")
+        if d is None or car is None or local(j.cfg, d["ts"]).date() < first:
+            continue
+        out.append((ln, d, car))
+    return out
+
+
+def from_bill(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
+    try:
+        lid = int(form.get("bill_line", ""))
+    except ValueError:
+        return "That receipt isn't there."
+    hit = next(((ln, d, car) for ln, d, car in forwarded(j, snap) if ln["id"] == lid), None)
+    if hit is None:
+        return "That receipt was already entered, or isn't filed to a car."
+    ln, d, car = hit
+    fields = dict(form)
+    fields.setdefault("paid_to", d["vendor"] or "")
+    fields.setdefault("amount", "" if ln["amount"] is None else str(ln["amount"]))
+    fields.setdefault("on", d["doc_date"] or "")
+    fields.setdefault("note", ln["description"] or "")
+    _id, msg = add(j, car, by, fields, source="forwarded", receipt_key=d["storage_key"],
+                   receipt_type=d["content_type"], bill_line_id=ln["id"])
+    return msg
+
+
+def act(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str], files: dict[int, tuple[bytes, str]] | None = None,
+        car: Car | None = None) -> str:
+    """A POST from the Costs page or the car page."""
+    if not can_edit_costs(j, p):
+        return "Only people with the Costs duty, managers and owners can add costs."
+    what = form.get("action", "")
+    files = files or {}
+    if what == "void" and str(form.get("id", "")).isdigit():
+        x = get(j, int(form["id"]))
+        if car is not None and (x is None or x["car_id"] != car.id):
+            return "That cost line isn't on this car."
+        return void(j, int(form["id"]), p.name, form.get("why", ""))
+    if what == "from_bill":
+        return from_bill(j, snap, p.name, form)
+    if what == "add" and car is not None:
+        _id, msg = add(j, car, p.name, form, files.get(0), source="car page")
+        return msg
+    if what == "rows":
+        return add_rows(j, snap, p.name, form, files)
+    return "Nothing changed."
+
+
+def add_rows(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str], files: dict[int, tuple[bytes, str]]) -> str:
+    """The quick-entry grid: each filled row is one cost line."""
+    said, saved = [], 0
+    last_receipt: tuple[str, str] = ("", "")
+    for i in range(ROWS):
+        f = {k: form.get(f"{k}_{i}", "") for k in ("car", "kind", "paid_by", "paid_to", "amount", "on", "note")}
+        if not (f["car"].strip() or f["amount"].strip()):
+            continue
+        car = find_car(snap, f["car"])
+        if car is None:
+            said.append(f"Row {i + 1}: no car with stock or VIN \"{f['car'].strip()}\".")
+            continue
+        rk, rt = "", ""
+        if i in files:
+            rk, rt = store(j, *files[i]), files[i][1]
+        elif form.get(f"same_{i}") == "1":
+            rk, rt = last_receipt
+        lid, msg = add(j, car, by, f, source="costs page", receipt_key=rk, receipt_type=rt)
+        if lid is None:
+            said.append(f"Row {i + 1} ({car.stock}) not saved: {msg}")
+            continue
+        saved += 1
+        if rk:
+            last_receipt = (rk, rt)
+        if "looks like line" in msg:
+            said.append(f"Row {i + 1}: {msg.split('. ', 1)[1]}")
+    if not saved and not said:
+        return "Fill in at least one row: car, type, paid by and amount."
+    head = f"Saved {saved} cost line{'s' if saved != 1 else ''}." if saved else "Nothing saved."
+    return " ".join([head] + said)
+
+
+# ---- reports --------------------------------------------------------------------------------
+def month_lines(j: "Jimmy", month: str, paid_by: str | None = None) -> list[dict]:
+    return [x for x in lines(j) if (x["paid_on"] or "").startswith(month) and (paid_by is None or x["paid_by"] == paid_by)]
+
+
+def csv_text(j: "Jimmy", snap: Snapshot, month: str, paid_by: str | None = None) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Line", "Date", "Stock", "VIN", "Car", "Type", "Kintone box", "Paid by", "Paid to", "Amount", "Note",
+                "Receipt", "Added by", "Added", "Status", "Void reason"])
+    for x in month_lines(j, month, paid_by):
+        c = snap.car(x["car_id"])
+        w.writerow([x["id"], x["paid_on"], c.stock if c else "", c.vin if c else x["car_id"],
+                    f"{c.year} {c.make} {c.model}" if c else "", x["kind"], box(x), x["paid_by"], x["paid_to"],
+                    f"{x['amount']:.2f}", x["note"], "yes" if x["receipt_key"] else "no", x["added_by"],
+                    local(j.cfg, x["ts"]).strftime("%Y-%m-%d %H:%M") if x["ts"] else "", x["status"], x["void_why"] or ""])
+    return buf.getvalue()
+
+
+# ---- page parts -----------------------------------------------------------------------------
+def _m(x: float | None) -> str:
+    if x is None:
+        return ""
+    return f"-${-x:,.2f}" if x < 0 else f"${x:,.2f}"
+
+
+def _d(s: str) -> str:
+    try:
+        return fmt_date(date.fromisoformat(s)) if s else ""
+    except ValueError:
+        return s
+
+
+def _opts(values: tuple[str, ...], pick: str = "", blank: str = "") -> str:
+    head = f"<option value=''>{escape(blank)}</option>" if blank else ""
+    return head + "".join(f"<option{' selected' if v == pick else ''}>{escape(v)}</option>" for v in values)
+
+
+CSS = (".cst td,.cst th{padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top;font-size:14px}"
+       ".cst th{text-align:left;font-size:12px;color:#555}.cst .num{text-align:right;white-space:nowrap}"
+       ".cst input,.cst select,.cst textarea{font:inherit;padding:6px;border:1px solid #ccc;border-radius:6px;"
+       "box-sizing:border-box;max-width:100%}"
+       ".cst .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:8px 0}"
+       ".cst .grid label,.cst .lb{font-size:12px;color:#555;font-weight:600;display:block}"
+       ".cst .grid input,.cst .grid select{width:100%}.cst tr.void td{color:#999;text-decoration:line-through}"
+       ".cst tr.void td.why{text-decoration:none}.cst .dup{color:#c62828;font-size:12px}"
+       ".cst .boxes{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}.cst .boxes div{min-width:90px}"
+       ".cst .boxes b{display:block;font-size:18px}.cst .row{border-top:1px solid #eee;padding:8px 0}"
+       ".cst img.rc{height:56px;max-width:56px;object-fit:cover;border:1px solid #ddd;border-radius:6px}"
+       ".cst details summary{cursor:pointer}")
+
+
+def _boxes_html(tot: dict[str, float]) -> str:
+    if not tot:
+        return "<p class=muted>No costs entered in Jimmy yet.</p>"
+    return ("<div class=boxes>" + "".join(f"<div><b>{_m(v)}</b>{escape(k)}</div>" for k, v in tot.items())
+            + f"<div><b>{_m(sum(tot.values()))}</b>Total</div></div>")
+
+
+def _receipt(x: dict, rbase: str, suffix: str = "") -> str:
+    if not x["receipt_key"]:
+        return "<span class=muted>none</span>"
+    url = f"{rbase}/{x['id']}{suffix}"
+    if (x["receipt_type"] or "").startswith("image/"):
+        return f"<a href='{escape(url)}'><img class=rc src='{escape(url)}' alt=receipt></a>"
+    return f"<a href='{escape(url)}'>PDF</a>"
+
+
+def _line_row(j: "Jimmy", x: dict, rbase: str, post: str, hidden: str, car_cell: str = "", suffix: str = "",
+              can_void: bool = True) -> str:
+    dup = twin(j, x["id"])
+    voidf = ""
+    if x["status"] == "active" and can_void:
+        voidf = (f"<details><summary class=muted>Void</summary><form method=post action='{escape(post)}'>{hidden}"
+                 f"<input type=hidden name=action value=void><input type=hidden name=id value={x['id']}>"
+                 "<input name=why placeholder='Why: duplicate, wrong car, refunded' required style='width:100%'>"
+                 "<button>Void it</button></form></details>")
+    why = (f"<td class=why><small>Voided by {escape(x['void_by'] or '')}: {escape(x['void_why'] or '')}</small></td>"
+           if x["status"] == "void" else f"<td>{voidf}</td>")
+    return (f"<tr id=c{x['id']} class='{'void' if x['status'] == 'void' else ''}'>{car_cell}<td>{_d(x['paid_on'])}</td>"
+            f"<td>{escape(x['kind'])}<br><small>{escape(box(x))} box</small></td>"
+            f"<td>{escape(x['paid_by'])}<br><small>{escape(x['paid_to'] or '')}</small></td>"
+            f"<td class=num><b>{_m(x['amount'])}</b></td><td>{escape(x['note'] or '')}"
+            + (f"<div class=dup>Possible duplicate of line #{dup['id']}</div>" if dup else "")
+            + f"<br><small class=muted>{escape(x['added_by'] or '')}, {escape(x['source'] or '')}</small></td>"
+            f"<td>{_receipt(x, rbase, suffix)}</td>{why}</tr>")
+
+
+def add_form(post: str, hidden: str, today: date) -> str:
+    """The car page's Add a cost form."""
+    return (f"<details><summary><b>Add a cost</b> (credit card receipt, parts run, small bill)</summary>"
+            f"<form method=post action='{escape(post)}' enctype=multipart/form-data>{hidden}"
+            "<input type=hidden name=action value=add><div class=grid>"
+            f"<div><label>Type</label><select name=kind required>{_opts(TYPES, blank='Pick one')}</select></div>"
+            f"<div><label>Paid by</label><select name=paid_by required>{_opts(PAID_BY, CREDIT_CARD)}</select></div>"
+            "<div><label>Paid to (store or vendor)</label><input name=paid_to placeholder='AutoZone'></div>"
+            "<div><label>Amount</label><input name=amount inputmode=decimal placeholder='$' required></div>"
+            f"<div><label>Receipt date</label><input type=date name=on value='{today.isoformat()}'></div></div>"
+            "<label class=lb>What was it for</label><input name=note style='width:100%' placeholder='Wiper blades, two bulbs'>"
+            "<label class=lb style='margin-top:8px'>Receipt (photo or PDF; needed for credit card)</label>"
+            "<input type=file name=receipt accept='image/*,application/pdf' capture=environment>"
+            "<div style='margin-top:8px'><button>Add the cost</button></div></form></details>")
+
+
+def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: str = "") -> str:
+    """Car page: costs entered in Jimmy (team only, never vendors); the add form for people who can add."""
+    if viewer is not None and getattr(viewer, "kind", "") == "vendor":
+        return ""
+    ls = lines(j, car.id)
+    adder = can_edit_costs(j, viewer)
+    if not ls and not adder:
+        return ""
+    suffix = f"?me={escape(me)}" if me else ""
+    hidden = f"<input type=hidden name=me value='{escape(me)}'>"
+    rows = "".join(_line_row(j, x, f"{base}/cost", f"{base}/cost", hidden, suffix=suffix, can_void=adder)
+                   for x in reversed(ls))
+    table = (f"<table><tr><th>Date</th><th>Type</th><th>Paid</th><th class=num>Amount</th><th>For</th><th>Receipt</th>"
+             f"<th></th></tr>{rows}</table>") if ls else ""
+    fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+    return (f"<h2 id=costs>Costs</h2><div class='card cst'><style>{CSS}</style>{fl}"
+            f"<p class=muted style='margin:0'>Costs entered in Jimmy from {fmt_date(start(j))} on, by Kintone box. "
+            "Vendor recon with an approved estimate is shown above, not here.</p>"
+            f"{_boxes_html(box_totals(j, car.id))}{table}"
+            + (add_form(f"{base}/cost", hidden, j.today()) if adder else "") + "</div>")
+
+
+def grid_html(snap: Snapshot, post: str, hidden: str, today: date) -> str:
+    rows = []
+    for i in range(ROWS):
+        same = ("" if i == 0 else f"<label style='font-size:12px'><input type=checkbox name=same_{i} value=1 "
+                "style='width:auto'> same receipt as the row above</label>")
+        rows.append(
+            f"<div class=row><div class=grid>"
+            f"<div><label>Car (stock or last 6 of VIN)</label><input name=car_{i} list=cstcars autocomplete=off></div>"
+            f"<div><label>Type</label><select name=kind_{i}>{_opts(TYPES, blank='Pick one')}</select></div>"
+            f"<div><label>Paid by</label><select name=paid_by_{i}>{_opts(PAID_BY, CREDIT_CARD)}</select></div>"
+            f"<div><label>Paid to</label><input name=paid_to_{i} placeholder='AutoZone'></div>"
+            f"<div><label>Amount</label><input name=amount_{i} inputmode=decimal placeholder='$'></div>"
+            f"<div><label>Receipt date</label><input type=date name=on_{i} value='{today.isoformat()}'></div></div>"
+            f"<div class=grid><div style='grid-column:span 2'><label>What was it for</label><input name=note_{i}></div>"
+            f"<div style='grid-column:span 2'><label>Receipt</label><input type=file name=receipt_{i} "
+            f"accept='image/*,application/pdf'>{same}</div></div></div>")
+    cars = "".join(f"<option value='{escape(c.stock)}'>{escape(f'{c.year} {c.make} {c.model}')}</option>"
+                   for c in snap.cars if c.stock and c.status != "SOLD")
+    return (f"<form method=post action='{escape(post)}' enctype=multipart/form-data>{hidden}"
+            f"<input type=hidden name=action value=rows><datalist id=cstcars>{cars}</datalist>{''.join(rows)}"
+            "<button>Save these costs</button> <span class=muted>Empty rows are skipped. A receipt for several cars: "
+            "one row per car, attach it on the first and tick \"same receipt\" on the rest.</span></form>")
+
+
+def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, carlink: Any, csv_link: str,
+                flash: str = "", month: str = "", bill_file: Any = None) -> str:
+    today = j.today()
+    month = month if re.match(r"^\d{4}-\d{2}$", month or "") else today.strftime("%Y-%m")
+    cars = {c.id: c for c in snap.cars}
+
+    def carcell(x: dict) -> str:
+        c = cars.get(x["car_id"])
+        if c is None:
+            return f"<td><b>{escape(x['car_id'])}</b></td>"
+        return (f"<td><a href='{escape(carlink(c))}#costs'><b>{escape(c.stock or c.vin[-6:])}</b></a><br>"
+                f"<small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>")
+
+    fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+    head = (f"<div class=card><p style='margin:0'><b>Costs from {fmt_date(start(j))} on are entered here, not in "
+            "Kintone.</b> Each line goes in one Kintone Vehicle Costing box: credit card buys in Credit Card, the rest "
+            "in their type's box. Receipts texted to (717) 899-9707 or emailed to jimmy@glensideauto.com show up below "
+            "to add with one tap.</p></div>")
+    entry = f"<div class=card><h3 style='margin-top:0'>Add costs</h3>{grid_html(snap, post, hidden, today)}</div>"
+    fw = forwarded(j, snap)
+    sec_fw = ""
+    if fw:
+        items = []
+        for ln, d, c in fw:
+            img = bill_file(d) if bill_file else ""
+            pic = (f"<a href='{escape(img)}'><img class=rc src='{escape(img)}'></a>"
+                   if img and (d["content_type"] or "").startswith("image/") else (f"<a href='{escape(img)}'>PDF</a>" if img else ""))
+            items.append(
+                f"<div class=row><div style='display:flex;gap:10px;align-items:flex-start'>{pic}<div>"
+                f"<b>{escape(c.stock)}</b> {escape(f'{c.year} {c.make} {c.model}')} · {escape(d['vendor'] or '?')} · "
+                f"<b>{_m(ln['amount'])}</b><br><small class=muted>from {escape(d['sender'] or '?')}"
+                f"{' · ' + escape(ln['description']) if ln['description'] else ''}</small></div></div>"
+                f"<form method=post action='{escape(post)}' style='margin-top:6px'>{hidden}"
+                f"<input type=hidden name=action value=from_bill><input type=hidden name=bill_line value={ln['id']}>"
+                f"<select name=kind required>{_opts(TYPES, blank='Type')}</select> "
+                f"<select name=paid_by>{_opts(PAID_BY, CREDIT_CARD)}</select> <button>Add as a cost</button></form></div>")
+        sec_fw = (f"<div class=card><h3 style='margin-top:0'>Forwarded receipts to add ({len(fw)})</h3>"
+                  "<p class=muted>Sent to Jimmy since the cutoff, filed to a car, not part of a vendor's recon step.</p>"
+                  + "".join(items) + "</div>")
+    recent = list(reversed(lines(j)))[:60]
+    rows = "".join(_line_row(j, x, rbase, post, hidden, carcell(x)) for x in recent)
+    sec_recent = (f"<div class=card><h3 style='margin-top:0'>Latest costs</h3><table><tr><th>Car</th><th>Date</th>"
+                  f"<th>Type</th><th>Paid</th><th class=num>Amount</th><th>For</th><th>Receipt</th><th></th></tr>{rows}"
+                  "</table></div>") if recent else ""
+    cc = [x for x in month_lines(j, month, CREDIT_CARD) if x["status"] == "active"]
+    allm = [x for x in month_lines(j, month) if x["status"] == "active"]
+    y, mo = int(month[:4]), int(month[5:])
+    prev = f"{y - (mo == 1)}-{12 if mo == 1 else mo - 1:02d}"
+    nxt = f"{y + (mo == 12)}-{1 if mo == 12 else mo + 1:02d}"
+    sep = "&" if "?" in csv_link else "?"
+    sec_month = (f"<div class=card id=month><h3 style='margin-top:0'>{date(y, mo, 1):%B %Y}</h3>"
+                 f"<p><b>{_m(sum(x['amount'] for x in cc))}</b> on credit card in {len(cc)} line(s); "
+                 f"<b>{_m(sum(x['amount'] for x in allm))}</b> in all {len(allm)} line(s).</p>"
+                 f"<p><a href='{escape(csv_link)}{sep}month={month}&paid_by=cc'>Credit card lines (CSV)</a> for "
+                 f"matching the card statement · <a href='{escape(csv_link)}{sep}month={month}'>All lines (CSV)</a></p>"
+                 f"<p class=muted><a href='?month={prev}#month'>&larr; {date(int(prev[:4]), int(prev[5:]), 1):%B}</a>"
+                 + (f" · <a href='?month={nxt}#month'>{date(int(nxt[:4]), int(nxt[5:]), 1):%B} &rarr;</a>"
+                    if nxt <= today.strftime("%Y-%m") else "") + "</p></div>")
+    return f"<style>{CSS}</style><div class=cst>{fl}{head}{entry}{sec_fw}{sec_recent}{sec_month}</div>"
+
+
+# ---- routes -----------------------------------------------------------------------------------
+async def _form_files(req: Request) -> tuple[dict[str, str], dict[int, tuple[bytes, str]]]:
+    from . import imagefix
+    data = await req.form()
+    fields: dict[str, str] = {}
+    files: dict[int, tuple[bytes, str]] = {}
+    for k, v in data.multi_items():
+        if hasattr(v, "read"):
+            got = await imagefix.read_upload(v, k)
+            if not got or not (got[1].startswith("image/") or got[1] == "application/pdf"):
+                continue
+            m = re.match(r"^receipt(?:_(\d+))?$", k)
+            if m:
+                files[int(m.group(1) or 0)] = got
+        else:
+            fields[k] = str(v)
+    return fields, files
+
+
+def _file_response(j: "Jimmy", x: dict | None) -> Any:
+    from fastapi import HTTPException
+    from fastapi.responses import Response
+    if x is None or not x["receipt_key"]:
+        raise HTTPException(404)
+    return Response(j.photo_store.get(x["receipt_key"]), media_type=x["receipt_type"] or "image/jpeg")
+
+
+def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
+    """Dashboard: Cars > Costs (owners and managers)."""
+    from fastapi.responses import HTMLResponse, Response
+
+    from . import carpage
+    from .dashboard import adapt, page
+
+    def body(snap: Snapshot, msg: str, month: str) -> str:
+        return render_body(j, snap, "/dashboard/costs", "", "/dashboard/costs/receipt",
+                           lambda c: carpage.path(j.cfg, c), "/dashboard/costs.csv", msg, month,
+                           lambda d: f"/dashboard/bills/{d['id']}/file")
+
+    @app.get("/dashboard/costs", response_class=HTMLResponse)
+    def costs_get(req: Request, msg: str = "", month: str = "") -> str:
+        snap, u = need(req)
+        return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", body(snap, msg, month)),
+                     u, "/costs")
+
+    @app.post("/dashboard/costs")
+    async def costs_post(req: Request) -> Response:
+        snap, u = need(req)
+        form, files = await _form_files(req)
+        edited(u, "costs", form, req)
+        return go("/dashboard/costs", act(j, snap, u.person, form, files))
+
+    @app.get("/dashboard/costs/receipt/{lid}")
+    def costs_receipt(req: Request, lid: int) -> Response:
+        need(req)
+        return _file_response(j, get(j, lid))
+
+    @app.get("/dashboard/costs.csv")
+    def costs_csv(req: Request, month: str = "", paid_by: str = "") -> Response:
+        snap, _u = need(req)
+        month = month if re.match(r"^\d{4}-\d{2}$", month or "") else j.today().strftime("%Y-%m")
+        pb = CREDIT_CARD if paid_by == "cc" else None
+        name = f"jimmy-{'credit-card-' if pb else ''}costs-{month}.csv"
+        return Response(csv_text(j, snap, month, pb), media_type="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+def register_staff(app: Any, j: "Jimmy") -> None:
+    """/t/<code>/costs: the Costs page from the person's own list (Costs duty, managers, owners)."""
+    from urllib.parse import quote
+
+    from fastapi import HTTPException
+    from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+    from . import carpage, todo
+    from .dashboard import page
+
+    def who(c: str) -> tuple[Snapshot, Any]:
+        snap = j.k.snapshot()
+        name = todo.lookup(j.cfg, c, j.db, [p.name for p in snap.team if p.contact_status != "Inactive"])
+        p = snap.person(name) if name else None
+        if p is None or not can_edit_costs(j, p):
+            raise HTTPException(404)
+        return snap, p
+
+    @app.get("/t/{c}/costs", response_class=HTMLResponse)
+    def staff_costs(c: str, msg: str = "", month: str = "") -> str:
+        snap, p = who(c)
+        j.db.log("page_opened", person=p.name, page="costs")
+        body = render_body(j, snap, f"/t/{c}/costs", "", f"/t/{c}/costs/receipt",
+                           lambda car: carpage.path(j.cfg, car) + f"?me={c}", f"/t/{c}/costs.csv", msg, month,
+                           lambda d: f"/t/{c}/costs/bill/{d['id']}")
+        return page("Costs", f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", body)
+
+    @app.post("/t/{c}/costs")
+    async def staff_costs_post(c: str, req: Request) -> Response:
+        snap, p = who(c)
+        form, files = await _form_files(req)
+        j.db.log("page_action", person=p.name, page="costs", action=form.get("action", ""),
+                 fields={k: v for k, v in form.items() if k != "me"})
+        msg = act(j, snap, p, form, files)
+        return RedirectResponse(f"/t/{c}/costs?msg={quote(msg[:600])}", status_code=303)
+
+    @app.get("/t/{c}/costs/receipt/{lid}")
+    def staff_receipt(c: str, lid: int) -> Response:
+        who(c)
+        return _file_response(j, get(j, lid))
+
+    @app.get("/t/{c}/costs/bill/{doc_id}")
+    def staff_bill(c: str, doc_id: int) -> Response:
+        from . import bills
+        snap, _p = who(c)
+        if not any(d["id"] == doc_id for _ln, d, _car in forwarded(j, snap)):
+            raise HTTPException(404)
+        d = bills.doc(j, doc_id)
+        return Response(j.photo_store.get(d["storage_key"]), media_type=d["content_type"])
+
+    @app.get("/t/{c}/costs.csv")
+    def staff_csv(c: str, month: str = "", paid_by: str = "") -> Response:
+        snap, _p = who(c)
+        month = month if re.match(r"^\d{4}-\d{2}$", month or "") else j.today().strftime("%Y-%m")
+        pb = CREDIT_CARD if paid_by == "cc" else None
+        return Response(csv_text(j, snap, month, pb), media_type="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename=jimmy-costs-{month}.csv"})
+
+
+def link_line(j: "Jimmy", p: Any, base: str) -> str:
+    """On a person's own list: the way to the Costs page."""
+    if not can_edit_costs(j, p):
+        return ""
+    return (f"<p style='text-align:center'><a href='{base}/costs'><b>Costs</b>: add receipts and small recon costs</a>"
+            "</p>")

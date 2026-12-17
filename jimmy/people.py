@@ -49,7 +49,9 @@ FOCUS: dict[str, tuple[str, Callable[["Jimmy", "Task", "Score"], bool]]] = {
 # Inspection duties (Marc, Dec 11), ticked on the People page or set on the Team tab
 INSPECTS = {"checkin": "Check-in Inspector (newly stocked cars)", "final": "Final Inspector (before the Manheim run)",
             # Marc, Dec 15: "Arbitration also needs a permission or role so that we can assign it to somebody"
-            "arbitration": "Arbitration (submits and follows up cars flagged for arbitration)"}
+            "arbitration": "Arbitration (submits and follows up cars flagged for arbitration)",
+            # Marc, Dec 17: the office tracks down credit card receipts and small costs (costs.py)
+            "costs": "Costs (enters receipts and small recon costs)"}
 
 
 def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
