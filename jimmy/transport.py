@@ -29,7 +29,8 @@ if TYPE_CHECKING:
 
 
 def drivers(snap: Snapshot) -> list[Person]:
-    return [p for p in snap.team if p.role.lower() == "driver"]
+    from .roles import tagged  # Driver role tag (jimmy/roles.py) or the old Team tab role
+    return [p for p in snap.team if tagged(p, "Driver")]
 
 
 def dispatch_targets(j: "Jimmy", snap: Snapshot) -> list[Person]:

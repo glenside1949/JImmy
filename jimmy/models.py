@@ -71,6 +71,10 @@ class Person:
     # team: Ask Jimmy (jimmy/askjimmy.py). Team tab "Prompt Permission" column, Yes/No;
     # blank = owners yes, everyone else no. An owner's switch on the People page wins.
     prompt_permission: str = ""
+    # team: role tags set on Settings > People (jimmy/roles.py, Marc Dec 17), role -> locations
+    # ("All" or location names). Empty = not set on People yet: roles.tags() works them out
+    # from the Team tab role, the inspection/arbitration ticks and the departments setting.
+    tags: dict = field(default_factory=dict)
 
 
 @dataclass

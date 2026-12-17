@@ -46,8 +46,10 @@ if TYPE_CHECKING:
 
 PREFIX = "teamedit:"
 FIELDS = ("mobile", "email", "role", "active")
-# Same roles the Team tab accepts (sheets.ROLES), spelled for the picker
-ROLES = ["Staff", "Manager", "Owner", "Admin", "Buyer", "Driver", "Check-in Inspector", "Final Inspector", "Inspector"]
+# Older single-role names (Team tab, tests) plus the role tags (jimmy/roles.py, Dec 17)
+ROLES = ["Staff", "Manager", "Owner", "Admin", "Buyer", "Driver", "Check-in Inspector", "Final Inspector", "Inspector",
+         "Billing", "Check In / Final Check", "Parts", "Internal Detail", "Internal Wash", "Internal Mechanic",
+         "Internal Wheel", "Internal Misc", "Arbitration"]
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", re.I)
 
 
@@ -125,6 +127,10 @@ def _over(p: "Person", e: dict[str, Any]) -> "Person":
         ch["email"] = e["email"]
     if "role" in e:
         ch["role"] = e["role"]
+    if e.get("roles"):  # role tags (jimmy/roles.py): the main one becomes .role for older checks
+        from .roles import main_role
+        ch["tags"] = e["roles"]
+        ch["role"] = main_role(e["roles"]) or e.get("role") or p.role
     if "active" in e:
         ch["contact_status"] = "Active" if e["active"] else "Inactive"
     return replace(p, **ch)
@@ -150,6 +156,9 @@ def is_admin(db: Any, p: "Person | None") -> bool:
 def role_label(db: Any, p: "Person | None") -> str:
     if p is None:
         return ""
+    if p.tags:
+        from .roles import label_tags
+        return label_tags(p.tags)
     return "Admin" if is_admin(db, p) else (p.role or "Staff")
 
 
@@ -237,8 +246,10 @@ def source(db: Any, p: "Person", field: str) -> str:
 
 
 def save(db: Any, snap: "Snapshot", editor: "Person", name: str, mobile: str, email: str, role: str,
-         active: bool = True, add: bool = False) -> tuple[bool, str]:
-    """Owners only. Returns (ok, message)."""
+         active: bool = True, add: bool = False, tags: "dict[str, list[str]] | None" = None,
+         locations: "list[str] | None" = None) -> tuple[bool, str]:
+    """Owners only. Returns (ok, message). tags = role tags from the People form (jimmy/roles.py):
+    {role: [locations]}; at least one is needed (Marc, Dec 17: no Staff role)."""
     if (editor.role or "").strip().lower() != "owner":
         raise PermissionError("owners only")
     name = " ".join(name.split())[:60]
@@ -257,12 +268,24 @@ def save(db: Any, snap: "Snapshot", editor: "Person", name: str, mobile: str, em
     em = email.strip().lower()
     if em and not EMAIL.match(em):
         return False, f"'{email.strip()}' isn't an email address."
-    rl = next((r for r in ROLES if r.lower() == role.strip().lower()), "")
-    if not rl:
-        return False, "Pick a role."
-    make_admin = rl == "Admin"
-    if make_admin:
-        rl = "Owner"
+    from . import roles as R
+    if tags is not None:
+        tags = R.clean(tags, locations)
+        if not tags:
+            return False, "Tick at least one role."
+        make_admin = "Admin" in tags
+        if make_admin:
+            tags.setdefault("Owner", [R.ALL])
+        rl = R.main_role(tags)
+    else:
+        rl = next((r for r in ROLES if r.lower() == role.strip().lower()), "")
+        if not rl:
+            return False, "Pick a role."
+        make_admin = rl == "Admin"
+        if make_admin:
+            rl = "Owner"
+        legacy = "Admin" if make_admin else R.LEGACY.get(rl.lower())
+        tags = ({legacy: [R.ALL]} | ({"Owner": [R.ALL]} if legacy == "Admin" else {})) if legacy else {}
     editor_admin = can_admin(db, snap, editor)
     if not editor_admin and (_top(db, cur) or rl == "Owner"):
         return False, ADMIN_ONLY.format(what="add" if add else "make or change")
@@ -284,13 +307,17 @@ def save(db: Any, snap: "Snapshot", editor: "Person", name: str, mobile: str, em
                "active": cur.contact_status != "Inactive"} if cur is not None else {})
     e = get(db, who)
     e.update({"name": who, "mobile": mob, "email": em, "role": rl, "active": bool(active)})
+    if tags:
+        e["roles"] = tags
+    else:
+        e.pop("roles", None)
     e.pop("admin", None)
     if make_admin:
         e["admin"] = True
     if add:
         e["added"] = True
     after = {k: e[k] for k in FIELDS}
-    after["role"] = "Admin" if make_admin else rl
+    after["role"] = R.label_tags(tags) if tags else ("Admin" if make_admin else rl)
     if not add and {**before, "mobile": norm_phone(before["mobile"]), "email": (before["email"] or "").lower()} == after:
         return True, f"Nothing changed for {who}."
     db.put(_key(who), json.dumps(e))
