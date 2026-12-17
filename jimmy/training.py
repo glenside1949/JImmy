@@ -8,6 +8,10 @@ Short videos with a voiceover and captions, made from Jimmy's real pages with ma
                      driver moves, estimates and approvals, completed photos, final inspection, auction list.
                      A narrated version of the team guide, including arbitration, vendor job statuses and the
                      walkaround video recorded in Jimmy, car card status marks. About 6.5 minutes.
+* /training/billing  Jimmy for the billing office (Marc, Dec 17: "I need a video for my billing team"): costs go in
+                     Jimmy from Fri Dec 18 (Costs page rows, receipts, one receipt for several cars, Kintone boxes, the car
+                     page, duplicates and voids), receipts texted or emailed in, vendor invoices filed to cars, the month's
+                     credit card CSV, and what the Billing role can and can't change. Mostly dashboard screens. About 4.5 minutes.
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, job statuses, replying to texts, the first-time tour). About 3.5 minutes.
@@ -44,6 +48,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "covers": "One car from the check-in inspection (and flagging it for arbitration) to the Manheim auction: recon steps, vendors, driver "
                           "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, completed photos, the "
                           "final inspection with the walkaround video, the buyers' video page and the auction list."},
+    # Marc, Dec 17: "I need a video for my billing team" (costs in Jimmy from Fri Dec 18, the Billing role)
+    "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "4½ min",
+                "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                "covers": "Entering costs and receipts from Fri Dec 18, one receipt for several cars, Kintone boxes, duplicates and voids, "
+                          "texting or emailing receipts, vendor invoices, the credit card CSV, and what the Billing role can change."},
 }
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
@@ -105,6 +114,25 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Buyers watch it at the sale', 'One public link per car: jimmy.glensideauto.com/v/ and the stock number. No sign-in, any phone or computer. Named Glenside Auto Sales - VIN - Year - Make - Model.'),
         ("Thursday's auction list", "A preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
     ],
+    'billing': [
+        ('Sign in with an email code', 'Billing signs in to the dashboard with a code sent to your email. You see every car: the recon board, car pages, Invoices and Costs.'),
+        ('Costs from Friday on go in Jimmy', "Open Cars > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
+        ('One row per receipt', 'The car (stock number, always the last 6 of the VIN), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
+        ('Credit card? Attach the receipt', "A credit card line without its receipt isn't saved. Attach a photo or the PDF. Small costs need no approval."),
+        ('One receipt, several cars', 'One row per car. Attach the receipt on the first row, and tick Same receipt as the row above on the rest.'),
+        ('Filed in the right Kintone box', "Credit card buys count in the Credit Card box. Everything else counts in its type's box: Transport, Parts, Service, Body, PDR, Detail or Other."),
+        ('Every car shows its costs', "Tap the stock number to open the car. Its Costs card totals each box. Vendor work with an approved estimate is shown above it: don't enter it again."),
+        ('Or add it on the car page', 'Open Add a cost, fill it in, attach the receipt, and tap Add the cost.'),
+        ('Jimmy catches doubles', "Same car, amount, date and store as another line? It's saved, but marked Possible duplicate until one is voided."),
+        ('Void it, never delete it', 'Open Void, say why, and tap Void it. The line stays listed, crossed out, with who and why.'),
+        ('Text or email a receipt', "Text a photo of the receipt to Jimmy with the stock number, or email it to jimmy@glensideauto.com. Jimmy always asks who it's from."),
+        ('Forwarded receipts wait for you', 'They show on the Costs page, read and matched to the car. Pick the type and how it was paid, then tap Add as a cost.'),
+        ('Vendor invoices file themselves', "Final invoices that vendors send are read and filed to each car. A paper Jimmy can't match goes to a person's list. Statements are kept, never counted."),
+        ('Match the card statement', "At the bottom of Costs: the month's credit card total, and a CSV of the credit card lines to check against the card statement."),
+        ('The full history of every car', "Billing sees every car's full history: every estimate, approval, invoice, cost and text. Search it, and add notes or ask a teammate."),
+        ('What Billing can change', 'Billing adds costs and notes. Everything else, like steps, estimates, vendors and settings, is view only. Need a change? Ask a manager.'),
+        ('On your phone, too', 'Your own to-do page has a Costs link at the bottom, for adding a receipt on the go.'),
+    ],
 }
 
 
@@ -159,10 +187,15 @@ def guide_html(kind: str) -> str:
     return (f"<details class=guide open><summary>Step-by-step guide</summary><ol>{items}</ol></details>")
 
 
-def section(p: "Person", both: bool = False) -> str:
+def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
-    Team members also get the car process video. both=True (dashboard: owners and managers) shows all three, with the vendor video, to send to new vendors."""
-    kinds = ["team", "process", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
+    Team members also get the car process video, and people who enter costs (Billing) the billing video.
+    both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
+    kinds = ["team", "process", "billing", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
+    if not both and j is not None and kind_for(p) == "team":
+        from . import costs
+        if costs.can_edit_costs(j, p):
+            kinds.append("billing")
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
@@ -230,13 +263,13 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
 
 def register(app: Any, j: "Jimmy") -> None:
-    """Public pages and files: /training/team, /training/process, /training/vendors, and their .mp4/.vtt/.jpg."""
+    """Public pages and files: /training/team, /training/process, /training/billing, /training/vendors, and their .mp4/.vtt/.jpg."""
     from fastapi import HTTPException
     from fastapi.responses import FileResponse, HTMLResponse
 
