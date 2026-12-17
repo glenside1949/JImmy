@@ -206,8 +206,8 @@ def locations_box(j: "Jimmy", snap: "Snapshot", base: str) -> str:
     al_text = "\n".join(f"{k} = {', '.join(v)}" for k, v in al.items())
     dts = roles.dept_types(j)
     done, left = procloc.backfill(j, snap, None, go=False)
-    dt_rows = "".join(f"<label>{escape(r)} does<input type=text name='dt_{r.replace(' ', '_')}' value='{escape(t)}'>"
-                      f"</label>" for r, t in dts.items())
+    dt_rows = "".join(f"<label>{escape(r)}: always does<input type=text name='dt_{r.replace(' ', '_')}' value='{escape(t)}' "
+                      f"placeholder='nothing automatic'></label>" for r, t in dts.items())
     fill = (f"<form method=post action='{escape(base)}/people' onsubmit=\"return confirm('Set the processing location on '+this.dataset.n+' cars "
             f"from where Kintone says they are now?')\" data-n='{len(done)}'><input type=hidden name=action value=procloc_fill>"
             f"<p class=sm><b>Cars in stock with no processing location:</b> {len(done) + len(left)}. {len(done)} are at one "
@@ -219,10 +219,12 @@ def locations_box(j: "Jimmy", snap: "Snapshot", base: str) -> str:
             f"<textarea name=locs rows=3>{escape(chr(10).join(locs))}</textarea></label><label>Other spellings Kintone "
             f"uses (Location = spelling, spelling)<textarea name=aliases rows=3 placeholder='Wyandotte Road = Wyandotte Rd'>"
             f"{escape(al_text)}</textarea></label></div><button>Save locations</button></form>"
-            f"<h3 style='margin:14px 0 4px'>Which step type each in-house role does</h3><form method=post action='{escape(base)}/people'>"
+            f"<h3 style='margin:14px 0 4px'>In-house work</h3><form method=post action='{escape(base)}/people'>"
             f"<input type=hidden name=action value=roles_dept_types><div class=cg>{dt_rows}</div>"
-            f"<p class=sm>Must match the Recon Steps Type in Kintone. A step of that type with no vendor goes to the "
-            f"person with the role at the car's location.</p><button>Save step types</button></form>"
+            f"<p class=sm>Any step can go to one of our in-house people: on the car page pick them under <b>In-house (our "
+            f"people)</b> in the vendor box, or at check-in in a Fail's vendor box. It goes on their daily list; no new "
+            f"Kintone step types are needed. Optional: a Kintone step type here is always theirs (with no vendor) at the "
+            f"car's location, like Parts and Detail. Leave blank for pick-per-step.</p><button>Save</button></form>"
             f"<h3 style='margin:14px 0 4px'>Processing location for cars already in stock</h3>{fill}")
 
 
