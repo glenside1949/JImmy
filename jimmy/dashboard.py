@@ -63,7 +63,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks")
-BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/")
+BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills")  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 

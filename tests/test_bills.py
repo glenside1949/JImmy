@@ -228,3 +228,69 @@ def test_vendor_named_on_the_page(web):
                follow_redirects=False)
     assert r.status_code == 303 and bills.doc(j, d["id"])["vendor"] == "jimmy shine"
     assert bills.doc(j, d["id"])["status"] == "filed"
+
+
+# ---- no stock number or VIN: the billing team (Marc, Dec 17) --------------------------------------
+def _billing(j, name="Bev Billing", phone="+17175550241"):
+    from jimmy.models import Person
+    k = j.k
+    while hasattr(k, "inner") or hasattr(k, "k"):
+        k = getattr(k, "inner", None) or getattr(k, "k")
+    k.team.append(Person(id="x" + name, name=name, kind="team", mobile=phone, email="", role="Billing",
+                         tags={"Billing": ["All"]}))
+
+
+NO_ID = ("2015", "Nissan", "Altima", "", 250.0, "high")
+
+
+def test_bill_with_no_stock_or_vin_goes_to_every_billing_person(make):
+    j = make()
+    _billing(j)
+    _billing(j, "Bea Books", "+17175550242")
+    r = fwd(j, DAN, sheet(total=1550.0, lines=FIVE[:4] + [NO_ID]), body="")
+    d = bills.docs(j)[-1]
+    assert d["status"] == "review" and d["assigned_to"] == bills.BILLING
+    assert "no stock number or VIN" in r[0] and "the billing team's Jimmy list" in r[0]
+    snap = j.k.snapshot()
+    for who in ("Bev Billing", "Bea Books"):
+        t = [t for t in todo.tasks_for(j, snap, snap.person(who)) if t.id.startswith("bill:")]
+        assert len(t) == 1 and t[0].title.startswith("No stock # or VIN") and t[0].urgent
+        assert "Altima" in t[0].detail and t[0].images
+    assert not [t for t in todo.tasks_for(j, snap, snap.person("Dan Driver")) if t.id.startswith("bill:")]
+    assert j.db.events("bill_to_billing")
+    # Bev files it from her own list: it leaves both lists
+    left = [x for x in bills.lines(j, doc_id=d["id"]) if x["status"] == "review"][0]
+    msg = bills.act(j, snap, snap.person("Bev Billing"), d["id"], {"line": str(left["id"]), "action": "file",
+                                                                    "stock": "4830"})
+    assert "Every line is sorted" in msg
+    for who in ("Bev Billing", "Bea Books"):
+        assert not [t for t in todo.tasks_for(j, snap, snap.person(who)) if t.id.startswith("bill:")]
+
+
+def test_unmatched_stock_number_still_goes_to_the_sender(make):
+    j = make()
+    _billing(j)
+    fwd(j, DAN, sheet(total=1600.0, lines=FIVE), body="")  # 325741 is written but isn't ours
+    assert bills.docs(j)[-1]["assigned_to"] == "Dan Driver"
+
+
+def test_no_cars_read_goes_to_billing_and_nobody_with_billing_falls_back(make):
+    j = make()
+    r = fwd(j, DAN, sheet(total=90.0, lines=[NO_ID]), body="")
+    assert bills.docs(j)[-1]["assigned_to"] == "Dan Driver" and "top of your Jimmy list" in r[0]
+    _billing(j)
+    r = fwd(j, DAN, sheet(total=95.0, lines=[]), body="")
+    assert bills.docs(j)[-1]["assigned_to"] == bills.BILLING and "billing team's" in r[0]
+
+
+def test_costs_page_lists_bills_with_no_stock_for_billing(web):
+    j, c = web
+    from jimmy import costs
+    costs.register_staff(c.app, j)
+    _billing(j)
+    fwd(j, DAN, sheet(total=1550.0, lines=FIVE[:4] + [NO_ID]), body="")
+    d = bills.docs(j)[-1]
+    code = todo.code(j.cfg, "Bev Billing", j.db)
+    page = c.get(f"/t/{code}/costs").text
+    assert "Bills with no stock # or VIN (1)" in page and f"/t/{code}/bills/{d['id']}" in page
+    assert c.get(f"/t/{code}/bills/{d['id']}").status_code == 200

@@ -229,3 +229,22 @@ def test_any_step_can_go_to_an_in_house_person_without_new_kintone_types(make):
     assign.assign(j, snap, sam, snap.car("rxih"), s, vendor)
     snap = j.k.snapshot()
     assert not any("5401" in t.title for t in todo.tasks_for(j, snap, snap.person("Tom Mechanic")))
+
+
+def test_billing_files_a_no_stock_bill_from_the_dashboard(site):
+    from jimmy import bills
+    from .test_bills import DAN, FIVE, fwd, sheet
+    j, c = site
+    _team(j, "Bev Billing", "717-555-0241", email="bev@example.com")
+    sign_in(j, c, "marc@example.com")
+    _rt(c, "Bev Billing", "717-555-0241", "Billing|All", email="bev@example.com")
+    c.post("/dashboard/logout")
+    fwd(j, DAN, sheet(total=1550.0, lines=FIVE[:4] + [("2015", "Nissan", "Altima", "", 250.0, "high")]), body="")
+    d = bills.docs(j)[-1]
+    assert d["assigned_to"] == bills.BILLING
+    sign_in(j, c, "bev@example.com")
+    assert "Bills with no stock # or VIN (1)" in c.get("/dashboard/costs").text
+    left = [x for x in bills.lines(j, doc_id=d["id"]) if x["status"] == "review"][0]
+    r = c.post(f"/dashboard/bills/{d['id']}", data={"line": left["id"], "action": "file", "stock": "4830"},
+               follow_redirects=False)
+    assert "Every line is sorted" in unquote(r.headers["location"]), unquote(r.headers["location"])
