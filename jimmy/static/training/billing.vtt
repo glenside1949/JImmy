@@ -1,214 +1,256 @@
 WEBVTT
 
-00:00:00.350 --> 00:00:03.113
+00:00:00.350 --> 00:00:03.081
 Welcome to Jimmy for the billing office.
 
-00:00:03.113 --> 00:00:09.881
+00:00:03.081 --> 00:00:09.771
 Starting Friday, December eighteenth, every small cost on a car goes into Jimmy, not into Kintone.
 
-00:00:09.881 --> 00:00:12.851
-Here's how it works, in about four minutes.
+00:00:09.771 --> 00:00:12.638
+Here's how it works, in about six minutes.
 
-00:00:13.951 --> 00:00:18.816
+00:00:13.738 --> 00:00:18.603
 You sign in to the Jimmy dashboard with a code that Jimmy emails you.
 
-00:00:18.816 --> 00:00:19.663
+00:00:18.603 --> 00:00:19.449
 No password.
 
-00:00:19.663 --> 00:00:26.431
+00:00:19.449 --> 00:00:26.218
 With the Billing role, you see every car: the recon board, each car's page, Invoices, and Costs.
 
-00:00:27.531 --> 00:00:29.139
+00:00:27.318 --> 00:00:28.926
 Open Cars, then Costs.
 
-00:00:29.139 --> 00:00:33.962
+00:00:28.926 --> 00:00:33.749
 Anything through Thursday, December seventeenth, stays in Kintone.
 
-00:00:33.962 --> 00:00:41.270
+00:00:33.749 --> 00:00:41.057
 From Friday on, enter every cost here, and never type it into Kintone's vehicle costing boxes again.
 
-00:00:42.370 --> 00:00:45.530
+00:00:42.157 --> 00:00:45.316
 Work through your stack of receipts, one row each.
 
-00:00:45.530 --> 00:00:47.362
+00:00:45.316 --> 00:00:47.149
 Enter the car's stock number.
 
-00:00:47.362 --> 00:00:50.585
+00:00:47.149 --> 00:00:50.371
 The stock number is always the last six of the VIN.
 
-00:00:50.585 --> 00:00:53.365
+00:00:50.371 --> 00:00:53.152
 Start typing it, and Jimmy suggests the car.
 
-00:00:53.365 --> 00:01:00.695
+00:00:53.152 --> 00:01:00.482
 Then the type, how it was paid, who was paid, the amount, the receipt date, what it was for, and the receipt itself.
 
-00:01:01.795 --> 00:01:03.269
+00:01:01.582 --> 00:01:03.056
 Paid by credit card?
 
-00:01:03.269 --> 00:01:05.407
+00:01:03.056 --> 00:01:05.194
 Then the receipt is required.
 
-00:01:05.407 --> 00:01:10.861
+00:01:05.194 --> 00:01:10.648
 A credit card line without one isn't saved, and Jimmy tells you which row.
 
-00:01:10.861 --> 00:01:12.704
+00:01:10.648 --> 00:01:12.491
 A photo or a PDF is fine.
 
-00:01:12.704 --> 00:01:16.537
+00:01:12.491 --> 00:01:16.323
 Small costs like these don't need anyone's approval.
 
-00:01:17.637 --> 00:01:20.193
+00:01:17.423 --> 00:01:19.980
 One receipt that covers several cars?
 
-00:01:20.193 --> 00:01:22.128
+00:01:19.980 --> 00:01:21.915
 Put each car on its own row.
 
-00:01:22.128 --> 00:01:28.277
+00:01:21.915 --> 00:01:28.064
 Attach the receipt on the first row, and tick same receipt as the row above, on the rest.
 
-00:01:28.277 --> 00:01:30.074
+00:01:28.064 --> 00:01:29.861
 Then tap Save these costs.
 
-00:01:31.174 --> 00:01:31.630
+00:01:30.961 --> 00:01:31.417
 Saved.
 
-00:01:31.630 --> 00:01:36.114
+00:01:31.417 --> 00:01:35.901
 Each line counts in one of Kintone's vehicle costing boxes.
 
-00:01:36.114 --> 00:01:39.610
+00:01:35.901 --> 00:01:39.397
 Credit card buys count in the Credit Card box.
 
-00:01:39.610 --> 00:01:46.982
+00:01:39.397 --> 00:01:46.769
 Everything else counts in its type's box: Transport, Parts, Service, Body, PDR, Detail, or Other.
 
-00:01:48.082 --> 00:01:54.486
+00:01:47.869 --> 00:01:54.272
 If Kintone doesn't have that stock number yet, the cost is still saved, on the No match yet list.
 
-00:01:54.486 --> 00:01:59.635
+00:01:54.272 --> 00:01:59.422
 Jimmy checks again every hour, and files it to the car as soon as it shows up.
 
-00:01:59.635 --> 00:02:00.097
+00:01:59.422 --> 00:01:59.884
 A typo?
 
-00:02:00.097 --> 00:02:03.002
+00:01:59.884 --> 00:02:02.789
 Type the right stock number and tap File it.
 
-00:02:03.002 --> 00:02:05.181
+00:02:02.789 --> 00:02:04.967
 Billed for a car that isn't ours?
 
-00:02:05.181 --> 00:02:07.623
+00:02:04.967 --> 00:02:07.410
 Tap Not ours, and it stays on record.
 
-00:02:08.723 --> 00:02:11.115
+00:02:08.510 --> 00:02:10.902
 Tap a stock number to open the car.
 
-00:02:11.115 --> 00:02:16.378
+00:02:10.902 --> 00:02:16.164
 Its Costs card shows the total for each box, and every line with its receipt.
 
-00:02:16.378 --> 00:02:24.169
+00:02:16.164 --> 00:02:23.955
 Vendor repairs with an approved estimate are already on the car, above the Costs card, so don't enter those again.
 
-00:02:25.269 --> 00:02:28.407
+00:02:25.055 --> 00:02:28.194
 You can also add a cost right on the car page.
 
-00:02:28.407 --> 00:02:33.183
+00:02:28.194 --> 00:02:32.970
 Open Add a cost, fill it in, attach the receipt, and tap Add the cost.
 
-00:02:34.283 --> 00:02:43.478
+00:02:34.070 --> 00:02:43.265
 If a line matches another one, same car, amount, date and store, Jimmy saves it, but marks it possible duplicate, so you can check.
 
-00:02:44.578 --> 00:02:50.485
+00:02:44.365 --> 00:02:50.272
 If it's the same receipt twice, open Void on the extra line, say why, and tap Void it.
 
-00:02:50.485 --> 00:02:52.133
+00:02:50.272 --> 00:02:51.920
 Nothing is ever deleted.
 
-00:02:52.133 --> 00:02:56.461
+00:02:51.920 --> 00:02:56.247
 The line stays listed, crossed out, with who voided it and why.
 
-00:02:57.561 --> 00:03:00.689
+00:02:57.347 --> 00:03:00.476
 Out on the lot, or have a receipt by email?
 
-00:03:00.689 --> 00:03:04.400
+00:03:00.476 --> 00:03:04.187
 Text a photo of it to Jimmy, with the stock number.
 
-00:03:04.400 --> 00:03:07.165
+00:03:04.187 --> 00:03:06.951
 Or email it to jimmy@glensideauto.com.
 
-00:03:07.165 --> 00:03:14.004
+00:03:06.951 --> 00:03:13.791
 Jimmy reads it, and always asks who it's from, because the paper may be on someone else's pad.
 
-00:03:14.004 --> 00:03:15.459
+00:03:13.791 --> 00:03:15.246
 Reply with the name.
 
-00:03:16.559 --> 00:03:21.803
+00:03:16.346 --> 00:03:21.589
 Forwarded receipts wait on the Costs page, already read and matched to the car.
 
-00:03:21.803 --> 00:03:25.586
+00:03:21.589 --> 00:03:25.372
 Pick the type and how it was paid, and tap Add as a cost.
 
-00:03:25.586 --> 00:03:27.311
+00:03:25.372 --> 00:03:27.098
 The receipt comes with it.
 
-00:03:28.411 --> 00:03:31.729
+00:03:28.198 --> 00:03:31.534
 Vendors send their final invoices to Jimmy, too.
 
-00:03:31.729 --> 00:03:36.291
+00:03:31.534 --> 00:03:36.122
 Jimmy reads each one and files every line to its car, never twice.
 
-00:03:36.291 --> 00:03:40.991
-If a paper can't be matched, it goes on a person's list to sort out.
+00:03:36.122 --> 00:03:41.126
+If a stock number on it doesn't match a car, it goes to whoever sent it.
 
-00:03:40.991 --> 00:03:44.309
+00:03:41.126 --> 00:03:44.462
 Statements are kept, but never counted as costs.
 
-00:03:44.309 --> 00:03:47.419
+00:03:44.462 --> 00:03:47.590
 You'll find it all under Cars, then Invoices.
 
-00:03:48.519 --> 00:03:51.339
+00:03:48.690 --> 00:03:52.757
+Sometimes a bill comes in with no stock number or VIN for a car.
+
+00:03:52.757 --> 00:03:53.901
+Those come to you.
+
+00:03:53.901 --> 00:04:00.192
+Every person with the Billing role gets it on their list, and it sits at the top of the Costs page.
+
+00:04:00.192 --> 00:04:03.306
+Open it, find the car, and type its stock number.
+
+00:04:03.306 --> 00:04:05.847
+If it isn't our car, leave the line off.
+
+00:04:05.847 --> 00:04:09.597
+The first one of you to sort it out clears it for everyone.
+
+00:04:10.697 --> 00:04:14.505
+Jimmy also reads whether an invoice is already paid.
+
+00:04:14.505 --> 00:04:19.192
+An unpaid invoice is emailed to Bill.com for payment, just once.
+
+00:04:19.192 --> 00:04:27.321
+One that's already paid, with a paid stamp, a zero balance, or a card payment on it, is never sent to Bill.com.
+
+00:04:27.321 --> 00:04:30.323
+Instead, it's added as a cost on the car.
+
+00:04:31.423 --> 00:04:38.417
+When Jimmy can't tell, like a paid stamp but a balance still due, you get a Paid or not item on your list.
+
+00:04:38.417 --> 00:04:40.925
+Tap Not paid, and it goes to Bill.com.
+
+00:04:40.925 --> 00:04:43.102
+Tap Already paid, and it doesn't.
+
+00:04:43.102 --> 00:04:46.335
+You can change it any time on the invoice's page.
+
+00:04:47.435 --> 00:04:50.255
 At the bottom of the Costs page is the month.
 
-00:03:51.339 --> 00:03:58.481
+00:04:50.255 --> 00:04:57.397
 It shows the credit card total, and Credit card lines gives you a spreadsheet to check against the card statement.
 
-00:03:58.481 --> 00:04:00.423
+00:04:57.397 --> 00:04:59.339
 All lines gives you everything.
 
-00:04:01.523 --> 00:04:04.211
+00:05:00.439 --> 00:05:03.127
 On any car, scroll down to its history.
 
-00:04:04.211 --> 00:04:10.758
+00:05:03.127 --> 00:05:09.674
 Billing sees all of it: estimates, approvals, invoices, costs and texts, and you can search it.
 
-00:04:10.758 --> 00:04:14.686
+00:05:09.674 --> 00:05:13.602
 You can also add notes, and ask a teammate about the car.
 
-00:04:15.786 --> 00:04:18.878
+00:05:14.702 --> 00:05:17.794
 With the Billing role, you add costs and notes.
 
-00:04:18.878 --> 00:04:24.274
+00:05:17.794 --> 00:05:23.190
 Everything else, like recon steps, estimates, vendors, and settings, is view only.
 
-00:04:24.274 --> 00:04:27.498
+00:05:23.190 --> 00:05:26.414
 If something else needs to change, ask a manager.
 
-00:04:28.598 --> 00:04:32.542
+00:05:27.514 --> 00:05:31.458
 Jimmy also gives you your own to-do page, for your phone.
 
-00:04:32.542 --> 00:04:38.838
+00:05:31.458 --> 00:05:37.754
 The Costs link at the bottom opens the same Costs page, so you can add a receipt on the go.
 
-00:04:39.938 --> 00:04:40.612
+00:05:38.854 --> 00:05:39.528
 That's it.
 
-00:04:40.612 --> 00:04:44.861
+00:05:39.528 --> 00:05:43.777
 Every cost, on the right car, with its receipt, from Friday on.
 
-00:04:44.861 --> 00:04:45.536
+00:05:43.777 --> 00:05:44.452
 Questions?
 
-00:04:45.536 --> 00:04:49.919
+00:05:44.452 --> 00:05:48.835
 Ask your manager, or text Jimmy the word help, and your question.
 
-00:04:49.919 --> 00:04:50.391
+00:05:48.835 --> 00:05:49.307
 Thanks!

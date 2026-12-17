@@ -80,13 +80,24 @@ FAQ = [
      "- **By text:** reply with the code and the number, like **Y12** (yes), **N12** (no), **Q12** (second quote) "
      "or **CALL12**. Several at once works too: \"12Y 13N\".\n\n"
      "Only replies from the approver's own phone count. Over $1,000 Jimmy gets a second quote first."),
-    ("bill invoice upload statement", "Where do I upload a bill or invoice?",
+    ("bill invoice upload statement paid unpaid bill.com", "Where do I upload a bill or invoice, and what happens to it?",
      "Any of these work, and Jimmy files each line to its car:\n\n"
      "- **Text** a photo or screenshot of it to Jimmy at (717) 899-9707.\n"
-     "- **Email** it to Jimmy with the PDF or photo attached.\n"
-     "- **Dashboard** (owners and managers): Cars > Invoices > upload.\n\n"
-     "If Jimmy can't tell which car a line is for, a \"Match\" item shows up on your list with the picture. "
-     "Jimmy never approves or pays a bill."),
+     "- **Email** it to jimmy@glensideauto.com with the PDF or photo attached.\n"
+     "- **Dashboard** (owners, managers and Billing): Cars > Invoices > upload.\n\n"
+     "Then:\n\n"
+     "1. **Jimmy asks which vendor it's from** (the paper may be someone else's pad). Nothing is filed until it's named.\n"
+     "2. **Each car on it is filed to that car** by stock number or VIN, never twice.\n"
+     "3. **No stock number or VIN on a car?** The paper goes on every Billing person's list (\"No stock # or VIN\") "
+     "and at the top of Cars > Costs. Open it, type the stock number, or leave the line off if it isn't ours. "
+     "A stock number that doesn't match a car goes to whoever sent it.\n"
+     "4. **Paid or not?** Jimmy reads it off the paper. **Not paid** (it asks for money or says nothing about "
+     "payment): it's emailed to Bill.com (glenside@bill.com) once, for payment. **Already paid** (a PAID stamp, a "
+     "$0 balance, a card, check or cash payment, or a store receipt): it never goes to Bill.com; it's added as a "
+     "cost on the car, or waits on Cars > Costs to add with one tap. **Can't tell:** Billing gets a \"Paid or not?\" "
+     "card with two buttons. Billing, managers and owners can change it on the invoice's page.\n\n"
+     "Estimates and statements never go to Bill.com. Bills over the approved estimate are flagged to the step's "
+     "manager. Jimmy never approves or pays a bill."),
     ("arbitrate arbitration arb", "How do I flag a car for arbitration?",
      "On the **check-in inspection**, tick **Arbitrate this car** and say why (frame or flood damage, engine, miles, "
      "title or announcements that were wrong: anything that isn't what we thought we bought). The reason is required. "

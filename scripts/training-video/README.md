@@ -38,7 +38,7 @@ Never film real data: the pages must come from the sample.
 Say VIN as one word: write `vin` in a scene's `vo` (the voice spells out `VIN` letter by letter); `vtt.py` writes
 it back as VIN in the captions.
 
-The billing video (Marc, Dec 17) is mostly dashboard screens. `capture_billing.js` signs Bea Billing (role Billing) in
+The billing video (Marc, Dec 17) is mostly dashboard screens. Since Dec 17 it also films a bill with no stock number (`d_nostock`), a paid invoice (`d_paid`) and the "Paid or not?" card (`b_paid`). `capture_billing.js` signs Bea Billing (role Billing) in
 with a cookie, moves the sample clock to Fri 12/18 (the first day costs go in Jimmy), and marks a shot `desk: true` in
 meta.json; `compose.py` shows those in a monitor frame (still, with highlights) instead of the phone. Run it on a fresh
 sample server: it enters costs, so a second run on the same server finds them already there.

@@ -138,10 +138,17 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Vendors see only their own cars", "A vendor's page shows the Glenside cars with them or coming their way, the "
          "most important job on top. Never prices of other jobs, never other vendors' names.", "Vendor pages", ""),
         ("Final invoices", "Vendors send final invoices on the car, by email to jimmy@glensideauto.com, or as a photo text. "
-         "Jimmy files each one to its car and, once an owner turns it on, emails it to Bill.com once.", "Cars > Invoices", "/bills"),
+         "Jimmy files each one to its car and, once an owner turns it on, emails it to Bill.com once for payment.",
+         "Cars > Invoices", "/bills"),
         ("Forwarded bills", "Forward or text any invoice, estimate or statement. Jimmy asks which vendor, files every car on "
          "it to that car (never twice), flags anything over the estimate, and puts lines he can't match on the sender's "
          "list.", "Cars > Invoices", "/bills"),
+        ("Bills with no stock number or VIN", "A bill with a car that has no stock number or VIN written goes to every "
+         "Billing person's list as one needs-attention item, and to the top of the Costs page. The first one to sort it "
+         "clears it for all.", "Cars > Costs", "/costs"),
+        ("Paid or not paid", "Jimmy reads whether an invoice is already paid: a PAID stamp, a $0 balance or a card, check or "
+         "cash payment. Only unpaid invoices go to Bill.com. Paid ones are added as costs on the car instead. If Jimmy "
+         "can't tell, Billing gets a Paid or not? item with two buttons.", "Cars > Invoices", "/bills"),
         ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type.",
          "Reports > Vendor scorecard", "/vendors"),
     ]),
