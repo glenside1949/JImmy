@@ -71,7 +71,7 @@ MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
-              ("/bills", "Invoices", False)]),
+              ("/bills", "Invoices", False), ("/costs", "Costs", False)]),
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
@@ -1374,6 +1374,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     bills.register(app, j, need, go, edited)
     from . import arbitration  # Cars > Arbitration (owners and managers)
     arbitration.register(app, j, need, go, edited)
+    from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)
+    costs.register(app, j, need, go, edited)
     from . import help as help_
     help_.register(app, j, need, go)
     from . import overview  # Help > What Jimmy does (every feature in plain words)

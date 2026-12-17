@@ -429,8 +429,39 @@ def car_bill_file(c: str, vin: str, doc_id: int) -> Response:
     return Response(got[0], media_type=got[1])
 
 
+@app.post("/car/{c}/{vin}/cost")
+async def car_cost(c: str, vin: str, req: Request) -> Response:
+    """Add or void a small recon cost from the car page (jimmy/costs.py)."""
+    from urllib.parse import quote
+    from . import costs
+    snap, car = _car(c, vin)
+    form, files = await costs._form_files(req)
+    me = form.get("me", "")
+    p = _viewer(snap, me)
+    if p is None:
+        raise HTTPException(403)
+    jimmy.db.log("page_action", person=p.name, page="car", car_id=car.id, action="cost_" + form.get("action", ""),
+                 fields={k: v for k, v in form.items() if k != "me"})
+    msg = costs.act(jimmy, snap, p, form, files, car=car)
+    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(('Costs: ' + msg)[:600])}#costs", status_code=303)
+
+
+@app.get("/car/{c}/{vin}/cost/{lid}")
+def car_cost_receipt(c: str, vin: str, lid: int, me: str = "") -> Response:
+    """A cost line's receipt: team only (never vendors), and only for this car."""
+    from . import costs
+    snap, car = _car(c, vin)
+    p = _viewer(snap, me)
+    x = costs.get(jimmy, lid)
+    if (p is not None and p.kind == "vendor") or x is None or x["car_id"] != car.id:
+        raise HTTPException(404)
+    return costs._file_response(jimmy, x)
+
+
 from . import bills as _bills  # noqa: E402
 _bills.register_staff(app, jimmy)
+from . import costs as _costs  # noqa: E402
+_costs.register_staff(app, jimmy)
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)

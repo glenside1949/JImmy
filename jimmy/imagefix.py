@@ -26,7 +26,8 @@ PHOTO_SIDE = 640         # long side of a recon photo, in pixels (640 x 480)
 PHOTO_QUALITY = 70
 DOC_SIDE = 1600          # long side of a photo of paper: estimate, invoice, insurance certificate
 DOC_QUALITY = 80
-DOC_FIELDS = {"estimate_file", "invoice_file", "file", "coi"}  # upload boxes that take paper, not car photos
+DOC_FIELDS = {"estimate_file", "invoice_file", "file", "coi", "receipt"}  # upload boxes that take paper, not car photos
+# receipt_0, receipt_1 ...: one receipt box per row on the Costs page (costs.py)
 MAX_RAW_UPLOAD = 40 * 1024 * 1024  # what the server will take before shrinking (a big HEIC or PNG)
 
 _HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif"}
@@ -138,13 +139,13 @@ async def read_upload(v: Any, field: str = "", limit: int = MAX_RAW_UPLOAD) -> t
     if not data or len(data) > limit:
         return None
     return fix(data, getattr(v, "content_type", "") or "", getattr(v, "filename", "") or "",
-               doc=field in DOC_FIELDS)
+               doc=field in DOC_FIELDS or field.startswith("receipt_"))
 
 
 # Added before </body> on any page that has a file box (see app.py). Plain JS, no libraries.
 CLIENT_JS = r"""<script>/* Jimmy: shrink phone photos and turn HEIC into JPEG before upload */
 (function(){
-var DOCS=/^(estimate_file|invoice_file|file|coi)$/;
+var DOCS=/^(estimate_file|invoice_file|file|coi|receipt(_\d+)?)$/;
 function canShrink(f){return f&&/^image\//i.test(f.type||'')&&!/gif|svg/i.test(f.type)||/\.(heic|heif)$/i.test(f.name||'');}
 function load(f){
   if(window.createImageBitmap){
