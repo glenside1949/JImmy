@@ -1,6 +1,6 @@
 # Remaking the training videos
 
-The videos at /training/team, /training/process and /training/vendors (see `jimmy/training.py`, `docs/training.md`) are made
+The videos at /training/team, /training/process, /training/billing and /training/vendors (see `jimmy/training.py`, `docs/training.md`) are made
 from Jimmy's real pages with the fictional sample data (`jimmy/mockup.py`, `jimmy/dashboard_mock.py`).
 Remake them when the pages change enough that the videos look out of date.
 
@@ -14,11 +14,12 @@ From an empty work folder (S = this folder, R = the repo root):
     PYTHONPATH=$R JIMMY_FAKE=1 python $S/serve.py 8765 &      # sample Jimmy on 127.0.0.1 only (writes codes.json)
     node $S/capture.js && node $S/phones.js                   # phone-size screenshots -> shots/, meta.json
     node $S/capture_process.js                                # car process screens (after the two above)
+    node $S/capture_billing.js                                # billing office screens (dashboard at 1280x800 + phone)
     python $S/voice.py                                        # voiceover per scene -> audio/ (mkdir audio first)
-    python $S/compose.py vendor staff process && python $S/vtt.py   # vendor.mp4, staff.mp4, process.mp4 + captions
+    python $S/compose.py vendor staff process billing && python $S/vtt.py   # vendor/staff/process/billing.mp4 + captions
     ffmpeg -ss 2 -i vendor.mp4 -frames:v 1 -vf scale=1280:-1 vendor.jpg   # posters (same for staff)
 
-Copy them into `jimmy/static/training/` as `vendors.*`, `team.*` (staff -> team) and `process.*`. `compose.py` needs
+Copy them into `jimmy/static/training/` as `vendors.*`, `team.*` (staff -> team), `process.*` and `billing.*`. `compose.py` needs
 the G49 logo as `logo.jpg` in the work folder (the sample server serves it at /jimmy.jpg).
 
 The team and vendor videos also use screens from `capture_process.js` (`p_checkin_arb`, `s_waiting`, `v_waiting`), so run it
@@ -32,3 +33,8 @@ Never film real data: the pages must come from the sample.
 
 Say VIN as one word: write `vin` in a scene's `vo` (the voice spells out `VIN` letter by letter); `vtt.py` writes
 it back as VIN in the captions.
+
+The billing video (Marc, Dec 17) is mostly dashboard screens. `capture_billing.js` signs Bea Billing (role Billing) in
+with a cookie, moves the sample clock to Fri 12/18 (the first day costs go in Jimmy), and marks a shot `desk: true` in
+meta.json; `compose.py` shows those in a monitor frame (still, with highlights) instead of the phone. Run it on a fresh
+sample server: it enters costs, so a second run on the same server finds them already there.
