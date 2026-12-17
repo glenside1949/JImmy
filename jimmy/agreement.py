@@ -741,6 +741,22 @@ def _btn(action: str, who: str, channel: str, label: str, back: str = "") -> str
             + f"<button class=sec>{escape(label)}</button></form>")
 
 
+def welcome_cell(j: "Jimmy", p: "Person") -> str:
+    """Vendors already on the list never got the automatic welcome (Dec 17: Connor invites them one by one):
+    when it went out, and a Send/Resend welcome button (owners and managers)."""
+    from . import welcome
+    h = welcome.history(j.db, p.name)
+    when = ""
+    if h:
+        from . import consent
+        t = consent._dt(h[-1].get("sent_at", ""))
+        when = "Sent " + (fmt_time(j.cfg, t) if t else "") + (" (test mode)" if h[-1].get("test_mode") else "")
+    if not (p.email or "").strip():
+        return f"<small>{escape(when) + '<br>' if when else ''}add an email to send it</small>"
+    return ((f"<small>{escape(when)}</small><br>" if when else "")
+            + _btn("welcome", p.name, "email", "Resend welcome" if h else "Send welcome"))
+
+
 def _flash(flash: str, bad: bool) -> str:
     return f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>" if flash else ""
 
@@ -766,7 +782,7 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
             acts = acts or "<small>add a mobile or email</small>"
         rows.append(f"<tr><td><a href='/dashboard/agreement/view?who={quote(p.name)}'>{escape(p.name)}</a></td>"
                     f"<td>{badge(j, p)}</td><td>{coi_badge(j, p.name)}</td><td>{consent.badge(j, p, short=True)}</td>"
-                    f"<td class=cx>{acts}</td></tr>")
+                    f"<td class=cx>{welcome_cell(j, p)}</td><td class=cx>{acts}</td></tr>")
     if la is None:
         state = ("<p class=bad style='padding:10px;border-radius:8px'><b>Not approved yet.</b> No vendor gets a link "
                  "until an owner reads the wording and presses \"Approve this version\".</p>")
@@ -796,11 +812,17 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
                            f"<button class=sec>{'Turn automatic links off' if auto_on(j.db) else 'Turn automatic links on'}"
                            f"</button></form>")
         owner_bits += "</p>"
+    invite = ("<p><b>Invite a vendor:</b> press <b>Send welcome</b> on their row. One email with their work page, "
+              "the vendor training video" + (", and one link to sign the agreement and text consent." if la is not None
+                                             else ". <span class=bad style='padding:2px 6px;border-radius:6px'>The agreement "
+                                             "isn't approved yet, so the welcome carries the text consent link only.</span>")
+              + (" <i>Test mode is on: vendors not on the pilot list won't get it.</i>" if j.cfg.test_mode else "")
+              + "</p>")
     body = (f"<style>{consent.LIST_CSS}</style>{_flash(flash, bad)}<div class=card><b>{n_signed} of {len(vendors)}</b> "
             f"vendors signed the current agreement. One private link asks a vendor to sign the agreement, their text "
-            f"consent (if not signed yet, and optional) and to upload their certificate of insurance.{state}{auto}"
+            f"consent (if not signed yet, and optional) and to upload their certificate of insurance.{state}{auto}{invite}"
             f"{owner_bits}</div><div class=tw><table class=cx><tr><th>Vendor</th><th>Agreement</th><th>Insurance</th>"
-            f"<th>Text consent</th><th></th></tr>{''.join(rows) or '<tr><td colspan=5>No vendors yet.</td></tr>'}"
+            f"<th>Text consent</th><th>Welcome</th><th></th></tr>{''.join(rows) or '<tr><td colspan=6>No vendors yet.</td></tr>'}"
             f"</table></div><p><a href='/dashboard/agreement.csv'>Download all signed agreements (CSV)</a></p>")
     return dpage("Vendor agreement", "Glenside Auto Sales · signed vendor agreements and insurance", body)
 
@@ -991,6 +1013,12 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any) -> None:
             raise HTTPException(404)
         if act == "send":
             ok, msg = send(j, snap, u.person, u.role, form.get("who", ""), form.get("channel", ""))
+        elif act == "welcome":  # one vendor's welcome: work page, training video, agreement + consent link
+            from . import welcome
+            p = snap.person(form.get("who", ""))
+            if p is None or p.kind != "vendor":
+                raise HTTPException(404)
+            ok, msg = welcome.send(j, snap, p, u.name, added=False)
         elif act == "send_all":
             ok, msg = send_all(j, snap, u.person, u.role)
         elif act == "auto":
