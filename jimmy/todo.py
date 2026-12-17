@@ -232,33 +232,33 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
         out.append(Task(f"appr:{root}", "Approve", title, detail, acts, photos=j.db.photos(step_id=s.id),
                         files=files, urgent=True))
     # departments: Parts and in-house work, by the car's location (jimmy/roles.py, Dec 17)
-    from . import roles
-    for dept in list(dict.fromkeys(d for d, m in roles.dept_pairs(j, snap) if m == p.name)):
-        for car in snap.cars:
-            if car.status == SOLD:
+    # every in-house step this person does: by role and location, or given to them by name
+    for car in snap.cars:
+        if car.status == SOLD:
+            continue
+        for s in car.open_steps():
+            if not j.is_dept(s) or j.dept_doer(snap, s, car) != p.name:
                 continue
-            for s in car.open_steps():
-                if s.type != dept or s.vendor or roles.dept_doer(j, snap, dept, car) != p.name:
-                    continue
-                if dept.lower() == "parts":
-                    if not s.due:
-                        out.append(Task(f"step:{s.id}", "Parts", f"Order parts: {car.label}",
-                                        " ".join(filter(None, [s.notes, _run(car, s)])),
-                                        [("ordered", "Ordered")], form="order"))
-                    else:
-                        late = s.due < today
-                        out.append(Task(f"step:{s.id}", "Parts", f"Parts arriving: {car.label}",
-                                        f"Expected {fmt_date(s.due)}{' (late)' if late else ''}. {s.notes}".strip(),
-                                        [("arrived", "Arrived")], urgent=late))
+            dept = s.type
+            if dept.lower() == "parts":
+                if not s.due:
+                    out.append(Task(f"step:{s.id}", "Parts", f"Order parts: {car.label}",
+                                    " ".join(filter(None, [s.notes, _run(car, s)])),
+                                    [("ordered", "Ordered")], form="order"))
                 else:
-                    due = s.due
-                    if due and (due - today).days > 1:
-                        continue  # shows up when it's due tomorrow
-                    late = bool(due and due < today)
-                    out.append(Task(f"step:{s.id}", dept, f"{dept}: {car.label}",
-                                    (f"Due {fmt_date(due)}{' (late)' if late else ''}. " if due else "Ready to start. ")
-                                    + _run(car, s),
-                                    [("done", "Done")], urgent=late))
+                    late = s.due < today
+                    out.append(Task(f"step:{s.id}", "Parts", f"Parts arriving: {car.label}",
+                                    f"Expected {fmt_date(s.due)}{' (late)' if late else ''}. {s.notes}".strip(),
+                                    [("arrived", "Arrived")], urgent=late))
+            else:
+                due = s.due
+                if due and (due - today).days > 1:
+                    continue  # shows up when it's due tomorrow
+                late = bool(due and due < today)
+                out.append(Task(f"step:{s.id}", dept, f"{dept}: {car.label}",
+                                (f"Due {fmt_date(due)}{' (late)' if late else ''}. " if due else "Ready to start. ")
+                                + _run(car, s),
+                                [("done", "Done")], urgent=late))
     # driver moves
     if p in transport.dispatch_targets(j, snap):
         for jb in j.db.jobs():

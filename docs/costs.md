@@ -14,6 +14,14 @@ Car, Type (Transport, Parts, Service, Body, PDR, Detail, Other), Paid by (Credit
 - **Costs page:** dashboard Cars > Costs, or the "Costs" link at the bottom of the person's own list (`/t/<code>/costs`). Six-row quick entry for a stack of receipts. A receipt for several cars: one row per car, attach it once, tick "same receipt as the row above".
 - **Forwarded receipts:** anything texted to (717) 899-9707 or emailed to jimmy@glensideauto.com since the cutoff, filed to a car and not part of a vendor's recon step, is listed on the Costs page with one button to add it as a cost.
 
+## No match yet (Marc, Dec 17)
+
+A cost typed for a stock number Kintone doesn't have is still saved, on the Costs page's **No match yet** list. Every hourly run and every Costs page view checks again and files it to the car when it shows up. "File it" fixes a typo by hand; "Not ours" voids it with that reason, so we can see when we're billed for cars that aren't ours.
+
+## Type-ahead
+
+The stock number box suggests every car in Kintone (sold ones too, since bills come late). Paid to suggests vendors from the Vendors list, then stores already used; anything typed is still allowed.
+
 ## Who
 
 One gate: `costs.can_edit_costs(j, person)`. Owners, Admins, Managers and anyone with the **Billing** role on Settings > People (Billing signs in to the dashboard, sees every car and its full history, and adds costs and notes, nothing else). Older Team tab roles Costs, Office, Bookkeeper or Accounting count as Billing. Vendors never see costs.

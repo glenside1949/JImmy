@@ -65,6 +65,11 @@ def main(argv: list[str]) -> int:
             print(f"walkaround videos deleted={cleanup(j)}")
         except Exception as e:  # noqa: BLE001
             j.db.log("walkaround_cleanup_failed", error=repr(e)[:300])
+        try:  # arbitration video uploads that were never saved (saved ones are evidence and are kept)
+            from .arbitration import cleanup as arb_cleanup
+            print(f"unsaved arbitration videos deleted={arb_cleanup(j)}")
+        except Exception as e:  # noqa: BLE001
+            j.db.log("arb_cleanup_failed", error=repr(e)[:300])
         return 0
     if cmd == "demo":
         from .demo import main as demo_main

@@ -240,6 +240,8 @@ def vendor_choices(j: "Jimmy", snap: Snapshot, car: Car, key: str, kind: str) ->
         opts.append((x["vendor"], f"{'Jimmy picks ' if i == 0 else ''}{x['vendor']} ({x['why']})"))
     if dept:
         opts.append(("", f"In-house: {typ} ({dept})"))
+    if typ.lower() != "parts":  # our in-house people at this car's location, any step type (Marc, Dec 17)
+        opts += [(v, f"In-house: {lbl}") for v, lbl in roles.inhouse_options(j, snap, car)]
     opts.append((LEAVE, "Leave it for the manager to pick"))
     prior = next((s.vendor for s in reversed(car.steps) if s.type == typ and s.vendor), "")
     if kind == FINAL and prior:
@@ -343,6 +345,10 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
             f"{LABEL[k]}: {results[k]['details']}" for k in keys)
         pick = next((form.get(f"v_{k}", "") for k in keys if form.get(f"v_{k}", "") not in ("",)), "")
         pick = "" if pick == LEAVE else pick
+        from . import roles
+        inhouse = pick[len(roles.INHOUSE):] if pick.startswith(roles.INHOUSE) else ""
+        if inhouse:
+            pick = ""
         if pick and not snap.person(pick):
             pick = ""
         existing = next((s for s in car.open_steps() if s.type == typ), None) if kind == CHECKIN else None
@@ -351,14 +357,18 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
                           p.name, f"{kind} inspection")
             if pick and not existing.vendor:
                 j._write_step(car, existing, {"vendor": pick}, p.name, f"{kind} inspection: vendor")
+            elif inhouse and not existing.vendor:
+                roles.mark_inhouse(j, existing.id, inhouse, p.name, prev_owner=existing.owner)
+                j._write_step(car, existing, {"owner": inhouse}, p.name, f"{kind} inspection: in-house {inhouse}")
             sid = existing.id
         else:
-            from . import roles
             dept = roles.dept_doer(j, snap, typ, car) if roles.is_dept_type(j, snap, typ) else ""
-            owner = dept if (dept and not pick) else manager
+            owner = inhouse or (dept if (dept and not pick) else manager)
             sid = j.k.add_step(car.id, {"type": typ, "vendor": pick, "owner": owner, "notes": note,
                                         "status": NOT_SCHEDULED})
             made.append(sid)
+            if inhouse:  # given to one in-house person by name (jimmy/roles.py)
+                roles.mark_inhouse(j, sid, inhouse, p.name, prev_owner=manager)
             j.db.log("step_added", car_id=car.id, step_id=sid, actor=p.name, type=typ, vendor=pick, owner=owner,
                      source=f"{kind}_inspection", inspection=iid, notes=note)
         for k in keys:
@@ -427,7 +437,9 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     arb_new = None
     if kind == CHECKIN and form.get("arb") == "1":
         from . import arbitration
-        _aid, arb_new = arbitration.flag(j, snap2, car2, p.name, form.get("arb_reason", ""), "check-in inspection", iid)
+        _aid, arb_new = arbitration.flag(j, snap2, car2, p.name, form.get("arb_reason", ""), "check-in inspection", iid,
+                                         photos=files.get(arbitration.PHOTO_FIELD, []),
+                                         video_uid=form.get(arbitration.VIDEO_FIELD, ""))
     if major:
         _tell_buyer(j, snap2, car2, p, results["mechanical"]["details"])
     if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
@@ -549,8 +561,8 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
         h.append(f"<label>Vendor for this ({escape(typ)} step)</label><select class=vend name=v_{key}>{sel}</select>"
                  "</div></div>")
     if kind == CHECKIN:  # Marc, Dec 15: flag cars that aren't what we thought we were buying
-        from .arbitration import FORM_HTML
-        h.append(FORM_HTML)
+        from . import arbitration
+        h.append(arbitration.form_box(j, action.rsplit("/inspect", 1)[0]))
     h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
              "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
              + "</span></div><div class=note>Yes puts a Parts task on Joey's list.</div></div>"

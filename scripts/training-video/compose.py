@@ -1,7 +1,7 @@
 import os, sys, json, subprocess, numpy as np, soundfile as sf
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scenes import VENDOR, STAFF, PROCESS
+from scenes import VENDOR, STAFF, PROCESS, BILLING
 W, H, FPS = 1920, 1080, 24
 FB = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"; FR = "/usr/share/fonts/opentype/inter/Inter-Regular.otf"
 FS = "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
@@ -27,17 +27,26 @@ def wrap(d, text, font, width):
 def rmask(size, r):
     m = Image.new("L", size, 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, size[0]-1, size[1]-1), r, fill=255); return m
 SMASK = rmask((SW, SH), 44)
+# computer screens (the dashboard): a 1280x800 window in a monitor frame, text on the right
+DW, DH = 1200, 750
+DX, DY = 50, (H - DH) // 2 - 20
+DSC = DW / 1280
+DMASK = rmask((DW, DH), 10)
 
-def base(V, i, n, sc):
+def base(V, i, n, sc, desk=False):
     im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im)
-    # phone body
-    d.rounded_rectangle((PX-16, PY-16, PX+SW+16, PY+SH+16), 60, fill=(12, 12, 14), outline=(70, 72, 78), width=3)
-    x0, y = 880, 250
+    if desk:  # monitor
+        d.rounded_rectangle((DX-14, DY-14, DX+DW+14, DY+DH+14), 18, fill=(12, 12, 14), outline=(70, 72, 78), width=3)
+        d.polygon([(DX+DW//2-70, DY+DH+14), (DX+DW//2+70, DY+DH+14), (DX+DW//2+100, DY+DH+70), (DX+DW//2-100, DY+DH+70)], fill=(52, 55, 60))
+        x0, y, tw = 1310, 230, 570
+    else:  # phone body
+        d.rounded_rectangle((PX-16, PY-16, PX+SW+16, PY+SH+16), 60, fill=(12, 12, 14), outline=(70, 72, 78), width=3)
+        x0, y, tw = 880, 250, 920
     d.text((x0, y), f"{V['tag'].upper()}  ·  STEP {i} OF {n}", font=f_tag, fill=RED); y += 60
-    for ln in wrap(d, sc["t"], f_title, 920):
+    for ln in wrap(d, sc["t"], f_title, tw):
         d.text((x0, y), ln, font=f_title, fill=WHITE); y += 78
     y += 24
-    for ln in wrap(d, sc["c"], f_body, 900):
+    for ln in wrap(d, sc["c"], f_body, tw - 20):
         d.text((x0, y), ln, font=f_body, fill=GREY); y += 56
     return im
 
@@ -77,8 +86,24 @@ def build(name, V):
         if sc.get("card"):
             bg = card(V, sc); shot = None
         else:
-            step += 1; bg = base(V, step, n, sc)
-            shot = Image.open(f"shots/{sc['shot']}.png").convert("RGB"); m = meta[sc["shot"]]
+            step += 1; m = meta[sc["shot"]]; desk = bool(m.get("desk")); bg = base(V, step, n, sc, desk)
+            shot = Image.open(f"shots/{sc['shot']}.png").convert("RGB")
+        if not sc.get("card") and desk:  # a still computer screen with its highlights
+            scr = shot.resize((DW, DH), Image.LANCZOS)
+            lit = scr.copy(); d = ImageDraw.Draw(lit)
+            for k in sc.get("hl", []):
+                if k < len(m["boxes"]):
+                    bx, by, bw, bh = m["boxes"][k]
+                    d.rounded_rectangle(((bx-4)*DSC, (by-4)*DSC, (bx+bw+4)*DSC, (by+bh+4)*DSC), 8, outline=RED, width=5)
+            plain, hot = bg.copy(), bg.copy()
+            plain.paste(scr, (DX, DY), DMASK); hot.paste(lit, (DX, DY), DMASK)
+            for f in range(nf):
+                t = f / FPS
+                out = hot if t > 0.7 else plain
+                if t < 0.3: out = Image.blend(bg, plain, t/0.3)
+                ff.stdin.write(out.tobytes())
+            t0 += dur; continue
+        if not sc.get("card"):
             hpx = shot.size[1] / 2
             y0, y1 = sc.get("pan", (0, 0)); maxy = max(0, hpx - 844)
             y0, y1 = min(y0, maxy), min(y1, maxy)
@@ -115,4 +140,4 @@ def build(name, V):
     print(name, round(total, 1), "s")
 
 for nm in sys.argv[1:]:
-    build(nm, {"vendor": VENDOR, "staff": STAFF, "process": PROCESS}[nm])
+    build(nm, {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING}[nm])

@@ -197,3 +197,35 @@ def test_location_stats_use_jimmys_copy_of_sold_cars(make):
             in_open_list=False, status="SOLD", sold_date=j.today() - timedelta(days=1)))
     row = next(r for r in procloc.stats(j, j.k.snapshot()) if r["loc"] == "Salem")
     assert row["sold"] == 1 and row["first_run"] == 1.0 and row["avg_recon"] == 900.0
+
+
+def test_any_step_can_go_to_an_in_house_person_without_new_kintone_types(make):
+    """Marc (Dec 17): Internal Mechanical / Misc "don't exist in Kintone, but they need to be in here to
+    assign it to that person"."""
+    from jimmy import assign, carpage
+    j = make()
+    tom = Person(id="tm", name="Tom Mechanic", kind="team", mobile="717-555-0251", role="Mechanic",
+                 tags={"Internal Mechanic": ["Salem"]})
+    _fake(j).team.append(tom)
+    _fake(j).cars.append(Car(id="rxih", stock="5401", vin="1HGCM82633A005401", year="2018", make="Ford",
+                             model="F-150", purchase_date=date(2026, 12, 10), current_location="Salem",
+                             steps=[Step(id="sih", car_id="rxih", type="Mechanical", status=NOT_SCHEDULED, order=1)]))
+    snap = j.k.snapshot()
+    car, s = snap.car("rxih"), snap.car("rxih").steps[0]
+    sam = snap.person("Sam Manager")
+    assert not j.is_dept(s)  # a Mechanical step with no vendor is still waiting for a vendor
+    html = carpage.controls(j, snap, car, s, "/car/x/y", sam, "")
+    assert "In-house (our people)" in html and "inhouse:Tom Mechanic" in html
+    msg = assign.assign(j, snap, sam, car, s, "inhouse:Tom Mechanic")
+    assert "given to Tom Mechanic (in-house)" in msg
+    snap = j.k.snapshot()
+    s = snap.car("rxih").steps[0]
+    assert j.is_dept(s) and j.dept_doer(snap, s) == "Tom Mechanic" and s.owner == "Tom Mechanic"
+    assert any("5401" in t.title for t in todo.tasks_for(j, snap, snap.person("Tom Mechanic")))
+    # someone without an in-house role can't be picked
+    assert "doesn't have an in-house role" in assign.assign(j, snap, sam, car, s, "inhouse:Dan Driver")
+    # handing it to a vendor takes it off Tom's list
+    vendor = next(v.name for v in snap.vendors if v.contact_status != "Inactive")
+    assign.assign(j, snap, sam, snap.car("rxih"), s, vendor)
+    snap = j.k.snapshot()
+    assert not any("5401" in t.title for t in todo.tasks_for(j, snap, snap.person("Tom Mechanic")))

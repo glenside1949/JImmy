@@ -64,16 +64,19 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "Get in-house Detail steps for cars at their locations on their daily list; mark them done.",
      "Edit other cars or steps, or sign in to the dashboard."),
     ("Internal Wash", True,
-     "Get in-house Wash steps for cars at their locations on their daily list; mark them done.",
+     "Get the steps a manager gives them in-house (any step type) for cars at their locations on their daily "
+     "list; mark them done.",
      "Edit other cars or steps, or sign in to the dashboard."),
     ("Internal Mechanic", True,
-     "Get in-house mechanical steps for cars at their locations on their daily list; mark them done.",
+     "Get the mechanical steps a manager gives them in-house for cars at their locations on their daily list; "
+     "mark them done.",
      "Edit other cars or steps, or sign in to the dashboard."),
     ("Internal Wheel", True,
-     "Get in-house Wheels steps for cars at their locations on their daily list; mark them done.",
+     "Get the wheel steps a manager gives them in-house for cars at their locations on their daily list; "
+     "mark them done.",
      "Edit other cars or steps, or sign in to the dashboard."),
     ("Internal Misc", True,
-     "Get in-house odd-job steps for cars at their locations on their daily list; mark them done.",
+     "Get any step a manager gives them in-house for cars at their locations on their daily list; mark them done.",
      "Edit other cars or steps, or sign in to the dashboard."),
     ("Arbitration", False,
      "Get cars flagged for arbitration at check-in; submit them and follow up on the Arbitration list.",
@@ -94,8 +97,13 @@ VENDOR_CAN_DO = "See only their own cars and steps; send estimates, photos and s
 VENDOR_CANT_DO = "See other vendors' cars or names, prices or costs, or edit anything that isn't theirs."
 
 # Which Recon Steps Type each in-house role does (editable on People > Roles and permissions).
-DEPT_ROLES = {"Parts": "Parts", "Internal Detail": "Detail", "Internal Wash": "Wash",
-              "Internal Mechanic": "Internal Mechanical", "Internal Wheel": "Wheels", "Internal Misc": "Internal Misc"}
+# Blank = no step type is automatically theirs: a manager gives them a step "In-house" on the car page
+# or at check-in (Marc, Dec 17: those types "don't exist in Kintone, but they need to be in here to
+# assign it to that person"). Parts and Detail steps are always in-house.
+DEPT_ROLES = {"Parts": "Parts", "Internal Detail": "Detail", "Internal Wash": "", "Internal Mechanic": "",
+              "Internal Wheel": "", "Internal Misc": ""}
+INTERNAL = ["Internal Detail", "Internal Wash", "Internal Mechanic", "Internal Wheel", "Internal Misc"]
+INHOUSE = "inhouse:"  # picker value prefix and DB key prefix for a step given to an in-house person
 DEFAULT_LOCATIONS = ["Manheim", "Wyandotte Road", "Salem"]  # Marc, Dec 17
 
 # Older role words (Team tab, the old picker) -> tags
@@ -191,13 +199,12 @@ def dept_types(j: "Jimmy") -> dict[str, str]:
         saved = json.loads(j.db.get("roles:dept_types") or "{}")
     except ValueError:
         saved = {}
-    return {r: (saved.get(r) or t) for r, t in DEPT_ROLES.items()}
+    return {r: (saved[r] if r in saved else t) for r, t in DEPT_ROLES.items()}
 
 
 def save_dept_types(j: "Jimmy", editor: "Person", form: dict[str, str]) -> str:
     before = dept_types(j)
-    after = {r: (" ".join(str(form.get("dt_" + r.replace(" ", "_"), "")).split())[:40] or t)
-             for r, t in DEPT_ROLES.items()}
+    after = {r: " ".join(str(form.get("dt_" + r.replace(" ", "_"), "")).split())[:40] for r in DEPT_ROLES}
     j.db.put("roles:dept_types", json.dumps(after))
     j.db.log("roles_dept_types", actor=editor.name, before=before, after=after)
     return "Saved which step types the in-house roles do."
@@ -264,7 +271,7 @@ def legacy(j: "Jimmy", p: "Person") -> dict[str, list[str]]:
         out["Billing"] = [ALL]
     for dept, name in j.cfg.departments.items():
         if name == p.name:
-            role = next((k for k, t in DEPT_ROLES.items() if t.lower() == dept.lower()), "")
+            role = next((k for k, t in DEPT_ROLES.items() if t and t.lower() == dept.lower()), "")
             role = role or ("Internal Misc" if dept else "")
             if role:
                 out[role] = [ALL]
@@ -307,7 +314,7 @@ def billing_only(j: "Jimmy", p: "Person | None") -> bool:
 # ---- who does in-house work for a car --------------------------------------------------------
 def dept_roles_for(j: "Jimmy", step_type: str) -> list[str]:
     t = (step_type or "").strip().lower()
-    return [r for r, typ in dept_types(j).items() if typ.lower() == t]
+    return [r for r, typ in dept_types(j).items() if typ and typ.lower() == t]
 
 
 def doers(j: "Jimmy", snap: "Snapshot", role: str, loc: str = "") -> list["Person"]:
@@ -346,7 +353,7 @@ def dept_types_of(j: "Jimmy", snap: "Snapshot", p: "Person") -> list[str]:
     """Step types this person does in-house (any location)."""
     out = [d for d, m in j.cfg.departments.items() if m == p.name]
     for r, typ in dept_types(j).items():
-        if has(j, p, r) and typ not in out:
+        if typ and has(j, p, r) and typ not in out:
             out.append(typ)
     return out
 
@@ -381,7 +388,7 @@ def active_dept_types(j: "Jimmy", snap: "Snapshot | None" = None) -> set[str]:
         team = (snap or j.k.snapshot()).team
         out = set(j.cfg.departments)
         for r, typ in dept_types(j).items():
-            if any(has(j, p, r) for p in team):
+            if typ and any(has(j, p, r) for p in team):
                 out.add(typ)
         return out
     from .speed import active, memo
@@ -393,7 +400,7 @@ def dept_pairs(j: "Jimmy", snap: "Snapshot") -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = list(j.cfg.departments.items())
     for r, typ in dept_types(j).items():
         for p in snap.team:
-            if has(j, p, r) and (typ, p.name) not in out:
+            if typ and has(j, p, r) and (typ, p.name) not in out:
                 out.append((typ, p.name))
     return out
 
@@ -405,3 +412,63 @@ def tagged(p: "Person | None", role: str) -> bool:
     if p.tags:
         return role in p.tags
     return LEGACY.get((p.role or "").strip().lower()) == role
+
+
+# ---- one step given to an in-house person (any step type) ---------------------------------
+def inhouse_of(j: "Jimmy", step_id: str) -> str:
+    """The in-house person a step was given to on the car page or at check-in, or ''."""
+    def load() -> dict[str, str]:
+        out = {}
+        for k, v in j.db.get_prefix(INHOUSE).items():
+            try:
+                rec = json.loads(v or "{}")
+            except ValueError:
+                continue
+            if rec.get("person"):
+                out[k[len(INHOUSE):]] = rec["person"]
+        return out
+    from .speed import active, memo
+    return (memo("inhouse_steps", load) if active() else load()).get(str(step_id), "")
+
+
+def inhouse_people(j: "Jimmy", snap: "Snapshot", car: "Car | None") -> list[tuple["Person", str]]:
+    """(person, role) for everyone with an Internal role who covers this car's location."""
+    out = []
+    for p in snap.team:
+        if p.contact_status == "Inactive":
+            continue
+        for r in INTERNAL:
+            if has(j, p, r) and (car is None or covers_car(j, p, r, car)):
+                out.append((p, r))
+                break
+    return out
+
+
+def inhouse_options(j: "Jimmy", snap: "Snapshot", car: "Car | None") -> list[tuple[str, str]]:
+    """Picker options: ('inhouse:<name>', '<name> (Internal Mechanic)')."""
+    return [(INHOUSE + p.name, f"{p.name} ({r})") for p, r in inhouse_people(j, snap, car)]
+
+
+def mark_inhouse(j: "Jimmy", step_id: str, person: str, by: str, prev_owner: str = "") -> None:
+    """prev_owner: the step manager before, put back if the step later goes to a vendor."""
+    old = _inhouse_rec(j, step_id)
+    j.db.put(INHOUSE + str(step_id), json.dumps({"person": person, "by": by, "at": j.now().isoformat(),
+                                                  "prev_owner": old.get("prev_owner", prev_owner)}))
+
+
+def _inhouse_rec(j: "Jimmy", step_id: str) -> dict:
+    try:
+        return json.loads(j.db.get(INHOUSE + str(step_id)) or "{}")
+    except ValueError:
+        return {}
+
+
+def inhouse_prev_owner(j: "Jimmy", step_id: str) -> "str | None":
+    """The step manager to put back when an in-house step goes to a vendor (None = it wasn't in-house)."""
+    rec = _inhouse_rec(j, step_id)
+    return rec.get("prev_owner", "") if rec.get("person") else None
+
+
+def clear_inhouse(j: "Jimmy", step_id: str) -> None:
+    if j.db.get(INHOUSE + str(step_id)):
+        j.db.put(INHOUSE + str(step_id), "{}")

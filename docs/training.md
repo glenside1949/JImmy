@@ -1,6 +1,6 @@
 # Training videos
 
-Three short videos show how Jimmy works, using Jimmy's real pages with made-up sample cars and names.
+Four short videos show how Jimmy works, using Jimmy's real pages with made-up sample cars and names.
 They have a voiceover and captions, so they work with the sound off too.
 
 - **How Jimmy works for the Glenside team** (about 3 minutes): jimmy.glensideauto.com/training/team.
@@ -18,6 +18,14 @@ They have a voiceover and captions, so they work with the sound off too.
   completed photos and Ready to Pay, the final inspection with the walkaround video recorded in Jimmy, the buyers' public
   video page (/v/ and the stock number, named Glenside Auto Sales - VIN - Year - Make - Model), and the Thursday auction
   list with its walkaround video links CSV. Team members see it next to their own video on the Help page.
+- **Jimmy for the billing office** (about 4.5 minutes): jimmy.glensideauto.com/training/billing.
+  For the office people who track down credit card receipts and small costs (Marc, Dec 17). Signing in to the dashboard
+  with an email code (the Billing role), costs going in Jimmy from Fri 12/18 instead of Kintone (Cars > Costs, one row per
+  receipt, the stock number is the last 6 of the VIN), credit card lines need the receipt, one receipt for several cars,
+  the Kintone box each line counts in, the car page's Costs card and Add a cost, possible duplicates and voiding (never
+  deleting), texting or emailing a receipt to Jimmy (Jimmy asks who it's from), forwarded receipts waiting on the Costs page,
+  vendor invoices filed to cars (Cars > Invoices), the month's credit card CSV, every car's full history, and what Billing
+  can change (costs and notes; the rest is view only). Shown on the Help page of anyone who can add costs.
 - **How Jimmy works for vendors** (about 3.5 minutes): jimmy.glensideauto.com/training/vendors.
   The welcome email, signing the vendor agreement, the first-time tour of their page and text consent, uploading the insurance
   certificate, the vendor's page, sending an estimate with before photos (straight from the phone's camera,
@@ -31,7 +39,7 @@ They have a voiceover and captions, so they work with the sound off too.
 - The welcome email (employees get the team video, vendors the vendor video).
 - A "How Jimmy works" card near the bottom of every to-do page, staff and vendors.
 - The Need help box on a team member's list, and the Help page on the dashboard.
-- All three on one page: jimmy.glensideauto.com/training (labelled Team training, Car process and Vendor training).
+- All four on one page: jimmy.glensideauto.com/training (labelled Team training, Car process, Billing training and Vendor training).
 - The pages need no sign-in, so a manager can text or email the link to anyone.
 
 Every video says that staff on the lot and vendors never sign in to a dashboard: everything is a text and a link to tap
@@ -43,5 +51,11 @@ Updated Dec 16 for vendor job statuses (PR 86), walkaround videos recorded in Ji
 The narration no longer mentions YouTube.
 Updated again Dec 16 evening for the first-time tour (PRs 93, 95), What Jimmy does (PR 90) and the car card status marks
 (PR 98). Phone numbers on filmed pages are replaced with "Jimmy" while filming (Marc: no phone numbers in videos).
+<<<<<<< HEAD
 Updated Dec 17 for roles with locations, processing location and Reports > Locations (PR 103): team and process videos.
 The vendor video didn't need changes (vendors stay on the Vendors list).
+=======
+
+Added Dec 17: the billing office video (costs from PR 102, the Billing role from PR 103). Its dashboard screens are shown in a
+monitor frame; the phone screens (a texted receipt, the to-do page) in the phone frame as before.
+>>>>>>> origin/main

@@ -19,7 +19,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "vendors"):
+    for kind in ("team", "process", "billing", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and training.VIDEOS[kind]["title"] in r.text
         assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
@@ -34,7 +34,8 @@ def test_pages_and_files_are_public(site):
     both = c.get("/training")
     assert both.status_code == 200 and "Team training" in both.text and "Vendor training" in both.text
     assert "/training/team.mp4" in both.text and "/training/vendors.mp4" in both.text
-    assert both.text.count("Step-by-step guide") == 3
+    assert both.text.count("Step-by-step guide") == 4
+    assert "Billing training" in both.text and "/training/billing.mp4" in both.text
     assert "Car process" in both.text and "/training/process.mp4" in both.text
     # vendors' page doesn't point them at the team-only car process video
     assert "/training/process" not in c.get("/training/vendors").text
@@ -48,9 +49,15 @@ def test_voice_says_vin_as_a_word():
     spec = importlib.util.spec_from_file_location("scenes", f)
     sc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sc)
-    for v in (sc.VENDOR, sc.STAFF, sc.PROCESS):
+    for v in (sc.VENDOR, sc.STAFF, sc.PROCESS, sc.BILLING):
         assert not any("VIN" in s["vo"] for s in v["scenes"])
     assert [t for t, _ in training.GUIDE["process"]] == [s["t"] for s in sc.PROCESS["scenes"] if not s.get("card")]
+    assert training.GUIDE["billing"] == [(s["t"], s["c"]) for s in sc.BILLING["scenes"] if not s.get("card")]
+    # no phone numbers in the billing video's words (Marc, Dec 15)
+    import re
+    for s in sc.BILLING["scenes"]:
+        assert not re.search(r"\d{3}[-. )]+\d{3}-\d{4}", s["vo"] + s.get("c", "") + s.get("s", ""))
+        assert sc.PH not in s["vo"] and sc.JN not in s["vo"]
 
 
 def test_welcome_links_the_right_video(site):
@@ -79,3 +86,16 @@ def test_to_do_pages_and_help_show_the_video(site):
     assert "/training/team.jpg" in mine and "/training/vendors" not in mine and "/training/process.jpg" in mine
     assert "/training/process.jpg" in dash
     assert "video" in H._fake_answer("is there a training video?").lower()
+
+
+def test_billing_video_on_help_for_people_who_enter_costs(site):
+    """Marc, Dec 17: a video for the billing team. People who can add costs see it on their Help page."""
+    from jimmy import costs
+    j, _ = site
+    snap = j.k.snapshot()
+    staff = next(p for p in snap.team if not costs.can_edit_costs(j, p))
+    assert "/training/billing.jpg" not in H.help_page_body(j, staff, "/t/y/help", None)
+    staff.role = "Billing"
+    assert costs.can_edit_costs(j, staff)
+    assert "/training/billing.jpg" in H.help_page_body(j, staff, "/t/y/help", None)
+    assert "/training/billing.jpg" in H.help_page_body(j, staff, "/dashboard/help", None)

@@ -380,6 +380,62 @@ async def car_video_start(c: str, vin: str, req: Request) -> Response:
     return JSONResponse(walkaround.start(jimmy, car, p.name, size, str(body.get("name", ""))[:200]))
 
 
+# ---- arbitration photos and video from the car page (jimmy/arbitration.py, Dec 17); team only
+@app.post("/car/{c}/{vin}/arb/video/start")
+async def car_arb_video_start(c: str, vin: str, req: Request) -> Response:
+    from fastapi.responses import JSONResponse
+    from . import arbitration
+    snap, car = _car(c, vin)
+    try:
+        body = await req.json()
+        size = int(body.get("size") or 0)
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400)
+    p = _viewer(snap, str(body.get("me", "")))
+    if not arbitration.can_add(p):
+        raise HTTPException(403)
+    return JSONResponse(arbitration.video_start(jimmy, car, p.name, size))
+
+
+@app.post("/car/{c}/{vin}/arb")
+async def car_arb(c: str, vin: str, req: Request) -> Response:
+    from urllib.parse import quote
+    from . import arbitration
+    snap, car = _car(c, vin)
+    form, files = await _multipart(req)
+    me = form.get("me", "")
+    p = _viewer(snap, me)
+    if p is None:
+        raise HTTPException(403)
+    msg = arbitration.car_post(jimmy, snap, car, p, form, files)
+    return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}#arbitration", status_code=303)
+
+
+@app.get("/car/{c}/{vin}/arbphoto/{photo_id}")
+def car_arb_photo(c: str, vin: str, photo_id: int, me: str = "") -> Response:
+    from . import arbitration, purchase
+    snap, car = _car(c, vin)
+    if not purchase.visible(_viewer(snap, me)):
+        raise HTTPException(403)
+    got = arbitration.photo_bytes(jimmy, car, photo_id)
+    if got is None:
+        raise HTTPException(404)
+    return Response(got[0], media_type=got[1])
+
+
+@app.get("/car/{c}/{vin}/arbphotos/{aid}.zip")
+def car_arb_zip(c: str, vin: str, aid: int, me: str = "") -> Response:
+    from . import arbitration, purchase
+    snap, car = _car(c, vin)
+    if not purchase.visible(_viewer(snap, me)):
+        raise HTTPException(403)
+    data = arbitration.zip_bytes(jimmy, car, aid)
+    if data is None:
+        raise HTTPException(404)
+    return Response(data, media_type="application/zip", headers={
+        "Content-Disposition": f"attachment; filename={car.stock or 'car'}-arbitration-photos.zip"})
+
+
 @app.get("/v/{stock}", response_class=HTMLResponse)
 def walkaround_video(stock: str) -> Response:
     """Public walkaround page for buyers at the sale: player, no sign-in (Marc, Dec 16)."""
@@ -392,7 +448,7 @@ def walkaround_video(stock: str) -> Response:
 def car_photo(c: str, vin: str, photo_id: int) -> Response:
     _, car = _car(c, vin)
     row = next((x for x in jimmy.db.photos(car_id=car.id) if x["id"] == photo_id), None)
-    if not row:
+    if not row or row["phase"] == "arb":  # arbitration photos: /arbphoto/, never vendors
         raise HTTPException(404)
     return Response(jimmy.photo_store.get(row["storage_key"]), media_type=row["content_type"])
 

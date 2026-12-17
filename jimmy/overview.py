@@ -332,7 +332,7 @@ def videos_bar(kind: str, dash: bool = False) -> str:
     from . import training
     href = training.path("vendors") if kind == "vendors" else "/training"
     what = (f"{training.VIDEOS['vendors']['title']} ({training.VIDEOS['vendors']['length']})" if kind == "vendors"
-            else "How Jimmy works, how a car moves through Jimmy" + (", and for vendors" if dash else ""))
+            else "How Jimmy works, how a car moves through Jimmy, the billing office" + (", and for vendors" if dash else ""))
     return (f"<div class=videos id=videos><a class=vb href='{href}' target=_blank rel=noopener>&#9654; Watch the "
             f"training videos</a><span>{escape(what)}. Short, with captions.</span></div>")
 

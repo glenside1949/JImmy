@@ -152,6 +152,9 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
             text = "Arbitration: " + "; ".join(
                 f"{k.replace('_on', ' date').replace('_', ' ')} {_fmt_val(v.get('old')) if v.get('old') not in (None, '') else 'blank'}"
                 f" → {_fmt_val(v.get('new')) if v.get('new') not in (None, '') else 'blank'}" for k, v in ch.items()) + f" ({who})"
+        elif kind == "arb_evidence":
+            from .arbitration import _say
+            text = f"Arbitration: {_say(int(d.get('photos') or 0), bool(d.get('video')))} added ({who})"
         elif kind == "arb_note":
             text = f"Arbitration note ({who}): {str(d.get('text', ''))[:120]}"
         elif kind == "major_mechanical":
@@ -184,12 +187,19 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
            f"<label>Notes</label><textarea name=notes rows=2 style='width:100%;box-sizing:border-box;font-size:15px'>"
            f"{escape(s.notes or '')}</textarea>"
            "<button class=go name=action value=edit_step>Save</button></form></details>"]
-    if j.is_dept(s) and not any(assign.does(v, s.type) for v in snap.vendors):
+    from . import roles
+    given = roles.inhouse_of(j, s.id)
+    if j.is_dept(s) and not given and not any(assign.does(v, s.type) for v in snap.vendors):
         return "".join(out)  # in-house work (Parts, Detail): order only
     picks = assign.suggest(j, snap, s, limit=0)
     others = sorted(v.name for v in snap.vendors if v.contact_status != "Inactive" and v.name not in
                     {x["vendor"] for x in picks})
-    if not picks and not others:
+    # in-house people (Internal Mechanic, Wheel, Wash, Misc, Detail) at this car's location (Marc, Dec 17)
+    inh = [(v, lbl) for v, lbl in roles.inhouse_options(j, snap, car) if v != roles.INHOUSE + given] \
+        if s.type.lower() != "parts" else []
+    if given:
+        out.append(f"<div class=d style='margin:6px 0 2px'>In-house: <b>{escape(given)}</b> does this step.</div>")
+    if not picks and not others and not inh:
         return "".join(out)
     top = next((x for x in picks if x["vendor"] != s.vendor), None)
     if top and not s.vendor:
@@ -201,9 +211,12 @@ def controls(j: "Jimmy", snap: Snapshot, car: Car, s: Any, base: str, viewer: An
     if others:
         opts += "<optgroup label='Other vendors'>" + "".join(
             f"<option>{escape(n)}</option>" for n in others if n != s.vendor) + "</optgroup>"
+    if inh:
+        opts += "<optgroup label='In-house (our people)'>" + "".join(
+            f"<option value='{escape(v)}'>{escape(lbl)}</option>" for v, lbl in inh) + "</optgroup>"
     confirm = (" onsubmit=\"return confirm('Move this step to the vendor you picked? Both vendors get a text and "
                "the estimate starts over.')\"") if s.vendor else ""
-    out.append(f"<details><summary>{'Change vendor' if s.vendor else 'Pick another vendor'}</summary>"
+    out.append(f"<details><summary>{'Change vendor' if s.vendor or given else 'Pick a vendor or in-house person'}</summary>"
                + form.replace("style='margin-top:8px'>", f"style='margin-top:4px'{confirm}>")
                + f"<select name=vendor required>{opts}</select><input name=why placeholder='Why (optional)'>"
                f"<button class=go name=action value=assign>{'Reassign' if s.vendor else 'Assign'}</button>"
@@ -345,7 +358,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
 
     # ---- arbitration: the car isn't what we thought we bought (Marc, Dec 15); team only
     from . import arbitration
-    h.append(arbitration.car_section(j, car, viewer))
+    h.append(arbitration.car_section(j, car, viewer, base, me))
 
     # ---- where the days went (Marc, Dec 13)
     from . import daysplit
@@ -483,7 +496,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(costs.car_section(j, car, base, viewer, me, cost_flash))
 
     # ---- photos
-    pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final")]  # those show under Inspections
+    pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final", "arb")]  # those show under Inspections / Arbitration
     if pics:
         steps = {s.id: s for s in car.steps}
         h.append("<h2>Photos</h2>")
