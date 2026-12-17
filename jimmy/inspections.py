@@ -427,7 +427,9 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     arb_new = None
     if kind == CHECKIN and form.get("arb") == "1":
         from . import arbitration
-        _aid, arb_new = arbitration.flag(j, snap2, car2, p.name, form.get("arb_reason", ""), "check-in inspection", iid)
+        _aid, arb_new = arbitration.flag(j, snap2, car2, p.name, form.get("arb_reason", ""), "check-in inspection", iid,
+                                         photos=files.get(arbitration.PHOTO_FIELD, []),
+                                         video_uid=form.get(arbitration.VIDEO_FIELD, ""))
     if major:
         _tell_buyer(j, snap2, car2, p, results["mechanical"]["details"])
     if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
@@ -549,8 +551,8 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
         h.append(f"<label>Vendor for this ({escape(typ)} step)</label><select class=vend name=v_{key}>{sel}</select>"
                  "</div></div>")
     if kind == CHECKIN:  # Marc, Dec 15: flag cars that aren't what we thought we were buying
-        from .arbitration import FORM_HTML
-        h.append(FORM_HTML)
+        from . import arbitration
+        h.append(arbitration.form_box(j, action.rsplit("/inspect", 1)[0]))
     h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
              "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
              + "</span></div><div class=note>Yes puts a Parts task on Joey's list.</div></div>"

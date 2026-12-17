@@ -7,7 +7,8 @@ open, and a phone photo is often 3-12 MB. Two layers fix that:
    is turned into a small JPEG before it is sent, so uploads are fast on a
    phone signal. Recon photos only need to show the car (Marc, Dec 16): about
    640 x 480, roughly 40-80 KB each. Paper (estimates, invoices, insurance
-   certificates) stays readable at 1600 px, since Jimmy reads the numbers. If the browser can't open the photo
+   certificates) stays readable at 1600 px, since Jimmy reads the numbers. Arbitration
+   evidence photos go to the auction, so they stay sharp at 2048 px. If the browser can't open the photo
    (HEIC on Android or Windows), it is sent as is.
 2. On the server (fix / read_upload): anything that still arrives as HEIC is
    turned into a JPEG and shrunk the same way. Phone
@@ -26,6 +27,9 @@ PHOTO_SIDE = 640         # long side of a recon photo, in pixels (640 x 480)
 PHOTO_QUALITY = 70
 DOC_SIDE = 1600          # long side of a photo of paper: estimate, invoice, insurance certificate
 DOC_QUALITY = 80
+EVIDENCE_SIDE = 2048     # arbitration evidence (Dec 17): goes to Manheim, so damage must be easy to see
+EVIDENCE_QUALITY = 85
+EVIDENCE_FIELDS = {"arb_photos"}
 DOC_FIELDS = {"estimate_file", "invoice_file", "file", "coi", "receipt"}  # upload boxes that take paper, not car photos
 # receipt_0, receipt_1 ...: one receipt box per row on the Costs page (costs.py)
 MAX_RAW_UPLOAD = 40 * 1024 * 1024  # what the server will take before shrinking (a big HEIC or PNG)
@@ -74,10 +78,13 @@ def is_heic(blob: bytes, ctype: str = "", filename: str = "") -> bool:
             or bool(_HEIF_EXT.search(filename or "")))
 
 
-def fix(blob: bytes, ctype: str = "", filename: str = "", doc: bool = True) -> tuple[bytes, str]:
+def fix(blob: bytes, ctype: str = "", filename: str = "", doc: bool = True,
+        evidence: bool = False) -> tuple[bytes, str]:
     """Return (bytes, content type) ready to store and show anywhere. doc=False for a
-    recon photo (640 px); the default keeps paper readable (1600 px)."""
-    side, quality = (DOC_SIDE, DOC_QUALITY) if doc else (PHOTO_SIDE, PHOTO_QUALITY)
+    recon photo (640 px); the default keeps paper readable (1600 px); evidence=True for
+    arbitration photos that go to the auction (2048 px)."""
+    side, quality = (EVIDENCE_SIDE, EVIDENCE_QUALITY) if evidence else \
+        (DOC_SIDE, DOC_QUALITY) if doc else (PHOTO_SIDE, PHOTO_QUALITY)
     if not blob:
         return blob, ctype
     real = sniff(blob)
@@ -139,13 +146,13 @@ async def read_upload(v: Any, field: str = "", limit: int = MAX_RAW_UPLOAD) -> t
     if not data or len(data) > limit:
         return None
     return fix(data, getattr(v, "content_type", "") or "", getattr(v, "filename", "") or "",
-               doc=field in DOC_FIELDS or field.startswith("receipt_"))
+               doc=field in DOC_FIELDS or field.startswith("receipt_"), evidence=field in EVIDENCE_FIELDS)
 
 
 # Added before </body> on any page that has a file box (see app.py). Plain JS, no libraries.
 CLIENT_JS = r"""<script>/* Jimmy: shrink phone photos and turn HEIC into JPEG before upload */
 (function(){
-var DOCS=/^(estimate_file|invoice_file|file|coi|receipt(_\d+)?)$/;
+var DOCS=/^(estimate_file|invoice_file|file|coi|receipt(_\d+)?)$/,EVID=/^arb_photos$/;
 function canShrink(f){return f&&/^image\//i.test(f.type||'')&&!/gif|svg/i.test(f.type)||/\.(heic|heif)$/i.test(f.name||'');}
 function load(f){
   if(window.createImageBitmap){
@@ -156,7 +163,7 @@ function load(f){
 function viaImg(f){return new Promise(function(ok,no){var u=URL.createObjectURL(f),i=new Image();
   i.onload=function(){ok(i);};i.onerror=function(){URL.revokeObjectURL(u);no();};i.src=u;});}
 function shrink(f,doc){
-  var MAX=doc?1600:640,Q=doc?0.8:0.7,BIG=doc?655360:102400;
+  var MAX=doc==2?2048:doc?1600:640,Q=doc==2?0.85:doc?0.8:0.7,BIG=doc==2?1048576:doc?655360:102400;
   if(!canShrink(f))return Promise.resolve(f);
   return load(f).then(function(b){
     var w=b.width||b.naturalWidth,h=b.height||b.naturalHeight,s=Math.min(1,MAX/Math.max(w,h));
@@ -179,7 +186,7 @@ document.addEventListener('change',function(e){
   if(!note){note=document.createElement('small');note.className='jphoto';note.style.cssText='display:block;color:#555;margin:2px 0';inp.insertAdjacentElement('afterend',note);}
   note.textContent='Getting '+(files.length>1?files.length+' photos':'the photo')+' ready...';
   busy(inp.form,true);
-  var doc=DOCS.test(inp.name||'');
+  var doc=EVID.test(inp.name||'')?2:DOCS.test(inp.name||'');
   Promise.all(files.map(function(f){return shrink(f,doc);})).then(function(out){
     try{var dt=new DataTransfer();out.forEach(function(f){dt.items.add(f);});inp.dataset.jfixed='1';inp.files=dt.files;}catch(x){}
     var mb=out.reduce(function(a,f){return a+f.size;},0)/1048576;
