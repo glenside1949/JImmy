@@ -53,7 +53,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/bills")  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
 POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
-BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs)|/car/[^/]+/[^/]+/cost"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
+BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs)|(/dashboard)?/car/[^/]+/[^/]+/cost"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
              r"|(/dashboard)?/car/[^/]+/[^/]+/arb(/video/start)?|/dashboard/arbitration/video/start)$")  # arbitration photos/video: Jimmy's own database + Cloudflare (arbitration.py)
 KEY = "setting:read_only"
 

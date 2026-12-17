@@ -207,3 +207,77 @@ def test_type_ahead_lists(make):
     assert names[0] in {v.name for v in snap.vendors} and "Prestige Car Wash" in names
     html = C.render_body(j, snap, "/p", "", "/r", lambda car: "/car", "/csv")
     assert "<datalist id=cstcars>" in html and "value='4821'" in html and "list=cstpay" in html
+
+
+def test_billing_team_can_do_all_of_costs_in_read_only_mode(tmp_path, monkeypatch):
+    """Marc, Dec 17: Billing enters costs from Fri Dec 18 while Jimmy stays read-only until Monday's Go live."""
+    import importlib
+    from datetime import datetime, timezone
+
+    from sqlalchemy import insert
+
+    from jimmy import bills, readonly
+    from jimmy.models import Person
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/ro.db")
+    monkeypatch.setenv("PHOTO_LOCAL_DIR", str(tmp_path / "ph"))
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    c = TestClient(appmod.app, base_url="https://testserver")
+    j = appmod.jimmy
+    k = j.k
+    while hasattr(k, "inner") or hasattr(k, "k"):
+        k = getattr(k, "inner", None) or getattr(k, "k")
+    k.team.append(Person(id="xbev", name="Bev Billing", kind="team", mobile="+17175550241", email="bev@example.com",
+                         role="Billing", tags={"Billing": ["All"]}))
+    j.cfg.read_only = True
+    j.db.put(readonly.KEY, "1")
+    car = _car(j)
+    path = carpage.path(j.cfg, car)
+    me = todo.code(j.cfg, "Bev Billing", j.db)
+    assert C.can_edit_costs(j, j.k.snapshot().person("Bev Billing"))
+    # car page from her own list: add with a receipt, then void
+    r = c.post(f"{path}/cost", data={"me": me, "action": "add", "kind": "Parts", "paid_by": C.CREDIT_CARD,
+                                     "paid_to": "AutoZone", "amount": "64.63"},
+               files=[("receipt", ("r.jpg", JPG, "image/jpeg"))], follow_redirects=False)
+    assert r.status_code == 303 and "Added" in r.headers["location"], r.text[:300]
+    # Costs page from her own list: rows (one with no match), match, Not ours, CSV
+    r = c.post(f"/t/{me}/costs", data={"action": "rows", "car_0": "4790", "kind_0": "Detail", "paid_by_0": C.CASH,
+                                       "amount_0": "25", "car_1": "5150", "kind_1": "Body", "paid_by_1": C.VENDOR_BILL,
+                                       "amount_1": "300", "car_2": "6000", "kind_2": "Body",
+                                       "paid_by_2": C.VENDOR_BILL, "amount_2": "80"}, follow_redirects=False)
+    assert r.status_code == 303 and "Saved%203" in r.headers["location"]
+    um = {x["written_car"]: x["id"] for x in C.unmatched(j)}
+    assert c.post(f"/t/{me}/costs", data={"action": "match", "id": str(um["5150"]), "car": "4800"},
+                  follow_redirects=False).status_code == 303
+    assert c.post(f"/t/{me}/costs", data={"action": "void", "id": str(um["6000"]), "why": "Not ours"},
+                  follow_redirects=False).status_code == 303
+    assert C.unmatched(j) == [] and c.get(f"/t/{me}/costs.csv").status_code == 200
+    # a receipt forwarded to Jimmy, added as a cost
+    now = datetime(2026, 12, 18, 15, tzinfo=timezone.utc)
+    with j.db.engine.begin() as cx:
+        did = cx.execute(insert(bills.bill_docs).values(
+            ts=now, source="sms", sender="Bev Billing", storage_key="bills/x.jpg", content_type="image/jpeg",
+            doc_type="invoice", vendor="NAPA", status="filed", doc_date="2026-12-18")).inserted_primary_key[0]
+        bl = cx.execute(insert(bills.bill_lines).values(
+            ts=now, doc_id=did, n=1, amount=12.0, car_id=car.id, doc_type="invoice", status="filed")).inserted_primary_key[0]
+    assert c.post(f"/t/{me}/costs", data={"action": "from_bill", "bill_line": str(bl), "kind": "Parts",
+                                          "paid_by": C.CREDIT_CARD}, follow_redirects=False).status_code == 303
+    assert any(x["bill_line_id"] == bl for x in C.lines(j))
+    # the dashboard: Costs page and the car page's Add a cost, signed in as Billing
+    from jimmy import dashboard
+    c.cookies.set(dashboard.COOKIE, dashboard.cookie_for(j, "bev@example.com"))
+    r = c.post("/dashboard/costs", data={"action": "rows", "car_0": "4821", "kind_0": "Transport",
+                                         "paid_by_0": C.VENDOR_BILL, "amount_0": "85"}, follow_redirects=False)
+    assert r.status_code == 303 and "Saved%201" in r.headers["location"], r.text[:300]
+    dpath = "/dashboard" + path
+    r = c.post(f"{dpath}/cost", data={"action": "add", "kind": "Other", "paid_by": C.CASH, "amount": "9"},
+               follow_redirects=False)
+    assert r.status_code == 303 and "Added" in r.headers["location"], r.text[:300]
+    lid = max(x["id"] for x in C.lines(j, car.id))
+    r = c.post(f"{dpath}/cost", data={"action": "void", "id": str(lid), "why": "typo"}, follow_redirects=False)
+    assert r.status_code == 303 and C.get(j, lid)["status"] == "void"
+    # nothing was blocked, nothing written to Kintone
+    assert not [e for e in j.db.events() if e["kind"] == "edit_blocked"]
+    assert len([x for x in C.lines(j) if x["status"] == "active"]) == 5
