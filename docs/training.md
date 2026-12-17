@@ -3,17 +3,18 @@
 Three short videos show how Jimmy works, using Jimmy's real pages with made-up sample cars and names.
 They have a voiceover and captions, so they work with the sound off too.
 
-- **How Jimmy works for the Glenside team** (about 2.75 minutes): jimmy.glensideauto.com/training/team.
-  The first-time tour ("Show me around", and What Jimmy does), the morning text with the link to your list, your list in order (#1 is always next), answering a
+- **How Jimmy works for the Glenside team** (about 3 minutes): jimmy.glensideauto.com/training/team.
+  The first-time tour ("Show me around", and What Jimmy does), the morning text with the link to your list, your list in order (#1 is always next), how your roles and locations bring you your work (like Parts at Salem), answering a
   teammate who needs you, the text a manager gets when a vendor is waiting on Glenside (answer fast: a reminder
   after 2 working hours, the owner after 4), tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
   Need help box, and texting "Help" with a question.
-- **How a car moves through Jimmy** (about 6.5 minutes): jimmy.glensideauto.com/training/process.
-  The narrated version of the team guide of the same name: the check-in inspection (and flagging a car for
-  arbitration when it isn't what we bought: the Arbitration duty, the assignee's list and the Arbitration list), photos straight
-  from any phone (iPhone too), recon steps planned back from the Target Run Date, picking vendors, driver moves, estimates with
+- **How a car moves through Jimmy** (about 8 minutes): jimmy.glensideauto.com/training/process.
+  The narrated version of the team guide of the same name: the check-in inspection (Checked in at = the car's processing location, and flagging a car for
+  arbitration when it isn't what we bought: the Arbitration role, the assignee's list and the Arbitration list), photos straight
+  from any phone (iPhone too), work going to whoever has the role at the car's location (Parts at Salem goes to Kevin), roles by
+  location on People with what each role can and can't do, recon steps planned back from the Target Run Date, picking vendors, driver moves, estimates with
   before photos, who approves and second quotes over $1,000, vendor job statuses and the "Vendors waiting on us" alerts,
-  the on track / at risk / off track mark on every car card with days in step and days in stock (and the office TV board),
+  the on track / at risk / off track mark on every car card with days in step and days in stock (and the office TV board), Reports > Locations comparing our locations,
   completed photos and Ready to Pay, the final inspection with the walkaround video recorded in Jimmy, the buyers' public
   video page (/v/ and the stock number, named Glenside Auto Sales - VIN - Year - Make - Model), and the Thursday auction
   list with its walkaround video links CSV. Team members see it next to their own video on the Help page.
@@ -42,3 +43,5 @@ Updated Dec 16 for vendor job statuses (PR 86), walkaround videos recorded in Ji
 The narration no longer mentions YouTube.
 Updated again Dec 16 evening for the first-time tour (PRs 93, 95), What Jimmy does (PR 90) and the car card status marks
 (PR 98). Phone numbers on filmed pages are replaced with "Jimmy" while filming (Marc: no phone numbers in videos).
+Updated Dec 17 for roles with locations, processing location and Reports > Locations (PR 103): team and process videos.
+The vendor video didn't need changes (vendors stay on the Vendors list).

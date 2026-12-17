@@ -31,18 +31,19 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "2¾ min",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "3 min",
              "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-             "covers": "The first-time tour, the morning link, your list in order, checking items off, when a vendor is waiting on us, asking a teammate, and Help."},
+             "covers": "The first-time tour, the morning link, your list in order, how your roles and locations bring you your work, checking items off, when a vendor is waiting on us, asking a teammate, and Help."},
     "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "3½ min",
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
                           "final invoices, and replying to Jimmy's texts."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "6½ min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "8 min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "One car from the check-in inspection (and flagging it for arbitration) to the Manheim auction: recon steps, vendors, driver "
-                          "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, completed photos, the "
+                "covers": "One car from the check-in inspection (where it's checked in, and flagging it for arbitration) to the Manheim auction: "
+                          "roles by location and who gets the work, recon steps, vendors, driver "
+                          "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, the Locations report, completed photos, the "
                           "final inspection with the walkaround video, the buyers' video page and the auction list."},
 }
 # The written guide: the same steps as the video, word for word with its on-screen captions
