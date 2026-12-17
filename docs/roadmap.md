@@ -36,6 +36,29 @@ Marc: the office should be able to add estimates onto the cost of a car for item
 
 Open for the build: who can add estimate lines, whether approved vendor estimates count automatically, and whether the total is written to a Kintone cost field.
 
+## Planned (Marc, Dec 17, not started): owners-only company financials + Ask Jimmy
+
+Marc: "only accessible to Ben, Rob and I, I would like to have all of our financials in here and the ability to ask Jimmy about them."
+
+- **What:** all of Glenside's company financials in Jimmy (P&L, balance sheet, cash, floor plan, profit per car and per week), on a Financials page and in Ask Jimmy.
+- **Likely sources** (read-only, synced nightly into Jimmy's DB): the accounting system (QuickBooks or whatever Glenside uses), bank balances and transactions, NextGear floor plan balances and curtailments, Manheim sale and purchase settlements, plus Jimmy's own car costs and Kintone sale prices.
+- **Access:** a new Owner-only gate, stricter than Manager or Billing. Only people holding the Owner role (today Marc, Rob and Ben) see the page, its menu item or any number from it. Admin alone does not unlock it, and the break-glass owner email list should not either. Every view, export and Ask about financials is written to the History log.
+- **Ask Jimmy:** financial tables sit outside the normal Ask Jimmy allow-list. Only Owners' Asks can read them; a Manager or anyone else with Prompt Permission gets a polite no, and scheduled reports or emails built by non-owners can never include them. Owner reports with financials go only to Owners.
+
+Open for the build: which accounting system and bank Glenside uses and what API access they allow, how far back to load history, and whether Connor ever needs a limited view.
+
+## Planned (Marc, Dec 17, not started): condition reports read at check-in
+
+Today (Marc's "Condition Report Check in" note): Connor downloads every condition report from Manheim, Northeast PAA, America's, Garden Spot and Central PA auctions, saves each as "Condition Report (VIN)" in a shared Google Drive folder, and runs the extraction prompt (kept in `docs/condition-report-prompt.md`) through Claude to get each car's pre-existing damage. Red/Green lights and comments are gathered by hand.
+
+- **Read the folder:** Connor gives Jimmy's Google service account editor access to the Drive folder. Every hour Jimmy picks up new PDFs, matches each to a car by the VIN in the file name (or inside the report), and skips files he has already read.
+- **Extract:** Jimmy runs the extraction prompt on the PDF (Manheim, Manheim Inspection Report, CRSimplified/AAA, CPAAA formats), using page images when the text comes out scrambled, and checks the row count against the report's header counts.
+- **Write and show:** the damage lines go into the Kintone "Preexisting Conditions" field and appear on the car page and the check-in inspection form, so the inspector only marks what is new or different (feeds the arbitration flag).
+- **Flags:** structure/frame items, mechanical problems, warning lights, missing catalytic converter, Title Absent or Open Recall, and a failed count check go on Connor's list and the buyer's page instead of being written silently.
+- **Lights and comments:** Connor uploads the Excel of Red/Green lights and comments on a Jimmy import page; Jimmy matches rows by VIN, shows a preview, then writes the Kintone fields.
+
+Open for the build: the exact Kintone field codes for lights and comments, whether the report link or PDF should also be stored on the car, and whether Jimmy should overwrite a Preexisting Conditions field that already has text.
+
 ## Other items not built yet
 
 - Pre-approval at the price-book rate (needs owner sign-off)
