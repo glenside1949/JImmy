@@ -1559,7 +1559,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def headsup_preview(req: Request, kind: str = "vendor") -> Response:
         from . import headsup
         snap, u = headsup_need(req)
-        _, _, html = headsup.compose(j, headsup.sample(j, snap, "vendor" if kind == "vendor" else "staff"))
+        _, _, html = headsup.compose(j, headsup.sample(j, snap, "vendor" if kind == "vendor" else "staff"),
+                                     headsup.PREVIEW_LINK, agreement=kind == "vendor")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     @app.post("/dashboard/headsup")
@@ -1575,7 +1576,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             msg = headsup.send_me(j, snap, u)
         elif act == "send":
             msg = ("Tick “I've read both versions” to send." if form.get("confirm") != "on" else
-                   headsup.send_all(j, snap, form.get("who", ""), u.name, form.get("skip_welcomed") == "on"))
+                   headsup.send_all(j, snap, form.get("who", ""), u.name, form.get("skip_welcomed") == "on",
+                                    form.get("text") == "on"))
         else:
             msg = ""
         return go("/dashboard/headsup", msg)
