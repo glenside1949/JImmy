@@ -1153,7 +1153,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         car_ = car_of(snap, c, vin)
         form, files = await costs._form_files(req)
-        edited(u, "car", {**form, "action": "cost_" + form.get("action", "")}, req, car_.id)
+        # kept in the History log, not on the car's history: the cost line logs itself there ("Cost added")
+        edited(u, "car", {**form, "action": "cost_" + form.get("action", ""), "car": car_.stock}, req)
         msg = costs.act(j, snap, u.person, form, files, car=car_)
         return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(('Costs: ' + msg)[:600])}#costs", status_code=303)
 
