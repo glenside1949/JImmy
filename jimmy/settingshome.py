@@ -440,7 +440,8 @@ def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
         approve = ("<form method=post action='/dashboard/agreement' style='display:inline'><input type=hidden name=action "
                    "value=approve><input type=hidden name=back value='/dashboard/agreement/edit'>"
                    "<button>Approve this version</button></form> ")
-    agr = (f"<div class=card id=agreement><h3 style='margin-top:0'>Vendor agreement</h3><p>{st}</p>"
+    agr = (agreement.suggest_card(j.db, "/dashboard/agreement/edit")
+           + f"<div class=card id=agreement><h3 style='margin-top:0'>Vendor agreement</h3><p>{st}</p>"
            f"<p><a class=btn href='/dashboard/agreement/edit' style='text-decoration:none;display:inline-block'>"
            f"Read or edit the wording</a> {approve}</p><p class=muted>Have your attorney read it before approving. "
            f"Every save is a new version; after you approve a new one, vendors who signed an older one get a link "

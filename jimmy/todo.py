@@ -342,6 +342,8 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
 
 
 def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
+    from .billcom import inbox_address
+    from .util import step_name
     today = j.today()
     out: list[Task] = []
     for car in snap.cars:
@@ -357,16 +359,16 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 acts = [("estimate", "Send estimate")]
                 if s.status == SCHEDULED:  # one tap when the car shows up (vendor job status)
                     acts.append(("status=here", "Car's here"))
-                out.append(Task(tid, "Send estimate", f"{car.label}, {s.type}",
+                out.append(Task(tid, "Send estimate", f"{car.label}, {step_name(s.type)}",
                                 "Send the estimate and a few BEFORE photos. No work until Glenside approves. "
                                 + _vneed(s, today), acts, form="estimate"))
             elif s.is_open and needs_est and s.estimate_status == A.EST_PHOTOS:
-                out.append(Task(tid, "Before photos needed", f"{car.label}, {s.type}",
+                out.append(Task(tid, "Before photos needed", f"{car.label}, {step_name(s.type)}",
                                 "We have your estimate. Add a few BEFORE photos of the car: Glenside can't approve "
                                 "it without them. No work until it's approved.",
                                 [("before", "Send before photos")], form="before", urgent=True))
             elif s.is_open and needs_est and s.estimate_status == A.EST_PENDING:
-                out.append(Task(tid, "Waiting on Glenside", f"{car.label}, {s.type}",
+                out.append(Task(tid, "Waiting on Glenside", f"{car.label}, {step_name(s.type)}",
                                 "Estimate received. Please don't start until it's approved."))
             elif s.is_open and not s.done_reported and (not needs_est or s.estimate_status == EST_APPROVED):
                 late = bool(s.due and s.due < today)
@@ -383,20 +385,21 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 part_late = st.label == JS.PARTS and st.eta is not None and st.eta < today
                 if part_late:
                     detail += f". The part was due {fmt_date(st.eta)}: still waiting? Update your status"
-                out.append(Task(tid, "Jobs", f"{car.label}, {s.type}", detail,
+                out.append(Task(tid, "Jobs", f"{car.label}, {step_name(s.type)}", detail,
                                 [("done", "Done (add completed photos)"), ("newdate", "New date"),
                                  ("invoice", "Send final invoice")],
                                 form="job", urgent=late or part_late, status=st.label, status_line=JS.line(j, st),
                                 status_tone=st.tone))
             elif s.done_reported and s.status != DONE and j.needs_photos(s) and s.after_photos == 0:
-                out.append(Task(tid, "Completed photos needed", f"{car.label}, {s.type}",
+                out.append(Task(tid, "Completed photos needed", f"{car.label}, {step_name(s.type)}",
                                 "You marked this done. Add completed photos so it can be paid.",
                                 [("after", "Send photos"), ("invoice", "Send final invoice")], form="photos", urgent=True))
             elif (s.status == DONE or s.done_reported) and s.invoice_expected and not _invoiced(j, car, s):
                 # Marc, Dec 15: vendors send the final invoice from the car's card; Jimmy files it and sends it to Bill.com
-                out.append(Task(tid, "Final invoices", f"{car.label}, {s.type}",
-                                "Work done. Send your final invoice for this car (photo or PDF). Jimmy files it and "
-                                "sends it to Glenside's Bill.com for payment.",
+                out.append(Task(tid, "Final invoices", f"{car.label}, {step_name(s.type)}",
+                                "Work done. Send your final invoice for this car here (photo or PDF), or email it to "
+                                f"{inbox_address(j)} with the stock number on it. Jimmy files it and sends it to "
+                                "Glenside's Bill.com for payment.",
                                 [("invoice", "Send final invoice")], form="invoice"))
     return out
 
@@ -741,7 +744,10 @@ summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointe
 details.more{margin-top:14px}summary.morebtn{display:block;text-align:center;background:#fff;border:1px solid #14365d;color:#14365d;border-radius:10px;padding:12px;font-size:16px;list-style:none}
 summary.morebtn::-webkit-details-marker{display:none}details.more[open] summary.morebtn{margin-bottom:6px}.how{font-size:12px;color:#666;margin:0 4px 6px}
 .js{margin:6px 0 4px;font-size:13px;color:#555}.segs{display:flex;gap:6px;margin:4px 0 2px}.segs button{flex:1;margin:2px 0}
-button.on{background:#1a4fb5;border-color:#1a4fb5;color:#fff}""" + JS.TAG_CSS
+button.on{background:#1a4fb5;border-color:#1a4fb5;color:#fff}button.big{display:block;width:100%;font-size:17px;padding:13px;
+font-weight:600;margin:8px 0 4px}details.act>summary{display:block;text-align:center;background:#14365d;color:#fff;
+border-radius:10px;padding:13px;font-size:17px;margin:8px 0 4px;list-style:none}details.act>summary::-webkit-details-marker{display:none}
+details.act[open]>summary{background:#fff;color:#14365d;border:1px solid #14365d}""" + JS.TAG_CSS
 
 
 def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: int, car_key: str = "") -> list[str]:
@@ -800,7 +806,9 @@ def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: in
         elif t.form:
             label = {"estimate": "Send estimate", "done": "Done, new date or invoice", "photos": "Add photos or invoice",
                      "before": "Add before photos", "order": "Mark ordered", "invoice": "Send final invoice"}[t.form]
-            html.append(f"<details{' open' if n_tasks <= 3 else ''}><summary>{label}</summary>")
+            vend = p.kind == "vendor"  # vendors: the main action is a big button, the #1 card already open (Dec 17)
+            html.append(f"<details{' class=act' if vend else ''}{' open' if n_tasks <= 3 or (vend and t.rank == 1) else ''}>"
+                        f"<summary>{label}</summary>")
         if t.form == "estimate":
             html.append("<input name=amount inputmode=decimal placeholder='Estimate total $' required>"
                         "<input name=note placeholder='Work to be done'>"
@@ -838,37 +846,49 @@ def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: in
 
 
 def _job_form(j: "Jimmy", snap: Snapshot, t: Task) -> list[str]:
-    """A vendor's job card: status taps on top (vendor job statuses, Marc Dec 16), then
-    Done / new date / invoice, then extra work or a problem."""
+    """A vendor's job card (Marc, Dec 17: fewer choices): one big button for the next step (Car's here, then
+    Working on it, then Done with completed photos), and everything else under "Something else"."""
     now = t.status
-    seg = "".join(f"<button name=action value='status={k}' formnovalidate class='seg{' on' if now == lbl else ''}'>"
-                  f"{escape(txt)}</button>" for k, lbl, txt in (("here", JS.CAR_HERE, "Car's here"),
-                                                                ("working", JS.WORKING, "Working on it")))
-    return [
-        f"<div class=segs>{seg}</div>",
-        "<details><summary>Waiting on something</summary>"
+    started = now in (JS.WORKING, JS.PARTS, JS.GLENSIDE)
+
+    def seg(key: str, label: str, words: str, cls: str = "") -> str:
+        return (f"<button name=action value='status={key}' formnovalidate class='{cls}{' on' if now == label else ''}'>"
+                f"{escape(words)}</button>")
+    out = []
+    if not started:
+        out.append(seg("working", JS.WORKING, "Working on it", "go big") if now == JS.CAR_HERE
+                   else seg("here", JS.CAR_HERE, "Car's here", "go big"))
+    out.append(
+        f"<details class=act{' open' if started else ''}><summary>Done: add completed photos</summary>"
+        "<label>Completed photos</label><input type=file name=files accept='image/*' multiple>"
+        "<label>Final invoice (photo or PDF, optional)</label>"
+        "<input type=file name=invoice_file accept='image/*,application/pdf'>"
+        "<button name=action value=done class='go big'>Done</button>"
+        "<button name=action value=invoice>Send just the final invoice</button></details>")
+    primary = "" if started else ("working" if now == JS.CAR_HERE else "here")
+    others = "".join(seg(k, lbl, w) for k, lbl, w in (("here", JS.CAR_HERE, "Car's here"), ("working", JS.WORKING, "Working on it"))
+                     if k != primary and lbl != now)
+    out.append(
+        "<details><summary>Something else</summary>"
+        + (f"<div class=segs>{others}</div>" if others else "")
+        + "<p class=how style='margin:8px 0 2px'><b>Waiting on something?</b></p>"
         "<input name=what maxlength=200 placeholder='What? (which part, keys, title, an answer...)'>"
         "<label>Part arrives (if you know)</label><input type=date name=eta>"
         f"<button name=action value='status=parts' formnovalidate{' class=on' if now == JS.PARTS else ''}>"
         "Waiting on parts</button>"
         f"<button name=action value='status=glenside' formnovalidate{' class=on' if now == JS.GLENSIDE else ''}>"
-        "Waiting on Glenside</button></details>",
-        "<details><summary>Done, new date or invoice</summary>"
-        "<label>Completed photos</label><input type=file name=files accept='image/*' multiple>"
+        "Waiting on Glenside</button>"
+        "<p class=how style='margin:10px 0 2px'><b>Need a new date?</b></p>"
         "<input type=date name=date><select name=reason><option value=''>Reason for new date</option>"
         "<option>Parts</option><option>Waiting on Glenside</option><option>Backlog</option><option>Other</option>"
-        "</select><label>Final invoice (photo or PDF)</label>"
-        "<input type=file name=invoice_file accept='image/*,application/pdf'>"
-        "<button name=action value=done class=go>Done (add completed photos)</button>"
-        "<button name=action value=newdate>New date</button>"
-        "<button name=action value=invoice>Send final invoice</button></details>",
-        "<details><summary>Found more work or a problem</summary>"
+        "</select><button name=action value=newdate>New date</button>"
+        "<p class=how style='margin:10px 0 2px'><b>Found more work or a problem?</b></p>"
         "<input name=more_amount inputmode=decimal placeholder='Extra work $ (needs approval first)'>"
         "<input name=more_note maxlength=300 placeholder='What you found, or the problem'>"
         "<label>Photos</label><input type=file name=more_files accept='image/*' multiple>"
         "<button name=action value=more_work>Send extra-work estimate</button>"
-        "<button name=action value=problem>Report a problem</button></details>",
-    ]
+        "<button name=action value=problem>Report a problem</button></details>")
+    return out
 
 
 def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", preview: bool = False) -> str:
@@ -894,12 +914,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     else:  # vendors: proof of insurance, until a current certificate is on file (agreement.py)
         from . import agreement
         html.append(agreement.todo_card(j, p, base))
-        from .billcom import inbox_address  # final invoices come to Jimmy, which sends them to Bill.com (Marc, Dec 15)
-        html.append(f"<p class=how><b>Final invoices:</b> email them to <b>{escape(inbox_address(j))}</b> or text a "
-                    "photo to (717) 899-9707, with the stock number on it. Please don't send them to "
-                    "info@glensideauto.com. Jimmy files each one to its car and sends it to our Bill.com for payment.</p>")
+        # where final invoices go is on each Final invoice card (Marc, Dec 17: no wall of text on top)
     nu = sum(1 for t in tasks if t.urgent)
-    if tasks:
+    if tasks and p.kind == "team":  # vendors: "Start here" already says it (Marc, Dec 17)
         html.append("<div class=counts>" + (f"<span class=u>{nu} need attention</span>" if nu else "")
                     + "".join(f"<span>{escape(g)}: {n}</span>" for g, n in
                               __import__('collections').Counter(t.group for t in tasks).items()) + "</div>")
@@ -965,7 +982,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
                     f"{f': {nout} out today' if nout else ''}</a> (sick day, vacation, new role)</p>")
     from . import costs  # small recon costs and receipts (Dec 17): Costs duty, managers, owners
     html.append(costs.link_line(j, p, base))
-    if p.kind == "team":  # "how do I ...?" (help.py)
+    if p.kind in ("team", "vendor"):  # "how do I ...?" (help.py; vendors too since Dec 17)
         from . import help as help_
         html.append(help_.staff_box(base, p))
     from . import training  # the 2-minute "how Jimmy works" video, for staff and vendors (Dec 15)

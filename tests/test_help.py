@@ -177,14 +177,20 @@ def test_staff_todo_page_has_help_box_and_answers(j, site):
     page = todo.render(j, j.k.snapshot(), dan, f"/t/{c}")
     assert "Need help? Ask how to use Jimmy" in page and f"action='/t/{c}/help'" in page
     vendor = person(j, "Sample Body Shop")
-    assert "Need help?" not in todo.render(j, j.k.snapshot(), vendor, "/t/x")
+    vpage = todo.render(j, j.k.snapshot(), vendor, "/t/x")  # vendors get it too since Dec 17, with vendor questions
+    assert "Need help?" in vpage and "How do I send an estimate?" in vpage and "approve an estimate" not in vpage
     r = site.post(f"/t/{c}/help", data={"q": "how do I ask a teammate for something"}, follow_redirects=False)
     assert r.status_code == 303
     page = site.get(r.headers["location"]).text
     assert "Ask someone on the team" in page and "back to my list" in page
     assert H.runs(j, "Dan Driver")[0]["channel"] == "page"
     vc = todo.code(j.cfg, vendor.name, j.db)
-    assert site.get(f"/t/{vc}/help").status_code == 404
+    assert site.get(f"/t/{vc}/help").status_code == 200  # vendors' Help page (Dec 17)
+    r = site.post(f"/t/{vc}/help", data={"q": "how do I send my final invoice"}, follow_redirects=False)
+    vans = site.get(r.headers["location"]).text
+    assert "Send final invoice" in vans and "/about/vendors" in vans
+    assert H.runs(j, vendor.name)[0]["role"] == "vendor"
+    assert "$" not in H.vendor_docs() and "Ben" not in H.vendor_docs()
 
 
 def test_read_only_lets_help_posts_through():

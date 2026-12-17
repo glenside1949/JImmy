@@ -7,21 +7,21 @@ are grouped into one message.
 from __future__ import annotations
 
 from .models import Car, Step
-from .util import fmt_date
+from .util import fmt_date, step_name
 
 SIGN = "Jimmy at Glenside Auto Sales"
 STOP = "Reply STOP to opt out."
 
 
 def _line(car: Car, step: Step, extra: str = "") -> str:
-    s = f"- {car.label}, {step.type}"
+    s = f"- {car.label}, {step_name(step.type)}"
     return s + (f", {extra}" if extra else "")
 
 
 def vendor_checkin(items: list[tuple[Car, Step]]) -> str:
     if len(items) == 1:
         car, step = items[0]
-        return (f"{SIGN}: {car.label} ({step.type}) is due back from you {fmt_date(step.due)}. "
+        return (f"{SIGN}: {car.label} ({step_name(step.type)}) is due back from you {fmt_date(step.due)}. "
                 f"Still on track? Reply YES or a new date and reason. {STOP}")
     lines = "\n".join(_line(c, s, f"due {fmt_date(s.due)}") for c, s in items)
     return (f"{SIGN}: these cars are coming due with you:\n{lines}\n"
@@ -105,7 +105,7 @@ def vendor_completed_photos(items: list[tuple[Car, Step]]) -> str:
 
 
 def second_quote_request(car: Car, step: Step, description: str, photos_link: str) -> str:
-    return (f"{SIGN}: can you quote this job? {car.label}, {step.type}: {description or 'see photos'}. "
+    return (f"{SIGN}: can you quote this job? {car.label}, {step_name(step.type)}: {description or 'see photos'}. "
             f"Photos: {photos_link}\nReply with your price and how many days it would take. {STOP}")
 
 
@@ -141,19 +141,19 @@ def approval_request(car: Car, step: Step, ests: list[dict], book, recon_so_far:
 
 
 def vendor_approved(car: Car, step: Step, amount: float, kind: str, due) -> str:
-    what = "the extra work" if kind == "supplement" else step.type
+    what = "the extra work" if kind == "supplement" else step_name(step.type)
     return (f"{SIGN}: approved, ${amount:,.0f} for {what} on {car.label}. Please start. "
             f"Due {fmt_date(due)}. When finished, text COMPLETED photos. Any change to the work needs "
             f"approval first. {STOP}")
 
 
 def vendor_hold(car: Car, step: Step) -> str:
-    return (f"{SIGN}: please hold off on {car.label} ({step.type}). Not approved yet; our manager will "
+    return (f"{SIGN}: please hold off on {car.label} ({step_name(step.type)}). Not approved yet; our manager will "
             f"call you today. {STOP}")
 
 
 def vendor_not_chosen(car: Car, step: Step) -> str:
-    return (f"{SIGN}: thanks for the estimate on {car.label} ({step.type}). We're sending this job elsewhere; "
+    return (f"{SIGN}: thanks for the estimate on {car.label} ({step_name(step.type)}). We're sending this job elsewhere; "
             f"please don't start. Our driver will pick the car up. {STOP}")
 
 

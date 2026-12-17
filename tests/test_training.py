@@ -77,7 +77,7 @@ def test_to_do_pages_and_help_show_the_video(site):
     vendor = next(p for p in snap.vendors)
     staff = next(p for p in snap.team if (p.role or "").lower() not in ("owner", "manager"))
     page = todo.render(j, snap, vendor, "/t/x")
-    assert "/training/vendors" in page and "Need help?" not in page
+    assert "/training/vendors" in page and "Need help?" in page
     page = todo.render(j, snap, staff, "/t/y")
     assert "/training/team" in page and "Watch the" in page  # the card and the line in the Help box
     dash = H.help_page_body(j, staff, "/dashboard/help", None)

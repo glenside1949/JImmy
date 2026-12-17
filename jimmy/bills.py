@@ -622,6 +622,14 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
                  + ("it's at the top of your Jimmy list." if mine else f"it's on {whose(assigned)} Jimmy list."))
     else:
         reply = f"got the {what}. All {filed} filed to their cars."
+    if sender is not None and sender.kind == "vendor":  # vendors: no staff names or office words (Marc, Dec 17)
+        if not rd.lines:
+            reply = (f"got your {kind}. Glenside will match it to the car. Next time, please put the stock "
+                     f"number (last 6 of the VIN) on it.")
+        elif review:
+            reply = f"got your {kind}. Glenside will match it to the car{'s' if len(rd.lines) != 1 else ''}."
+        else:
+            reply = f"got your {kind}. It's filed to {'the car' if filed == 1 else f'{filed} cars'}."
     from . import billcom  # final invoices go on to Bill.com, once (Marc, Dec 15); only unpaid ones (Dec 17)
     sent = billcom.maybe_forward(j, did, by, snap)
     if sent and sender is not None and sender.kind == "team":

@@ -647,6 +647,9 @@ def _page_html(j: "Jimmy", r: dict, token: str, show_c: bool, show_a: bool, phon
         boxes += (f"<label class=agree><input type=checkbox name=agree_agreement value=1 required> I agree to the vendor "
                   f"agreement above for {escape(r['name'])}.</label>")
     if show_c:
+        if optional:  # the law needs "optional"; vendors also need to know why texts matter (Marc, Dec 17)
+            boxes += ("<p class=sm style='margin:10px 0 0'><b>Texts are how Jimmy tells you about your cars.</b> "
+                      "Without them you'll only get email.</p>")
         boxes += (f"<label class=agree><input type=checkbox name=agree value=1{'' if optional else ' required'}> "
                   f"I agree to get texts from Glenside Auto Sales as described above."
                   + (" <span class=sm style='font-weight:400'>(optional: leave it unticked and we'll use email or "

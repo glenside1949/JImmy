@@ -59,12 +59,12 @@ COI_SENT = "coiremind:sent"
 TEXT_MAX = 40_000
 
 LEGAL_NAME = "Glenside Auto Sales Company INC"  # Marc, Dec 15
-DEFAULT_VERSION = "2026-12-15"
+DEFAULT_VERSION = "2026-12-17"
 DEFAULT_TEXT = """## Parties and purpose
 
-This agreement is between Glenside Auto Sales Company INC ("Glenside") and the vendor named on this page ("Vendor"), who repairs, reconditions, details or transports Glenside's used cars. Every day a car sits costs Glenside about $27, so this agreement sets clear turnaround times, approved estimates with photos before work, and completed photos when done.
+This agreement is between Glenside Auto Sales Company INC ("Glenside") and the vendor named on this page ("Vendor"), who repairs, reconditions, details or transports Glenside's used cars. Every day a car sits costs Glenside money, so this agreement sets clear turnaround times, approved estimates with photos before work, and completed photos when done.
 
-Glenside uses an automated assistant called Jimmy to text and email vendors about each car. Jimmy confirms dates, asks for status and collects estimates and photos. Jimmy never approves estimates, bills or changes to work; a named Glenside approver does. Questions: email Glenside at info@glensideauto.com.
+Glenside uses an automated assistant called Jimmy to text and email vendors about each car. Jimmy confirms dates, asks for status and collects estimates and photos. Jimmy never approves estimates, bills or changes to work; a named Glenside approver does. Questions: email Glenside at support@glensideauto.com.
 
 ## Turnaround times
 
@@ -197,6 +197,33 @@ def save_text(j: "Jimmy", by: "Person", text: str) -> tuple[bool, str]:
     return True, (f"Saved as version {d['version']} (a draft). Vendors keep signing the last approved version until "
                   f"an owner approves this one." if approved_ever(j.db) else
                   f"Saved as version {d['version']} (a draft). No vendor gets it until an owner approves it.")
+
+
+# Marc, Dec 17: vendors never see Glenside's dollars, and one email address everywhere. An agreement saved before
+# that keeps its wording (it's a signed document): owners get one button to save the fix as a new draft.
+_OLD_COST = re.compile(r"Every day a car sits costs Glenside about \$[\d,]+,")
+_OLD_EMAIL = "Questions: email Glenside at info@glensideauto.com."
+
+
+def suggested(db: Any) -> str | None:
+    """The current wording with those two fixes, or None when it doesn't need them."""
+    t = doc(db)["text"]
+    fixed = _OLD_COST.sub("Every day a car sits costs Glenside money,", t).replace(
+        _OLD_EMAIL, "Questions: email Glenside at support@glensideauto.com.")
+    return fixed if fixed != t else None
+
+
+def suggest_card(db: Any, back: str) -> str:
+    """Owners: the fix, ready to save as a draft (then Approve)."""
+    if suggested(db) is None:
+        return ""
+    return ("<div class=card style='border-left:4px solid #c62828'><b>Suggested change:</b> the agreement tells vendors "
+            "what a sitting car costs Glenside in dollars, or sends questions to info@glensideauto.com. Jimmy's fix says "
+            "\"costs Glenside money\" and uses support@glensideauto.com. Saving makes a new draft; it goes to vendors "
+            "after you approve it (vendors who signed get one link to sign the new version)."
+            "<form method=post action='/dashboard/agreement' style='margin-top:8px'><input type=hidden name=action "
+            f"value=suggested><input type=hidden name=back value='{escape(back)}'><button class=sec>Save the fix as a "
+            "new draft</button></form></div>")
 
 
 def approved_ever(db: Any) -> bool:
@@ -440,7 +467,7 @@ def coi_text(j: "Jimmy", p: "Person", kind: str, link: str) -> tuple[str, str, s
     subj = "Glenside Auto Sales: certificate of insurance"
     body = (f"Hi {p.name},\n\nUnder our vendor agreement, {what}. It must cover Glenside's cars while they're in your "
             f"care (garagekeepers and general liability).\n\nUpload a PDF or photo on your Jimmy page:\n{link}\n\n"
-            f"Or reply to this email with it attached.\n\nGlenside Auto Sales · info@glensideauto.com")
+            f"Or reply to this email with it attached.\n\nGlenside Auto Sales · support@glensideauto.com")
     return sms, subj, body
 
 
@@ -847,7 +874,8 @@ def edit_page(j: "Jimmy", flash: str = "", bad: bool = False) -> str:
                     f"{escape(v.get('approved_by', '')) or '-'}</td><td><code>{escape(v.get('sha256', '')[:12])}</code></td>"
                     f"</tr>" for v in vs)
     body = (f"<style>{AGREE_CSS}.edt textarea{{width:100%;min-height:480px;font:14px/1.45 ui-monospace,monospace;"
-            f"box-sizing:border-box;padding:10px}}</style>{_flash(flash, bad)}<div class=card><p>{st}</p>{appr}</div>"
+            f"box-sizing:border-box;padding:10px}}</style>{_flash(flash, bad)}{suggest_card(j.db, '/dashboard/agreement/edit')}"
+            f"<div class=card><p>{st}</p>{appr}</div>"
             f"<div class=card><h3 style='margin-top:0'>What vendors see</h3><div class=agr>{render(d['text'])}</div></div>"
             f"<form class='card edt' method=post action='/dashboard/agreement'><h3 style='margin-top:0'>Edit the wording</h3>"
             f"<p class=sm>## starts a heading, - starts a bullet, **words** are bold, a blank line starts a new paragraph. "
@@ -1009,7 +1037,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any) -> None:
         act = form.get("action", "")
         back = form.get("back", "")
         back = back if back.startswith("/dashboard/agreement") and "//" not in back else "/dashboard/agreement"
-        owner_only = ("save_text", "approve", "auto", "send_all")
+        owner_only = ("save_text", "approve", "auto", "send_all", "suggested")
         if act in owner_only and not u.owner:
             raise HTTPException(404)
         if act == "send":
@@ -1026,6 +1054,10 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any) -> None:
             ok, msg = True, set_auto(j, u.person, form.get("on") == "1")
         elif act == "save_text":
             ok, msg = save_text(j, u.person, data.get("text", "") if isinstance(data.get("text"), str) else "")
+            back = "/dashboard/agreement/edit"
+        elif act == "suggested":
+            fixed = suggested(j.db)
+            ok, msg = save_text(j, u.person, fixed) if fixed else (False, "Nothing to change.")
             back = "/dashboard/agreement/edit"
         elif act == "approve":
             ok, msg = approve(j, u.person)

@@ -185,9 +185,9 @@ def test_vendors_are_told_to_send_final_invoices_to_jimmy(make):
     v = snap.person("Sample Body Shop")
     from jimmy import welcome
     _s, text, _h = welcome.compose(j, v)
-    assert "Email your final invoice to jimmy@glensideauto.com" in text and "not to info@glensideauto.com" in text
-    html = todo.render(j, snap, v, "/t/x")
-    assert "Final invoices:" in html and "jimmy@glensideauto.com" in html
+    assert "email it to jimmy@glensideauto.com" in text and "info@glensideauto.com" not in text
+    html = todo.render(j, snap, v, "/t/x")  # Dec 17: the address is on each Final invoice card, not a block on top
+    assert "Final invoices:" not in html and "info@glensideauto.com" not in html
 
 
 def _vendor_tasks(j, name):
