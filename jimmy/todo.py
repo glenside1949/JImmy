@@ -487,7 +487,7 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
         return verdict  # a move whose GPS doesn't match: not applied, flagged for review
     from . import cover
     names = {p.name} | set(cover.covering(j, p.name)) if p.kind == "team" else {p.name}
-    if kind in ("bill", "billflag") and p.kind == "team":
+    if kind in ("bill", "billflag", "billpaid") and p.kind == "team":
         from . import bills
         return bills.todo_act(j, p, kind, ref, action)
     if action == "seen":

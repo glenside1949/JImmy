@@ -332,6 +332,73 @@ def billing_queue(j: "Jimmy") -> list[dict]:
     return docs(j, status="review", assigned_to=BILLING)
 
 
+# Paid or not (Marc, Dec 17: "Will it recognize an invoice that has been paid vs not? If it's not paid we
+# can have it forward to Bill.com for payment."). Claude reads it off the paper (brain.BILL_SYSTEM): a PAID
+# stamp, a $0 balance, a card/check/cash payment line or a store receipt = paid; asks for money or says
+# nothing = unpaid (a normal bill); mixed signals or a part payment = unclear. Only unpaid invoices go to
+# Bill.com (billcom.blocker). Paid ones become cost lines (costs.from_paid) and never go to Bill.com.
+# Unclear ones wait on the billing team's list for one tap: Paid / Not paid. A person can change it on
+# the paper's page any time; their answer wins over Jimmy's reading. Older papers count as unpaid.
+PAID_HOW = {"card": "by card", "check": "by check", "cash": "in cash", "other": ""}
+
+
+def paid_state(d: dict) -> str:
+    """unpaid / paid / unclear for an invoice (other papers: unpaid)."""
+    r = d.get("reading") or {}
+    if d.get("doc_type") != "invoice":
+        return "unpaid"
+    return r.get("paid_set") or r.get("paid") or "unpaid"
+
+
+def paid_words(d: dict) -> str:
+    """'Paid by card (Visa ending 4417), marked by Bev Billing' / 'Not paid' / 'Paid? Jimmy can't tell (...)'."""
+    r = d.get("reading") or {}
+    st = paid_state(d)
+    why = r.get("paid_why") or ""
+    by = f", marked by {r['paid_set_by']}" if r.get("paid_set") and r.get("paid_set_by") else ""
+    if st == "paid":
+        how = PAID_HOW.get(r.get("paid_how_set") or r.get("paid_how") or "", "")
+        return f"Already paid{' ' + how if how else ''}" + (f" ({why})" if why and not by else "") + by
+    if st == "unclear":
+        return "Paid or not? Jimmy can't tell" + (f" ({why})" if why else "")
+    return "Not paid yet" + by
+
+
+def paid_asker(j: "Jimmy", snap: Snapshot, d: dict) -> list[str]:
+    """Who answers "paid or not?": the billing team, else whoever has the paper, else the escalation owner."""
+    team = [p.name for p in billing_team(j, snap)]
+    return team or [d.get("assigned_to") or j.cfg.escalation_owner]
+
+
+def set_paid(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, state: str, how: str = "") -> str:
+    """A person says whether an invoice is paid. Paid: its lines become costs, nothing to Bill.com.
+    Not paid: it goes on to Bill.com like any bill."""
+    d = doc(j, doc_id)
+    if d is None or d["doc_type"] != "invoice":
+        return "Only invoices are paid or not."
+    if state not in ("paid", "unpaid"):
+        return "Pick Paid or Not paid."
+    r = dict(d.get("reading") or {})
+    r.update(paid_set=state, paid_set_by=p.name, paid_set_ts=j.now().isoformat(),
+             paid_how_set=how if how in PAID_HOW else (r.get("paid_how") or ""))
+    _upd(j, bill_docs, doc_id, reading=r)
+    j.db.log("bill_paid_set", person=p.name, actor=p.name, doc_id=doc_id, paid=state, how=how or None,
+             jimmy_read=(d.get("reading") or {}).get("paid"))
+    d = doc(j, doc_id)
+    msg = "Marked paid: it won't go to Bill.com." if state == "paid" else "Marked not paid."
+    from . import billcom, costs
+    if state == "paid":
+        added = costs.from_paid(j, snap, doc_id, p.name)
+        if added:
+            msg += f" Added {added} cost line{'s' if added != 1 else ''}."
+        elif lines(j, doc_id=doc_id, status="filed"):
+            msg += " Add it as a cost on the Costs page."
+    else:
+        sent = billcom.maybe_forward(j, doc_id, p.name, snap)
+        msg += " " + (sent or billcom.status_line(j, d)[1] + ".")
+    return msg
+
+
 def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, sender: Person | None = None,
            from_addr: str = "", message: str = "", by: str = "", vendor: str = "", car: Car | None = None) -> dict:
     """One forwarded document, start to finish (or up to "which vendor is it from?"). Returns
@@ -364,13 +431,15 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
     except Exception as e:  # noqa: BLE001  a failed read still keeps the file, for a person
         j.db.log("bill_read_failed", person=who, error=repr(e)[:300])
         from .brain import BillReading
-        rd = BillReading(doc_type="invoice", confidence="low", notes=f"Jimmy couldn't read it ({e.__class__.__name__})")
+        rd = BillReading(doc_type="invoice", confidence="low", notes=f"Jimmy couldn't read it ({e.__class__.__name__})",
+                         paid="unclear", paid_why="Jimmy couldn't read it")
     reading = {"doc_type": rd.doc_type, "vendor": rd.vendor, "doc_number": rd.doc_number,
                "doc_date": rd.doc_date.isoformat() if rd.doc_date else None, "total": rd.total,
                "lines": [ln.__dict__ for ln in rd.lines], "invoices": rd.invoices, "confidence": rd.confidence,
-               "notes": rd.notes}
+               "notes": rd.notes, "paid": rd.paid, "paid_how": rd.paid_how, "paid_why": rd.paid_why}
     j.db.log("bill_read", person=who, sha256=sha, doc_type=rd.doc_type, vendor=rd.vendor, number=rd.doc_number,
-             total=rd.total, lines=len(rd.lines), confidence=rd.confidence, notes=rd.notes)
+             total=rd.total, lines=len(rd.lines), confidence=rd.confidence, notes=rd.notes, paid=rd.paid,
+             paid_how=rd.paid_how or None, paid_why=rd.paid_why or None)
     lines_total = round(sum(ln.amount or 0 for ln in rd.lines), 2)
     doc_vals = dict(base, storage_key=key, doc_type=rd.doc_type if rd.doc_type in BILL_KINDS else "other",
                     vendor=None, vendor_key=None, doc_number=rd.doc_number,
@@ -553,10 +622,20 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
                  + ("it's at the top of your Jimmy list." if mine else f"it's on {whose(assigned)} Jimmy list."))
     else:
         reply = f"got the {what}. All {filed} filed to their cars."
-    from . import billcom  # final invoices go on to Bill.com, once (Marc, Dec 15)
+    from . import billcom  # final invoices go on to Bill.com, once (Marc, Dec 15); only unpaid ones (Dec 17)
     sent = billcom.maybe_forward(j, did, by, snap)
     if sent and sender is not None and sender.kind == "team":
         reply += " " + sent
+    if kind == "invoice" and rd.paid == "paid":
+        from . import costs
+        added = costs.from_paid(j, snap, did, by)
+        if sender is not None and sender.kind == "team":
+            reply += " It's marked paid, so it won't go to Bill.com" + (
+                f"; added as {added} cost line{'s' if added != 1 else ''}." if added else ".")
+    elif kind == "invoice" and rd.paid == "unclear":
+        j.db.log("bill_paid_unclear", person=who, doc_id=did, why=rd.paid_why or None)
+        if sender is not None and sender.kind == "team":
+            reply += " I can't tell if it's paid, so it waits for billing before going to Bill.com."
     return {"doc_id": did, "status": status, "filed": filed, "review": review, "assigned_to": assigned,
             "reply": reply}
 
@@ -723,6 +802,12 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
         if not billcom.is_on(j):
             return "Bill.com forwarding is off (Settings > Vendors > Bill.com)."
         return billcom.maybe_forward(j, doc_id, p.name, snap, force=True) or billcom.status_line(j, doc(j, doc_id))[1]
+    if form.get("action") in ("paid", "unpaid"):
+        j.db.log("bill_line_action", person=p.name, actor=p.name, doc_id=doc_id, action=form["action"],
+                 fields={"how": form.get("how", "")[:20]})
+        if not (p.role.lower() in ("owner", "manager", "admin") or is_billing(j, p)):
+            return "Only billing, managers and owners mark a bill paid or not."
+        return set_paid(j, snap, p, doc_id, form["action"], form.get("how", ""))
     if form.get("action") == "vendor":
         j.db.log("bill_line_action", person=p.name, actor=p.name, doc_id=doc_id, action="vendor",
                  fields={"vendor": form.get("vendor", "")[:200]})
@@ -777,6 +862,10 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
         msg += " Every line is sorted. Thanks!"
     from . import billcom  # a possible duplicate sorted out: the invoice may go to Bill.com now
     sent = billcom.maybe_forward(j, doc_id, p.name, snap)
+    if action == "file" and paid_state(doc(j, doc_id)) == "paid":
+        from . import costs
+        if costs.from_paid(j, snap, doc_id, p.name):
+            msg += " It's paid, so it's added as a cost."
     return msg + (" " + sent if sent else "")
 
 
@@ -797,6 +886,16 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
                              + (f"The paper says {rd['vendor']}, but it may be someone else's pad. " if rd.get("vendor") else "")
                              + "Nothing is filed until the vendor is named.",
                              [("open", "Name the vendor")], href=f"/t/{code}/bills/{d['id']}", urgent=True, images=img))
+    for d in docs(j, doc_type="invoice", status=["filed", "review"]):  # paid or not? (Dec 17)
+        if paid_state(d) != "unclear" or p.name not in paid_asker(j, snap, d):
+            continue
+        img = [f"/t/{code}/bills/{d['id']}/file"] if (d["content_type"] or "").startswith("image/") else []
+        why = (d.get("reading") or {}).get("paid_why") or ""
+        out.append(todo.Task(f"billpaid:{d['id']}", "Invoices to file", f"Paid or not? {_label(d)}",
+                             (f"The paper says \"{why}\". " if why else "") + "Jimmy can't tell if it's already paid. "
+                             "Not paid: it goes to Bill.com for payment. Paid: it's added as a cost and not sent.",
+                             [("unpaid", "Not paid: send to Bill.com"), ("paid", "Already paid")],
+                             urgent=True, images=img))
     for d in billing_queue(j) if is_billing(j, p) else []:  # no stock # or VIN: the billing team's
         ls = lines(j, doc_id=d["id"])
         bare = no_car_id(j, d["id"])
@@ -853,6 +952,12 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
 
 
 def todo_act(j: "Jimmy", p: Person, kind: str, ref: str, action: str) -> str:
+    if kind == "billpaid" and action in ("paid", "unpaid") and ref.isdigit():
+        snap = j.k.snapshot()
+        d = doc(j, int(ref))
+        if d is None or p.name not in paid_asker(j, snap, d):
+            return "That isn't on your list."
+        return set_paid(j, snap, p, int(ref), action)
     if kind == "billflag" and action == "seen" and ref.isdigit():
         _upd(j, bill_lines, int(ref), flag_seen_by=p.name)
         j.db.log("bill_flag_seen", person=p.name, line_id=int(ref))
@@ -887,6 +992,22 @@ def _flag_text(x: dict) -> str:
     return "; ".join(out)
 
 
+def paid_card(d: dict, post_to: str, hidden: str) -> str:
+    """Paid or not, with the buttons to change it (billing, managers, owners)."""
+    if d["doc_type"] != "invoice" or d["status"] in ("duplicate", "need_vendor"):
+        return ""
+    st = paid_state(d)
+    color = {"paid": "#1b5e20", "unclear": "#8a4b00"}.get(st, "#4a4f57")
+
+    def btn(action: str, label: str, sec: bool) -> str:
+        return (f"<form method=post action='{escape(post_to)}' style='display:inline'>{hidden}"
+                f"<input type=hidden name=action value={action}><button{' class=sec' if sec else ''}>{label}</button></form>")
+    btns = ((btn("unpaid", "Not paid: send to Bill.com", False) + " " + btn("paid", "Already paid", True))
+            if st == "unclear" else btn("unpaid", "It's not paid", True) if st == "paid"
+            else btn("paid", "It's already paid", True))
+    return f"<div class=fix style='margin:6px 0'><b style='color:{color}'>{escape(paid_words(d))}</b> {btns}</div>"
+
+
 def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: str, car_href: Any,
                   flash: str = "", hidden: str = "", can_send: bool = False) -> str:
     """The paper next to what Jimmy read, with a box on every line a person has to match."""
@@ -906,6 +1027,7 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
     if d["dup_of"]:
         h.append(f"<p>Duplicate of paper #{d['dup_of']}. Nothing was filed from this copy.</p>")
     from . import billcom
+    h.append(paid_card(d, post_to, hidden))
     h.append(billcom.doc_card(j, d, post_to, hidden, can_send))
     printed = (d.get("reading") or {}).get("vendor") or ""
     if d["status"] == "need_vendor":
