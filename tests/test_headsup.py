@@ -68,7 +68,7 @@ def test_page_preview_send_once_and_log(site):
     sign_in(j, c, "marc@example.com")
     page = c.get("/dashboard/headsup").text
     assert "Heads-up: Jimmy starts Monday, December 21" in page and "Vendor version" in page
-    assert "Staff version" in page and "Sample Mobile Detail" in page  # no email listed
+    assert "Staff version" in page and "Vendor text, not signed yet" in page
     pv = c.get("/dashboard/headsup/preview?kind=vendor").text
     assert "How Jimmy works for vendors" in pv
     # must tick the confirm box
@@ -78,8 +78,7 @@ def test_page_preview_send_once_and_log(site):
                                           "skip_welcomed": "on"}, follow_redirects=False)
     got = mails(j, "Starting Monday")
     assert sorted(t for t, *_ in got) == ["body2@example.com", "body@example.com", "mech@example.com"]
-    assert len(j.db.events("headsup_sent")) == 3
-    assert "Sample Mobile Detail" in j.db.events("headsup_run")[-1]["data"]["no_email"]
+    assert len([e for e in j.db.events("headsup_sent") if e["channel"] == "email"]) == 3
     # once per person
     c.post("/dashboard/headsup", data={"action": "send", "who": "vendors", "confirm": "on"})
     assert len(mails(j, "Starting Monday")) == 3
@@ -130,3 +129,53 @@ def test_start_day_saved_and_managers_yes_vendors_none(site):
     assert "Starting Tuesday" in headsup.compose(j, j.k.snapshot().person("Sample Body Shop"))[0]
     c2 = TestClient(c.app, base_url="https://testserver")
     assert c2.get("/dashboard/headsup", follow_redirects=False).status_code == 303  # signed out
+
+
+def texts_to(j, phone):
+    return [b for (t, b) in j.sms.sent if t == phone]
+
+
+def test_unsigned_staff_get_sign_up_link_in_email_and_text_signed_get_plain_text(site):
+    from jimmy import consent
+    from jimmy.util import norm_phone
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    snap = j.k.snapshot()
+    sam = snap.person("Sam Manager")
+    consent._add(j.db, "Ben Catanese", {"type": "signed", "at": j.now().isoformat()})
+    c.post("/dashboard/headsup", data={"action": "send", "who": "staff", "confirm": "on", "text": "on"})
+    body = [b for t, s, b, h in mails(j, "Jimmy goes live") if t == "sam@example.com"][0]
+    tok = re.search(r"/c/([A-Za-z0-9_-]+)", body).group(1)
+    sms = texts_to(j, norm_phone(sam.mobile))
+    assert len(sms) == 1 and f"/c/{tok}" in sms[0]  # same link in the email and the text
+    assert "One-time request" in sms[0] and "STOP" in sms[0] and "HELP" in sms[0] and "/training/process" in sms[0]
+    assert len([e for e in j.db.events("consent_request_sent") if e["person"] == "Sam Manager"]) == 1
+    # Dan Driver has no email: text only, with his own link
+    dan = texts_to(j, norm_phone(snap.person("Dan Driver").mobile))
+    assert len(dan) == 1 and "/c/" in dan[0]
+    assert consent.signed(j.db, "Ben Catanese")
+    ben = texts_to(j, norm_phone(snap.person("Ben Catanese").mobile))
+    assert len(ben) == 1 and "/c/" not in ben[0] and "STOP" in ben[0] and "One-time" not in ben[0]
+    # Monday's welcome reuses the open link, no second one
+    welcome.send(j, snap, sam, "Marc Rubino", added=False)
+    assert f"/c/{tok}" in [b for t, s, b, h in mails(j, "Welcome to Jimmy") if t == "sam@example.com"][-1]
+    # once per channel
+    n = len(j.sms.sent)
+    c.post("/dashboard/headsup", data={"action": "send", "who": "staff", "confirm": "on", "text": "on"})
+    assert len(j.sms.sent) == n
+
+
+def test_texts_skip_stop_and_wait_for_texting_hours(site, clock):
+    from jimmy.util import norm_phone
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    snap = j.k.snapshot()
+    j.db.set_contact("Dan Driver", opted_out=1)
+    clock.set(2026, 12, 17, 21)  # 9 PM: emails go, texts wait
+    c.post("/dashboard/headsup", data={"action": "send", "who": "staff", "confirm": "on", "text": "on"})
+    assert not j.sms.sent and mails(j, "Jimmy goes live")
+    assert "Dan Driver" not in [p.name for p in headsup.plan(j, snap, "staff")["send"]]  # STOP: nothing to send
+    clock.set(2026, 12, 18, 9)
+    c.post("/dashboard/headsup", data={"action": "send", "who": "staff", "confirm": "on", "text": "on"})
+    assert texts_to(j, norm_phone(snap.person("Sam Manager").mobile))
+    assert not texts_to(j, norm_phone(snap.person("Dan Driver").mobile))

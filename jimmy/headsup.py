@@ -8,8 +8,13 @@ Settings > People & access > Heads-up before launch (/dashboard/headsup), Owners
     and "What Jimmy does".
   * Pick who gets it (vendors, staff, or both), see a preview of each version, see how many it goes to and who
     has no email, and email both versions to yourself first.
-  * Email only. Most people haven't signed text consent yet, and texting them before they sign isn't allowed.
-  * Once per person: someone who already got the heads-up is skipped. By default people who already got their
+  * Email, and a text too (Marc, Dec 17: "I would like to text them as well. Might as well include the opt in").
+    Anyone who hasn't signed text consent gets their signing link in the email and in the text. For them the
+    text IS the one-time opt-in request, worded like Jimmy's consent texts ("one-time request", Msg & data
+    rates, HELP, STOP), and it follows the same rules: 8 AM to 8 PM Eastern Monday to Saturday, not to anyone
+    who texted STOP, at most one consent text a day and three in 30 days. Vendors who still need to sign the
+    agreement get the same agreement + consent link the welcome would use. Monday's welcome reuses the link.
+  * Once per person and channel: someone who already got the heads-up email (or text) isn't sent it again. By default people who already got their
     welcome email are skipped too (they already know).
   * Test mode and the pilot list apply, like welcomes to staff and vendors. A person the pilot list held back
     isn't marked as sent, so pressing Send again later reaches them.
@@ -25,13 +30,14 @@ import json
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from .util import fmt_time
+from .util import fmt_time, local
 
 if TYPE_CHECKING:
     from .engine import Jimmy
     from .models import Person, Snapshot
 
 KEY = "headsup:"
+PREVIEW_LINK = "https://jimmy.glensideauto.com/c/their-own-link"  # previews only: each person gets their own
 K_START = "setting:headsup_start"
 START = "Monday, December 21"
 VENDOR_QUESTIONS = "info@glensideauto.com"
@@ -71,6 +77,19 @@ def sent(db: Any, name: str) -> bool:
     return bool(history(db, name))
 
 
+def got(db: Any, name: str, channel: str) -> bool:
+    h = history(db, name)
+    return bool(h.get(f"{channel}_at") or (channel == "email" and h.get("sent_at")))
+
+
+def _mark(j: "Jimmy", name: str, channel: str, by: str, to: str) -> None:
+    h = history(j.db, name)
+    h.update({f"{channel}_at": j.now().isoformat(), f"{channel}_to": to, "by": by,
+              "test_mode": bool(j.cfg.test_mode)})
+    h.setdefault("sent_at", h[f"{channel}_at"])
+    j.db.put(KEY + name.strip().lower(), json.dumps(h))
+
+
 # ---- who --------------------------------------------------------------------------------------------
 def audience(snap: "Snapshot", who: str) -> list["Person"]:
     """Active people: who = vendors, staff or both."""
@@ -86,25 +105,39 @@ def videos_for(j: "Jimmy", p: "Person") -> list[str]:
     return ["process", "team"]
 
 
-def plan(j: "Jimmy", snap: "Snapshot", who: str, skip_welcomed: bool = True) -> dict[str, list["Person"]]:
-    """Split the audience: send / no_email / done (already got the heads-up) / welcomed (skipped)."""
+def wants(j: "Jimmy", p: "Person", text: bool) -> list[str]:
+    """The channels this person can still get the heads-up on."""
+    from .util import norm_phone
+    out = []
+    if (p.email or "").strip() and not got(j.db, p.name, "email"):
+        out.append("email")
+    if text and norm_phone(p.mobile or "") and not got(j.db, p.name, "sms") \
+            and not j.db.contact(p.name).get("opted_out"):
+        out.append("sms")
+    return out
+
+
+def plan(j: "Jimmy", snap: "Snapshot", who: str, skip_welcomed: bool = True,
+         text: bool = True) -> dict[str, list["Person"]]:
+    """Split the audience: send / no_email (no email or mobile) / done (already got it) / welcomed (skipped)."""
     from . import welcome
     out: dict[str, list[Person]] = {"send": [], "no_email": [], "done": [], "welcomed": []}
     for p in audience(snap, who):
-        if sent(j.db, p.name):
-            out["done"].append(p)
-        elif skip_welcomed and welcome.sent(j.db, p.name):
-            out["welcomed"].append(p)
-        elif not (p.email or "").strip():
+        if not ((p.email or "").strip() or (text and (p.mobile or "").strip())):
             out["no_email"].append(p)
+        elif not wants(j, p, text):
+            out["done"].append(p)
+        elif skip_welcomed and welcome.sent(j.db, p.name) and not sent(j.db, p.name):
+            out["welcomed"].append(p)
         else:
             out["send"].append(p)
     return out
 
 
 # ---- the email ----------------------------------------------------------------------------------------
-def compose(j: "Jimmy", p: "Person") -> tuple[str, str, str]:
-    """(subject, text body, html body)."""
+def compose(j: "Jimmy", p: "Person", url: str = "", agreement: bool = False) -> tuple[str, str, str]:
+    """(subject, text body, html body). url = their signing link (text consent, plus the vendor agreement when
+    agreement=True), if they haven't signed."""
     from . import overview, training, welcome
     from .consent import greet
     vendor = p.kind == "vendor"
@@ -130,6 +163,11 @@ def compose(j: "Jimmy", p: "Person") -> tuple[str, str, str]:
         if got_welcome:
             nxt.insert(0, "You already have your welcome email from Jimmy with your work page link. Keep it handy, "
                           "and sign the agreement and text sign-up in it if you haven't yet.")
+        if url:
+            nxt[0:2] = ["Sign " + ("our vendor agreement and " if agreement else "") + "up for work texts now, with "
+                        "the link below, so you're ready on day one.",
+                        f"Starting {day.split(',')[0]} you'll get a welcome email from Jimmy with the link to your own "
+                        "work page."] if not got_welcome else nxt[0:1]
         ask = f"Questions? Email {VENDOR_QUESTIONS}."
         today = "There's nothing to do today except watch the video."
     else:
@@ -142,8 +180,12 @@ def compose(j: "Jimmy", p: "Person") -> tuple[str, str, str]:
             nxt = ["You already have your welcome email from Jimmy with your link. Keep it handy, and sign the text "
                    "sign-up in it if you haven't yet."]
         else:
-            nxt = ["You'll get a welcome email from Jimmy with your own link and a text sign-up. Please sign it the same "
-                   "day: texting is essential, it's how Jimmy keeps car locations and work moving."]
+            nxt = ["You'll get a welcome email from Jimmy with your own link."]
+        if url:
+            nxt.insert(0, "Sign up for work texts now, with the link below. It takes a minute on a phone. Texting is "
+                          "essential: it's how Jimmy keeps car locations and work moving.")
+        elif not got_welcome:
+            nxt[0] += " Please sign the text sign-up in it the same day: texting is essential."
         nxt += [f"From {day.split(',')[0]}, Jimmy texts you one link each morning to your list, plus urgent texts only.",
                 "Stuck on something? Type your question in the Help box in Jimmy, or ask your manager."]
         ask = "Questions? Ask your manager."
@@ -151,10 +193,19 @@ def compose(j: "Jimmy", p: "Person") -> tuple[str, str, str]:
 
     # text body
     t = [f"Hi {first},", "", intro, "", f"{changes_title}:"] + [f"- {c}" for c in changes] + ["", video_intro]
-    for _, v, url in vids:
-        t += [f"- {v['title']} ({v['length']}): {url}", f"  {v['covers']}"]
+    for _, v, vurl in vids:
+        t += [f"- {v['title']} ({v['length']}): {vurl}", f"  {v['covers']}"]
     t += ["", f"What Jimmy does, every feature in plain words: {about_url}", "", "What happens next:"]
     t += [f"{i}. {s}" for i, s in enumerate(nxt, 1)]
+    from .consent import LINK_DAYS
+    sign_head = "Sign our vendor agreement and work texts" if agreement else "Sign up for work texts"
+    sign_txt = (("Read and sign our vendor agreement, and sign up for work texts from Jimmy. " if agreement
+                 else "Sign up for work texts from Jimmy. ")
+                + f"The link is just for you and works for {LINK_DAYS} days. Once you sign, reply STOP to any text "
+                  "to stop them.")
+    if url:
+        t += ["", f"{sign_head}:", url, sign_txt]
+        today = "Today: watch the video" + ("s" if len(vids) > 1 else "") + " and sign up."
     t += ["", today, ask, "", "Jimmy", "Glenside Auto Sales · Since 1949!"]
     text = "\n".join(t)
 
@@ -183,11 +234,16 @@ def compose(j: "Jimmy", p: "Person") -> tuple[str, str, str]:
         + "".join(f"<li style='margin:0 0 4px'>{escape(c)}</li>" for c in changes) + "</ul></div>",
         f"<p style='margin:0 0 10px'><b>{escape(video_intro)}</b></p>",
     ]
-    h += [video_card(v, url, i == 0) for i, (_, v, url) in enumerate(vids)]
+    h += [video_card(v, vurl, i == 0) for i, (_, v, vurl) in enumerate(vids)]
     h.append(f"<p style='margin:0 0 20px;font-size:14px'><a href='{escape(about_url)}' style='color:#c62828'>"
              "What Jimmy does</a>: every feature in plain words.</p>")
     h.append("<h3 style='margin:0 0 8px;font-size:16px'>What happens next</h3><ol style='padding-left:20px;margin:0 0 16px'>"
              + "".join(f"<li style='margin:0 0 8px'>{escape(s)}</li>" for s in nxt) + "</ol>")
+    if url:
+        h.append("<div style='background:#fff8e1;border-radius:10px;padding:14px 16px;margin:0 0 18px'>"
+                 f"<b>{escape(sign_head)}</b><p style='margin:6px 0 10px;font-size:14px'>{escape(sign_txt)}</p>"
+                 f"<a href='{escape(url)}' style='display:inline-block;background:#c62828;color:#fff;text-decoration:none;"
+                 "font-weight:700;padding:12px 22px;border-radius:8px'>Review and sign</a></div>")
     h.append(f"<p style='margin:0 0 6px'>{escape(today)}</p>"
              f"<p style='margin:0;font-size:13px;color:#5b616b'>{escape(ask)}</p></td></tr>"
              "<tr><td style='background:#f1f2f4;color:#33373d;text-align:center;font-size:13px;font-weight:600;"
@@ -205,52 +261,123 @@ def sample(j: "Jimmy", snap: "Snapshot", kind: str) -> "Person":
 
 
 # ---- sending -------------------------------------------------------------------------------------------
-def send_to(j: "Jimmy", p: "Person", by: str) -> tuple[bool, str]:
-    """One heads-up to one person. (ok, why not)."""
+def text_for(j: "Jimmy", p: "Person", url: str = "", agreement: bool = False) -> str:
+    """The heads-up text. With url (not signed yet) it is the one-time opt-in request, worded like consent texts."""
+    from . import training
+    from .consent import BUSINESS, greet
+    first = greet(p.name, p.kind)
+    day = start(j.db)
+    short = day.split(",")[0][:3] + " " + day.split(",", 1)[1].strip()[:3] + " " + day.split()[-1] \
+        if "," in day and len(day.split()) >= 3 else day
+    video = training.url(j, "vendors" if p.kind == "vendor" else "process")
+    what = ("our recon work runs through Jimmy, our recon assistant" if p.kind == "vendor"
+            else "Jimmy, our recon assistant, goes live")
+    if url:
+        sign = "our vendor agreement and text consent" if agreement else "our text consent"
+        texts = ("Jimmy will text you about the cars you work on with us" if p.kind == "vendor"
+                 else "Jimmy will text you about your work")
+        return (f"{BUSINESS}: Hi {first}, starting {short}, {what}. {texts}. One-time request: "
+                f"please sign {sign}: {url} Video: {video} Msg & data rates may apply. Reply HELP for help, "
+                f"STOP to opt out.")
+    return (f"{BUSINESS}: Hi {first}, starting {short}, {what}. Watch the short video: {video} "
+            f"Reply STOP to opt out.")
+
+
+def _link(j: "Jimmy", p: "Person", by: str, channel: str, to: str) -> tuple[str, bool, dict | None]:
+    """(signing url, agreement?, new request to record once sent). '' if they've signed everything."""
+    from . import agreement, consent
+    need_a = agreement.needs(j.db, p)
+    if not need_a and consent.signed(j.db, p.name):
+        return "", False, None
+    url = ""
+    if need_a:
+        pend = agreement.pending(j, p.name, agreement.last_approved(j.db)["version"])
+        url = consent.link(j, pend["token"]) if pend else ""
+    else:
+        url = consent.open_link(j, p.name)
+    if url:
+        return url, need_a, None
+    req = consent.new_request(j, p, channel, to, by, via="headsup", parts=agreement.parts_for(j, p, True))
+    return consent.link(j, req["token"]), need_a, req
+
+
+def send_to(j: "Jimmy", p: "Person", by: str, text: bool = True) -> tuple[bool, str]:
+    """The heads-up to one person: email and/or text. (anything went out, why something didn't)."""
+    from . import consent
     from .askjimmy import live_outbox
     from .channels import why_blocked
-    to = (p.email or "").strip()
-    subject, body, html = compose(j, p)
+    from .util import norm_phone
+    chans = wants(j, p, text)
     ob = live_outbox(j, direct=False)  # test mode and the pilot list apply; sends in read-only mode
-    try:
-        ok = ob.send(person=p.name, channel="email", to=to, body=body, subject=subject, html=html,
-                     kind="headsup", count_toward_cap=False)
-    except Exception as e:  # noqa: BLE001
-        j.db.log("headsup_failed", person=p.name, actor=by, to=to, error=str(e)[:600])
-        return False, str(e)[:200]
-    if not ok:
-        why = getattr(ob, "last_block", "") or "blocked"
-        j.db.log("headsup_blocked", person=p.name, actor=by, to=to, reason=why)
-        return False, why_blocked(ob, p.name)
-    test = bool(j.cfg.test_mode)
-    j.db.put(KEY + p.name.strip().lower(), json.dumps({"sent_at": j.now().isoformat(), "by": by, "to": to,
-                                                       "videos": videos_for(j, p), "test_mode": test}))
-    j.db.log("headsup_sent", person=p.name, actor=by, to=to, kind=p.kind, videos=videos_for(j, p),
-             test_mode=test, read_only=bool(j.cfg.read_only))
-    return True, ""
+    url, agr, req = "", False, None
+    went, why = [], []
+    for ch in chans:
+        to = (p.email or "").strip() if ch == "email" else norm_phone(p.mobile or "")
+        if ch == "sms":
+            if not consent_needed(j, p):
+                lt = local(j.cfg, j.now())
+                if lt.weekday() not in consent.TEXT_DAYS or not (consent.TEXT_HOURS[0] <= lt.hour < consent.TEXT_HOURS[1]):
+                    why.append("text: texts go out 8 AM to 8 PM Eastern, Monday to Saturday")
+                    continue
+            else:
+                ok_to, no = consent._check(j, p, "sms")
+                if not ok_to:
+                    why.append("text: " + no)
+                    continue
+        if not url and (ch == "email" or consent_needed(j, p)):
+            url, agr, req = _link(j, p, by, ch, to)
+        if ch == "email":
+            subject, body, html = compose(j, p, url, agr)
+            kw = {"subject": subject, "html": html}
+        else:
+            body, kw = text_for(j, p, url, agr), {}
+        try:
+            ok = ob.send(person=p.name, channel=ch, to=to, body=body, kind="headsup", count_toward_cap=False, **kw)
+        except Exception as e:  # noqa: BLE001
+            j.db.log("headsup_failed", person=p.name, actor=by, channel=ch, to=to, error=str(e)[:600])
+            why.append(("email: " if ch == "email" else "text: ") + str(e)[:200])
+            continue
+        if not ok:
+            j.db.log("headsup_blocked", person=p.name, actor=by, channel=ch, to=to,
+                     reason=getattr(ob, "last_block", "") or "blocked")
+            why.append(("email: " if ch == "email" else "text: ") + why_blocked(ob, p.name, ch).rstrip("."))
+            continue
+        if req is not None:
+            consent.record_sent(j, req)
+            req = None
+        _mark(j, p.name, ch, by, to)
+        went.append(ch)
+        j.db.log("headsup_sent", person=p.name, actor=by, channel=ch, to=to, kind=p.kind, videos=videos_for(j, p),
+                 sign_link=bool(url), test_mode=bool(j.cfg.test_mode), read_only=bool(j.cfg.read_only))
+    return bool(went), "; ".join(why)
 
 
-def send_all(j: "Jimmy", snap: "Snapshot", who: str, by: str, skip_welcomed: bool = True) -> str:
+def consent_needed(j: "Jimmy", p: "Person") -> bool:
+    from . import agreement, consent
+    return agreement.needs(j.db, p) or not consent.signed(j.db, p.name)
+
+
+def send_all(j: "Jimmy", snap: "Snapshot", who: str, by: str, skip_welcomed: bool = True, text: bool = True) -> str:
     if who not in ("vendors", "staff", "both"):
         return "Pick who gets it: vendors, staff, or both."
-    pl = plan(j, snap, who, skip_welcomed)
+    pl = plan(j, snap, who, skip_welcomed, text)
     ok, failed = 0, []
     for p in pl["send"]:
-        good, why = send_to(j, p, by)
+        good, why = send_to(j, p, by, text)
         if good:
             ok += 1
-        else:
+        if why:
             failed.append(f"{p.name} ({why.rstrip('.')})")
     j.db.log("headsup_run", person=by, actor=by, audience=who, sent=ok, failed=len(failed),
              no_email=[p.name for p in pl["no_email"]], skipped_done=len(pl["done"]),
              skipped_welcomed=len(pl["welcomed"]), test_mode=bool(j.cfg.test_mode))
-    bits = [f"Jimmy emailed the heads-up to {ok} {'person' if ok == 1 else 'people'}"
-            + (" (test mode: they went to the test email)" if j.cfg.test_mode and ok else "") + "."]
+    bits = [f"Jimmy sent the heads-up to {ok} {'person' if ok == 1 else 'people'}"
+            + (" (test mode: it went to the test email and phone)" if j.cfg.test_mode and ok else "") + "."]
     if failed:
-        bits.append(f"{len(failed)} didn't go out: " + "; ".join(failed[:8]) + ("; ..." if len(failed) > 8 else "")
+        bits.append(f"{len(failed)} not fully sent: " + "; ".join(failed[:8]) + ("; ..." if len(failed) > 8 else "")
                     + ". Press Send again later to reach them.")
     if pl["no_email"]:
-        bits.append(f"{len(pl['no_email'])} have no email: " + ", ".join(p.name for p in pl["no_email"]) + ".")
+        bits.append(f"{len(pl['no_email'])} have no email or mobile: " + ", ".join(p.name for p in pl["no_email"]) + ".")
     if pl["done"]:
         bits.append(f"{len(pl['done'])} already had it.")
     if pl["welcomed"]:
@@ -268,7 +395,9 @@ def send_me(j: "Jimmy", snap: "Snapshot", u: Any) -> str:
     n = 0
     for kind in ("vendor", "staff"):
         p = sample(j, snap, kind)
-        subject, body, html = compose(j, p)
+        subject, body, html = compose(j, p, PREVIEW_LINK, agreement=kind == "vendor")
+        body += ("\n\n---\nThe text, for anyone who hasn't signed yet:\n" + text_for(j, p, PREVIEW_LINK, kind == "vendor")
+                 + "\n\nThe text, for anyone who has:\n" + text_for(j, p))
         try:
             if ob.send(person=u.name, channel="email", to=to, body=body, html=html, kind="headsup_preview",
                        subject=f"[Preview: {'vendor' if kind == 'vendor' else 'staff'} version, as {p.name}] {subject}",
@@ -302,16 +431,23 @@ def page_body(j: "Jimmy", snap: "Snapshot", base: str = "/dashboard") -> str:
                 "reaches them. <a href='/dashboard/pilot'>Test mode and pilot list</a></p>")
     else:
         mode = "<p class=muted>Test mode is off and there's no pilot list: Send goes to the real people below.</p>"
+    mode += ("<p class=muted>Texts: anyone who hasn't signed text consent gets their signing link in the email and the "
+             "text (the text is the one-time opt-in request, with HELP and STOP). Texts go out 8 AM to 8 PM Eastern, "
+             "Monday to Saturday, never to anyone who texted STOP, and at most one consent text a day per person. "
+             "Someone a text missed stays on the list, so Send again later reaches them.</p>")
 
     def counts(who: str, label: str) -> str:
         pl = plan(j, snap, who, True)
         allp = plan(j, snap, who, False)
         miss = ", ".join(escape(p.name) for p in pl["no_email"]) or "none"
-        return (f"<tr><td><b>{label}</b></td><td>{len(pl['send'])}</td><td>{len(allp['send'])}</td>"
+        from . import consent
+        uns = sum(1 for p in pl["send"] if not consent.signed(j.db, p.name))
+        return (f"<tr><td><b>{label}</b></td><td>{len(pl['send'])}<br><small class=muted>{uns} get the sign-up link"
+                f"</small></td><td>{len(allp['send'])}</td>"
                 f"<td>{len(pl['done'])}</td><td>{len(pl['no_email'])}<br><small class=muted>{miss}</small></td></tr>")
     table = ("<table class=rt style='width:100%;border-collapse:collapse'><tr><th align=left>Who</th>"
              "<th align=left>Would get it</th><th align=left>Incl. people already welcomed</th>"
-             "<th align=left>Already got it</th><th align=left>No email</th></tr>"
+             "<th align=left>Already got it</th><th align=left>No email or mobile</th></tr>"
              + counts("vendors", "Vendors") + counts("staff", "Staff") + "</table>")
 
     done = sorted(((p, history(j.db, p.name)) for p in audience(snap, "both") if sent(j.db, p.name)),
@@ -336,8 +472,8 @@ def page_body(j: "Jimmy", snap: "Snapshot", base: str = "/dashboard") -> str:
                                                       "the whole overview, same videos.")))
     return (
         "<div class=card id=headsup><h3 style='margin-top:0'>Heads-up: Jimmy starts " + escape(day) + "</h3>"
-        "<p>One email to everyone before launch: what Jimmy is, what it does for them, and a video for their role. "
-        "Email only, since most people haven't signed text consent yet. Each person gets it once. This is not the "
+        "<p>One email and one text to everyone before launch: what Jimmy is, what it does for them, a video for their "
+        "role, and the text sign-up for anyone who hasn't signed. Each person gets it once. This is not the "
         "welcome email: welcomes, with each person's own link and sign-up, still go out one by one.</p>"
         f"{mode}"
         f"<form method=post action='{base}/headsup' style='margin:8px 0'><input type=hidden name=action value=start>"
@@ -347,12 +483,20 @@ def page_body(j: "Jimmy", snap: "Snapshot", base: str = "/dashboard") -> str:
         f"<div class=card><h3 style='margin-top:0'>Preview</h3><div style='display:flex;gap:16px;flex-wrap:wrap'>{pv}</div>"
         f"<form method=post action='{base}/headsup' style='margin-top:12px'><input type=hidden name=action value=me>"
         "<button class=off>Email me both versions</button> <small class=muted>Straight to you, to read on your phone "
-        "first.</small></form></div>"
+        "first. The texts are at the bottom of each.</small></form>"
+        + "".join(f"<p style='margin:10px 0 0'><b>{t}</b><br><span style='display:inline-block;background:#e9f2ff;"
+                  f"border-radius:14px;padding:8px 12px;max-width:520px;font-size:14px'>{escape(x)}</span></p>"
+                  for t, x in (("Vendor text, not signed yet", text_for(j, sample(j, snap, "vendor"), PREVIEW_LINK, True)),
+                               ("Staff text, not signed yet", text_for(j, sample(j, snap, "staff"), PREVIEW_LINK)),
+                               ("Staff text, already signed", text_for(j, sample(j, snap, "staff")))))
+        + "</div>"
         f"<div class=card><h3 style='margin-top:0'>Send</h3><form method=post action='{base}/headsup'>"
         "<input type=hidden name=action value=send>"
         "<p><label><input type=radio name=who value=vendors> Vendors</label> &nbsp; "
         "<label><input type=radio name=who value=staff> Staff</label> &nbsp; "
         "<label><input type=radio name=who value=both checked> Both</label></p>"
+        "<p><label><input type=checkbox name=text value=on checked> Text them too (with the sign-up link for anyone "
+        "who hasn't signed)</label></p>"
         "<p><label><input type=checkbox name=skip_welcomed value=on checked> Skip people who already got their welcome "
         "email</label></p>"
         "<p><label><input type=checkbox name=confirm value=on required> I've read both versions. Send it now.</label></p>"
