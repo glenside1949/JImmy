@@ -28,6 +28,7 @@ def paper(lines, title, w=560, h=760):
     d.rectangle((0, 0, w, 90), fill=(200, 70, 20)); d.text((30, 25), title, fill="white", font_size=36)
     for i, t in enumerate(lines): d.text((30, 130 + i * 44), t, fill=(30, 30, 30), font_size=26)
     b = io.BytesIO(); im.save(b, "JPEG", quality=85); return b.getvalue()
+keep["paper"] = paper
 if not k.snapshot().person("Bea Billing"):
     k.team.append(Person(id="t20", name="Bea Billing", kind="team", mobile="717-555-0220", role="Billing", tags={"Billing": ["All"]}, email="bea@example.com"))
     rec = paper(["Store 4412   12/18/2026", "Wiper blades 22in   2 x 21.99", "Headlight bulb H11        24.99",
@@ -171,8 +172,41 @@ out = json.dumps([r1[0] if r1 else "", r2[0] if r2 else ""])
   await shot('d_month', [p.locator('#month'), p.locator('#month a:has-text("Credit card lines")')]);
   await p.goto(B + '/dashboard/bills');
   await shot('d_invoices', [p.locator('table').first()]);
+  // Dec 17: a bill with no stock number (to Billing), a paid invoice (not to Bill.com), and one Jimmy can't tell
+  const ids = JSON.parse(await run(`
+import json
+from jimmy import bills
+from jimmy.brain import BillLine, BillReading
+paper = keep["paper"]
+tint = paper(["Invoice 3381        12/18/2026", "Silver Chevy Malibu  tint 4 windows", "                    180.00",
+              "Black Ford F-150  tint front 2", "                     95.00", "", "TOTAL  $275.00"], "PRECISION TINT")
+glass = paper(["Invoice 5521        12/18/2026", "Stock 254902", "Windshield replace     310.00", "",
+               "TOTAL  $310.00", "PAID  VISA ....1842"], "KEYSTONE GLASS")
+tire = paper(["Invoice 880         12/18/2026", "Stock 254904   Tires x4   640.00", "Deposit paid       -300.00",
+              "BALANCE DUE         $340.00", "", "    ** PAID **"], "PA TIRE")
+R = {tint: BillReading("invoice", "Precision Tint", "3381", None, 275.0, [BillLine("", "Chevy", "Malibu", "", 180.0, "tint 4 windows"),
+                       BillLine("", "Ford", "F-150", "", 95.0, "tint front 2")]),
+     glass: BillReading("invoice", "Keystone Glass", "5521", None, 310.0, [BillLine("", "", "", "254902", 310.0, "Windshield")],
+                        paid="paid", paid_how="card", paid_why="PAID VISA ....1842"),
+     tire: BillReading("invoice", "PA Tire", "880", None, 640.0, [BillLine("", "", "", "254904", 640.0, "Tires x4")],
+                       paid="unclear", paid_why="PAID stamp, but balance due $340.00")}
+real2 = j.brain.read_bill
+j.brain.read_bill = lambda blob, ctype, hint="": R.get(blob) or real2(blob, ctype, hint)
+for blob, v in ((tint, "Precision Tint"), (glass, "Keystone Glass"), (tire, "PA Tire")):
+    j.handle_inbound("sms", "717-555-0203", "", media=[(blob, "image/jpeg")])
+    j.handle_inbound("sms", "717-555-0203", v)
+d = {x["vendor"]: x["id"] for x in bills.docs(j)}
+out = json.dumps({"glass": d["Keystone Glass"]})
+`));
+  await p.goto(B + '/dashboard/costs');
+  await shot('d_nostock', [p.locator('#nostock'), p.locator('#nostock a:has-text("Find the car")').first()], 0.1);
+  await p.goto(B + '/dashboard/bills/' + ids.glass);
+  await shot('d_paid', [p.locator('div.fix:has-text("Already paid")').first(), p.locator('p:has-text("Bill.com")').first()], 0.1);
   await p.goto(carUrl);
   await shot('d_car_top', [p.locator('h1').first()]);
+  p = await phone.newPage();
+  await p.goto(mine);
+  await shot('b_paid', [p.locator('.card:has-text("Paid or not")').first()]);
   await b.close();
   fs.writeFileSync('meta.json', JSON.stringify(meta, null, 1));
 })();

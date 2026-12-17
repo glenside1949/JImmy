@@ -11,7 +11,7 @@ Short videos with a voiceover and captions, made from Jimmy's real pages with ma
 * /training/billing  Jimmy for the billing office (Marc, Dec 17: "I need a video for my billing team"): costs go in
                      Jimmy from Fri Dec 18 (Costs page rows, receipts, one receipt for several cars, Kintone boxes, the car
                      page, duplicates and voids), receipts texted or emailed in, vendor invoices filed to cars, the month's
-                     credit card CSV, and what the Billing role can and can't change. Mostly dashboard screens. About 4.5 minutes.
+                     credit card CSV, and what the Billing role can and can't change. bills with no stock number, paid vs unpaid invoices and Bill.com. Mostly dashboard screens. About 6 minutes.
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, job statuses, replying to texts, the first-time tour). About 3.5 minutes.
@@ -50,10 +50,10 @@ VIDEOS: dict[str, dict[str, str]] = {
                           "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, the Locations report, completed photos, the "
                           "final inspection with the walkaround video, the buyers' video page and the auction list."},
     # Marc, Dec 17: "I need a video for my billing team" (costs in Jimmy from Fri Dec 18, the Billing role)
-    "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "5 min",
+    "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "6 min",
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                 "covers": "Entering costs and receipts from Fri Dec 18, one receipt for several cars, Kintone boxes, duplicates and voids, "
-                          "texting or emailing receipts, vendor invoices, the credit card CSV, and what the Billing role can change."},
+                          "texting or emailing receipts, vendor invoices, bills with no stock number, paid vs unpaid invoices and Bill.com, the credit card CSV, and what the Billing role can change."},
 }
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
@@ -135,7 +135,10 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Void it, never delete it', 'Open Void, say why, and tap Void it. The line stays listed, crossed out, with who and why.'),
         ('Text or email a receipt', "Text a photo of the receipt to Jimmy with the stock number, or email it to jimmy@glensideauto.com. Jimmy always asks who it's from."),
         ('Forwarded receipts wait for you', 'They show on the Costs page, read and matched to the car. Pick the type and how it was paid, then tap Add as a cost.'),
-        ('Vendor invoices file themselves', "Final invoices that vendors send are read and filed to each car. A paper Jimmy can't match goes to a person's list. Statements are kept, never counted."),
+        ('Vendor invoices file themselves', "Final invoices that vendors send are read and filed to each car. A stock number that doesn't match goes to whoever sent it. Statements are kept, never counted."),
+        ('No stock number or VIN? It comes to you', "A bill with a car that has no stock number or VIN goes on every Billing person's list, and at the top of Costs. Open it, type the stock number, or leave the line off if it isn't ours. The first of you to sort it clears it for all."),
+        ('Only unpaid invoices go to Bill.com', "Jimmy reads whether an invoice is paid. Not paid: emailed to Bill.com for payment, once. Already paid, like a PAID stamp, a zero balance or a card payment: not sent, and added as a cost on the car."),
+        ("Paid or not? You decide", "When Jimmy can't tell, you get a Paid or not? item: tap Not paid to send it to Bill.com, or Already paid. You can change it any time on the invoice's page."),
         ('Match the card statement', "At the bottom of Costs: the month's credit card total, and a CSV of the credit card lines to check against the card statement."),
         ('The full history of every car', "Billing sees every car's full history: every estimate, approval, invoice, cost and text. Search it, and add notes or ask a teammate."),
         ('What Billing can change', 'Billing adds costs and notes. Everything else, like steps, estimates, vendors and settings, is view only. Need a change? Ask a manager.'),
