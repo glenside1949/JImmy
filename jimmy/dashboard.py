@@ -1531,6 +1531,46 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             else "/dashboard/pilot"
         return go(back, msg)
 
+    # -- one-time "Jimmy starts Monday" heads-up email (headsup.py): Owners, Admins, Managers --
+    def headsup_need(req: Request):
+        snap, u = need(req)
+        if u.billing:
+            raise HTTPException(404)
+        return snap, u
+
+    @app.get("/dashboard/headsup", response_class=H)
+    def headsup_page(req: Request, msg: str = "") -> str:
+        from . import headsup
+        snap, u = headsup_need(req)
+        f = f"<p class=flash>{escape(msg)}</p>" if msg else ""
+        return adapt(j, page("Heads-up before launch", "Settings · one email to everyone before Jimmy starts",
+                             f + headsup.page_body(j, snap)), u, "/settings")
+
+    @app.get("/dashboard/headsup/preview", response_class=H)
+    def headsup_preview(req: Request, kind: str = "vendor") -> Response:
+        from . import headsup
+        snap, u = headsup_need(req)
+        _, _, html = headsup.compose(j, headsup.sample(j, snap, "vendor" if kind == "vendor" else "staff"))
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+    @app.post("/dashboard/headsup")
+    async def headsup_post(req: Request) -> Response:
+        from . import headsup
+        snap, u = headsup_need(req)
+        form = await form_of(req)
+        edited(u, "heads-up before launch", form, req)
+        act = form.get("action", "")
+        if act == "start":
+            msg = headsup.save_start(j, u.name, form.get("start", ""))
+        elif act == "me":
+            msg = headsup.send_me(j, snap, u)
+        elif act == "send":
+            msg = ("Tick “I've read both versions” to send." if form.get("confirm") != "on" else
+                   headsup.send_all(j, snap, form.get("who", ""), u.name, form.get("skip_welcomed") == "on"))
+        else:
+            msg = ""
+        return go("/dashboard/headsup", msg)
+
     @app.get("/dashboard/settings/{key}", response_class=H)
     def settings_group(req: Request, key: str, msg: str = "") -> str:
         from . import settingshome
