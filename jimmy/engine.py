@@ -219,6 +219,12 @@ class Jimmy:
                 costs.recheck(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("costs_recheck_failed", error=repr(e)[:500])
+            try:  # Manheim / NextGear lines for a VIN Kintone didn't have yet (statements.py)
+                from . import statements
+                statements.recheck(self, snap)
+                statements.nudge(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("statements_recheck_failed", error=repr(e)[:500])
             if self.cfg.read_only:
                 # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending (consent links aside).
                 res.skipped = "read-only mode: cars copied in, nothing written or sent"

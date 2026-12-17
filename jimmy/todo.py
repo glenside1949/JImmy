@@ -332,6 +332,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # forwarded invoices with cars Jimmy couldn't match, and bills over the estimate (jimmy/bills.py)
     from . import bills
     out.extend(bills.tasks(j, snap, p))
+    # weekdays: upload today's Manheim and NextGear files (jimmy/statements.py, Marc Dec 17)
+    from . import statements
+    out.extend(statements.tasks(j, snap, p))
     # notices Jimmy held instead of texting
     from . import speed
     for m in speed.rows("held", j.db.held):
@@ -493,6 +496,9 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     if kind in ("bill", "billflag", "billpaid") and p.kind == "team":
         from . import bills
         return bills.todo_act(j, p, kind, ref, action)
+    if kind == "stmt" and p.kind == "team":
+        from . import statements
+        return statements.todo_act(j, p, ref, action)
     if action == "seen":
         if kind == "note":
             j.db.release([int(ref)])
