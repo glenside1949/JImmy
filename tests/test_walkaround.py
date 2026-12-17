@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from jimmy import auction, carpage, inspections as I, walkaround as W
 from jimmy.models import DONE
 
-from .test_inspections import _fake, _form, _new_car
+from .test_inspections import _fake, _form, _new_car, _ok
 
 UID = "0123456789abcdef0123456789abcdef"
 
@@ -53,12 +53,12 @@ def test_final_form_has_record_button_and_upload_attaches_public_link(make):
     ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(), {})
     assert not ok and "record or pick the video" in msg
     # a made-up upload id isn't accepted
-    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(video_uid="f" * 32), {})
+    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(**_ok(j, cid), video_uid="f" * 32), {})
     assert not ok and "wasn't found" in msg
     got = W.start(j, car, fran.name, 250_000_000, "IMG_0001.MOV")
     assert got == {"url": f"https://upload.videodelivery.net/tus/{UID}?tusv2=true", "uid": UID}
     assert j.stream.started == [(250_000_000, "Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX")]
-    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(video_uid=UID), {})
+    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(**_ok(j, cid), video_uid=UID), {})
     assert ok and "Ready for the Manheim run" in msg
     car = j.k.snapshot().car(cid)
     assert car.walkaround_video == "https://jimmy.example.com/v/4999"  # goes to Kintone's walkaround_video field
@@ -77,7 +77,7 @@ def test_public_page_plays_without_sign_in_and_csv_export(make):
     code, html = W.page(j, "4999")
     assert code == 404 and "No walkaround video" in html
     W.start(j, car, fran.name, 10_000_000, "a.mov")
-    I.save(j, snap, car, fran, I.FINAL, _form(video_uid=UID), {})
+    I.save(j, snap, car, fran, I.FINAL, _form(**_ok(j, cid), video_uid=UID), {})
     code, html = W.page(j, "4999")
     assert code == 200 and f"https://customer-abc.cloudflarestream.com/{UID}/iframe" in html
     assert "<title>Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX</title>" in html
@@ -93,7 +93,7 @@ def test_youtube_link_still_works_and_page_shows_youtube_player(make):
     j, cid = _setup(make)
     snap = j.k.snapshot()
     ok, _ = I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL,
-                   _form(video="https://youtu.be/dQw4w9WgXcQ"), {})
+                   _form(**_ok(j, cid), video="https://youtu.be/dQw4w9WgXcQ"), {})
     assert ok
     code, html = W.page(j, "4999")
     assert code == 200 and "youtube.com/embed/dQw4w9WgXcQ" in html
@@ -113,7 +113,7 @@ def test_nightly_cleanup_deletes_old_and_abandoned_uploads(make, clock):
     snap = j.k.snapshot()
     car, fran = snap.car(cid), snap.person("Fran Final")
     W.start(j, car, fran.name, 10, "a.mov")
-    I.save(j, snap, car, fran, I.FINAL, _form(video_uid=UID), {})
+    I.save(j, snap, car, fran, I.FINAL, _form(**_ok(j, cid), video_uid=UID), {})
     W.start(j, car, fran.name, 10, "b.mov")  # never attached
     assert W.cleanup(j) == 0
     clock.dt = clock.dt + timedelta(days=3)
@@ -167,7 +167,7 @@ def test_quality_setting_starts_at_720_and_can_change(make, clock):
     assert W.save_settings(j, {"quality": "4000", "keep_days": "1"}, "Marc").startswith("Not saved")
     # the keep-days setting drives the nightly cleanup
     W.start(j, snap.car(cid), "Fran Final", 10, "a.mov")
-    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(video_uid=UID), {})
+    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(**_ok(j, cid), video_uid=UID), {})
     clock.dt = clock.dt + timedelta(days=91)
     assert W.cleanup(j) == 1 and j.stream.deleted == [UID]
 
@@ -181,7 +181,7 @@ def test_link_is_written_to_kintone_final_check_video(make):
     assert kintone.CAR_OVERRIDES["walkaround_video"] == "final_check_video"
     snap = j.k.snapshot()
     W.start(j, snap.car(cid), "Fran Final", 10, "a.mov")
-    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(video_uid=UID), {})
+    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(**_ok(j, cid), video_uid=UID), {})
     assert j.k.inner.snapshot().car(cid).walkaround_video == "https://jimmy.example.com/v/4999"  # reached Kintone
     # the real Kintone store sends it under the field code
     enc = object.__new__(kintone.RealKintone)
