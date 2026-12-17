@@ -435,7 +435,7 @@ def coi_text(j: "Jimmy", p: "Person", kind: str, link: str) -> tuple[str, str, s
     elif kind == "overdue":
         what = f"we still need your certificate of insurance (it was due {_mdy(due.isoformat())}). Please send it"
     else:
-        what = f"please send your certificate of insurance by {_mdy(due.isoformat()) if due else 'soon'}"
+        what = ("please send your certificate of insurance" + (f" by {_mdy(due.isoformat())}" if due else ""))
     sms = f"Glenside Auto Sales: Hi {p.name}, {what}: upload a PDF or photo at {link} Reply STOP to opt out."
     subj = "Glenside Auto Sales: certificate of insurance"
     body = (f"Hi {p.name},\n\nUnder our vendor agreement, {what}. It must cover Glenside's cars while they're in your "
@@ -762,7 +762,7 @@ def _flash(flash: str, bad: bool) -> str:
 
 
 def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad: bool = False) -> str:
-    from . import consent
+    from . import consent, vendorview
     from .dashboard import page as dpage
     d, la = doc(j.db), last_approved(j.db)
     vendors = _active_vendors(snap)
@@ -780,7 +780,8 @@ def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad:
             if p.email:
                 acts += _btn("send", p.name, "email", "Resend by email" if asked else "Email the link")
             acts = acts or "<small>add a mobile or email</small>"
-        rows.append(f"<tr><td><a href='/dashboard/agreement/view?who={quote(p.name)}'>{escape(p.name)}</a></td>"
+        rows.append(f"<tr><td><a href='/dashboard/agreement/view?who={quote(p.name)}'>{escape(p.name)}</a>"
+                    f"<div style='margin-top:4px'>{vendorview.link(p)}</div></td>"
                     f"<td>{badge(j, p)}</td><td>{coi_badge(j, p.name)}</td><td>{consent.badge(j, p, short=True)}</td>"
                     f"<td class=cx>{welcome_cell(j, p)}</td><td class=cx>{acts}</td></tr>")
     if la is None:
@@ -861,7 +862,7 @@ def edit_page(j: "Jimmy", flash: str = "", bad: bool = False) -> str:
 
 
 def view_page(j: "Jimmy", snap: "Snapshot", name: str, flash: str = "", bad: bool = False) -> str:
-    from . import consent
+    from . import consent, vendorview
     from .dashboard import page as dpage
     p = snap.person(name)
     if p is None or p.kind != "vendor":
@@ -874,7 +875,7 @@ def view_page(j: "Jimmy", snap: "Snapshot", name: str, flash: str = "", bad: boo
     out = [f"<style>{consent.LIST_CSS}{AGREE_CSS}</style>{_flash(flash, bad)}<div class=card><b>{escape(p.name)}</b> · "
            f"Vendor · {escape(consent._pretty(p.mobile)) or 'no mobile'}{' · ' + escape(p.email) if p.email else ''}"
            f"<br>{badge(j, p)} {coi_badge(j, p.name)} {consent.badge(j, p, short=True)}"
-           f"<div style='margin-top:8px' class=cx>{acts}</div></div>"]
+           f"<div style='margin-top:8px' class=cx>{acts} {vendorview.link(p)}</div></div>"]
     certs = cois(j.db, p.name)
     crow = "".join(f"<tr><td>{escape(_mdy(c['expires']))}</td><td>{escape(fmt_time(j.cfg, consent._dt(c['at'])))}</td>"
                    f"<td>{escape(c.get('by', ''))}</td><td><a href='/dashboard/agreement/coi?who={quote(p.name)}&n={i}' "

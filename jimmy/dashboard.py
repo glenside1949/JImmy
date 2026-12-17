@@ -798,12 +798,17 @@ def links_card(j: "Jimmy", snap: Snapshot, vendors_only: bool = False) -> str:
                f"onsubmit='return confirm(this.dataset.warn)'><input type=hidden name=action value=rotate>"
                f"<input type=hidden name=name value='{escape(name, quote=True)}'><button class=sec>New link</button></form>"
                if name else "")
+        from . import vendorview
+        vp = snap.person(name) if name else None
+        if vp is not None and vp.kind == "vendor":  # View opens their real page (counts as them opening it)
+            view += " " + vendorview.link(vp, "Preview")
         return (f"<tr><td>{escape(label)}</td><td><code>{u}</code></td>"
                 f"<td class=lnk-acts style='white-space:nowrap'>{view}</td><td>{new}</td></tr>")
     lrows = "".join(row(*x) for x in links)
     head = "Vendors' private page links" if vendors_only else "Everyone's private page links"
     return (f"<h3 id=links>{head}</h3><p class=muted>View opens the person's page in a new tab; Copy puts "
-            f"the link on your clipboard. If a link leaks, tap New link: the old one stops working "
+            f"the link on your clipboard. For a vendor, Preview shows their page read-only (View counts as them "
+            f"opening it). If a link leaks, tap New link: the old one stops working "
             f"and Jimmy uses the new one in the next morning text.</p>"
             f"<div class=tw><table><tr><th>Who</th><th>Link</th><th>Open</th><th>Reset</th></tr>{lrows}</table></div>")
 
@@ -969,6 +974,8 @@ def _what(e: dict) -> str:
         "dash_edit": f"{d.get('page', '')}: {d.get('action', '') or 'saved'}"
                      + (f" · car {e['car_id']}" if e.get("car_id") else ""),
         "dash_link_rotated": f"new page link for {d.get('name', '')}",
+        "vendor_preview": f"viewed as vendor: {d.get('vendor', '')} ({d.get('view', '')}"
+                          + (", sample cars)" if d.get("sample") else ")"),
     }.get(k, k)
 
 
@@ -1443,6 +1450,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     consent.register(app, j, need, go, ip_ua)
     from . import agreement  # vendor agreement + insurance certificates (signed on the same /c/ link)
     agreement.register(app, j, need, go)
+    from . import vendorview  # View as vendor: a vendor's screens, read-only (owners and managers)
+    vendorview.register(app, j, need)
     from . import bills
     bills.register(app, j, need, go, edited)
     from . import arbitration  # Cars > Arbitration (owners and managers)

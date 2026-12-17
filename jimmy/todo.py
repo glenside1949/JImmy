@@ -871,8 +871,9 @@ def _job_form(j: "Jimmy", snap: Snapshot, t: Task) -> list[str]:
     ]
 
 
-def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") -> str:
-    """base is the page's own path, /t/<code>."""
+def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", preview: bool = False) -> str:
+    """base is the page's own path, /t/<code>. preview: an owner or manager looking at it through
+    "View as vendor" (vendorview.py): nothing is written (no page_opened, the tour isn't marked seen)."""
     from . import blocking, priority
     tasks = priority.rank(j, snap, tasks_for(j, snap, p), p)  # most money first (automatic prioritization)
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -978,8 +979,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
     html.append(onboarding.again_link())
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
                 "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras()
-                + onboarding.html(j, onboarding.kind_for(p), p.name, f"{base}/tour") + "</body></html>")
-    j.db.log("page_opened", person=p.name, tasks=len(tasks))
+                + onboarding.html(j, onboarding.kind_for(p), p.name, f"{base}/tour", mark=not preview) + "</body></html>")
+    if not preview:
+        j.db.log("page_opened", person=p.name, tasks=len(tasks))
     return "".join(html)
 
 
@@ -990,7 +992,8 @@ def car_tasks(j: "Jimmy", snap: Snapshot, p: Person, car: Any) -> list[Task]:
     return priority.rank(j, snap, ts, p) if ts else []
 
 
-def render_car(j: "Jimmy", snap: Snapshot, p: Person, base: str, car: Any, tasks: list[Task], flash: str = "") -> str:
+def render_car(j: "Jimmy", snap: Snapshot, p: Person, base: str, car: Any, tasks: list[Task], flash: str = "",
+               preview: bool = False) -> str:
     """The one-car view a car text links to: just this person's items on this car, then back to their list.
     base is the person's page, /t/<code>."""
     key = car_key(car)
@@ -1009,7 +1012,8 @@ def render_car(j: "Jimmy", snap: Snapshot, p: Person, base: str, car: Any, tasks
         html.extend(_card(j, snap, p, base, t, len(tasks), key))
     html.append(f"<a class=btn style='margin-top:14px;background:#fff;border:1px solid #14365d;color:#14365d' href='{base}'>"
                 "Back to my list</a></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras() + "</body></html>")
-    j.db.log("page_opened", person=p.name, tasks=len(tasks), car_id=car.id, view="car")
+    if not preview:
+        j.db.log("page_opened", person=p.name, tasks=len(tasks), car_id=car.id, view="car")
     return "".join(html)
 
 

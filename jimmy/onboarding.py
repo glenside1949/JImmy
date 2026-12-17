@@ -119,8 +119,9 @@ def mark_done(j: "Jimmy", kind: str, name: str) -> None:
         j.db.log("tour_done", person=name, actor=name, tour=kind)
 
 
-def html(j: "Jimmy", kind: str, name: str, done_url: str) -> str:
-    """The tour, ready to drop before </body>. It opens by itself until the person has finished or skipped it."""
+def html(j: "Jimmy", kind: str, name: str, done_url: str, mark: bool = True) -> str:
+    """The tour, ready to drop before </body>. It opens by itself until the person has finished or skipped it.
+    mark=False (a "View as vendor" preview): never opens by itself and nothing is marked seen."""
     steps = STEPS[kind]
     about = "/about/vendors" if kind == "vendors" else ("/dashboard/about" if kind == "dashboard" else "/about")
     video = {"vendors": "/training/vendors", "team": "/training/team", "dashboard": "/training"}[kind]
@@ -133,7 +134,7 @@ def html(j: "Jimmy", kind: str, name: str, done_url: str) -> str:
     # Pops up by itself once per person: it's marked seen the moment it's shown, so moving to another page, closing
     # the tab or tapping outside never brings it back (Marc, Dec 16: it was popping up on every screen).
     auto = ""
-    if not done(j, kind, name):
+    if mark and not done(j, kind, name):
         auto = " data-auto=1"
         mark_done(j, kind, name)
     return (f"{START}<style>{CSS}</style><div id=tour class=tour role=dialog aria-modal=true aria-label='How Jimmy works'"
