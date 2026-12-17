@@ -36,6 +36,17 @@ Marc: the office should be able to add estimates onto the cost of a car for item
 
 Open for the build: who can add estimate lines, whether approved vendor estimates count automatically, and whether the total is written to a Kintone cost field.
 
+## Planned (Marc, Dec 17, not started): owners-only company financials + Ask Jimmy
+
+Marc: "only accessible to Ben, Rob and I, I would like to have all of our financials in here and the ability to ask Jimmy about them."
+
+- **What:** all of Glenside's company financials in Jimmy (P&L, balance sheet, cash, floor plan, profit per car and per week), on a Financials page and in Ask Jimmy.
+- **Likely sources** (read-only, synced nightly into Jimmy's DB): the accounting system (QuickBooks or whatever Glenside uses), bank balances and transactions, NextGear floor plan balances and curtailments, Manheim sale and purchase settlements, plus Jimmy's own car costs and Kintone sale prices.
+- **Access:** a new Owner-only gate, stricter than Manager or Billing. Only people holding the Owner role (today Marc, Rob and Ben) see the page, its menu item or any number from it. Admin alone does not unlock it, and the break-glass owner email list should not either. Every view, export and Ask about financials is written to the History log.
+- **Ask Jimmy:** financial tables sit outside the normal Ask Jimmy allow-list. Only Owners' Asks can read them; a Manager or anyone else with Prompt Permission gets a polite no, and scheduled reports or emails built by non-owners can never include them. Owner reports with financials go only to Owners.
+
+Open for the build: which accounting system and bank Glenside uses and what API access they allow, how far back to load history, and whether Connor ever needs a limited view.
+
 ## Other items not built yet
 
 - Pre-approval at the price-book rate (needs owner sign-off)
