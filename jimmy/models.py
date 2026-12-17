@@ -185,6 +185,8 @@ class Car:
         (proposed on the owner decision sheet)."""
         ymm = " ".join(x for x in (self.year, self.make, self.model) if x)
         vin6 = self.vin[-6:] if self.vin else "?"
+        if self.stock and self.stock == vin6:  # the stock number IS the last 6 of the VIN (Marc, Dec 17: no repeat)
+            return f"{ymm}, stock {self.stock}".strip(", ")
         return f"{ymm}, stock {self.stock}, VIN ..{vin6}".strip(", ")
 
     def open_steps(self) -> list[Step]:

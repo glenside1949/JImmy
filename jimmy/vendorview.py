@@ -61,6 +61,7 @@ WOULD = {
     "problem": "flag the problem to the step manager",
     "insurance": "save their certificate of insurance",
     "sign": "record the signed agreement and text consent on their profile",
+    "help": "answer their how-to question from the vendor help (no cars or dollars)",
 }
 
 BANNER_CSS = (".vvbar{position:sticky;top:0;z-index:9999;background:#fff3cd;color:#5c4400;font:600 13px/1.35 -apple-system,"

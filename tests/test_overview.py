@@ -116,4 +116,4 @@ def test_videos_link_at_the_top(site, make):
     assert "class=vtop" in page and page.index("class=vtop") < page.index("Show me around")
     assert re.search(r"class=vtop[^>]*><a href='/training'", page)
     v = todo.render(j, snap, vendor, "/t/x")
-    assert re.search(r"class=vtop[^>]*><a href='/training/vendors'", v) and v.index("class=vtop") < v.index("Final invoices")
+    assert re.search(r"class=vtop[^>]*><a href='/training/vendors'", v) and v.index("class=vtop") < v.index("Show me around")

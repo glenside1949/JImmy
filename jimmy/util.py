@@ -130,3 +130,17 @@ if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',s
 # Bottom of every page (Marc, Dec 10).
 FOOTER = ("<footer style='text-align:center;color:#14365d;font-weight:600;font-size:14px;padding:18px 0 28px'>"
           "Glenside Auto Sales · Since 1949!</footer>")
+
+
+# Marc, Dec 17: vendors see plain words, not Glenside's internal step names
+STEP_WORDS = {"BodyShop": "Body work", "Body": "Body work", "Mech": "Mechanical", "PDR": "Dent repair",
+              "Recon": "Reconditioning", "Transport": "Transport", "Detail": "Detail", "Glass": "Glass", "Wheels": "Wheels"}
+
+
+def step_name(t: str) -> str:
+    """'BodyShop' -> 'Body work'; any other CamelCase name is split ('SeatRepair' -> 'Seat repair')."""
+    t = (t or "").strip()
+    if t in STEP_WORDS:
+        return STEP_WORDS[t]
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", t).split()
+    return " ".join([words[0]] + [w if w.isupper() else w.lower() for w in words[1:]]) if words else t

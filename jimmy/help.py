@@ -170,6 +170,57 @@ FAQ = [
      "late?\") and can schedule reports; it's for people with Prompt Permission, which an owner turns on."),
 ]
 
+# Vendors (Marc, Dec 17): the same Help box on their page, answered from vendor docs only (no dollars, no other vendors)
+VENDOR_FAQ = [
+    ("estimate", "How do I send an estimate?",
+     "Open the car on your page and tap **Send estimate**. Type the total and the work, add a photo or PDF of the "
+     "estimate and a few BEFORE photos, then send. Don't start until Glenside approves it: you'll get a text."),
+    ("invoice", "How do I send my final invoice?",
+     "Tap **Send final invoice** on the car (photo or PDF), or email it to jimmy@glensideauto.com, or text a photo to "
+     "Jimmy. Put the stock number (the last 6 of the VIN) on it."),
+    ("done finished photos", "The job is done. What do I do?",
+     "Open the car, tap **Done: add completed photos**, add the photos and tap **Done**."),
+    ("parts wait waiting", "I'm waiting on a part. What do I tap?",
+     "Open the car, tap **Something else**, type the part and the date it arrives, and tap **Waiting on parts**."),
+    ("more extra work problem", "I found more work. What do I do?",
+     "Open the car, tap **Something else**, type the extra amount and what you found, add photos and tap **Send "
+     "extra-work estimate**. Don't do the extra work until Glenside approves it."),
+    ("stop texts", "How do I stop texts?",
+     "Reply STOP to any text from Jimmy. Texts are how Jimmy tells you about your cars, so without them you'll only "
+     "get email."),
+]
+
+VENDOR_SYSTEM = """You are the Help desk for Jimmy, Glenside Auto Sales' assistant for recon work. The person asking is \
+one of Glenside's VENDORS (a body shop, mechanic, detailer or similar), not an employee.
+
+Your job: answer HOW-TO questions about using their Jimmy work page and Jimmy's texts: which button to tap, what a \
+word means, what to send, and what happens next.
+
+Rules
+- Base every answer on the vendor docs below. If they don't cover it, say you're not sure and tell them to call \
+Glenside at 215-784-7052. Never invent buttons, pages or rules.
+- You have NO access to their cars, dollars, payments or messages. For a question about a car, a payment or an \
+approval, tell them to reply to Jimmy's text with the stock number, or call Glenside.
+- Never mention what anything costs Glenside, other vendors, employees' names, the dashboard or internal pages.
+- Vendors never sign in: everything is their private work page link and texts.
+- Be short and practical: lead with the answer, then numbered steps if there are steps. Plain words.
+
+<docs>
+{docs}
+</docs>"""
+
+
+def vendor_docs() -> str:
+    from . import overview
+    parts = ["\n".join(overview.VENDOR_INTRO)]
+    for _k, title, _sub, feats in overview.VENDOR_SECTIONS:
+        parts.append(f"## {title}\n" + "\n".join(f"- {f[0]}: {f[1]}" for f in feats))
+    parts.append("## The vendor training video, step by step\n"
+                 + "\n".join(f"- {a}: {b}" for a, b in training.GUIDE["vendors"]))
+    parts.append("## Common questions\n" + "\n".join(f"Q: {q}\nA: {a}" for _k, q, a in VENDOR_FAQ))
+    return "\n\n".join(parts)
+
+
 SYSTEM = """You are the Help desk for Jimmy, Glenside Auto Sales' inventory and process manager (a used car \
 dealer near Manheim, PA). Jimmy chases recon steps, vendors, estimates, drivers and bills by text and email, \
 keeps Kintone up to date, and gives every person a to-do page; owners and managers also have a web dashboard.
@@ -223,11 +274,19 @@ def docs_text(owner: bool) -> str:
 
 # ---- who --------------------------------------------------------------------------------
 def can_use(p: "Person | None") -> bool:
+    """Help by text and email: team members."""
     return p is not None and p.kind == "team" and p.contact_status != "Inactive"
 
 
+def can_ask(p: "Person | None") -> bool:
+    """The Help box on a person's page: team members and vendors (Dec 17)."""
+    return p is not None and p.kind in ("team", "vendor") and p.contact_status != "Inactive"
+
+
 def role_of(p: "Person") -> str:
-    """owner / manager / billing / staff: which pages they can be sent to (main role from their tags)."""
+    """owner / manager / billing / staff / vendor: which pages they can be sent to (main role from their tags)."""
+    if p.kind == "vendor":
+        return "vendor"
     r = (p.role or "").strip().lower()
     if r in ("owner", "admin"):
         return "owner"
@@ -236,6 +295,8 @@ def role_of(p: "Person") -> str:
 
 def role_text(j: "Jimmy", p: "Person") -> str:
     r = role_of(p)
+    if r == "vendor":
+        return f"Asked by {p.name}, a Glenside vendor (no sign-in; their private work page and texts only)."
     out = [f"Asked by {p.name.split()[0]}, role: {p.role or 'no role yet'}"]
     try:
         from . import people
@@ -281,11 +342,11 @@ def asked_today(j: "Jimmy", name: str) -> int:
             help_runs.c.person == name, help_runs.c.ts >= start, help_runs.c.status == "done"))).scalar() or 0)
 
 
-def _fake_answer(q: str) -> str:
+def _fake_answer(q: str, faq: list | None = None) -> str:
     """Without an API key (sample data, tests): the closest common question."""
     words = set(re.findall(r"[a-z@-]+", q.lower()))
     best, score = None, 0
-    for keys, question, ans in FAQ:
+    for keys, question, ans in (faq or FAQ):
         s = sum(2 for k in keys.split() if k in words or any(w.startswith(k) for w in words))
         s += len(words & set(re.findall(r"[a-z]+", question.lower())) - {"how", "do", "i", "a", "the", "what", "is", "my"})
         if s > score:
@@ -312,7 +373,7 @@ def ask(j: "Jimmy", who: "Person", question: str, channel: str = "web", where: s
         return HelpAnswer(rid, text, status, cost)
 
     j.db.log("help_question", person=who.name, actor=who.name, channel=channel, question=question[:1000], page=where[:100])
-    if not can_use(who):
+    if not (can_use(who) or (channel == "page" and can_ask(who))):
         return done("Help is for the Glenside team. Questions about a car? Reply to Jimmy's text or call the office.",
                     "refused")
     if not question:
@@ -325,14 +386,15 @@ def ask(j: "Jimmy", who: "Person", question: str, channel: str = "web", where: s
                     "tomorrow.", "limit")
     cl = A.client(j)
     if isinstance(cl, A.FakeClaude):
-        return done(_fake_answer(question), "done")
+        return done(_fake_answer(question, VENDOR_FAQ if r == "vendor" else None), "done")
     today = local(j.cfg, now)
     intro = (f"Today is {today.strftime('%A %-m/%-d/%Y')}. {role_text(j, who)} Asked by "
              f"{ {'web': 'the dashboard', 'page': 'their to-do page', 'sms': 'text', 'email': 'email'}.get(channel, channel)}"
              + (f" (on the {where} page)" if where else "") + "."
              + ("\n" + SMS_NOTE if channel == "sms" else "")
              + f"\n\n<question>\n{question}\n</question>")
-    system = [{"type": "text", "text": SYSTEM.format(docs=docs_text(r == "owner")), "cache_control": {"type": "ephemeral"}}]
+    text_ = VENDOR_SYSTEM.format(docs=vendor_docs()) if r == "vendor" else SYSTEM.format(docs=docs_text(r == "owner"))
+    system = [{"type": "text", "text": text_, "cache_control": {"type": "ephemeral"}}]
     try:
         resp = cl.beta.messages.create(
             model=j.cfg.anthropic_model, max_tokens=2000, system=system,
@@ -421,6 +483,8 @@ var f=b.closest('form'),t=f.querySelector('textarea');t.value=b.textContent;f.re
 
 def suggestions(p: "Person") -> list[str]:
     r = role_of(p)
+    if r == "vendor":
+        return [q for _k, q, _a in VENDOR_FAQ]
     keys = {"billing": ["cost costs receipt credit card small", "bill invoice upload statement",
                         "find search car stock vin", "processing location locations checked in salem wyandotte manheim",
                         "ask teammate @ note", "ask jimmy report data"],
@@ -434,7 +498,8 @@ def suggestions(p: "Person") -> list[str]:
 def box(action: str, p: "Person", q: str = "", compact: bool = False) -> str:
     chips = "".join(f"<button type=button>{escape(s)}</button>" for s in suggestions(p))
     return (f"<form method=post action='{escape(action)}' class='help helpf'>"
-            f"<textarea name=q id=helpq placeholder='Ask how to do something in Jimmy, e.g. How do I approve an estimate?' "
+            f"<textarea name=q id=helpq placeholder='Ask how to do something in Jimmy, e.g. "
+            f"{'How do I send an estimate?' if p.kind == 'vendor' else 'How do I approve an estimate?'}' "
             f"required>{escape(q)}</textarea><div class=row><button type=submit class=go>Ask</button>"
             "<span id=hworking></span>"
             + ("" if compact else "<span class=hint>Help explains how to use Jimmy. It can't see cars or numbers.</span>")
@@ -475,7 +540,7 @@ def help_page_body(j: "Jimmy", p: "Person", base: str, run: dict | None, msg: st
             + f"<div class=card>{box(base, p)}</div>"
             + training.section(p, both=base.startswith("/dashboard"), j=j)
             + ("<p class=card style='font-size:14px'>What can Jimmy do? <a href='"
-               + ("/dashboard/about" if base.startswith("/dashboard") else "/about")
+               + ("/dashboard/about" if base.startswith("/dashboard") else "/about/vendors" if p.kind == "vendor" else "/about")
                + "'>Every feature in plain words</a>. New here? <a href='"
                + ("#tour" if base.startswith("/dashboard") else base.rsplit("/help", 1)[0] + "#tour")
                + "'>Show me around</a>.</p>")
@@ -524,9 +589,9 @@ def register_staff(app: Any, j: "Jimmy") -> None:
 
     def me(c: str) -> "Person":
         snap = j.k.snapshot()
-        name = todo.lookup(j.cfg, c, j.db, [p.name for p in snap.team if p.contact_status != "Inactive"])
+        name = todo.lookup(j.cfg, c, j.db, [p.name for p in snap.team + snap.vendors if p.contact_status != "Inactive"])
         p = snap.person(name) if name else None
-        if not can_use(p):
+        if not can_ask(p):
             raise HTTPException(404)
         return p
 

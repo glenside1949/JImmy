@@ -76,8 +76,8 @@ FIRST_STEPS: dict[str, list[str]] = {
         "Before you start work on a car, send your estimate and before photos and wait for approval. "
         "A change to an estimate needs approval before the extra work.",
         "When the work is done, add the completed photos. That starts your NET 15.",
-        "Email your final invoice to {invoice_to} (or text a photo of it to (717) 899-9707), not to "
-        "info@glensideauto.com. Jimmy files it to the car and sends it to our Bill.com for payment.",
+        "Send your final invoice from the car on your page, or email it to {invoice_to} (or text a photo of it to "
+        "(717) 899-9707) with the stock number on it. Jimmy files it to the car and sends it to our Bill.com for payment.",
         "Add the page to your phone's home screen so it's one tap away. It's just for you: please don't share it.",
     ],
 }
