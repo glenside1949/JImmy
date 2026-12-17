@@ -268,3 +268,25 @@ def test_settings_vendors_card_holds_everything_vendor(site):
     assert "Sample Mechanic" in pg and "Ben Catanese" not in pg.split("Vendors' private page links")[1]
     approve(c)
     assert "0 of 4 signed" in c.get("/dashboard/settings").text
+
+
+def test_vendor_already_listed_gets_welcome_from_vendor_agreement_page(site):
+    """Dec 17: Connor invites existing vendors one by one: Send welcome on the Vendor agreement page sends the
+    welcome with the work page, the vendor training video and the agreement + consent link."""
+    j, c = site
+    sign_in(j, c, "marc@example.com")
+    page = c.get("/dashboard/agreement").text
+    assert "Send welcome" in page and "isn't approved yet, so the welcome carries the text consent link only" in page
+    approve(c)
+    r = post(c, action="welcome", who="Sample Mechanic", channel="email")
+    assert "bad=1" not in r.headers["location"]
+    to, subject, body = j.email.sent[-1]
+    assert to == "mech@example.com" and "Vendor agreement:" in body and "/training/vendors" in body
+    assert "/t/" in body  # their work page
+    page = c.get("/dashboard/agreement").text
+    assert "Resend welcome" in page and "Sent " in page
+    # managers can invite too; staff names are refused here
+    c2 = TestClient(c.app, base_url="https://testserver")
+    sign_in(j, c2, "sam@example.com")
+    assert "Send welcome" in c2.get("/dashboard/agreement").text
+    assert post(c2, action="welcome", who="Sam Manager", channel="email").status_code == 404

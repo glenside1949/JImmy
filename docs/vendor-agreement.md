@@ -28,6 +28,7 @@ Code: `jimmy/agreement.py` (signing shares the text consent link in `jimmy/conse
 
 - Owners and managers: Text the link / Email the link on Vendor agreement or the vendor's record.
 - Owners: **Send to every vendor who hasn't signed** (used once after the first approval, for vendors already listed).
+- Owners and managers: **Send welcome** / **Resend welcome** on each vendor row (Welcome column). Vendors already listed never got the automatic welcome; this sends it: their work page link, the vendor training video, and one link to sign the agreement + text consent (consent only while the agreement is not approved). Needs an email on the vendor; test mode and the pilot list still apply. Logged as welcome_sent.
 - Automatic (owner switch, default on; held in test mode): a vendor added after the first approval gets it with their
   consent link; when a new version is approved, every vendor who signed an older one gets one link to sign again.
   Same text rules as consent links (8 AM to 8 PM Eastern Mon to Sat, one text a day, never to a STOP number).
