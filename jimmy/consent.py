@@ -605,7 +605,6 @@ def _show(j: "Jimmy", r: dict) -> tuple[bool, bool]:
 
 
 def page(j: "Jimmy", token: str, err: str = "") -> str:
-    from . import agreement
     r = get_request(j.db, token)
     why = _state(j, r)
     if why:
@@ -614,15 +613,28 @@ def page(j: "Jimmy", token: str, err: str = "") -> str:
     show_c, show_a = _show(j, r)
     if not show_c and not show_a:
         return _gone(j, r, "used")
-    optional = show_c and show_a  # texts are never a condition of the agreement
-    snap = j.k.snapshot()
-    p = snap.person(r["name"])
-    phone = p.mobile if p else ""
-    paras = wording(j.cfg.support_line)
     if not r.get("viewed_at"):
         r["viewed_at"] = _ts(j.now())
         _save_request(j.db, r)
     j.db.log("consent_page_viewed", person=r["name"], token=token[:6], parts=r.get("parts") or ["consent"])
+    p = j.k.snapshot().person(r["name"])
+    return _page_html(j, r, token, show_c, show_a, p.mobile if p else "", err)
+
+
+def preview_page(j: "Jimmy", p: "Person", action: str) -> str:
+    """What this vendor's signing link looks like before they sign, for "View as vendor" (vendorview.py).
+    Always the unsigned page (agreement, when one is approved, plus text consent); nothing is saved or logged here.
+    action: where the preview form posts (it saves nothing)."""
+    from . import agreement
+    show_a = agreement.last_approved(j.db) is not None
+    r = {"name": p.name, "kind": p.kind, "token": "preview", "parts": ["consent"] + (["agreement"] if show_a else [])}
+    return _page_html(j, r, "preview", True, show_a, p.mobile, "").replace("action='/c/preview'", f"action='{action}'")
+
+
+def _page_html(j: "Jimmy", r: dict, token: str, show_c: bool, show_a: bool, phone: str, err: str) -> str:
+    from . import agreement
+    optional = show_c and show_a  # texts are never a condition of the agreement
+    paras = wording(j.cfg.support_line)
     terms = ""
     if show_c:
         terms = ("<div class='card terms'><h2 style='margin-top:0;font-size:18px'>Text messages from Glenside Auto Sales"
@@ -807,9 +819,10 @@ def _vendor_badges(j: "Jimmy", p: "Person") -> str:
     """A vendor's agreement and insurance pills next to the consent pill (Marc, Dec 15: insurance "greenlight")."""
     if p.kind != "vendor":
         return ""
-    from . import agreement
+    from . import agreement, vendorview
     return (f"<br><a href='/dashboard/agreement/view?who={quote(p.name)}' style='text-decoration:none'>"
-            f"{agreement.badge(j, p, short=True)} {agreement.coi_badge(j, p.name, short=True)}</a>")
+            f"{agreement.badge(j, p, short=True)} {agreement.coi_badge(j, p.name, short=True)}</a>"
+            f"<div style='margin-top:4px'>{vendorview.link(p)}</div>")
 
 
 def list_page(j: "Jimmy", snap: "Snapshot", u_owner: bool, flash: str = "", bad: bool = False) -> str:

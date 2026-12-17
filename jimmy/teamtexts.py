@@ -174,6 +174,19 @@ def vendor_digest_hours(j: "Jimmy", p: Person, weekday: int) -> list[int]:
     return _resolve(j, parse_hours(p.digest_times or j.cfg.vendor_digest_hours), weekday)
 
 
+def digest_body(p: Person, n: int, urgent: int, link: str, new: int = 0) -> str:
+    """The page-link text: the day's first one (new=0) or a later one with new items."""
+    what = "Glenside Auto Sales list" if p.kind == "vendor" else "list"
+    lines = [f"{T.SIGN}: {n} item{'s' if n != 1 else ''} on your {what} today"
+             + (f", {urgent} need{'s' if urgent == 1 else ''} attention" if urgent else "") + "."]
+    if new:
+        lines[0] = f"{T.SIGN}: {new} new item{'s' if new != 1 else ''} on your {what} ({n} open)."
+    lines.append(link)
+    if p.kind == "vendor":
+        lines.append("You can also reply by text. Reply STOP to opt out.")
+    return "\n".join(lines)
+
+
 def flush(j: "Jimmy", snap: Snapshot) -> None:
     """Send the page-link texts that are due. Called each run in hours.
 
@@ -217,16 +230,8 @@ def flush(j: "Jimmy", snap: Snapshot) -> None:
             if p.kind == "vendor":
                 j.db.release([m["id"] for m in rest])
             continue
-        what = "Glenside Auto Sales list" if p.kind == "vendor" else "list"
-        lines = [f"{T.SIGN}: {n} item{'s' if n != 1 else ''} on your {what} today"
-                 + (f", {urgent} need{'s' if urgent == 1 else ''} attention" if urgent else "") + "."]
-        if new and not first:
-            lines[0] = f"{T.SIGN}: {len(new)} new item{'s' if len(new) != 1 else ''} on your {what}" \
-                       f" ({n} open)."
-        lines.append(todo.page_link(j.cfg, p.name, j.db))
-        if p.kind == "vendor":
-            lines.append("You can also reply by text. Reply STOP to opt out.")
-        _text(j, p, "\n".join(lines), "digest", sorted({c for m in rest for c in (m["car_ids"] or [])}), [])
+        body = digest_body(p, n, urgent, todo.page_link(j.cfg, p.name, j.db), len(new) if new and not first else 0)
+        _text(j, p, body, "digest", sorted({c for m in rest for c in (m["car_ids"] or [])}), [])
         if any(m["status"] == "held_ask" for m in rest):
             st = j.db.contact(p.name)
             if not st.get("first_unanswered_ts"):

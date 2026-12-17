@@ -67,6 +67,8 @@ GROUPS = [
         Item("Bill.com: email final invoices", "/dashboard/settings/vendors#billcom",
              "bill.com billcom invoice invoices forward pay payment glenside@bill.com accounts payable ap inbox"),
         Item("Vendors' text consent", "/dashboard/settings/vendors#consent", "vendor consent texts opt-in stop"),
+        Item("View as vendor: see their screens", "/dashboard/vendor-view", "preview impersonate view as vendor see what "
+             "vendor sees screens welcome email work page texts tour sample", owner=False),
         Item("Vendor scorecard", "/dashboard/vendors", "vendor scorecard score turnaround spend on time", owner=False),
         Item("Vendors' private page links", "/dashboard/settings/vendors#links", "vendor link url to-do page new link"),
     ], manager_blurb="Vendor agreements, insurance and the scorecard."),
@@ -443,14 +445,20 @@ def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
            f"Read or edit the wording</a> {approve}</p><p class=muted>Have your attorney read it before approving. "
            f"Every save is a new version; after you approve a new one, vendors who signed an older one get a link "
            f"to sign again.</p></div>")
+    from . import vendorview
     rows = "".join(f"<tr><td><a href='/dashboard/agreement/view?who={escape(p.name)}'>{escape(p.name)}</a></td>"
                    f"<td>{agreement.badge(j, p, short=True)}</td><td>{agreement.coi_badge(j, p.name)}</td>"
-                   f"<td>{consent.badge(j, p, short=True)}</td></tr>" for p in sorted(vs, key=lambda x: x.name.lower()))
+                   f"<td>{consent.badge(j, p, short=True)}</td><td>{vendorview.link(p)}</td></tr>"
+                   for p in sorted(vs, key=lambda x: x.name.lower()))
+    view = (f"<div class=card id=view-as-vendor><h3 style='margin-top:0'>See what a vendor sees</h3><p>Every screen a vendor "
+            f"gets, in order: welcome email, agreement page, work page, first-time tour, one car, and every kind of text. "
+            f"Read-only: nothing you tap is saved or sent.</p><p><a class=btn href='/dashboard/vendor-view' "
+            f"style='text-decoration:none;display:inline-block'>View as vendor</a></p></div>")
     ins = (f"<div class=card id=insurance><h3 style='margin-top:0'>Agreement, insurance and text consent by vendor</h3>"
            f"<p class=muted>Insurance is due 30 days after a vendor signs; Jimmy reminds them on days 7, 14, 21 and 28, "
            f"30 days before it expires and when it expires. Overdue shows red (flag only).</p>"
-           f"<div class=tw><table><tr><th>Vendor</th><th>Agreement</th><th>Insurance</th><th>Text consent</th></tr>"
-           f"{rows or '<tr><td colspan=4>No vendors yet.</td></tr>'}</table></div>"
+           f"<div class=tw><table><tr><th>Vendor</th><th>Agreement</th><th>Insurance</th><th>Text consent</th><th></th></tr>"
+           f"{rows or '<tr><td colspan=5>No vendors yet.</td></tr>'}</table></div>"
            f"<p><a class=btn href='/dashboard/agreement' style='text-decoration:none;display:inline-block'>Send links, "
            f"add certificates, download</a> <a href='/dashboard/vendors'>Vendor scorecard</a></p></div>")
     cons = (f"<div class=card id=consent><h3 style='margin-top:0'>Vendors' text consent</h3><p>A vendor's agreement link "
@@ -460,7 +468,7 @@ def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
     price = ("<div class=card><h3 style='margin-top:0'>Price book</h3><p>Vendor prices live on the Jimmy Lists "
              "sheet for now; Jimmy doesn't keep a price book page yet.</p></div>")
     from . import billcom
-    return agr + ins + billcom.settings_card(j) + cons + f"<div class=card>{links_card(j, snap, vendors_only=True)}</div>" + price
+    return view + agr + ins + billcom.settings_card(j) + cons + f"<div class=card>{links_card(j, snap, vendors_only=True)}</div>" + price
 
 
 BODIES: dict[str, Callable[["Jimmy", Snapshot, str], str]] = {
