@@ -495,6 +495,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     from . import costs
     h.append(costs.car_section(j, car, base, viewer, me, cost_flash))
 
+    # ---- Manheim and NextGear money from uploaded statements (Marc, Dec 17): Owners only
+    from . import statements
+    h.append(statements.car_section(j, car, viewer))
+
     # ---- photos
     pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final", "arb")]  # those show under Inspections / Arbitration
     if pics:

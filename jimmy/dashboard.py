@@ -63,7 +63,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks")
-BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills")  # bills: match lines, upload
+BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements")  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -77,7 +77,8 @@ MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
-              ("/bills", "Invoices", False), ("/costs", "Costs", False)]),
+              ("/bills", "Invoices", False), ("/costs", "Costs", False),
+              ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
                  ("/vendors", "Vendor scorecard", False),
@@ -507,6 +508,7 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
         keep = [(path, label, own) for path, label, own in items
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
                 and not (u.billing and path == "/cover")
+                and not (path == "/statements" and not (u.owner or u.billing))
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
             out.append((name, keep, len(items) == 1))
@@ -1458,6 +1460,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbitration.register(app, j, need, go, edited)
     from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)
     costs.register(app, j, need, go, edited)
+    from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
+    statements.register(app, j, need, go, edited)
     from . import help as help_
     help_.register(app, j, need, go)
     from . import overview  # Help > What Jimmy does (every feature in plain words)
