@@ -29,7 +29,9 @@ if not k.snapshot().person("Nick Inspector"):
                Person(id="t10", name="Danny Parts", kind="team", mobile="717-555-0210", role="Parts",
                       tags={"Parts": ["Wyandotte Road"]}),
                Person(id="t11", name="Kevin Parts", kind="team", mobile="717-555-0211", role="Parts",
-                      tags={"Parts": ["Salem"]})]
+                      tags={"Parts": ["Salem"]}),
+               Person(id="t12", name="Carl Mechanic", kind="team", mobile="717-555-0212", role="Mechanic",
+                      tags={"Internal Mechanic": ["Salem"]})]
     for t in k.team:
         if t.name == "Joey":
             t.tags = {"Parts": ["Manheim"], "Arbitration": ["All"]}
@@ -112,6 +114,7 @@ out = json.dumps(codes)
   // not what we bought: arbitrate it (Marc, Dec 15)
   await f.locator('input[name=arb]').check();
   await f.locator('textarea[name=arb_reason]').fill('Frame damage under the rear bumper. The CR said no structural damage.');
+  await f.locator('input[name=arb_photos]').setInputFiles([M('before1.jpg'), M('before2.jpg')]).catch(e => console.log('arb photos?', e.message));
   await shot('p_checkin_arb', [f.locator('.arbbox')]);
   // where it's checked in = its processing location (Dec 17)
   await f.locator('select[name=checkin_loc]').selectOption('Salem');

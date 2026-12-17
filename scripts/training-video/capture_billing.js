@@ -110,10 +110,13 @@ out = json.dumps({"bea": todo.code(j.cfg, "Bea Billing", j.db), "dash": cookie_f
   await fill(1, '254901', 'Transport', 'Cash / check', "Tom's Towing", '85', 'Tow to the body shop');
   await fill(2, '254903', 'Detail', 'Credit card', 'Sparkle Car Wash', '12', 'Wash before photos', 'media/carwash.jpg');
   await fill(3, '254904', 'Detail', 'Credit card', 'Sparkle Car Wash', '12', 'Wash before photos', null, true);
+  // a stock number Kintone doesn't have (a typo): saved on the No match yet list (PR 104)
+  await fill(4, '259402', 'Transport', 'Cash / check', "Tom's Towing", '65', 'Tow from the auction');
   await shot('d_rows', [row(0), row(1)]);
   await shot('d_same', [row(2), row(3)]);
   await submit(p.locator('button:has-text("Save these costs")'));
   await shot('d_saved', [p.locator('.flash'), p.locator('.cst table').first()]);
+  await shot('d_nomatch', [p.locator('#nomatch'), p.locator('#nomatch button:has-text("File it")').first()]);
   // the car page: costs by Kintone box, Add a cost, duplicates, void
   await submit(p.locator('.cst table a:has-text("254902")').first());
   await shot('d_car_costs', [p.locator('.cst .boxes').first(), p.locator('.cst table').first()]);

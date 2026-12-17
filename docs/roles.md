@@ -41,7 +41,8 @@ the top of People to see everyone with one role, or everyone at one location ("w
 
 Owners also set, on People > Roles and permissions:
 - **Our locations** and the other spellings Kintone uses for each one (like "Wyandotte Rd").
-- **Which Kintone step type each in-house role does** (Parts, Detail, Wash, Internal Mechanical, Wheels, Internal Misc).
+- **Which step type an in-house role always does**, if any (Parts and Detail to start). Internal Mechanic, Wheel, Wash and
+  Misc don't need their own Kintone step types: see "Giving a step to an in-house person" below.
 - The one-time **Set from where cars are now** button, which gives every car already in stock a processing location
   from where Kintone says it is now.
 
@@ -51,6 +52,13 @@ Parts and in-house steps go to the person with that role at the car's **processi
 there, they go to whoever has the role for All locations. Check-in and final inspections show only for cars at the
 inspector's locations (a car with no known location shows for every inspector). Covering (Team > Covering) still
 hands someone's work to another person while they're out.
+
+## Giving a step to an in-house person
+
+Any recon step (body, mechanical, wheels, anything) can go to one of our own people instead of a vendor. In the
+vendor box on the car page or on the check-in inspection, pick **In-house: [name] ([role])**. The list shows our
+in-house people at the car's location. The step goes on that person's daily list; Kintone keeps the step type with
+no vendor and the person as step manager. Moving the step to a vendor later puts the old step manager back.
 
 ## Processing location
 

@@ -16,6 +16,8 @@ From an empty work folder (S = this folder, R = the repo root):
     node $S/capture_process.js                                # car process screens (after the two above)
     node $S/capture_billing.js                                # billing office screens (dashboard at 1280x800 + phone)
     python $S/voice.py                                        # voiceover per scene -> audio/ (mkdir audio first)
+                                                              # audio/cache/ keeps one wav per voiceover text: keep it, and only new
+                                                              # or changed scenes get voiced next time (~1 min each)
     python $S/compose.py vendor staff process billing && python $S/vtt.py   # vendor/staff/process/billing.mp4 + captions
     ffmpeg -ss 2 -i vendor.mp4 -frames:v 1 -vf scale=1280:-1 vendor.jpg   # posters (same for staff)
 

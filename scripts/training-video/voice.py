@@ -1,13 +1,31 @@
-import os, sys, json, numpy as np, soundfile as sf
+import hashlib, os, sys, json, numpy as np, soundfile as sf
 KD = os.environ.get("KOKORO_DIR", "kokoro")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scenes import VENDOR, STAFF, PROCESS, BILLING
-from kokoro_onnx import Kokoro
-k = Kokoro(os.path.join(KD, "kokoro.onnx"), os.path.join(KD, "voices.bin"))
+VOICE, SPEED = "am_michael", 1.02
 ALL = {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING}
-for name in sys.argv[1:] or ALL:
-    V = ALL[name]
-    for i, s in enumerate(V["scenes"]):
-        a, sr = k.create(s["vo"], voice="am_michael", speed=1.02, lang="en-us")
-        sf.write(f"audio/{name}_{i:02d}.wav", a, sr)
-        print(name, i, round(len(a)/sr, 1), flush=True)
+CACHE = os.path.join("audio", "cache")  # one wav per voiceover text: only new or changed scenes get voiced
+
+
+def key(vo: str) -> str:
+    return hashlib.sha1(f"{VOICE}|{SPEED}|{vo}".encode()).hexdigest()[:16]
+
+
+if __name__ == "__main__":
+    os.makedirs(CACHE, exist_ok=True)
+    k = None
+    for name in sys.argv[1:] or ALL:
+        V = ALL[name]
+        for i, s in enumerate(V["scenes"]):
+            hit = os.path.join(CACHE, key(s["vo"]) + ".wav")
+            cached = os.path.exists(hit)
+            if cached:
+                a, sr = sf.read(hit)
+            else:
+                if k is None:
+                    from kokoro_onnx import Kokoro
+                    k = Kokoro(os.path.join(KD, "kokoro.onnx"), os.path.join(KD, "voices.bin"))
+                a, sr = k.create(s["vo"], voice=VOICE, speed=SPEED, lang="en-us")
+                sf.write(hit, a, sr)
+            sf.write(f"audio/{name}_{i:02d}.wav", a, sr)
+            print(name, i, round(len(a)/sr, 1), "cached" if cached else "voiced", flush=True)

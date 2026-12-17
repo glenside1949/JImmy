@@ -123,7 +123,7 @@ For cars that aren't what we thought we were buying.
 
 ### Departments and drivers
 - **Parts:** a morning list of cars needing parts ordered, on order, or late, for the cars at your location. Parts orders without approval.
-- **In-house Detail, Wash, Mechanic, Wheel and Misc:** a list of cars ready to start, coming next, due and late, at your location.
+- **In-house Detail, Wash, Mechanic, Wheel and Misc:** detail steps go to Internal Detail at the car's location. Any other step can be given to an in-house person instead of a vendor: pick **In-house: name** in the vendor box on the car page or the check-in. It shows on their list when ready to start, due or late.
 - **Drivers:** pickup when a car is done at an off-site vendor, drop-off at the next one, and Thursday's auction run. Vendors who work on-site need no move.
 
 ### Small recon costs (Dec 17)
