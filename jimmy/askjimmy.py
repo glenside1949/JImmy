@@ -109,7 +109,7 @@ DEFAULT_CAP = float(os.environ.get("JIMMY_AI_MONTHLY_CAP", "100") or 100)
 PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
-                 "team_asks", "comments", "asks", "events_team"]
+                 "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
 OWNER_TABLES = ["events", "messages"]
 NOTES = {
     "cars_current": "one row per car Jimmy has seen (in_open_list false once it sold or left). purchase_date, sold_date, "
@@ -127,6 +127,13 @@ NOTES = {
               "message_sent), car_id, step_id, person, actor, data (JSON)",
     "events_team": "the history log without dashboard sign-ins",
     "messages": "every text and email in and out: direction, channel, person, body",
+    "cost_lines": "small recon costs entered in Jimmy from Fri 12/18 (jimmy/costs.py): car_id, kind (Transport, Parts, "
+                  "Service, Body, PDR, Detail, Other), paid_by (Credit card, Vendor bill, Cash / check), paid_to, amount, "
+                  "paid_on (receipt date), note, added_by, status active/void (always filter status='active' for totals)",
+    "car_locations": "each car's processing location: the Glenside location that checked it in (Manheim, Wyandotte "
+                     "Road, Salem...), kept even while it's at a vendor. car_id, location, set_by, how (checked in / "
+                     "changed / filled from where cars are), set_day. Cars without a row have none yet. Use it for "
+                     "stats by location (join cars_current.car_id)",
 }
 
 TEMPLATES = [
@@ -264,11 +271,21 @@ def tables_for(owner: bool) -> list[str]:
 
 def ensure_views(engine: Any) -> None:
     sql = ("SELECT * FROM events WHERE kind NOT LIKE 'dash%' AND kind NOT LIKE 'askjimmy%'")
+    pg = engine.dialect.name == "postgresql"
+    # processing location per car (jimmy/procloc.py keeps it in kv as procloc:<car id> = JSON)
+    if pg:
+        loc_sql = ("SELECT substr(key, 9) AS car_id, (value::json->>'loc') AS location, (value::json->>'by') AS set_by, "
+                   "(value::json->>'how') AS how, (value::json->>'day') AS set_day FROM kv WHERE key LIKE 'procloc:%'")
+    else:
+        loc_sql = ("SELECT substr(key, 9) AS car_id, json_extract(value, '$.loc') AS location, "
+                   "json_extract(value, '$.by') AS set_by, json_extract(value, '$.how') AS how, "
+                   "json_extract(value, '$.day') AS set_day FROM kv WHERE key LIKE 'procloc:%'")
     with engine.begin() as c:
-        if engine.dialect.name == "postgresql":
-            c.exec_driver_sql(f"CREATE OR REPLACE VIEW events_team AS {sql}", execution_options={"no_parameters": True})
-        else:
-            c.exec_driver_sql(f"CREATE VIEW IF NOT EXISTS events_team AS {sql}", execution_options={"no_parameters": True})
+        for name, q in (("events_team", sql), ("car_locations", loc_sql)):
+            if pg:
+                c.exec_driver_sql(f"CREATE OR REPLACE VIEW {name} AS {q}", execution_options={"no_parameters": True})
+            else:
+                c.exec_driver_sql(f"CREATE VIEW IF NOT EXISTS {name} AS {q}", execution_options={"no_parameters": True})
 
 
 def check_sql(sql: str, owner: bool, dialect: str) -> str | None:
@@ -584,6 +601,12 @@ Rules
   at most). Refer to cars as "stock 4904 (2018 Ford F-150)". Money as $1,234. Dates like Fri 12/18. No preamble,
   no sign-off, no talk about SQL or tables.
 - If asked by text, keep the whole answer under 400 characters when the question is simple.
+- If the question is about how Jimmy works, what a feature does, where something is, or who can do what (not about
+  the data), answer from Jimmy's guide below without querying. Never invent buttons, pages or rules; if the guide
+  doesn't cover it, say so. You can mix both: "how many cars did Salem check in, and where do I see that?"
+- People, roles and locations: each person has role tags (Admin, Owner, Manager, Billing, Check In / Final Check,
+  Parts, Driver, Internal Detail/Wash/Mechanic/Wheel/Misc, Arbitration, Buyer), most of them per location. The
+  current list is given with each question. people_current.role is only their main role.
 """
 
 SCHEDULE_NOTE = """This came in by {channel}. If the person asks to get a report regularly ("send me aging cars every
@@ -592,12 +615,32 @@ line confirming it. If they ask which reports they get, call list_my_reports. If
 stop_report with its id. Otherwise answer the question."""
 
 
+def guide_text(owner: bool) -> str:
+    """Jimmy's own docs (the same ones Help answers from), so Ask Jimmy knows every feature too (Marc, Dec 17:
+    "all features in the ASK"). Setup docs only for owners."""
+    from . import help as H
+    return "<jimmy_guide>\n" + H.docs_text(owner) + "\n</jimmy_guide>"
+
+
+def team_roles_text(j: "Jimmy", snap: Any) -> str:
+    """Who has which role tags, and where (jimmy/roles.py): a short list, worked out the way Jimmy routes work."""
+    try:
+        from . import roles
+        rows = [f"- {p.name}: {roles.label(j, p)}" for p in snap.team if p.contact_status != "Inactive"]
+        return (f"Our locations: {', '.join(roles.locations(j))}.\nTeam roles now:\n" + "\n".join(rows)) if rows else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _schema_text(j: "Jimmy", owner: bool) -> str:
     out = []
     names = tables_for(owner)
     for n in names:
         if n == "events_team":
             out.append("- events_team: same columns as events. " + NOTES["events_team"])
+            continue
+        if n == "car_locations":
+            out.append("- car_locations(car_id, location, set_by, how, set_day): " + NOTES["car_locations"])
             continue
         t = metadata.tables.get(n)
         if t is None:
@@ -719,7 +762,9 @@ def ask(j: "Jimmy", who: "Person", prompt: str, channel: str = "web", report_id:
     intro = (f"Today is {today.strftime('%A %-m/%-d/%Y %-I:%M %p')} Eastern. Asked by {who.name} "
              f"({who.role or 'Staff'}) by {'the dashboard' if channel == 'web' else channel}"
              f"{' (scheduled report)' if channel == 'schedule' else ''}.\n\n<question>\n{prompt}\n</question>")
-    system = [{"type": "text", "text": SYSTEM + "\n" + _schema_text(j, owner), "cache_control": {"type": "ephemeral"}}]
+    system = [{"type": "text", "text": SYSTEM + "\n" + _schema_text(j, owner) + "\n\n" + guide_text(owner),
+               "cache_control": {"type": "ephemeral"}}]
+    intro = team_roles_text(j, snap) + "\n\n" + intro
     if scheduling:
         intro = SCHEDULE_NOTE.format(channel=channel) + "\n\n" + intro
     if fmt:
@@ -896,7 +941,7 @@ def run_link(j: "Jimmy", run_id: int) -> str:
 
 
 def can_sign_in(p: "Person") -> bool:
-    return (p.role or "").strip().lower() in ("owner", "manager") and bool(p.email)
+    return (p.role or "").strip().lower() in ("owner", "admin", "manager", "billing") and bool(p.email)  # roles.SIGN_IN
 
 
 # ---- text and email -----------------------------------------------------------------------

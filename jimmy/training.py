@@ -85,7 +85,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('New cars wait for a check-in', "Every newly stocked car shows on the check-in inspector's list. Tap Start check-in inspection."),
         ('Pass or Fail, eight areas', "Every Fail needs details and a photo, unless the car isn't here. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it."),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required.'),
-        ('Parts, notes, save', "Parts needed? Yes puts a Parts task on Joey's list. A major mechanical issue texts the buyer."),
+        ('Parts, notes, save', "Parts needed? Yes puts a Parts task on the list of whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
         ('Each Fail becomes a recon step', 'With the vendor, your notes and your photos, so the vendor sees exactly what you saw.'),
         ('On the Arbitration list', "The car page shows the arbitration: why, who flagged it, and who it's assigned to."),
         ('Straight to whoever handles arbitration', 'The person with the Arbitration duty on Settings > People gets one text, and Submit arbitration at the top of their list.'),

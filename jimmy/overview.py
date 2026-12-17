@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from .engine import Jimmy
     from .models import Person
 
-AS_OF = "December 16, 2026"
+AS_OF = "December 17, 2026"
 
 INTRO = [
     "Jimmy is Glenside Auto Sales' inventory and process manager. His job is to get every car from purchase to the "
@@ -78,15 +78,17 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Need help box, Help texts, dashboard Help", "/help"),
     ]),
     ("car", "A car from check-in to the auction", "Every car follows the same path, and its last stop is always Manheim Auto Auction.", [
-        ("Check-in inspection", "Every newly stocked car waits on the check-in inspector's list. On a phone at the car: "
+        ("Check-in inspection", "Every newly stocked car waits on the list of whoever has Check In / Final Check at "
+         "its location. On a phone at the car: "
          "Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels and Detail, each Pass or Fail. Every Fail needs "
          "details and a photo. The form opens with what we knew at purchase (light, CR, Carfax, pre-existing "
-         "conditions, check-in photos).", "The car's page", ""),
+         "conditions, check-in photos). Checked in at records which of our locations processes the car.", "The car's page", ""),
         ("Each Fail becomes a recon step", "With Jimmy's vendor pick, the notes and the photos, so the vendor sees exactly "
-         "what the inspector saw. Parts needed puts a Parts task on Joey's list. A major mechanical issue texts the "
+         "what the inspector saw. Parts needed puts a Parts task on the list of whoever has Parts at the car's location. "
+         "A major mechanical issue texts the "
          "buyer.", "The car's page", ""),
         ("Arbitration", "Not what we bought? Tick Arbitrate this car and say why. It goes on the Arbitration list and to "
-         "the person with the Arbitration duty, who gets Submit arbitration at the top of their list, then Follow up "
+         "the person with the Arbitration role, who gets Submit arbitration at the top of their list, then Follow up "
          "if nothing comes back in 7 days. The list tracks date submitted, amount requested, amount received, date "
          "received and notes.", "Check-in inspection; Cars > Arbitration", "/arbitration"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
@@ -114,9 +116,13 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Vendor pages; Recon board", ""),
         ("Completed photos close the job", "When a vendor says done, Jimmy asks for completed photos. With the approved "
          "estimate, before photos and completed photos all in, the step is Ready to Pay.", "Vendor pages", ""),
-        ("Parts and Detail", "Joey gets a list of cars needing parts ordered, on order or late, and orders without "
-         "approval. Detail gets the cars ready to start, coming next, due and late.", "Their lists", ""),
-        ("Final inspection and walkaround video", "When recon is done, the car waits for the final inspector: the same form "
+        ("Parts and in-house work", "Whoever has Parts at the car's location gets a list of cars needing parts ordered, "
+         "on order or late, and orders without approval. In-house Detail, Wash, Mechanic, Wheel and Misc get the cars "
+         "ready to start, coming next, due and late, at their locations.", "Their lists", ""),
+        ("Processing location", "The check-in stamps which of our locations (Manheim, Wyandotte Road, Salem) processes the "
+         "car, and it stays with the car even at a vendor. Its in-house work goes to that location's people. Managers can "
+         "change it on the car page.", "The car's page", ""),
+        ("Final inspection and walkaround video", "When recon is done, the car waits for the final check (Check In / Final Check at its location): the same form "
          "plus a walkaround video, recorded or picked on the phone and uploaded on its own. Buyers watch it on a public "
          "Glenside page with no sign-in. The link goes on the car page, Kintone and the auction list. A Fail adds a redo "
          "step and marks the car off track.", "The car's page", ""),
@@ -155,7 +161,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Who's covering", "Hand someone's role and tasks to another person for a few days (it switches back on its own) "
          "or for good.", "Team > Covering", "/cover"),
     ]),
-    ("owners", "For owners and managers", "The dashboard. Owners and managers sign in with a code emailed to them, no password.", [
+    ("owners", "For owners, managers and billing", "The dashboard. Owners, managers and Billing sign in with a code emailed to them, no password.", [
         ("Owner home", "Days from purchase to sale against the 12-day goal, recon by stage, off-track cars, this Friday's "
          "run and slips, holding cost, recon spend per car, estimates waiting, approval speed, vendor highlights and "
          "team items by person.", "Home", "/home"),
@@ -173,8 +179,19 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "scheduled report, or ask by text or email starting with Ask.", "Reports > Ask Jimmy", "/ask"),
         ("Report builder", "Describe a report in plain words and get it emailed as a PDF or spreadsheet, once or on a "
          "schedule.", "Reports > Report builder", "/reports/builder"),
-        ("People and roles", "Owners, managers, buyers, staff and vendors, with what each can see and do, inspector and "
-         "arbitration duties, and who can use Ask Jimmy. Changes take effect at once.", "Settings > People", "/people"),
+        ("People, roles and locations", "Each person has one or more roles (Admin, Owner, Manager, Billing, Check In / Final "
+         "Check, Parts, Driver, Internal Detail, Wash, Mechanic, Wheel, Misc, Arbitration, Buyer), most of them for All or "
+         "for one or more of our locations. People shows what each role can and can't do, filters by role and location, "
+         "and who can use Ask Jimmy. Changes take effect at once. Vendors stay on the Vendors list.", "Settings > People", "/people"),
+        ("Locations report", "Our locations side by side, by where each car was checked in: cars in stock, off track, at "
+         "risk, days in stock, days to sale, days to check-in, recon dollars per car and cars sold on their first run date. "
+         "The recon board can show one location's cars.", "Reports > Locations", "/locations"),
+        ("Small recon costs", "Every little cost (credit card receipts, parts runs, small services) goes in Jimmy with its "
+         "receipt: one at a time on the car page, or a stack at once on the Costs page. Forwarded receipts wait there with "
+         "an Add button. Nothing is erased: a wrong line is voided with a reason. Totals by Kintone cost box and a monthly "
+         "credit card CSV. Owners, managers and Billing; vendors never see costs.", "Cars > Costs", "/costs"),
+        ("Billing", "The billing office signs in to see every car, its full history, invoices and costs, and adds costs and "
+         "notes. Nothing else can be changed from a Billing sign-in.", "The dashboard", ""),
         ("History log", "Every text, email, edit, move, estimate, approval and sign-in, with who and when. Search it in "
          "plain words. It can't be edited or deleted.", "Settings > History log", "/activity"),
     ]),

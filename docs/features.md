@@ -1,6 +1,6 @@
 # Jimmy: Features and Roadmap
 
-*As of December 16, 2026*
+*As of December 17, 2026*
 
 Jimmy is Glenside Auto Sales' inventory and process manager. He chases vendors, departments and drivers by text and email, keeps Kintone up to date, and gives everyone a simple daily to-do page. He never approves a bill, prices or sells a car, stops a purchase or picks a vendor on his own.
 
@@ -110,10 +110,26 @@ For cars that aren't what we thought we were buying.
 - **No more than 5 texts a person a day.** Each person's times and limits can be changed in the Jimmy Lists sheet.
 - Nobody needs a Kintone login. Only Jimmy writes to Kintone, so we keep seats to a minimum.
 
+### Roles and locations (Dec 17)
+- **Each person has role tags** on Settings > People: Admin, Owner, Manager, Billing, Check In / Final Check, Parts, Driver, Internal Detail, Internal Wash, Internal Mechanic, Internal Wheel, Internal Misc, Arbitration and Buyer. A person can have several. There is no "Staff" role.
+- **Most roles work by location:** All, or one or more of our locations (Manheim, Wyandotte Road, Salem). Example: Joey is Parts at Manheim, Danny at Wyandotte Road, Kevin at Salem.
+- **People shows a Can / Can't table** for every role, and filter chips by role and by location. Owners change everyone except Owners and Admins; only an Admin changes those.
+- **Billing** signs in to the dashboard, sees every car with its full history, invoices and costs, and adds costs and notes. Nothing else.
+- **Processing location:** the check-in inspection's required "Checked in at" box stamps the location that processes the car, for good. Managers can change it on the car page.
+- **Work goes to the right location:** Parts and in-house steps go to the person with that role at the car's processing location, then to whoever has it for All. Inspectors see only their locations' cars.
+- **Reports > Locations** compares our locations side by side (days in stock, days to sale, days to check-in, recon dollars per car, sold on first run date). The recon board can show one location's cars.
+- Full details: the Roles, locations and who does what guide.
+
 ### Departments and drivers
-- **Parts (Joey):** a morning list of cars needing parts ordered, on order, or late. Joey orders without approval.
-- **Detail:** a list of cars ready to start, coming next, due and late.
+- **Parts:** a morning list of cars needing parts ordered, on order, or late, for the cars at your location. Parts orders without approval.
+- **In-house Detail, Wash, Mechanic, Wheel and Misc:** a list of cars ready to start, coming next, due and late, at your location.
 - **Drivers:** pickup when a car is done at an off-site vendor, drop-off at the next one, and Thursday's auction run. Vendors who work on-site need no move.
+
+### Small recon costs (Dec 17)
+- **Every little cost goes in Jimmy** from Fri Dec 18: credit card receipts, parts runs, small services. Type, paid by (credit card, vendor bill, cash or check), paid to, amount, date, what it was for and the receipt.
+- **Where:** the car page's Costs card, the Costs page (Cars > Costs, or the Costs link on your list) for a stack of receipts, or forwarded receipts waiting on the Costs page.
+- **Who:** Owners, Admins, Managers and Billing. Vendors never see costs.
+- Nothing is erased: a wrong line is voided with who, when and why. Possible duplicates are marked. Totals show per Kintone Vehicle Costing box, and a monthly CSV matches the credit card statement.
 
 ### Target Run Date and off-track cars
 - A person enters each car's **Target Run Date** (the Friday sale it's aimed at) at check-in.

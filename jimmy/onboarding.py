@@ -34,7 +34,8 @@ STEPS: dict[str, list[tuple[str, str]]] = {
         ("This page is your list", "It's yours alone, at a link that never changes. No sign-in, no password: bookmark it or "
          "add it to your home screen. Jimmy texts you this link every morning."),
         ("Number one is always next", "Your list is already in order. Teammates who need you come first, then anything "
-         "someone is waiting on. Finished? Tap Done: it disappears and the next one moves up."),
+         "someone is waiting on. What lands here comes from your roles and locations, like Parts at Salem. Finished? Tap "
+         "Done: it disappears and the next one moves up."),
         ("Texting is essential", "Jimmy's texts and your replies keep car locations, dates and jobs up to date. Just reply "
          "in plain words, like done or picked it up. A text about one car opens that car."),
         ("Cars, photos and notes", "The stock number is always the last 6 of the VIN. Search any car at the top of this page. "
@@ -62,14 +63,15 @@ STEPS: dict[str, list[tuple[str, str]]] = {
          "vendors, departments and drivers by text, keeps Kintone current, and gives everyone one short list a day. "
          "People decide; Jimmy reminds, records and ranks."),
         ("Cars", "The Recon board shows every off-track car and what's waiting. Cars also has the Map, the Thursday "
-         "Auction list, Underwater, Arbitration and Invoices. Find any car with the search box at the top, by stock, "
+         "Auction list, Underwater, Arbitration, Invoices and Costs (small costs and receipts). Pick a location on the board to "
+         "see only its cars. Find any car with the search box at the top, by stock, "
          "VIN or plain words."),
         ("Your list and approvals", "Team > My list is your own to-do list, in order. Estimates you approve come in "
          "rounds at 10, 1 and end of day: tap Approve on your list or reply to the text. Team asks shows every open "
          "@ask."),
-        ("Reports", "Vendor scorecard, Where the days go, and (if you have permission) Ask Jimmy and the Report builder "
+        ("Reports", "Vendor scorecard, Where the days go, Locations (our locations side by side), and (if you have permission) Ask Jimmy and the Report builder "
          "for questions in plain English."),
-        ("Settings", "Every setting lives in Settings: People and roles, vendors, Kintone, texting and consent, test mode "
+        ("Settings", "Every setting lives in Settings: People and their roles by location (each role says what it can and can't do), vendors, Kintone, texting and consent, test mode "
          "and the pilot list, estimate approvals and more. Each card shows whether it's set up."),
         ("Help is always here", "Help answers how-to questions for your role. Help > What Jimmy does lists every feature "
          "in plain words, and you can open this tour again from the Help page."),

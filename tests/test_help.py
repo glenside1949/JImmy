@@ -192,3 +192,20 @@ def test_read_only_lets_help_posts_through():
     assert "/dashboard/help" in POST_ALLOWED
     assert re.match(BILL_PAGE, "/t/abc123/help") and re.match(BILL_PAGE, "/t/abc/bills/4")
     assert not re.match(BILL_PAGE, "/t/abc/act")
+
+
+# ---- roles, locations, costs (Dec 17) -------------------------------------------------
+def test_help_knows_roles_billing_and_locations(j):
+    from jimmy.models import Person
+    bea = Person(id="b1", name="Bea Billing", kind="team", role="Billing", tags={"Billing": ["All"]})
+    kevin = Person(id="k1", name="Kevin Parts", kind="team", role="Parts", tags={"Parts": ["Salem"]})
+    assert H.role_of(bea) == "billing" and H.role_of(kevin) == "staff"
+    assert H.role_of(Person(id="a1", name="Al Admin", kind="team", role="Admin")) == "owner"
+    t = H.role_text(j, bea)
+    assert "Billing: signs in to the dashboard" in t and "role tags: Billing" in t and "add and void costs" in t
+    assert "role tags: Parts · Salem" in H.role_text(j, kevin)
+    assert "How do I add a small cost or a receipt?" in H.suggestions(bea)
+    assert "Who can do what, and how do I give someone a role?" in H.suggestions(person(j, "Ben Catanese"))
+    assert "Checked in at" in H._fake_answer("what is a processing location?")
+    docs = H.docs_text(False)
+    assert "Roles, locations and who does what" in docs and "Reports > Locations" in docs
