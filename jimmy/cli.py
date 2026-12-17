@@ -43,7 +43,7 @@ def main(argv: list[str]) -> int:
         for e in r.errors:
             print(f"ERROR: {e}", flush=True)
         if j.cfg.read_only:
-            ev = j.db.events("kintone_read")
+            ev = j.db.events("kintone_read", last=1)
             if ev and not r.errors:
                 print(f"read-only: copied {ev[-1].get('data', {}).get('cars', '?')} cars from Kintone", flush=True)
         return 1 if r.errors else 0
