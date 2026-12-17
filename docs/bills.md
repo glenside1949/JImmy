@@ -23,6 +23,7 @@ Anyone can forward: team members, vendors, and unknown numbers (an unknown sende
    - one character off, an unreadable line, no amount, or only year/make/model → **a person picks** (Jimmy shows its best guesses).
 5. Filed lines show on the car page under **Invoices and bills**, each with a thumbnail of the paper. If that vendor has a recon step on the car, an invoice puts the amount and Bill Status "Received" on the step (only when Jimmy is live).
 6. Lines Jimmy couldn't match put **one to-do** at the top of the sender's Jimmy list ("Match 1 car on the Jimmy Shine invoice"), with the picture. If a vendor sent it, the to-do goes to that vendor's step manager; otherwise to the escalation owner.
+   **No stock number or VIN** (Marc, Dec 17): if any line still waiting has no stock number or VIN written on it, or Jimmy couldn't read any cars at all, the whole paper goes to the **billing team** instead: everyone with the Billing role (any location) gets the same needs-attention card ("No stock # or VIN: ..."), and the first one to sort it clears it for all. It also sits at the top of the Costs page ("Bills with no stock # or VIN") so billing works one list. If nobody has the Billing role yet, the usual routing above applies. Jimmy still asks which vendor first.
 7. Money that doesn't fit the estimate is flagged for the step's manager (to-do + Cars > Invoices): billed over the approved estimate, or no approved estimate. **Jimmy never approves a bill.**
 
 ## On to Bill.com (Marc, Dec 15)

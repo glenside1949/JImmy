@@ -584,7 +584,7 @@ def grid_html(j: "Jimmy", snap: Snapshot, post: str, hidden: str, today: date) -
 
 
 def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, carlink: Any, csv_link: str,
-                flash: str = "", month: str = "", bill_file: Any = None) -> str:
+                flash: str = "", month: str = "", bill_file: Any = None, bill_page: Any = None) -> str:
     today = j.today()
     month = month if re.match(r"^\d{4}-\d{2}$", month or "") else today.strftime("%Y-%m")
     recheck(j, snap)  # a car added in Kintone since the last run picks up its costs now
@@ -653,6 +653,7 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                   "Type the right stock number. Billed for a car that isn't ours? Press Not ours: it stays counted"
                   + (f" ({len(notours)} so far, {_m(sum(x['amount'] or 0 for x in notours))})" if notours else "")
                   + f".</p>{''.join(items)}</div>")
+    sec_um = bills_section(j, bill_page) + sec_um if bill_page else sec_um
     recent = list(reversed(lines(j)))[:60]
     rows = "".join(_line_row(j, x, rbase, post, hidden, carcell(x)) for x in recent)
     sec_recent = (f"<div class=card><h3 style='margin-top:0'>Latest costs</h3><table><tr><th>Car</th><th>Date</th>"
@@ -673,6 +674,36 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                  + (f" · <a href='?month={nxt}#month'>{date(int(nxt[:4]), int(nxt[5:]), 1):%B} &rarr;</a>"
                     if nxt <= today.strftime("%Y-%m") else "") + "</p></div>")
     return f"<style>{CSS}</style><div class=cst>{fl}{head}{sec_um}{entry}{sec_fw}{sec_recent}{sec_month}</div>"
+
+
+def bills_section(j: "Jimmy", bill_page: Any) -> str:
+    """Forwarded bills with no stock number or VIN (bills.py, Marc Dec 17), at the top of the Costs
+    page so the billing team works one list: open the paper, type the stock number or mark it not ours."""
+    from . import bills
+    q = bills.billing_queue(j)
+    if not q:
+        return ""
+    today = j.today()
+    items = []
+    for d in reversed(q):
+        bare = bills.no_car_id(j, d["id"])
+        ls = bills.lines(j, doc_id=d["id"])
+        href = bill_page(d)
+        pic = (f"<a href='{escape(href)}'><img class=rc src='{escape(href)}/file'></a>"
+               if (d["content_type"] or "").startswith("image/") else "")
+        waited = (today - local(j.cfg, d["ts"]).date()).days if d["ts"] else 0
+        what = (f"{len(bare)} line{'s' if len(bare) != 1 else ''} with no stock # or VIN: " + "; ".join(
+            f"{escape(' '.join(v for v in (x['year'], x['make'], x['model']) if v) or '?')} {_m(x['amount'])}"
+            for x in bare[:4]) if ls else "Jimmy couldn't read any cars on it")
+        items.append(
+            f"<div class=row><div style='display:flex;gap:10px;align-items:flex-start'>{pic}<div>"
+            f"<b>{escape(bills._label(d))}</b><br>{what}<br><small class=muted>From {escape(d['sender'] or '?')}, "
+            f"{'today' if waited == 0 else f'{waited} day' + ('s' if waited != 1 else '') + ' ago'}.</small></div></div>"
+            f"<p style='margin:12px 0 0;clear:both'><a href='{escape(href)}'><b>Find the car &rarr;</b></a></p></div>")
+    return (f"<div class=card id=nostock><h3 style='margin-top:0'>Bills with no stock # or VIN ({len(q)})</h3>"
+            "<p class=muted>Texted, emailed or uploaded bills where a car has no stock number or VIN written. They're "
+            "on every Billing person's list until one of you sorts it: open the paper, type the stock number, or "
+            "leave the line off if it isn't ours.</p>" + "".join(items) + "</div>")
 
 
 # ---- routes -----------------------------------------------------------------------------------
@@ -712,7 +743,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     def body(snap: Snapshot, msg: str, month: str) -> str:
         return render_body(j, snap, "/dashboard/costs", "", "/dashboard/costs/receipt",
                            lambda c: carpage.path(j.cfg, c), "/dashboard/costs.csv", msg, month,
-                           lambda d: f"/dashboard/bills/{d['id']}/file")
+                           lambda d: f"/dashboard/bills/{d['id']}/file", lambda d: f"/dashboard/bills/{d['id']}")
 
     @app.get("/dashboard/costs", response_class=HTMLResponse)
     def costs_get(req: Request, msg: str = "", month: str = "") -> str:
@@ -766,7 +797,7 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         j.db.log("page_opened", person=p.name, page="costs")
         body = render_body(j, snap, f"/t/{c}/costs", "", f"/t/{c}/costs/receipt",
                            lambda car: carpage.path(j.cfg, car) + f"?me={c}", f"/t/{c}/costs.csv", msg, month,
-                           lambda d: f"/t/{c}/costs/bill/{d['id']}")
+                           lambda d: f"/t/{c}/costs/bill/{d['id']}", lambda d: f"/t/{c}/bills/{d['id']}")
         return page("Costs", f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", body)
 
     @app.post("/t/{c}/costs")

@@ -297,6 +297,41 @@ def who_fixes(j: "Jimmy", snap: Snapshot, sender: Person | None, cars: list[Car]
     return j.cfg.escalation_owner
 
 
+# Marc (Dec 17): "If a bill comes in text or email and doesn't have a stock or VIN we need it flagged
+# for attention task for the billing girls." A paper with a line that has no stock number or VIN
+# written on it (or no cars Jimmy could read at all) goes to everyone with the Billing role, any
+# location, as one shared needs-attention task; the first one to sort it clears it for all. Nobody
+# with Billing yet: the usual who_fixes() routing. The vendor question is unchanged (Jimmy still
+# asks which vendor first; the lines are only read after that).
+BILLING = "Billing team"
+
+
+def billing_team(j: "Jimmy", snap: Snapshot) -> list[Person]:
+    from . import roles
+    return [p for p in snap.team if roles.has(j, p, "Billing")]
+
+
+def is_billing(j: "Jimmy", p: Person | None) -> bool:
+    from . import roles
+    return roles.has(j, p, "Billing")
+
+
+def no_car_id(j: "Jimmy", did: int) -> list[dict]:
+    """Lines on this paper still waiting for a person that have no stock number or VIN written."""
+    return [x for x in lines(j, doc_id=did) if x["status"] in ("review", "duplicate")
+            and not re.sub(r"[^A-Za-z0-9]", "", x["written_id"] or "")]
+
+
+def whose(assigned: str) -> str:
+    """"Dan Driver's" / "the billing team's", for replies and lists."""
+    return "the billing team's" if assigned == BILLING else f"{assigned}'s"
+
+
+def billing_queue(j: "Jimmy") -> list[dict]:
+    """Papers waiting on the billing team (newest last)."""
+    return docs(j, status="review", assigned_to=BILLING)
+
+
 def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, sender: Person | None = None,
            from_addr: str = "", message: str = "", by: str = "", vendor: str = "", car: Car | None = None) -> dict:
     """One forwarded document, start to finish (or up to "which vendor is it from?"). Returns
@@ -497,6 +532,11 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
     assigned = ""
     if review or not rd.lines:
         assigned = who_fixes(j, snap, sender, cars, vk)
+        bare = no_car_id(j, did)
+        if (bare or not rd.lines) and billing_team(j, snap):
+            assigned = BILLING
+            j.db.log("bill_to_billing", person=who, doc_id=did, vendor=vname, lines_without_id=len(bare),
+                     no_lines=not rd.lines, billing=[p.name for p in billing_team(j, snap)])
     status = "review" if (review or not rd.lines) else "filed"
     _upd(j, bill_docs, did, status=status, assigned_to=assigned or None, note="; ".join(notes) or None)
     j.db.log("bill_doc_done" if status == "filed" else "bill_doc_needs_person", person=who, doc_id=did,
@@ -505,11 +545,12 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
     what = f"{kind} from {vname}" + (f" #{rd.doc_number}" if rd.doc_number else "") \
         + (f" ({_money(total)}, {len(rd.lines)} car{'s' if len(rd.lines) != 1 else ''})" if rd.lines else "")
     if not rd.lines:
-        reply = f"got the {what}, but I couldn't read any cars on it. It's on {assigned}'s Jimmy list to sort out."
+        reply = f"got the {what}, but I couldn't read any cars on it. It's on {whose(assigned)} Jimmy list to sort out."
     elif review:
-        mine = sender is not None and assigned == sender.name
-        reply = (f"got the {what}. Filed {filed} to their cars; {review} need{'s' if review == 1 else ''} a person: "
-                 + ("it's at the top of your Jimmy list." if mine else f"it's on {assigned}'s Jimmy list."))
+        mine = sender is not None and (assigned == sender.name or (assigned == BILLING and is_billing(j, sender)))
+        why = " (no stock number or VIN on it)" if assigned == BILLING else ""
+        reply = (f"got the {what}. Filed {filed} to their cars; {review} need{'s' if review == 1 else ''} a person{why}: "
+                 + ("it's at the top of your Jimmy list." if mine else f"it's on {whose(assigned)} Jimmy list."))
     else:
         reply = f"got the {what}. All {filed} filed to their cars."
     from . import billcom  # final invoices go on to Bill.com, once (Marc, Dec 15)
@@ -651,7 +692,7 @@ def can_see(j: "Jimmy", p: Person, d: dict, snap: Snapshot | None = None) -> boo
     if p.kind != "team":
         return False
     if p.role.lower() in ("owner", "manager") or p.name in (d["assigned_to"], d["sender"]) \
-            or p.name == j.cfg.escalation_owner:
+            or p.name == j.cfg.escalation_owner or is_billing(j, p):  # Billing works every bill (Dec 17)
         return True
     if snap is not None:
         for x in lines(j, doc_id=d["id"]):
@@ -756,6 +797,20 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
                              + (f"The paper says {rd['vendor']}, but it may be someone else's pad. " if rd.get("vendor") else "")
                              + "Nothing is filed until the vendor is named.",
                              [("open", "Name the vendor")], href=f"/t/{code}/bills/{d['id']}", urgent=True, images=img))
+    for d in billing_queue(j) if is_billing(j, p) else []:  # no stock # or VIN: the billing team's
+        ls = lines(j, doc_id=d["id"])
+        bare = no_car_id(j, d["id"])
+        left = [x for x in ls if x["status"] in ("review", "duplicate")]
+        title = (f"No stock # or VIN: {_label(d)}" if ls else f"No cars Jimmy could read: {_label(d)}")
+        detail = ((f"{len(bare)} line{'s' if len(bare) != 1 else ''} with no stock number or VIN"
+                   + (f" ({len(left)} to match in all)" if len(left) > len(bare) else "") + ": "
+                   + "; ".join(f"line {x['n']}: {_ymm(x['year'], x['make'], x['model']) or '?'} {_money(x['amount'])}"
+                               for x in left[:4]) + ". ") if ls else "") \
+            + f"From {d['sender'] or '?'}, {fmt_time(j.cfg, d['ts'])}. Find the car, or mark it not ours."
+        img = [f"/t/{code}/bills/{d['id']}/file"] if (d["content_type"] or "").startswith("image/") else []
+        out.append(todo.Task(f"bill:{d['id']}", "Invoices to file", title, detail,
+                             [("open", "Find the car")], href=f"/t/{code}/bills/{d['id']}", urgent=True,
+                             images=img))
     for d in docs(j, status="review", assigned_to=p.name):
         ls = lines(j, doc_id=d["id"])
         left = [x for x in ls if x["status"] in ("review", "duplicate")]
@@ -842,7 +897,7 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
     h.append(f"<p class=muted>{escape(src)} from {escape(d['sender'] or '?')} · {fmt_time(j.cfg, d['ts'])}"
              + (f" · paper date {escape(d['doc_date'])}" if d["doc_date"] else "")
              + f" · <b>{DOC_WORDS.get(d['status'], d['status'])}</b>"
-             + (f" · on {escape(d['assigned_to'])}'s list" if d["status"] in ("review", "need_vendor") and d["assigned_to"] else "")
+             + (f" · on {escape(whose(d['assigned_to']))} list" if d["status"] in ("review", "need_vendor") and d["assigned_to"] else "")
              + "</p>")
     if d["message"]:
         h.append(f"<p class=muted>They wrote: “{escape(d['message'][:300])}”</p>")
@@ -967,7 +1022,7 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                 f"{escape(SOURCES.get(d['source'], d['source'] or ''))} from {escape(d['sender'] or '?')} · "
                 f"{fmt_time(j.cfg, d['ts'])}</small></td><td>{escape(cars)}</td><td><span class='st {d['status']}'>"
                 f"{DOC_WORDS.get(d['status'], d['status'])}</span>"
-                + (f"<br><small>on {escape(d['assigned_to'])}'s list</small>" if d["status"] in ("review", "need_vendor") and d["assigned_to"] else "")
+                + (f"<br><small>on {escape(whose(d['assigned_to']))} list</small>" if d["status"] in ("review", "need_vendor") and d["assigned_to"] else "")
                 + (f"<br><small>{escape(bc)}</small>" if (bc := billcom.short(j, d)) else "")
                 + "</td></tr>")
 
@@ -1142,9 +1197,9 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         form = {k: str(v) for k, v in (await req.form()).items()}
         edited(u, "bills", form, req)
         p = u.person
-        if not u.on_sheet or p.kind != "team" or p.role.lower() not in ("owner", "manager"):
+        if not u.on_sheet or p.kind != "team" or not (p.role.lower() in ("owner", "manager") or is_billing(j, p)):
             from .models import Person as _P
-            p = _P(name=u.name, kind="team", role=u.role)
+            p = _P(id="", name=u.name, kind="team", role=u.role)
         return go(f"/dashboard/bills/{doc_id}", act(j, snap, p, doc_id, form))
 
     @app.get("/dashboard/bills/{doc_id}/file")
