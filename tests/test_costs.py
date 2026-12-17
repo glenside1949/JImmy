@@ -48,7 +48,7 @@ def test_who_can_add(make):
     snap = j.k.snapshot()
     dan = snap.person("Dan Driver")
     assert C.can_edit_costs(j, snap.person("Sam Manager")) and not C.can_edit_costs(j, dan)
-    assert C.act(j, snap, dan, {"action": "rows"}).startswith("Only people with the Costs duty")
+    assert C.act(j, snap, dan, {"action": "rows"}).startswith("Only Billing, managers and owners")
     people.save(j, dan, snap.person("Ben Catanese"), "", [], "", inspects=["costs"])  # ticked on Settings > People
     assert C.can_edit_costs(j, dan) and "costs" in people.INSPECTS
     people.save(j, dan, snap.person("Ben Catanese"), "", [], "", inspects=[])

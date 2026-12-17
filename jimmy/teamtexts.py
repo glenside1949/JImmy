@@ -83,7 +83,8 @@ def _resolve(j: "Jimmy", hours: list[int | str], weekday: int) -> list[int]:
 def digest_hours(j: "Jimmy", p: Person, weekday: int) -> list[int]:
     if p.text_mode.lower() == "quiet":
         return _resolve(j, [j.cfg.hours_start], weekday)
-    default = j.cfg.driver_digest_hours if p.role.lower() == "driver" else j.cfg.team_digest_hours
+    from .roles import tagged
+    default = j.cfg.driver_digest_hours if tagged(p, "Driver") else j.cfg.team_digest_hours
     return _resolve(j, parse_hours(p.digest_times or default), weekday)
 
 

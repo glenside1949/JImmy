@@ -330,6 +330,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(vehicle_details(j, car, viewer))
     h.append(edit_box(j, car, base, viewer, me))
     h.append("</div>")
+    if viewer is None or getattr(viewer, "kind", "") != "vendor":  # processing location (jimmy/procloc.py, Dec 17)
+        from . import procloc
+        h.append(procloc.car_box(j, car, base, viewer, me))
     # ---- purchase info from Kintone's Purchase Type section (Marc, Dec 14); never for vendors
     from . import purchase
     h.append(purchase.car_card(car, base, viewer))
@@ -540,6 +543,9 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
         msg = teamasks.answer(j, snap, p, ask_id, form.get("answer", ""), done=form.get("done") == "1")
     elif action == "edit_car":
         msg = search.edit_car(j, snap, p, car, form)
+    elif action == "procloc":
+        from . import procloc
+        msg = procloc.act(j, car, p, form)
     elif s is None:
         msg = "That step isn't on this car any more."
     elif action in ("up", "down"):

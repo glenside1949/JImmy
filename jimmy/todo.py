@@ -231,15 +231,14 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                  for i, e in enumerate(g) if e["file_key"]]
         out.append(Task(f"appr:{root}", "Approve", title, detail, acts, photos=j.db.photos(step_id=s.id),
                         files=files, urgent=True))
-    # departments
-    for dept, mgr in j.cfg.departments.items():
-        if mgr != p.name:
-            continue
+    # departments: Parts and in-house work, by the car's location (jimmy/roles.py, Dec 17)
+    from . import roles
+    for dept in list(dict.fromkeys(d for d, m in roles.dept_pairs(j, snap) if m == p.name)):
         for car in snap.cars:
             if car.status == SOLD:
                 continue
             for s in car.open_steps():
-                if s.type != dept or s.vendor:
+                if s.type != dept or s.vendor or roles.dept_doer(j, snap, dept, car) != p.name:
                     continue
                 if dept.lower() == "parts":
                     if not s.due:
@@ -533,7 +532,7 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
         return "That job isn't open any more."
     car, s = found
     mine = s.vendor == p.name if p.kind == "vendor" else (
-        s.owner in names or j.cfg.departments.get(s.type) in names)
+        s.owner in names or (j.is_dept(s) and j.dept_doer(snap, s, car) in names))
     if not mine:
         return "That job isn't on your list."
     today = j.today()

@@ -150,6 +150,8 @@ def handles(j: "Jimmy", p: Any) -> bool:
     """Has the Arbitration duty: ticked on Settings > People, or a Team tab role of Arbitration."""
     if p is None or getattr(p, "kind", "") != "team" or p.contact_status == "Inactive":
         return False
+    if getattr(p, "tags", None):  # role tags set on People (jimmy/roles.py, Dec 17)
+        return "Arbitration" in p.tags
     if (p.role or "").strip().lower() in ("arbitration", "arbitrator", "arbitrations"):
         return True
     from . import people

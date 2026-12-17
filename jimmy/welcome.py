@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from .models import Person, Snapshot
 
 KEY = "welcome:"
-DASH_ROLES = ("owner", "manager")
+DASH_ROLES = ("owner", "manager", "billing")  # sign in to the dashboard (jimmy/roles.py SIGN_IN)
 MAIN_PHONE = "215-784-7052"
 RESEND_GAP = timedelta(minutes=2)  # a double tap on Resend sends one email
 
@@ -103,6 +103,8 @@ ROLE_EXTRA = {
     "check-in inspector": "As the Check-in Inspector your page lists newly stocked cars waiting for inspection.",
     "final inspector": "As the Final Inspector your page lists cars waiting for their final check before the sale.",
     "inspector": "As an Inspector your page lists cars waiting for check-in and final inspections.",
+    "billing": "As Billing you can see every car and its full history on the dashboard, and add costs and notes.",
+    "parts": "As Parts your page lists the cars that need parts ordered at your location.",
 }
 
 

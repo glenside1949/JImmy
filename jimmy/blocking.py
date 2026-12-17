@@ -40,7 +40,7 @@ def doer(j: "Jimmy", s: "Step") -> str:
     if s.vendor:
         return s.vendor
     if j.is_dept(s):
-        return j.cfg.departments.get(s.type, "") or s.owner
+        return j.dept_doer(j.k.snapshot(), s) or s.owner
     return s.owner
 
 

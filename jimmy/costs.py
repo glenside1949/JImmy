@@ -134,7 +134,9 @@ def handles(j: "Jimmy", p: Any) -> bool:
     """Has the Costs duty: ticked on Settings > People, or a Team tab role of Costs / Office."""
     if p is None or getattr(p, "kind", "") != "team" or getattr(p, "contact_status", "") == "Inactive":
         return False
-    if (p.role or "").strip().lower() in ("costs", "office", "bookkeeper", "accounting"):
+    if getattr(p, "tags", None):  # role tags (jimmy/roles.py, Dec 17): Billing adds and voids costs
+        return "Billing" in p.tags
+    if (p.role or "").strip().lower() in ("costs", "office", "bookkeeper", "accounting", "billing"):
         return True
     from . import people
     return "costs" in (people.profile(j, p).get("inspects") or [])
@@ -297,7 +299,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str], files: dict[in
         car: Car | None = None) -> str:
     """A POST from the Costs page or the car page."""
     if not can_edit_costs(j, p):
-        return "Only people with the Costs duty, managers and owners can add costs."
+        return "Only Billing, managers and owners can add costs."
     what = form.get("action", "")
     files = files or {}
     if what == "void" and str(form.get("id", "")).isdigit():

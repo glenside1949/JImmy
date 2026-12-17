@@ -137,10 +137,11 @@ def notify(j: "Jimmy", snap: Snapshot) -> None:
     if j.db.already_sent(key):
         return
     j.db.mark_sent(key)
+    from .roles import tagged as _tagged
     cars = cars_for(snap, sale)
     not_ready = [c for c in cars if not ready(c)]
     people = [p for p in snap.team if p.contact_status != "Inactive"
-              and p.role.lower() in ("driver", "manager", "owner")]
+              and (p.role.lower() in ("driver", "manager", "owner") or _tagged(p, "Driver"))]
     for p in people:
         link = todo.page_link(j.cfg, p.name, j.db) + "/auction"
         body = (f"Jimmy at Glenside Auto Sales: {'final ' if which == 'final' else ''}auction list for "
