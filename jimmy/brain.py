@@ -90,6 +90,11 @@ class BillReading:
     invoices: list[dict] = field(default_factory=list)  # statement: [{"number", "date", "amount"}]
     confidence: str = "high"
     notes: str = ""
+    # Marc (Dec 17): "Will it recognize an invoice that has been paid vs not? If it's not paid we can have
+    # it forward to Bill.com for payment." unpaid (nothing says it was paid) / paid / unclear
+    paid: str = "unpaid"
+    paid_how: str = ""  # card / check / cash / other, when paid
+    paid_why: str = ""  # what on the paper says so ("PAID stamp", "Balance due $0.00", "Visa ****4417")
 
 
 class Brain(Protocol):
@@ -185,8 +190,12 @@ BILL_SCHEMA = {
             "required": ["number", "date", "amount"], "additionalProperties": False}},
         "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
         "notes": _S,
+        "paid": {"type": "string", "enum": ["unpaid", "paid", "unclear"]},
+        "paid_how": {"type": "string", "enum": ["card", "check", "cash", "other", ""]},
+        "paid_why": _S,
     },
-    "required": ["doc_type", "vendor", "doc_number", "doc_date", "total", "lines", "invoices", "confidence", "notes"],
+    "required": ["doc_type", "vendor", "doc_number", "doc_date", "total", "lines", "invoices", "confidence", "notes",
+                 "paid", "paid_how", "paid_why"],
     "additionalProperties": False,
 }
 BILL_SYSTEM = """You read paperwork that people forward to Jimmy, the recon assistant at Glenside Auto Sales, a used-car
@@ -207,7 +216,16 @@ Report only what is written. You never approve or judge anything.
   entirely. Leave out page headers, addresses and phone numbers.
 - confidence per line: low when the handwriting of the car_id or amount is hard to read.
 - statement: list each invoice in invoices; lines only if the statement names cars with amounts.
-- notes: one short line on anything odd (total doesn't add up, a line is unreadable)."""
+- notes: one short line on anything odd (total doesn't add up, a line is unreadable).
+- paid: has this bill already been paid? paid only when the paper itself shows it: a PAID stamp or handwritten
+  "paid", a balance due or amount due of 0.00, a payment line ("Paid by Visa ****1234", "Check #2210",
+  "Amount tendered", "Cash"), or it is a store or card receipt. unpaid when it asks for money (balance due, amount
+  due, terms like Net 15 or due on receipt) or simply nothing says it was paid: that is a normal bill. unclear when
+  the signs disagree or only part is paid (a PAID stamp but a balance due above 0, a deposit taken). Estimates and
+  statements: unpaid.
+- paid_how: card, check, cash or other when paid shows how; otherwise empty.
+- paid_why: when paid or unclear, the few words on the paper that say so (e.g. "PAID stamp 12/16", "Balance due
+  $0.00", "Visa ending 4417"); otherwise empty."""
 
 
 FIND_SYSTEM = """You help staff at Glenside Auto Sales, a used-car dealer, find a car in their inventory list.
@@ -347,7 +365,10 @@ def bill_from_dict(data: dict) -> BillReading:
                        total=num(data.get("total")), lines=lines,
                        invoices=[{"number": re.sub(r"\s+", "", i.get("number") or ""), "date": i.get("date"),
                                   "amount": num(i.get("amount"))} for i in data.get("invoices") or []],
-                       confidence=data.get("confidence") or "high", notes=data.get("notes") or "")
+                       confidence=data.get("confidence") or "high", notes=data.get("notes") or "",
+                       paid=data.get("paid") if data.get("paid") in ("paid", "unpaid", "unclear") else "unpaid",
+                       paid_how=data.get("paid_how") if data.get("paid_how") in ("card", "check", "cash", "other") else "",
+                       paid_why=(data.get("paid_why") or "")[:200])
 
 
 # ---------------------------------------------------------------------------

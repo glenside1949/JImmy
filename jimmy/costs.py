@@ -310,20 +310,63 @@ def match(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
 
 def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
     """Receipts and bills forwarded to Jimmy since the cutoff, filed to a car, with no recon
-    step and no cost line made from them yet: (bill line, paper, car)."""
+    step and no cost line made from them yet: (bill line, paper, car). Invoices already paid
+    are listed even with a recon step: they don't go to Bill.com, so this is where they're costed."""
     from . import bills
     used = {x["bill_line_id"] for x in lines(j) if x["bill_line_id"]}
     first = start(j)
     out = []
     for ln in bills.lines(j, status="filed"):
-        if ln["id"] in used or ln["step_id"] or ln["doc_type"] == "statement":
+        if ln["id"] in used or ln["doc_type"] == "statement":
             continue
         d = bills.doc(j, ln["doc_id"])
+        if ln["step_id"] and (d is None or bills.paid_state(d) != "paid"):
+            continue
         car = snap.car(ln["car_id"] or "")
         if d is None or car is None or local(j.cfg, d["ts"]).date() < first:
             continue
         out.append((ln, d, car))
     return out
+
+
+def paid_by_for(d: dict) -> str:
+    """How a paid invoice was paid, as a Paid by choice ("" when the paper doesn't say)."""
+    r = d.get("reading") or {}
+    how = r.get("paid_how_set") or r.get("paid_how") or ""
+    return {"card": CREDIT_CARD, "check": CASH, "cash": CASH}.get(how, "")
+
+
+def kind_for(snap: Snapshot, ln: dict) -> str:
+    """The cost type of a filed line: its recon step's type when that's one of ours."""
+    found = snap.step(ln["step_id"]) if ln.get("step_id") else None
+    t = ((found[1].type if found else "") or "").strip().lower()
+    t = STEP_KINDS.get(t, t)
+    return next((k for k in TYPES if k.lower() == t), "")
+
+
+# recon step types that aren't spelled like a cost type
+STEP_KINDS = {"bodyshop": "body", "body shop": "body", "mechanical": "service", "transport": "transport",
+              "shipping": "transport", "detailing": "detail"}
+
+
+def from_paid(j: "Jimmy", snap: Snapshot, doc_id: int, by: str) -> int:
+    """A paid invoice (bills.paid_state): each filed line becomes a cost line, with the invoice as
+    the receipt, when Jimmy knows its type (the recon step's) and how it was paid. The rest wait on
+    the Costs page's "Forwarded receipts to add" with Paid by picked. Returns how many were added."""
+    n = 0
+    for ln, d, car in forwarded(j, snap):
+        if ln["doc_id"] != doc_id:
+            continue
+        kind, paid_by = kind_for(snap, ln), paid_by_for(d)
+        if not kind or not paid_by or ln["amount"] is None:
+            continue
+        lid, _msg = add(j, car, by, {"kind": kind, "paid_by": paid_by, "paid_to": d["vendor"] or "",
+                                     "amount": str(ln["amount"]), "on": d["doc_date"] or "",
+                                     "note": ((ln["description"] or "") + " (paid invoice)").strip()},
+                        source="paid invoice", receipt_key=d["storage_key"], receipt_type=d["content_type"],
+                        bill_line_id=ln["id"])
+        n += lid is not None
+    return n
 
 
 def from_bill(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
@@ -611,21 +654,28 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
     sec_fw = ""
     if fw:
         items = []
+        from . import bills as _b
         for ln, d, c in fw:
             img = bill_file(d) if bill_file else ""
+            ps = _b.paid_state(d)
+            paid = ps == "paid"
+            pb = ((paid_by_for(d) or CASH) if paid else VENDOR_BILL if d["doc_type"] == "invoice" else CREDIT_CARD)
+            kd = kind_for(snap, ln)
             pic = (f"<a href='{escape(img)}'><img class=rc src='{escape(img)}'></a>"
                    if img and (d["content_type"] or "").startswith("image/") else (f"<a href='{escape(img)}'>PDF</a>" if img else ""))
             items.append(
                 f"<div class=row><div style='display:flex;gap:10px;align-items:flex-start'>{pic}<div>"
                 f"<b>{escape(c.stock)}</b> {escape(f'{c.year} {c.make} {c.model}')} · {escape(d['vendor'] or '?')} · "
-                f"<b>{_m(ln['amount'])}</b><br><small class=muted>from {escape(d['sender'] or '?')}"
+                f"<b>{_m(ln['amount'])}</b>" + (f" <small style='color:{'#1b5e20' if paid else '#8a4b00'}'><b>"
+                                                 f"{escape(_b.paid_words(d))}</b></small>" if ps != "unpaid" else "") + f"<br><small class=muted>from {escape(d['sender'] or '?')}"
                 f"{' · ' + escape(ln['description']) if ln['description'] else ''}</small></div></div>"
                 f"<form method=post action='{escape(post)}' style='margin-top:6px'>{hidden}"
                 f"<input type=hidden name=action value=from_bill><input type=hidden name=bill_line value={ln['id']}>"
-                f"<select name=kind required>{_opts(TYPES, blank='Type')}</select> "
-                f"<select name=paid_by>{_opts(PAID_BY, CREDIT_CARD)}</select> <button>Add as a cost</button></form></div>")
+                f"<select name=kind required>{_opts(TYPES, kd, blank='Type')}</select> "
+                f"<select name=paid_by>{_opts(PAID_BY, pb)}</select> <button>Add as a cost</button></form></div>")
         sec_fw = (f"<div class=card><h3 style='margin-top:0'>Forwarded receipts to add ({len(fw)})</h3>"
-                  "<p class=muted>Sent to Jimmy since the cutoff, filed to a car, not part of a vendor's recon step.</p>"
+                  "<p class=muted>Sent to Jimmy since the cutoff and filed to a car: receipts that aren't part of a vendor's recon "
+                  "step, and invoices already paid (those don't go to Bill.com).</p>"
                   + "".join(items) + "</div>")
     um = unmatched(j)
     sec_um = ""

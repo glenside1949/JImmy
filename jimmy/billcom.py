@@ -128,6 +128,11 @@ def blocker(j: "Jimmy", d: dict, force: bool = False) -> str:
                 "statement": "Statements don't go to Bill.com."}.get(d["doc_type"], "Only invoices go to Bill.com.")
     if d["status"] == "need_vendor" or not d.get("vendor"):
         return "Waiting for someone to name the vendor."
+    paid = bills.paid_state(d)  # only unpaid invoices go to Bill.com for payment (Marc, Dec 17)
+    if paid == "paid":
+        return "Already paid, so it doesn't go to Bill.com."
+    if paid == "unclear":
+        return "Jimmy can't tell if it's paid: waiting for billing to say Paid or Not paid."
     if d["status"] == "duplicate":
         return f"Duplicate of paper #{d['dup_of']}." if d.get("dup_of") else "Duplicate."
     if d["status"] not in ("filed", "review"):
@@ -281,7 +286,8 @@ def status_line(j: "Jimmy", d: dict) -> tuple[str, str]:
         return "sent", f"Sent to Bill.com{other} {fmt_time(j.cfg, s['sent_ts'])} ({s['to_addr']})"
     why = blocker(j, d)
     if why:
-        return ("no" if d["doc_type"] != "invoice" or d.get("source") == "billcom" else "held"), why
+        return ("no" if d["doc_type"] != "invoice" or d.get("source") == "billcom" or why.startswith("Already paid")
+                else "held"), why
     if s is not None and s["status"] == "failed":
         return "failed", f"Couldn't send to Bill.com: {s['error'] or 'unknown error'}"
     if not is_on(j):

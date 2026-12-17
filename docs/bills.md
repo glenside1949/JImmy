@@ -55,3 +55,14 @@ Forwarded bills are still read and kept (Jimmy's own database only). Nothing is 
 - The to-do sits at the top of the list, like a teammate's @ask.
 - Staff who forward a bill see it and its amounts even though staff normally see no prices.
 - Estimates forwarded by the team are filed to the car as papers; they don't start an approval (vendors' own estimates still do).
+
+
+## Paid or not (Marc, Dec 17)
+
+"Will it recognize an invoice that has been paid vs not? If it's not paid we can have it forward to Bill.com for payment."
+
+- Jimmy reads it off the paper: a PAID stamp or "paid" written on it, a balance due of $0.00, a payment line (card, check, cash) or a store receipt means **paid**. A bill that asks for money, or says nothing about payment, is **not paid** (a normal bill). Mixed signals, like a PAID stamp with a balance still due or a deposit only, mean **can't tell**.
+- **Not paid:** goes to Bill.com as before.
+- **Paid:** never goes to Bill.com. Each car line becomes a cost line, with the invoice as the receipt, when Jimmy knows the type (from the vendor's recon step) and how it was paid. Paid by card goes in Credit card; check or cash goes in Cash / check. Otherwise it waits on the Costs page under "Forwarded receipts to add" with Paid by already picked.
+- **Can't tell:** held. Everyone with the Billing role gets a "Paid or not?" card with two buttons: "Not paid: send to Bill.com" or "Already paid". If nobody has Billing, the card goes to whoever has the paper, else the escalation owner.
+- Billing, managers and owners can change it on the paper's page ("It's already paid" / "It's not paid"). A person's answer always wins over Jimmy's reading, and it's logged (bill_paid_set). Papers from before this change count as not paid.
