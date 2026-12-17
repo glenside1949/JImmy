@@ -117,8 +117,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Completed photos close the job", "When a vendor says done, Jimmy asks for completed photos. With the approved "
          "estimate, before photos and completed photos all in, the step is Ready to Pay.", "Vendor pages", ""),
         ("Parts and in-house work", "Whoever has Parts at the car's location gets a list of cars needing parts ordered, "
-         "on order or late, and orders without approval. In-house Detail, Wash, Mechanic, Wheel and Misc get the cars "
-         "ready to start, coming next, due and late, at their locations.", "Their lists", ""),
+         "on order or late, and orders without approval. Any other step can go to one of our in-house people "
+         "(Detail, Wash, Mechanic, Wheel, Misc) at the car's location instead of a vendor: pick them in the vendor box. It "
+         "shows on their list when it's ready to start, due or late.", "Their lists", ""),
         ("Processing location", "The check-in stamps which of our locations (Manheim, Wyandotte Road, Salem) processes the "
          "car, and it stays with the car even at a vendor. Its in-house work goes to that location's people. Managers can "
          "change it on the car page.", "The car's page", ""),

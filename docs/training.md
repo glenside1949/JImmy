@@ -8,7 +8,7 @@ They have a voiceover and captions, so they work with the sound off too.
   teammate who needs you, the text a manager gets when a vendor is waiting on Glenside (answer fast: a reminder
   after 2 working hours, the owner after 4), tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
   Need help box, and texting "Help" with a question.
-- **How a car moves through Jimmy** (about 8 minutes): jimmy.glensideauto.com/training/process.
+- **How a car moves through Jimmy** (about 8.5 minutes): jimmy.glensideauto.com/training/process.
   The narrated version of the team guide of the same name: the check-in inspection (Checked in at = the car's processing location, and flagging a car for
   arbitration when it isn't what we bought: the Arbitration role, the assignee's list and the Arbitration list), photos straight
   from any phone (iPhone too), work going to whoever has the role at the car's location (Parts at Salem goes to Kevin), roles by
@@ -18,7 +18,7 @@ They have a voiceover and captions, so they work with the sound off too.
   completed photos and Ready to Pay, the final inspection with the walkaround video recorded in Jimmy, the buyers' public
   video page (/v/ and the stock number, named Glenside Auto Sales - VIN - Year - Make - Model), and the Thursday auction
   list with its walkaround video links CSV. Team members see it next to their own video on the Help page.
-- **Jimmy for the billing office** (about 4.5 minutes): jimmy.glensideauto.com/training/billing.
+- **Jimmy for the billing office** (about 5 minutes): jimmy.glensideauto.com/training/billing.
   For the office people who track down credit card receipts and small costs (Marc, Dec 17). Signing in to the dashboard
   with an email code (the Billing role), costs going in Jimmy from Fri 12/18 instead of Kintone (Cars > Costs, one row per
   receipt, the stock number is the last 6 of the VIN), credit card lines need the receipt, one receipt for several cars,
@@ -59,3 +59,7 @@ The vendor video didn't need changes (vendors stay on the Vendors list).
 Added Dec 17: the billing office video (costs from PR 102, the Billing role from PR 103). Its dashboard screens are shown in a
 monitor frame; the phone screens (a texted receipt, the to-do page) in the phone frame as before.
 >>>>>>> origin/main
+All four re-filmed Dec 17 afternoon on the latest main: arbitration photos and video at check-in and on the car page and
+list (PR 106), giving a step to an in-house person in the vendor box (PR 107), and the billing video's stock-number
+type-ahead and No match yet list (PR 104). The vendor video's screens didn't change; it was re-filmed so it's current
+for the vendor launch on Mon Dec 21. Voiceover clips are cached by text (scripts/training-video/voice.py).

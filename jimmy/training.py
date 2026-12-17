@@ -43,14 +43,14 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
                           "final invoices, and replying to Jimmy's texts."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "8 min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "8½ min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "One car from the check-in inspection (where it's checked in, and flagging it for arbitration) to the Manheim auction: "
                           "roles by location and who gets the work, recon steps, vendors, driver "
                           "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, the Locations report, completed photos, the "
                           "final inspection with the walkaround video, the buyers' video page and the auction list."},
     # Marc, Dec 17: "I need a video for my billing team" (costs in Jimmy from Fri Dec 18, the Billing role)
-    "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "4½ min",
+    "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "5 min",
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                 "covers": "Entering costs and receipts from Fri Dec 18, one receipt for several cars, Kintone boxes, duplicates and voids, "
                           "texting or emailing receipts, vendor invoices, the credit card CSV, and what the Billing role can change."},
@@ -68,7 +68,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Answered', 'It goes back to them, and drops off your list.'),
         ('A vendor is waiting on us', 'When a vendor is stuck waiting on Glenside (keys, a title, an answer), the manager gets a text right away. No answer in 2 working hours? A reminder. After 4, the owner hears.'),
         ('Check it off', 'Finished a job? Tap Done. It disappears and the next one moves up.'),
-        ('Not what we bought? Flag it', 'On the check-in inspection, tick Arbitrate this car and say why. It goes on the Arbitration list and to the person with the Arbitration role.'),
+        ('Not what we bought? Flag it', 'On the check-in inspection, tick Arbitrate this car, say why, and add photos or a short video of the problem. It goes on the Arbitration list and to the person with the Arbitration role.'),
         ('Ask a teammate', 'Pick the person, type what you need, add the stock number (always the last 6 of the VIN), and tap Send. It lands at the top of their list.'),
         ('Need help? Just ask', 'Open Need help, ask in your own words, and tap Ask.'),
         ('Jimmy answers right away', 'Plain answers about how to use Jimmy.'),
@@ -94,17 +94,17 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
-        ('Pass or Fail, eight areas', "Every Fail needs details and a photo, unless the car isn't here. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it."),
+        ('Pass or Fail, eight areas', "Every Fail needs details and a photo, unless the car isn't here. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
-        ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required.'),
+        ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
         ('Parts, notes, save', "Parts needed? Yes puts a Parts task on the list of whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
         ('Each Fail becomes a recon step', 'With the vendor, your notes and your photos, so the vendor sees exactly what you saw.'),
-        ("Work goes to that location's people", 'This car was checked in at Salem, so its parts went to Kevin, who has Parts at Salem. In-house detail, wash, mechanic and wheel work route the same way.'),
+        ("Work goes to that location's people", "This car was checked in at Salem, so its parts went to Kevin, who has Parts at Salem. Detail goes the same way, and any step can be given to an in-house person at the car's location."),
         ('Roles by location, on People', 'Owners give each person one or more roles on Settings > People, for All locations or for some. Filter People by role or by location.'),
         ("Every role says what it can and can't do", 'Owner, Manager, Billing, Check In / Final Check, Parts, Driver, in-house roles, Arbitration and Buyer. Billing sees everything and adds costs and notes. Vendors stay on the Vendors list.'),
-        ('On the Arbitration list', "The car page shows the arbitration: why, who flagged it, and who it's assigned to."),
+        ('On the Arbitration list', "The car page shows the arbitration: why, who flagged it, who it's assigned to, and the photos and video. More can be added later."),
         ('Straight to whoever handles arbitration', 'The person with the Arbitration role on Settings > People gets one text, and Submit arbitration at the top of their list.'),
-        ('Track it to the money', 'Owners and managers keep the list on the dashboard: date submitted, amount requested, amount received, date received, and notes.'),
+        ('Track it to the money', 'Owners and managers keep the list on the dashboard: date submitted, amount requested, amount received, date received, notes, and the photos and video to download.'),
         ('Planned back from the sale', 'Every car must be done by 6 PM the Thursday before its Target Run Date. A car that slips is flagged off track.'),
         ('A person picks the vendor', 'Jimmy ranks vendors by speed, workload and on-time record. One tap assigns it.'),
         ('Drivers move the cars', "Tap Picked up and Delivered at the car. Only a driver's tap, at the car, moves it."),
@@ -124,10 +124,11 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     'billing': [
         ('Sign in with an email code', 'Billing signs in to the dashboard with a code sent to your email. You see every car: the recon board, car pages, Invoices and Costs.'),
         ('Costs from Friday on go in Jimmy', "Open Cars > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
-        ('One row per receipt', 'The car (stock number, always the last 6 of the VIN), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
+        ('One row per receipt', 'The car (stock number, always the last 6 of the VIN: start typing and Jimmy suggests it), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
         ('Credit card? Attach the receipt', "A credit card line without its receipt isn't saved. Attach a photo or the PDF. Small costs need no approval."),
         ('One receipt, several cars', 'One row per car. Attach the receipt on the first row, and tick Same receipt as the row above on the rest.'),
         ('Filed in the right Kintone box', "Credit card buys count in the Credit Card box. Everything else counts in its type's box: Transport, Parts, Service, Body, PDR, Detail or Other."),
+        ('Stock number not found? It waits', "A cost for a stock number Kintone doesn't have yet is still saved, on the No match yet list. Jimmy checks again every hour and files it when the car shows up. A typo? File it. Not our car? Not ours."),
         ('Every car shows its costs', "Tap the stock number to open the car. Its Costs card totals each box. Vendor work with an approved estimate is shown above it: don't enter it again."),
         ('Or add it on the car page', 'Open Add a cost, fill it in, attach the receipt, and tap Add the cost.'),
         ('Jimmy catches doubles', "Same car, amount, date and store as another line? It's saved, but marked Possible duplicate until one is voided."),

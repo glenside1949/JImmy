@@ -563,9 +563,13 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
     if kind == CHECKIN:  # Marc, Dec 15: flag cars that aren't what we thought we were buying
         from . import arbitration
         h.append(arbitration.form_box(j, action.rsplit("/inspect", 1)[0]))
+    from . import roles  # who orders parts for this car: Parts at its location (Dec 17), not always Joey
+    parts_by = roles.dept_doer(j, snap, "Parts", car)
+    parts_note = (f"Yes puts a Parts task on {escape(parts_by.split()[0])}'s list (Parts at this car's location)."
+                  if parts_by else "Yes puts a Parts task on the list of whoever has Parts at this car's location.")
     h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
              "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
-             + "</span></div><div class=note>Yes puts a Parts task on Joey's list.</div></div>"
+             + f"</span></div><div class=note>{parts_note}</div></div>"
              "<label class=lb>Inventory Review Notes</label><textarea name=notes rows=3 "
              "placeholder='Anything else the team should know (type or tap the mic)'></textarea>"
              "<div class=ierr></div>"
