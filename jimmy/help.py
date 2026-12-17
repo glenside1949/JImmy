@@ -125,6 +125,28 @@ FAQ = [
      "Every car has a Target Run Date: the Friday Manheim sale it's aimed at. It has to be finished by 6 PM the "
      "night before. A car is off track when a step is late, its projected ready date misses that cutoff, or no "
      "run date was entered. Off-track cars show on the recon board."),
+    ("role roles permission permissions access location who", "Who can do what, and how do I give someone a role?",
+     "Everyone on **Settings > People** has one or more roles: Admin, Owner, Manager, Billing, Check In / Final Check, "
+     "Parts, Driver, Internal Detail, Wash, Mechanic, Wheel or Misc, Arbitration and Buyer. Most roles work by "
+     "location: All, or Manheim, Wyandotte Road or Salem. People shows what each role **can** and **can't** do.\n\n"
+     "1. Settings > People, tap **Edit ...'s phone, email and roles** on the person.\n"
+     "2. Tick each role, and tick All or the locations it covers.\n"
+     "3. Save. It works right away and is in the History log.\n\n"
+     "Owners change everyone except Owners and Admins; only an Admin changes those. Vendors aren't on People: "
+     "they're on the Vendors list."),
+    ("processing location locations checked in salem wyandotte manheim", "What is a car's processing location?",
+     "It's the Glenside location that checked the car in, picked in the **Checked in at** box on the check-in "
+     "inspection. It stays with the car, even while it's at a vendor. Parts and in-house work for the car go to "
+     "whoever has that role at that location. Managers can change it on the car page. **Reports > Locations** "
+     "compares our locations side by side, and the recon board has a chip for each location."),
+    ("cost costs receipt credit card small", "How do I add a small cost or a receipt?",
+     "Owners, managers and Billing add every small cost in Jimmy (from Fri 12/18), never in Kintone's cost boxes.\n\n"
+     "- **One car:** open the car page, Costs, **Add a cost**: type, paid by, paid to, amount, date, what it was for "
+     "and the receipt photo (required for credit card).\n"
+     "- **A stack of receipts:** Cars > Costs (or the Costs link on your list) has quick rows; one receipt for "
+     "several cars is one row per car.\n"
+     "- **Forwarded receipts** texted or emailed to Jimmy wait on the Costs page with an Add button.\n\n"
+     "A wrong line is voided with a reason, never erased. Vendors never see costs."),
     ("video training watch new learn start", "Is there a video that shows how Jimmy works?",
      "Yes. Tap **How Jimmy works** near the bottom of your to-do page (or the link in your welcome email) for a "
      "short video with captions: the morning link, your list in order, checking items off, asking a teammate, "
@@ -194,13 +216,16 @@ def can_use(p: "Person | None") -> bool:
 
 
 def role_of(p: "Person") -> str:
+    """owner / manager / billing / staff: which pages they can be sent to (main role from their tags)."""
     r = (p.role or "").strip().lower()
-    return "owner" if r == "owner" else "manager" if r == "manager" else "staff"
+    if r in ("owner", "admin"):
+        return "owner"
+    return r if r in ("manager", "billing") else "staff"
 
 
 def role_text(j: "Jimmy", p: "Person") -> str:
     r = role_of(p)
-    out = [f"Asked by {p.name.split()[0]}, role: {p.role or 'Staff'}"]
+    out = [f"Asked by {p.name.split()[0]}, role: {p.role or 'no role yet'}"]
     try:
         from . import people
         title = people.profile(j, p).get("title")
@@ -208,9 +233,21 @@ def role_text(j: "Jimmy", p: "Person") -> str:
             out.append(f"job: {title}")
     except Exception:  # noqa: BLE001
         pass
+    try:  # role tags with locations (jimmy/roles.py, Dec 17) and what each lets them do
+        from . import roles
+        t = roles.tags(j, p)
+        if t:
+            out.append(f"role tags: {roles.label_tags(t)}")
+            out.append("what their roles allow: " + " ".join(f"[{k}] can: {roles.CAN_DO[k]} can't: {roles.CANT_DO[k]}"
+                                                            for k in t if k in roles.CAN_DO))
+    except Exception:  # noqa: BLE001
+        pass
     out.append({"owner": "an owner: full dashboard including every Settings card and the History log",
                 "manager": "a manager: signs in to the dashboard (no owner-only pages), approves estimates on cars they "
                            "bought (or their steps when a car has no buyer), edits cars and steps, sets up covering",
+                "billing": "Billing: signs in to the dashboard and sees every car, its full history, invoices and costs; "
+                           "can add and void costs and write notes and answer team asks, nothing else (no People, "
+                           "Covering or settings pages; can't edit cars or steps or approve estimates)",
                 "staff": "staff: no dashboard sign-in; uses their own to-do page link, car pages and texts; car search "
                          "is view only"}[r])
     out.append("has Prompt Permission (can use Ask Jimmy)" if A.has_permission(j, p) else "no Prompt Permission")
@@ -373,10 +410,13 @@ var f=b.closest('form'),t=f.querySelector('textarea');t.value=b.textContent;f.re
 
 def suggestions(p: "Person") -> list[str]:
     r = role_of(p)
-    keys = (["approve", "bill invoice upload statement", "cover covering vacation sick", "find search car stock vin",
-             "off track run date target", "ask jimmy report data"] if r != "staff" else
-            ["list page link todo to-do", "find search car stock vin", "ask teammate @ note",
-             "inspection check-in final", "bill invoice upload statement", "stop texts opt out"])
+    keys = {"billing": ["cost costs receipt credit card small", "bill invoice upload statement",
+                        "find search car stock vin", "processing location locations checked in salem wyandotte manheim",
+                        "ask teammate @ note", "ask jimmy report data"],
+            "staff": ["list page link todo to-do", "find search car stock vin", "ask teammate @ note",
+                      "inspection check-in final", "bill invoice upload statement", "stop texts opt out"],
+            }.get(r, ["approve", "role roles permission permissions access location who", "cost costs receipt credit card small",
+                      "cover covering vacation sick", "find search car stock vin", "ask jimmy report data"])
     return [q for k, q, _a in FAQ if k in keys]
 
 

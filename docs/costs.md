@@ -24,7 +24,7 @@ The stock number box suggests every car in Kintone (sold ones too, since bills c
 
 ## Who
 
-One gate: `costs.can_edit_costs(j, person)`. Owners, Admins and Managers; anyone with the **Costs** duty ticked on Settings > People; Team tab roles Costs, Office, Bookkeeper or Accounting. Vendors never see costs.
+One gate: `costs.can_edit_costs(j, person)`. Owners, Admins, Managers and anyone with the **Billing** role on Settings > People (Billing signs in to the dashboard, sees every car and its full history, and adds costs and notes, nothing else). Older Team tab roles Costs, Office, Bookkeeper or Accounting count as Billing. Vendors never see costs.
 
 ## Kintone boxes
 

@@ -22,8 +22,10 @@ From an empty work folder (S = this folder, R = the repo root):
 Copy them into `jimmy/static/training/` as `vendors.*`, `team.*` (staff -> team), `process.*` and `billing.*`. `compose.py` needs
 the G49 logo as `logo.jpg` in the work folder (the sample server serves it at /jimmy.jpg).
 
-The team and vendor videos also use screens from `capture_process.js` (`p_checkin_arb`, `s_waiting`, `v_waiting`), so run it
-before composing them. `serve.py` swaps in a stand-in Cloudflare Stream so the final inspection shows the walkaround
+The team and vendor videos also use screens from `capture_process.js` (`p_checkin_arb`, `s_waiting`, `v_waiting`, `s_parts_loc`),
+so run it before composing them. `capture_process.js` also sets up the sample's roles by location (Dec 17: Parts at Manheim,
+Wyandotte Road and Salem, an inspector for Salem) and gives the sample cars processing locations, for the People, check-in
+and Reports > Locations screens. `serve.py` swaps in a stand-in Cloudflare Stream so the final inspection shows the walkaround
 recorder; `capture_process.js` answers the phone's upload itself and shows a stand-in player on the buyer page, so nothing
 leaves the machine. `mkmedia.py` makes a 2-minute test-pattern walkaround video (needs ffmpeg).
 

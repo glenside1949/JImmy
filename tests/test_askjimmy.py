@@ -424,3 +424,34 @@ def test_bare_owner_phone_texts_through_the_web_in_read_only(tmp_path, monkeypat
     monkeypatch.setenv("JIMMY_READ_ONLY", "0")
     monkeypatch.delenv("JIMMY_OWNER_PHONES")
     importlib.reload(appmod)
+
+
+# ---- every feature, roles and locations (Dec 17) --------------------------------------
+def test_ask_knows_features_roles_and_locations(j):
+    from jimmy import procloc
+    calls = []
+    real = A.client(j)
+    orig = real.create
+
+    def spy(**kw):
+        calls.append(kw)
+        return orig(**kw)
+    real.beta = A._ns(messages=A._ns(create=spy))
+    snap = j.k.snapshot()
+    car = snap.cars[0]
+    procloc.stamp(j, car, "Salem", "Ben Catanese", "checked in")
+    out = A.run_sql(j, "SELECT car_id, location, set_by FROM car_locations", owner=False)
+    assert "Salem" in str(out.get("rows")) and car.id in str(out.get("rows")), out
+    assert not A.check_sql("SELECT sum(amount) FROM cost_lines WHERE status='active'", False, "sqlite")
+    A.ask(j, person(j, "Ben Catanese"), "Who does Parts at Salem, and where do I see location stats?")
+    system = calls[0]["system"][0]["text"]
+    assert "<jimmy_guide>" in system and "Reports > Locations" in system and "Can / Can't" in system
+    assert "car_locations(" in system and "cost_lines(" in system
+    intro = calls[0]["messages"][0]["content"]
+    assert "Our locations: Manheim, Wyandotte Road, Salem" in intro and "Team roles now:" in intro
+
+
+def test_billing_gets_dashboard_links():
+    from types import SimpleNamespace as N
+    assert A.can_sign_in(N(role="Billing", email="bea@example.com"))
+    assert not A.can_sign_in(N(role="Parts", email="joey@example.com"))

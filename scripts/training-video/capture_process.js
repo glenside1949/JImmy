@@ -12,6 +12,8 @@ async function run(py) {
 
 // Sample additions: two inspectors, Joey with the Arbitration duty, a glass vendor, a newly stocked car the buyer (Ben) bought,
 // Ben as buyer on the Camry, and the last sample cars' stock numbers made the last 6 of the VIN.
+// Roles with locations (Dec 17, jimmy/roles.py): Parts at Manheim (Joey), Wyandotte Road (Danny) and Salem (Kevin); Nick
+// checks cars in at Salem; the new Highlander is at Salem; the other sample cars get a processing location each.
 const SETUP = `
 import json
 from datetime import timedelta
@@ -20,8 +22,17 @@ from jimmy import todo, people
 from jimmy.dashboard import cookie_for
 k = keep["k"]
 if not k.snapshot().person("Nick Inspector"):
-    k.team += [Person(id="t8", name="Nick Inspector", kind="team", mobile="717-555-0208", role="Check-in Inspector"),
-               Person(id="t9", name="Ray Final", kind="team", mobile="717-555-0209", role="Final Inspector")]
+    k.team += [Person(id="t8", name="Nick Inspector", kind="team", mobile="717-555-0208", role="Inspector",
+                      tags={"Check In / Final Check": ["Salem"]}),
+               Person(id="t9", name="Ray Final", kind="team", mobile="717-555-0209", role="Inspector",
+                      tags={"Check In / Final Check": ["All"]}),
+               Person(id="t10", name="Danny Parts", kind="team", mobile="717-555-0210", role="Parts",
+                      tags={"Parts": ["Wyandotte Road"]}),
+               Person(id="t11", name="Kevin Parts", kind="team", mobile="717-555-0211", role="Parts",
+                      tags={"Parts": ["Salem"]})]
+    for t in k.team:
+        if t.name == "Joey":
+            t.tags = {"Parts": ["Manheim"], "Arbitration": ["All"]}
     k.vendors += [Person(id="v7", name="Bucks Glass Co", kind="vendor", mobile="717-555-0109",
                          turnaround_days={"Glass": 2}, standard_price={"Glass": 240})]
     j.cfg.inspection_step_types["Body Damage"] = "BodyShop"
@@ -31,14 +42,27 @@ if not k.snapshot().person("Nick Inspector"):
         if c.stock == "254902":
             c.buyer = "Ben Catanese"
     car = Car(id="c254931", stock="254931", vin="5TDJZRFH0JS254931", year="2018", make="Toyota", model="Highlander XLE",
-              purchase_date=j.today(), target_sale=j.today() + timedelta(days=25), current_location="Glenside lot",
+              purchase_date=j.today(), target_sale=j.today() + timedelta(days=25), current_location="Salem",
               location_type="Lot", buyer="Ben Catanese", source="JL Freed")
     car.purchase = {"light": "Green", "cr_score": "3.6", "pre_existing": "Windshield chip noted on the CR"}
     k.cars.append(car)
     s = k.snapshot()  # Joey handles arbitration (Settings > People, Arbitration duty)
     people.save(j, s.person("Joey"), s.person("Marc Rubino"), "Parts and arbitration", [], "", ["arbitration"])
+    from jimmy import procloc
+    locs = ["Manheim", "Wyandotte Road", "Salem", "Manheim"]
+    for i, c in enumerate(k.cars):
+        if c.id != "c254931":
+            procloc.stamp(j, c, locs[i % 4], "Nick Inspector", "checked in")
+    from jimmy.owner import gone_cars  # sold sample cars count at a location too (Reports > Locations)
+    for i, g in enumerate(gone_cars(j, s)):
+        j.db.put(procloc.PREFIX + g.car_id, json.dumps({"loc": locs[i % 3], "by": "Nick Inspector", "how": "checked in",
+                                                         "day": (g.bought + timedelta(days=1 + i % 3)).isoformat()}))
+    from jimmy import onboarding
+    for n in ("Danny Parts", "Kevin Parts"):
+        for kind in ("team", "dashboard"):
+            onboarding.mark_done(j, kind, n)
 codes = {n: todo.code(j.cfg, n, j.db) for n in
-         ["Nick Inspector", "Ray Final", "Joey", "Dan Driver", "Ben Catanese", "Keystone Collision"]}
+         ["Nick Inspector", "Ray Final", "Joey", "Kevin Parts", "Dan Driver", "Ben Catanese", "Keystone Collision"]}
 codes["dash"] = cookie_for(j, "marc@example.com")
 out = json.dumps(codes)
 `;
@@ -89,6 +113,9 @@ out = json.dumps(codes)
   await f.locator('input[name=arb]').check();
   await f.locator('textarea[name=arb_reason]').fill('Frame damage under the rear bumper. The CR said no structural damage.');
   await shot('p_checkin_arb', [f.locator('.arbbox')]);
+  // where it's checked in = its processing location (Dec 17)
+  await f.locator('select[name=checkin_loc]').selectOption('Salem');
+  await shot('p_checkin_loc', [f.locator('select[name=checkin_loc]'), f.locator('label:has-text("Checked in at")')]);
   await shot('p_checkin_form', [f.locator('.ic[data-label="Body Damage"]'), f.locator('.ic[data-label="Glass"]')]);
   await shot('p_checkin_save', [f.locator('button.save'), f.locator('.ic:has-text("Parts needed?")')]);
   await submit(f.locator('button.save'));
@@ -96,6 +123,10 @@ out = json.dumps(codes)
   await shot('p_arb_card', [p.locator('h2#arbitration + div.card')]);
   const steps = p.locator('h2:has-text("Recon steps")');
   await shot('p_plan', [steps.locator('xpath=following-sibling::*[1]'), p.locator('div.card:has-text("Last stop")').first()]);
+
+  // Parts at Salem lands on Kevin's list (role by location)
+  await p.goto(page('Kevin Parts'));
+  await shot('s_parts_loc', [card('254931').first()]);
 
   // arbitration: on top of Joey's list (Arbitration duty), and the dashboard Arbitration list
   await p.goto(page('Joey'));
@@ -106,6 +137,15 @@ out = json.dumps(codes)
   await p.evaluate(() => document.querySelectorAll('*').forEach(e => { if (getComputedStyle(e).position !== 'fixed') return;
     if (e.getBoundingClientRect().top > 200) e.style.display = 'none'; else e.style.position = 'absolute'; }));
   await shot('p_arb_list', [p.locator('details[id^=a]').first().locator('form'), p.locator('.tot').first()]);
+  const unfix = () => p.evaluate(() => document.querySelectorAll('*').forEach(e => { if (getComputedStyle(e).position !== 'fixed') return;
+    if (e.getBoundingClientRect().top > 200) e.style.display = 'none'; else e.style.position = 'absolute'; }));
+  // People: roles by location, with what each role can and can't do; Reports > Locations
+  await p.goto(B + '/dashboard/people?role=Parts'); await unfix();
+  await shot('p_roles_can', [p.locator('table:has-text("CAN\'T"), table:has-text("Can\'t")').first()]);
+  await shot('p_roles', [p.locator('.tg, span, b', { hasText: 'Parts · Wyandotte Road' }).last(),
+                         p.locator('.tg, span, b', { hasText: 'Parts · Salem' }).last()]);
+  await p.goto(B + '/dashboard/locations'); await unfix();
+  await shot('p_locations', [p.locator('table').first()]);
 
   // 2. pick a vendor (Joey), driver moves (Dan)
   await p.goto(page('Joey'));

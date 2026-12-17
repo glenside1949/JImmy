@@ -140,6 +140,22 @@ def _recon(c: "Car") -> float | None:
     return tot or None
 
 
+def _mirror_rows(j: "Jimmy", ids: set[str]) -> dict[str, dict[str, Any]]:
+    """Jimmy's hourly copy (cars_current) of cars no longer in Kintone's open list."""
+    if not ids:
+        return {}
+    try:
+        from sqlalchemy import select
+
+        from .mirror import cars_current
+        with j.db.engine.connect() as c:
+            rows = c.execute(select(cars_current.c.car_id, cars_current.c.friday_slips, cars_current.c.total_recon_cost)
+                             .where(cars_current.c.car_id.in_(list(ids))))
+            return {r.car_id: dict(r._mapping) for r in rows}
+    except Exception:  # noqa: BLE001  (no copy yet)
+        return {}
+
+
 def stats(j: "Jimmy", snap: "Snapshot", days: int = 90) -> list[dict[str, Any]]:
     """One row per location (plus 'Not set'): cars in process now and sold cars in the period."""
     from . import roles
@@ -161,7 +177,9 @@ def stats(j: "Jimmy", snap: "Snapshot", days: int = 90) -> list[dict[str, Any]]:
         r["risk"] += tone == RISK
         if c.purchase_date:
             r["stock_days"].append((j.today() - c.purchase_date).days)
-    for g in gone_cars(j, snap):
+    gone = [g for g in gone_cars(j, snap) if g.sold >= start]
+    mirror_rows = _mirror_rows(j, {g.car_id for g in gone if g.car_id not in by_id})
+    for g in gone:
         if g.sold < start:
             continue
         rec = have.get(g.car_id) or {}
@@ -173,6 +191,11 @@ def stats(j: "Jimmy", snap: "Snapshot", days: int = 90) -> list[dict[str, Any]]:
             r["first_run"] += c.friday_slips == 0
             if _recon(c):
                 r["recon"].append(_recon(c))
+        else:  # sold and gone from Kintone's open list: use Jimmy's last copy of it
+            m = mirror_rows.get(g.car_id) or {}
+            r["first_run"] += not (m.get("friday_slips") or 0)
+            if m.get("total_recon_cost"):
+                r["recon"].append(float(m["total_recon_cost"]))
         if rec.get("day"):
             try:
                 r["checkin_days"].append(max(0, (date.fromisoformat(rec["day"]) - g.bought).days))

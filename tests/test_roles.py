@@ -179,6 +179,26 @@ def test_old_single_roles_still_work_without_tags(make):
     assert roles.match_location(j, "In transit to Salem") == ""
 
 
+def test_location_stats_use_jimmys_copy_of_sold_cars(make):
+    """Sold cars drop out of Kintone's open list: first-run and recon $ come from Jimmy's hourly copy."""
+    import json as _json
+    from datetime import timedelta
+    from jimmy import mirror
+    j = make()
+    _car(j, "rsold", "5401", "Salem", parts=False)
+    car = _fake(j).cars[-1]
+    car.total_recon_cost, car.friday_slips = 900.0, 0
+    mirror.sync(j.db, j.k.snapshot(), j.now())
+    j.db.put(procloc.PREFIX + "rsold", _json.dumps({"loc": "Salem", "day": "2026-12-11"}))
+    _fake(j).cars.remove(car)  # sold: gone from the open list
+    from jimmy.mirror import cars_current
+    with j.db.engine.begin() as c:
+        c.execute(cars_current.update().where(cars_current.c.car_id == "rsold").values(
+            in_open_list=False, status="SOLD", sold_date=j.today() - timedelta(days=1)))
+    row = next(r for r in procloc.stats(j, j.k.snapshot()) if r["loc"] == "Salem")
+    assert row["sold"] == 1 and row["first_run"] == 1.0 and row["avg_recon"] == 900.0
+
+
 def test_any_step_can_go_to_an_in_house_person_without_new_kintone_types(make):
     """Marc (Dec 17): Internal Mechanical / Misc "don't exist in Kintone, but they need to be in here to
     assign it to that person"."""
