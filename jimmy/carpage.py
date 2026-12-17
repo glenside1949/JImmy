@@ -152,6 +152,9 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
             text = "Arbitration: " + "; ".join(
                 f"{k.replace('_on', ' date').replace('_', ' ')} {_fmt_val(v.get('old')) if v.get('old') not in (None, '') else 'blank'}"
                 f" → {_fmt_val(v.get('new')) if v.get('new') not in (None, '') else 'blank'}" for k, v in ch.items()) + f" ({who})"
+        elif kind == "arb_evidence":
+            from .arbitration import _say
+            text = f"Arbitration: {_say(int(d.get('photos') or 0), bool(d.get('video')))} added ({who})"
         elif kind == "arb_note":
             text = f"Arbitration note ({who}): {str(d.get('text', ''))[:120]}"
         elif kind == "major_mechanical":
@@ -342,7 +345,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
 
     # ---- arbitration: the car isn't what we thought we bought (Marc, Dec 15); team only
     from . import arbitration
-    h.append(arbitration.car_section(j, car, viewer))
+    h.append(arbitration.car_section(j, car, viewer, base, me))
 
     # ---- where the days went (Marc, Dec 13)
     from . import daysplit
@@ -480,7 +483,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(costs.car_section(j, car, base, viewer, me, cost_flash))
 
     # ---- photos
-    pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final")]  # those show under Inspections
+    pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final", "arb")]  # those show under Inspections / Arbitration
     if pics:
         steps = {s.id: s for s in car.steps}
         h.append("<h2>Photos</h2>")

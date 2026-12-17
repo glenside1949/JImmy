@@ -94,7 +94,11 @@ FAQ = [
      "item at the top of their list.\n\n"
      "Owners and managers keep the list on the dashboard (Cars > Arbitration): date submitted, amount requested, "
      "amount received, date received and notes. Missed it at check-in? Flag the car right on that page. The car "
-     "page shows it too."),
+     "page shows it too.\n\n"
+     "**Photos and video:** the Arbitrate box, the car page and the list all have a photo box and a **Record or pick "
+     "a video** button. Add as many photos as you need, any time (open the car, then **Add photos, video or a note**). "
+     "Photos stay sharp for the auction, and **Download all photos (.zip)** and **Video link for the auction** are "
+     "right on the car page to send to Manheim."),
     ("find search car stock vin", "How do I find a car?",
      "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
      "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "

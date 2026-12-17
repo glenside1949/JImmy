@@ -25,6 +25,15 @@ How it works
   top of their list until a date submitted is in (auction arbitration windows are short),
   then "Follow up arbitration" if nothing is received 7 days after it was submitted.
 
+* Photos and video (Marc, Dec 17: "If you flag a car for arbitration we should be able to
+  load photos or a video"): the check-in box, the car page and the list all take photos
+  (HEIC fine) and a video. Photos are kept at 2048 px, sharper than the 640 px recon
+  photos, because they go to the auction. Videos go from the phone straight to Cloudflare
+  Stream, the same way as walkaround videos, but they are never shown on the public /v/
+  page and are never deleted by the nightly job. Photos and videos show on the car page
+  (team only, never vendors) and on the list, with "Download all photos (.zip)" and a
+  video link to send to the auction.
+
 Everything lives in Jimmy's own database (table `arbitrations`) and every change is
 logged (events arb_flagged / arb_updated / arb_note), so it's in the nightly backup.
 Nothing is written to Kintone.
@@ -72,6 +81,26 @@ arbitrations = Table(
     Column("updated", DateTime(timezone=True)),
     Column("updated_by", String(200)),
 )
+
+
+# evidence videos (Cloudflare Stream uid per arbitration); photos are in the photos table, phase "arb"
+arb_videos = Table(
+    "arbitration_videos",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", DateTime(timezone=True), nullable=False),
+    Column("arbitration_id", Integer, index=True),  # empty while uploading
+    Column("car_id", String(64), index=True),
+    Column("uid", String(64)),
+    Column("state", String(16)),  # uploading / attached / deleted
+    Column("by", String(200)),
+    Column("host", String(200)),
+    Column("thumb", String(400)),
+)
+
+PHASE = "arb"  # photos.phase for arbitration evidence (the column is 8 characters)
+PHOTO_FIELD, VIDEO_FIELD = "arb_photos", "arb_video_uid"
+MAX_PHOTOS = 30  # per upload
 
 
 # ---- storage ----------------------------------------------------------------------------
@@ -148,13 +177,16 @@ def kintone_says_yes(car: Car) -> bool:
 
 # ---- flagging ---------------------------------------------------------------------------
 def flag(j: "Jimmy", snap: Snapshot, car: Car, by: str, reason: str, source: str,
-         inspection_id: int | None = None) -> tuple[int, bool]:
+         inspection_id: int | None = None, photos: list[tuple[bytes, str]] | None = None,
+         video_uid: str = "") -> tuple[int, bool]:
     """Put a car on the Arbitration list. Returns (id, new?). A car already open on the
-    list gets the new reason added as a note instead of a second row."""
+    list gets the new reason added as a note instead of a second row. Photos and a video
+    uploaded with the flag are kept with it."""
     reason = (reason or "").strip()[:2000]
     cur = for_car(j, car.id)
     if is_open(cur):
         add_note(j, cur["id"], by, f"Flagged again ({source}): {reason}")
+        add_evidence(j, cur["id"], car, by, photos or [], video_uid)
         return cur["id"], False
     now = j.now()
     who = assignee(j, snap, car)
@@ -165,7 +197,8 @@ def flag(j: "Jimmy", snap: Snapshot, car: Car, by: str, reason: str, source: str
             updated_by=by)).inserted_primary_key[0]
     j.db.log("arb_flagged", car_id=car.id, person=by, actor=by, arbitration=aid, reason=reason, source=source,
              inspection=inspection_id, assigned_to=who.name if who else "")
-    _tell(j, car, who, by, reason)
+    got = add_evidence(j, aid, car, by, photos or [], video_uid)
+    _tell(j, car, who, by, reason, got)
     return aid, True
 
 
@@ -177,14 +210,276 @@ def submitter(j: "Jimmy", snap: Snapshot, car: Car) -> Person | None:
     return p
 
 
-def _tell(j: "Jimmy", car: Car, p: Person | None, by: str, reason: str) -> None:
+def _tell(j: "Jimmy", car: Car, p: Person | None, by: str, reason: str, got: str = "") -> None:
     from . import carpage
     from . import templates as T
     if p is None:
         return
     body = (f"{T.SIGN}: ARBITRATE {car.label}, flagged by {by}: {reason[:300]}. "
-            f"It's on the Arbitration list. Car page: {carpage.link(j.cfg, car)}")
+            + (f"{got[0].upper() + got[1:]} on the car page. " if got else "")
+            + f"It's on the Arbitration list. Car page: {carpage.link(j.cfg, car)}")
     j._send(p, body, kind="arbitration", cars=[car])
+
+
+# ---- photos and video (Marc, Dec 17) ------------------------------------------------------
+def evidence_name(car: Car) -> str:
+    """Cloudflare's name for the video, like the walkaround's, with Arbitration in it."""
+    from .walkaround import video_name
+    return video_name(car.vin, car.year, car.make, car.model).replace("Glenside Auto Sales", "Glenside Auto Sales - Arbitration", 1)
+
+
+def video_start(j: "Jimmy", car: Car, by: str, size: int) -> dict:
+    """The phone asks to send an arbitration video of `size` bytes straight to Cloudflare.
+    Returns {url, uid} or {error}."""
+    from . import walkaround as W
+    if not W.enabled(j.cfg):
+        return {"error": "Video upload isn't set up yet. Add photos instead."}
+    if size <= 0 or size > W.MAX_BYTES:
+        return {"error": "That video is too big (over 4 GB). Record a shorter one."}
+    try:
+        url, uid = W._client(j).start(size, evidence_name(car))
+    except Exception as e:  # noqa: BLE001
+        j.db.log("arb_video_upload_failed", car_id=car.id, person=by, error=repr(e)[:500])
+        return {"error": "Cloudflare didn't take the video just now. Try again in a minute."}
+    with j.db.engine.begin() as c:
+        c.execute(insert(arb_videos).values(ts=j.now(), car_id=car.id, uid=uid, state="uploading", by=by))
+    j.db.log("arb_video_upload_started", car_id=car.id, person=by, actor=by, uid=uid, bytes=size)
+    return {"url": url, "uid": uid}
+
+
+def photos_of(j: "Jimmy", r: dict) -> list[dict]:
+    return [p for p in j.db.photos(car_id=r["car_id"]) if p["phase"] == PHASE and p["step_id"] == f"arb{r['id']}"]
+
+
+def videos_of(j: "Jimmy", r: dict) -> list[dict]:
+    q = select(arb_videos).where(arb_videos.c.arbitration_id == r["id"], arb_videos.c.state == "attached") \
+        .order_by(arb_videos.c.id)
+    with j.db.engine.begin() as c:
+        return [_row(x) for x in c.execute(q)]
+
+
+def _say(n: int, video: bool) -> str:
+    bits = ([f"{n} photo{'s' if n != 1 else ''}"] if n else []) + (["a video"] if video else [])
+    return " and ".join(bits)
+
+
+def add_evidence(j: "Jimmy", aid: int, car: Car, by: str, photos: list[tuple[bytes, str]],
+                 video_uid: str = "") -> str:
+    """Keep photos (already made JPEG and sized by imagefix) and an uploaded video with an
+    arbitration. Returns what was added, like "3 photos and a video", or ''."""
+    from . import photos as P
+    r = get(j, aid)
+    if r is None:
+        return ""
+    n0, n = len(photos_of(j, r)), 0
+    for blob, ctype in photos[:MAX_PHOTOS]:
+        if not blob:
+            continue
+        n += 1
+        key = P.key_for(car.stock or car.id, "Arbitration", f"arb{aid}", PHASE, n0 + n, ctype)
+        j.photo_store.put(key, blob, ctype)
+        j.db.add_photo(car_id=car.id, step_id=f"arb{aid}", phase=PHASE, storage_key=key, content_type=ctype,
+                       size=len(blob), from_person=by)
+    video = False
+    uid = (video_uid or "").strip()
+    if uid:
+        q = select(arb_videos).where(arb_videos.c.car_id == car.id, arb_videos.c.uid == uid)
+        with j.db.engine.begin() as c:
+            row = next((_row(x) for x in c.execute(q)), None)
+        if row is None:  # not an upload this car started
+            j.db.log("arb_video_unknown", car_id=car.id, person=by, uid=uid[:64], arbitration=aid)
+        elif row["state"] == "uploading":
+            from . import walkaround as W
+            thumb, host = "", ""
+            try:
+                d = W._client(j).details(uid)
+                thumb = d.get("thumbnail") or ""
+                m = re.match(r"^(https://[^/]+)/", d.get("preview") or "")
+                host = m.group(1) if m else ""
+            except Exception as e:  # noqa: BLE001  (still processing: the player works without these)
+                j.db.log("arb_video_details_failed", car_id=car.id, uid=uid, error=repr(e)[:300])
+            with j.db.engine.begin() as c:
+                c.execute(arb_videos.update().where(arb_videos.c.id == row["id"]).values(
+                    arbitration_id=aid, state="attached", thumb=thumb, host=host, by=by))
+            video = True
+    if n or video:
+        with j.db.engine.begin() as c:
+            c.execute(arbitrations.update().where(arbitrations.c.id == aid).values(updated=j.now(), updated_by=by))
+        j.db.log("arb_evidence", car_id=car.id, person=by, actor=by, arbitration=aid, photos=n,
+                 video=uid if video else "")
+    return _say(n, video)
+
+
+def watch_link(v: dict) -> str:
+    """A link to the video anyone can open (the uid can't be guessed): for the auction."""
+    return f"{v['host']}/{v['uid']}/watch" if v.get("host") else f"https://watch.videodelivery.net/{v['uid']}"
+
+
+def cleanup(j: "Jimmy") -> int:
+    """Nightly: delete video uploads that were started but never saved with a flag (after 2 days).
+    Saved arbitration videos are evidence and are kept."""
+    from datetime import timedelta
+    from . import walkaround as W
+    if not W.enabled(j.cfg):
+        return 0
+    now, n = j.now(), 0
+    with j.db.engine.begin() as c:
+        old = [_row(x) for x in c.execute(select(arb_videos).where(arb_videos.c.state == "uploading"))]
+    for v in old:
+        ts = v["ts"] if v["ts"].tzinfo else v["ts"].replace(tzinfo=now.tzinfo)
+        if ts > now - timedelta(days=2):
+            continue
+        try:
+            W._client(j).delete(v["uid"])
+        except Exception as e:  # noqa: BLE001
+            j.db.log("arb_video_delete_failed", car_id=v["car_id"], uid=v["uid"], error=repr(e)[:300])
+            continue
+        with j.db.engine.begin() as c:
+            c.execute(arb_videos.update().where(arb_videos.c.id == v["id"]).values(state="deleted"))
+        n += 1
+    return n
+
+
+def evidence_html(j: "Jimmy", r: dict, base: str, me: str = "") -> str:
+    """Photos and videos kept with an arbitration. base = the car page path the photo routes hang off."""
+    from . import walkaround as W
+    ps, vs = photos_of(j, r), videos_of(j, r)
+    if not ps and not vs:
+        return ""
+    q = f"?me={escape(me, quote=True)}" if me else ""
+    h = ["<div class=arbev-show>"]
+    if ps:
+        h.append(f"<div class=arbpics>" + "".join(
+            f"<a href='{base}/arbphoto/{p['id']}{q}' target=_blank rel=noopener><img loading=lazy "
+            f"src='{base}/arbphoto/{p['id']}{q}' alt='Arbitration photo'></a>" for p in ps) + "</div>"
+            f"<p style='margin:4px 0;font-size:13px'>{len(ps)} photo{'s' if len(ps) != 1 else ''} · "
+            f"<a href='{base}/arbphotos/{r['id']}.zip{q}'>Download all photos (.zip)</a> to send to the auction</p>")
+    for v in vs:
+        h.append("<div class=arbpl>" + W.player({"source": "cloudflare", "ref": v["uid"], "host": v.get("host") or "",
+                                                 "thumb": v.get("thumb") or ""}) + "</div>"
+                 + f"<p style='margin:4px 0;font-size:13px'>Video by {escape(v['by'] or '?')} · "
+                   f"<a href='{escape(watch_link(v), quote=True)}' target=_blank rel=noopener>Video link for the auction</a>"
+                   "</p>")
+    h.append("</div>")
+    return "".join(h)
+
+
+def upload_box(j: "Jimmy", start_url: str, note: str = "") -> str:
+    """Photo box + record-or-pick video button (straight to Cloudflare), for any arbitration form.
+    The form must be multipart. Needs EV_ASSETS once on the page."""
+    from . import walkaround as W
+    vid = (f"<label class='arbvb'>🎥 Record or pick a video<input type=file accept='video/*' class=arbvf "
+           "style='display:none'></label>"
+           "<div class=arbvp style='display:none'><div class=arbbar><span></span></div><div class='arbvt'></div></div>"
+           if W.enabled(j.cfg) else "")
+    return (f"<div class=arbev data-start='{escape(start_url, quote=True)}'>"
+            f"<label class=lb>Photos{' and video' if vid else ''} (optional, as many as you need)</label>"
+            f"<input type=file name={PHOTO_FIELD} accept='image/*' multiple>{vid}"
+            f"<input type=hidden name={VIDEO_FIELD} class=arbvu>"
+            f"<div class=note>{escape(note) if note else 'Show the damage or the problem. Photos stay sharp (2048 px) for the auction.'}"
+            "</div></div>")
+
+
+EV_CSS = (".arbev{margin:8px 0}.arbev .lb,.arbf .lb{display:block;font-size:13px;color:#555;margin:6px 0 2px;"
+          "font-weight:600}.arbev .note{font-size:12px;color:#666}.arbev input[type=file]{display:block;margin:4px 0;font-size:14px}"
+          ".arbvb{display:block;text-align:center;font-size:15px;padding:10px;border-radius:8px;cursor:pointer;margin:6px 0;"
+          "background:#fff;border:1px solid #c62828;color:#c62828;font-weight:600}.arbev.done .arbvb{background:#2e7d32;"
+          "border-color:#2e7d32;color:#fff}.arbbar{height:10px;background:#e5e7eb;border-radius:5px;overflow:hidden;margin:6px 0 4px}"
+          ".arbbar span{display:block;height:100%;width:0;background:#2e7d32;transition:width .3s}.arbvt{font-size:12px;color:#555}"
+          ".arbpics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.arbpics img{width:120px;height:90px;object-fit:cover;"
+          "border-radius:6px;border:1px solid #ddd}.arbpl{max-width:480px;margin-top:8px}.arbvb{max-width:480px}"
+          ".arbev-show .pl{position:relative;padding-top:56.25%;background:#000;border-radius:8px;overflow:hidden}"
+          ".arbev-show .pl iframe{position:absolute;inset:0;width:100%;height:100%;border:0}")
+
+# One small tus client for every .arbev box on the page (same as the walkaround's): 8 MB pieces
+# straight to Cloudflare, picking up where it stopped when the signal drops.
+EV_JS = """<script>(function(){if(window.__arbev)return;window.__arbev=1;var CH=8*1024*1024;
+function mb(n){return (n/1048576).toFixed(0)+' MB'}
+document.addEventListener('change',function(e){var f=e.target;if(!f||!f.classList||!f.classList.contains('arbvf'))return;
+var file=f.files&&f.files[0];if(!file)return;var box=f.closest('.arbev'),form=f.closest('form'),
+bar=box.querySelector('.arbbar span'),txt=box.querySelector('.arbvt'),uid=box.querySelector('.arbvu'),btn=box.querySelector('.arbvb'),
+subs=form?form.querySelectorAll('button,input[type=submit]'):[];
+function say(t){box.querySelector('.arbvp').style.display='block';txt.textContent=t}
+function lock(on){subs.forEach(function(b){b.disabled=on})}
+uid.value='';box.classList.remove('done');lock(true);say('Starting upload...');bar.style.width='0';
+var me=(form&&form.querySelector('input[name=me]')||{}).value||'',car=(form&&(form.querySelector('[name=car_id]')||form.querySelector('[name=car]'))||{}).value||'';
+fetch(box.dataset.start,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+body:JSON.stringify({me:me,car:car,size:file.size,name:file.name})}).then(function(r){return r.json()}).then(function(s){
+if(s.error){say(s.error);lock(false);return}send(s.url,s.uid,0,0)}).catch(function(){
+say('Could not start the upload. Check the signal and pick the video again.');lock(false)});
+function send(url,id,off,tries){if(off>=file.size){uid.value=id;box.classList.add('done');
+btn.firstChild.textContent='\u2713 Video uploaded (tap to replace) ';bar.style.width='100%';
+say('Uploaded '+mb(file.size)+'. Save to keep it with the arbitration.');lock(false);return}
+var end=Math.min(off+CH,file.size),x=new XMLHttpRequest();x.open('PATCH',url);
+x.setRequestHeader('Tus-Resumable','1.0.0');x.setRequestHeader('Upload-Offset',String(off));
+x.setRequestHeader('Content-Type','application/offset+octet-stream');
+x.upload.onprogress=function(e){var d=off+e.loaded;bar.style.width=(100*d/file.size).toFixed(1)+'%';
+say('Uploading '+mb(d)+' of '+mb(file.size)+'... keep this page open')};
+x.onload=function(){if(x.status>=200&&x.status<300){send(url,id,parseInt(x.getResponseHeader('Upload-Offset')||end,10),0)}else retry()};
+x.onerror=retry;x.send(file.slice(off,end));
+function retry(){if(tries>40){say('The upload stopped. Pick the video again to restart it.');lock(false);return}
+say('Signal dropped. Trying again...');setTimeout(function(){var h=new XMLHttpRequest();h.open('HEAD',url);
+h.setRequestHeader('Tus-Resumable','1.0.0');h.onload=function(){var n=parseInt(h.getResponseHeader('Upload-Offset'),10);
+send(url,id,isNaN(n)?off:n,tries+1)};h.onerror=function(){send(url,id,off,tries+1)};h.send()},Math.min(15000,1000*(tries+1)))}}
+},true)})();</script>"""
+EV_ASSETS = f"<style>{EV_CSS}</style>{EV_JS}"
+
+
+def can_flag(j: "Jimmy", p: Any) -> bool:
+    """Flag from the car page: owners, managers and whoever has the Arbitration duty."""
+    return can_edit(p) or handles(j, p)
+
+
+def can_add(p: Any) -> bool:
+    """Add photos or video to a car already on the list: anyone on the team (never vendors)."""
+    return p is not None and getattr(p, "kind", "") == "team" and getattr(p, "contact_status", "") != "Inactive"
+
+
+def car_post(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str],
+             files: dict[str, list[tuple[bytes, str]]]) -> str:
+    """The Arbitration card's forms on the car page: flag it, or add photos/video and a note."""
+    pics, uid = files.get(PHOTO_FIELD, []), form.get(VIDEO_FIELD, "")
+    if form.get("action") == "arb_flag":
+        if not can_flag(j, p):
+            return "Only owners, managers and whoever handles arbitration can flag a car here."
+        if not form.get("reason", "").strip():
+            return "Say why we're arbitrating it."
+        aid, new = flag(j, snap, car, p.name, form["reason"], "car page", photos=pics, video_uid=uid)
+        who = (get(j, aid) or {}).get("assigned_to") or "whoever handles arbitration"
+        return f"On the Arbitration list; {who} was texted." if new else \
+            "It was already on the list; your reason was added as a note."
+    if not can_add(p):
+        return "Only the team can add to an arbitration."
+    r = for_car(j, car.id)
+    if r is None:
+        return "This car isn't on the Arbitration list."
+    got = add_evidence(j, r["id"], car, p.name, pics, uid)
+    if form.get("note", "").strip():
+        add_note(j, r["id"], p.name, form["note"])
+    if not got and not form.get("note", "").strip():
+        return "Pick photos or a video first."
+    return f"Added {got}." if got else "Note added."
+
+
+def photo_bytes(j: "Jimmy", car: Car, pid: int) -> tuple[bytes, str] | None:
+    row = next((x for x in j.db.photos(car_id=car.id) if x["id"] == pid and x["phase"] == PHASE), None)
+    return (j.photo_store.get(row["storage_key"]), row["content_type"]) if row else None
+
+
+def zip_bytes(j: "Jimmy", car: Car, aid: int) -> bytes | None:
+    """All of an arbitration's photos in one .zip, named for the stock number, to attach for the auction."""
+    import io
+    import zipfile
+    r = get(j, aid)
+    if r is None or r["car_id"] != car.id:
+        return None
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:  # JPEGs don't shrink further
+        for i, p in enumerate(photos_of(j, r), 1):
+            ext = "png" if p["content_type"] == "image/png" else "jpg"
+            z.writestr(f"{car.stock or car.id}-arbitration-{i:02d}.{ext}", j.photo_store.get(p["storage_key"]))
+    j.db.log("arb_photos_downloaded", car_id=car.id, arbitration=aid)
+    return buf.getvalue()
 
 
 # ---- editing ----------------------------------------------------------------------------
@@ -264,8 +559,11 @@ def find_car(snap: Snapshot, key: str) -> Car | None:
     return hit
 
 
-def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str]) -> str:
-    """POST from the dashboard list."""
+def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str],
+        files: dict[str, list[tuple[bytes, str]]] | None = None) -> str:
+    """POST from the dashboard list (photos and a video can come with a flag or a save)."""
+    files = files or {}
+    pics, uid = files.get(PHOTO_FIELD, []), form.get(VIDEO_FIELD, "")
     if not can_edit(u):
         return "Only owners and managers can change the Arbitration list."
     what = form.get("action", "")
@@ -275,7 +573,7 @@ def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str]) -> str:
             return "No car with that stock number or VIN."
         if not form.get("reason", "").strip():
             return "Say why we're arbitrating it."
-        _aid, new = flag(j, snap, car, u.name, form["reason"], "arbitration list")
+        _aid, new = flag(j, snap, car, u.name, form["reason"], "arbitration list", photos=pics, video_uid=uid)
         return f"{car.stock} is on the list." if new else f"{car.stock} was already on the list; the reason was added as a note."
     if what == "kintone":
         car = snap.car(form.get("car_id", ""))
@@ -285,7 +583,13 @@ def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str]) -> str:
         flag(j, snap, car, u.name, str(reason), "Kintone ARB field")
         return f"{car.stock} added from Kintone."
     if what == "save" and str(form.get("id", "")).isdigit():
-        return update(j, int(form["id"]), u.name, form)
+        msg = update(j, int(form["id"]), u.name, form)
+        r = get(j, int(form["id"]))
+        car = snap.car(r["car_id"]) if r else None
+        got = add_evidence(j, r["id"], car, u.name, pics, uid) if car is not None else ""
+        if got:
+            msg = f"Saved, with {got}." if msg != "Nothing changed." else f"Added {got}."
+        return msg
     return "Nothing changed."
 
 
@@ -297,7 +601,14 @@ FORM_HTML = ("<div class=arbbox style='border-top:1px solid #eee;padding:10px 0'
              "engine or transmission, miles, title, options or announcements that were wrong).</div>"
              "<div class=arbwhy style='display:none'><label class=lb>Why are we arbitrating it? (required)</label>"
              "<textarea name=arb_reason rows=2 placeholder='What is different from what we bought (type or tap the mic)'>"
-             "</textarea><div class=note>It goes on the Arbitration list and whoever handles arbitration gets a text.</div></div></div>")
+             "</textarea><div class=note>It goes on the Arbitration list and whoever handles arbitration gets a text.</div>"
+             "{UPLOAD}</div></div>")
+
+
+def form_box(j: "Jimmy", car_base: str) -> str:
+    """The check-in inspection's "Arbitrate this car" box, with photos and video (Dec 17).
+    car_base = the car page path (/car/<code>/<vin> or /dashboard/car/...)."""
+    return FORM_HTML.replace("{UPLOAD}", upload_box(j, f"{car_base}/arb/video/start")) + EV_ASSETS
 
 
 # ---- page parts ----------------------------------------------------------------------------
@@ -326,14 +637,26 @@ def _badge(status: str) -> str:
     return f"<span class='tag {TAG.get(status, '')}'>{escape(status)}</span>"
 
 
-def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
-    """Arbitration card on the car page: team only, never vendors."""
+def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "") -> str:
+    """Arbitration card on the car page: team only, never vendors. With photos and video,
+    a form to add more, and (owners, managers, Arbitration duty) a form to flag the car."""
     from . import purchase
     if not purchase.visible(viewer):
         return ""
     rs = rows(j, car.id)
+    hid = f"<input type=hidden name=me value='{escape(me, quote=True)}'>" if me else ""
+    post = f"{base}/arb"
     if not rs:
-        return ""
+        if not (base and can_flag(j, viewer)):
+            return ""
+        return (f"<details id=arbitration style='margin:12px 0'><summary class=muted style='cursor:pointer'>"
+                "Flag this car for arbitration</summary><div class=card style='border-left:4px solid #c62828'>"
+                f"<form class=arbf method=post action='{escape(post, quote=True)}' enctype='multipart/form-data'>{hid}"
+                "<input type=hidden name=action value=arb_flag><label class=lb>Why are we arbitrating it? (required)</label>"
+                "<textarea name=reason rows=2 required style='width:100%;box-sizing:border-box' "
+                "placeholder='What is different from what we bought'></textarea>"
+                + upload_box(j, f"{base}/arb/video/start") + "<button>Put it on the Arbitration list</button></form>"
+                + EV_ASSETS + "</div></details>")
     r = rs[-1]
     flagged = local(j.cfg, r["ts"]).date() if r["ts"] else None
     kv = [("Status", _badge(r["status"])), ("Why", escape(r["reason"] or "")),
@@ -345,8 +668,20 @@ def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
     link = ("<p style='margin:8px 0 0'><a href='/dashboard/arbitration#a{}'>Update it on the Arbitration list</a></p>"
             .format(r["id"]) if can_edit(viewer) else "")
     older = f"<p class=muted>Arbitrated {len(rs) - 1} time(s) before.</p>" if len(rs) > 1 else ""
+    ev = evidence_html(j, r, base, me) if base else ""
+    add = ""
+    if base and can_add(viewer):
+        add = ("<details style='margin-top:8px'><summary style='cursor:pointer;color:#c62828;font-weight:600'>"
+               "Add photos, video or a note</summary>"
+               f"<form class=arbf method=post action='{escape(post, quote=True)}' enctype='multipart/form-data'>{hid}"
+               "<input type=hidden name=action value=arb_add>" + upload_box(j, f"{base}/arb/video/start")
+               + "<label class=lb>Note (optional)</label><textarea name=note rows=2 style='width:100%;box-sizing:border-box' "
+               "placeholder='Called the auction, sent photos ...'></textarea><button>Save</button></form></details>"
+               + EV_ASSETS)
+    elif ev:
+        add = f"<style>{EV_CSS}</style>"
     return (f"<h2 id=arbitration>Arbitration</h2><div class=card style='border-left:4px solid #c62828'>"
-            f"<div class=kv>{body}</div>{_notes_html(j, r)}{older}{link}</div>")
+            f"<div class=kv>{body}</div>{ev}{_notes_html(j, r)}{older}{add}{link}</div>")
 
 
 def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
@@ -426,6 +761,8 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                    f"<div style='text-align:right'>{_badge(r['status'])}<br><small>Flagged "
                    f"{fmt_date(flagged) if flagged else ''} by {escape(r['flagged_by'] or '?')}</small>"
                    + (f"<br><small>Assigned to <b>{escape(r['assigned_to'])}</b></small>" if r["assigned_to"] else "")
+                   + (f"<br><small>📷 {_say(len(photos_of(j, r)), bool(videos_of(j, r)))}</small>"
+                      if photos_of(j, r) or videos_of(j, r) else "")
                    + (f"<br><small>Submitted {_d(r['submitted_on'])}</small>" if r["submitted_on"] else "")
                    + (f"<br><small>Asked {_m(r['requested'])}</small>" if r["requested"] is not None else "")
                    + (f"<br><small>Got {_m(r['received'])}{' on ' + _d(r['received_on']) if r['received_on'] else ''}</small>"
@@ -437,7 +774,13 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
             f"<option value='{escape(n)}'{' selected' if n == r['assigned_to'] else ''}>{escape(n)}"
             f"{' (Arbitration)' if n in hs else ''}</option>" for n in team)
         val = lambda x: "" if x is None else (f"{x:g}" if isinstance(x, float) else escape(str(x)))  # noqa: E731
-        form = (f"<form method=post action='/dashboard/arbitration'><input type=hidden name=action value=save>"
+        c = cars.get(r["car_id"])
+        cbase = "/dashboard" + carpage.path(j.cfg, c) if c is not None else ""
+        ev = evidence_html(j, r, cbase) if cbase else ""
+        up = (upload_box(j, f"{cbase}/arb/video/start", "Add photos or a video (damage, the CR, the title ...). "
+                         "Photos stay sharp for the auction.") if cbase else "")
+        form = (f"<form method=post action='/dashboard/arbitration' enctype='multipart/form-data'>"
+                f"<input type=hidden name=action value=save><input type=hidden name=car_id value='{escape(r['car_id'], quote=True)}'>"
                 f"<input type=hidden name=id value={r['id']}><div class=grid>"
                 f"<div><label>Status</label><select name=status>{opts}</select></div>"
                 f"<div><label>Assigned to</label><select name=assigned_to>{who_opts}</select></div>"
@@ -449,8 +792,9 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                 f"<textarea name=reason rows=2 style='width:100%'>{escape(r['reason'] or '')}</textarea>"
                 "<label style='font-size:12px;color:#555;font-weight:600'>Add a note</label>"
                 "<textarea name=note rows=2 style='width:100%' placeholder='Called the seller, sent photos, auction said ...'>"
-                "</textarea><button>Save</button></form>")
-        return f"<details id=a{r['id']}{' open' if r['status'] == TO_SUBMIT else ''}>{summary}{form}{_notes_html(j, r)}</details>"
+                f"</textarea>{up}<button>Save</button></form>")
+        return (f"<details id=a{r['id']}{' open' if r['status'] == TO_SUBMIT else ''}>{summary}{ev}{form}"
+                f"{_notes_html(j, r)}</details>")
 
     open_ = [r for r in rs if r["status"] in OPEN]
     open_.sort(key=lambda r: (STATUSES.index(r["status"]), r["id"]))
@@ -486,20 +830,39 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                  "These cars have Purchase ARB requested in Kintone but aren't on this list yet.</p>"
                  f"<table><tr><th>Car</th><th>ARB notes</th><th></th></tr>{trs}</table></div>")
     add = ("<div class=card><h3 style='margin-top:0'>Flag a car</h3><p class=muted>Missed it at check-in? Stock number "
-           "or VIN (the last 6 works), and why.</p><form method=post action='/dashboard/arbitration'>"
+           "or VIN (the last 6 works), and why.</p><form method=post action='/dashboard/arbitration' "
+           "enctype='multipart/form-data'>"
            "<input type=hidden name=action value=flag><div class=grid><div><label>Stock or VIN</label>"
            "<input name=car required></div></div><textarea name=reason rows=2 style='width:100%' required "
-           "placeholder='What is different from what we bought'></textarea><button>Put it on the list</button></form></div>")
+           "placeholder='What is different from what we bought'></textarea>"
+           + upload_box(j, "/dashboard/arbitration/video/start", "Type the stock number before you pick a video. "
+                        "Photos stay sharp for the auction.")
+           + "<button>Put it on the list</button></form></div>")
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    body = f"<style>{CSS}</style><div class=arb>{fl}{top}{sec_open}{sec_k}{add}{sec_closed}</div>"
+    body = f"<style>{CSS}</style><div class=arb>{fl}{top}{sec_open}{sec_k}{add}{sec_closed}</div>{EV_ASSETS}"
     return page("Arbitration", "Glenside Auto Sales · owners and managers", body)
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Arbitration (owners and managers)."""
-    from fastapi.responses import HTMLResponse, Response
+    """Dashboard: Cars > Arbitration (owners and managers), and the car page's arbitration
+    photos, video and forms under /dashboard/car/..."""
+    from urllib.parse import quote
 
+    from fastapi import HTTPException
+    from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+
+    from . import carpage
     from .dashboard import adapt
+
+    async def _multipart(req: Request) -> Any:
+        from .app import _multipart as mp  # app.py imports the dashboard, so not at the top
+        return await mp(req)
+
+    def car_of(snap: Snapshot, c: str, vin: str) -> Car:
+        car = carpage.find(j.cfg, snap, c, vin)
+        if car is None:
+            raise HTTPException(404)
+        return car
 
     @app.get("/dashboard/arbitration", response_class=HTMLResponse)
     def arb_get(req: Request, msg: str = "") -> str:
@@ -509,8 +872,59 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.post("/dashboard/arbitration")
     async def arb_post(req: Request) -> Response:
         snap, u = need(req)
-        form = {k: str(v) for k, v in (await req.form()).items()}
+        form, files = await _multipart(req)
         edited(u, "arbitration", form, req)
-        msg = act(j, snap, u.person, form)
+        msg = act(j, snap, u.person, form, files)
         anchor = f"#a{form['id']}" if form.get("action") == "save" and str(form.get("id", "")).isdigit() else ""
         return go("/dashboard/arbitration" + anchor, msg)
+
+    async def _start(req: Request, snap: Snapshot, car: Car | None, p: Any) -> Response:
+        if not can_add(p):
+            raise HTTPException(403)
+        try:
+            body = await req.json()
+            size = int(body.get("size") or 0)
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400)
+        if car is None:
+            car = find_car(snap, str(body.get("car", ""))) or snap.car(str(body.get("car", "")))
+        if car is None:
+            return JSONResponse({"error": "Type the stock number or VIN first, then pick the video."})
+        return JSONResponse(video_start(j, car, p.name, size))
+
+    @app.post("/dashboard/arbitration/video/start")
+    async def arb_video_start_list(req: Request) -> Response:
+        snap, u = need(req)
+        return await _start(req, snap, None, u.person)
+
+    @app.post("/dashboard/car/{c}/{vin}/arb/video/start")
+    async def arb_video_start(req: Request, c: str, vin: str) -> Response:
+        snap, u = need(req)
+        return await _start(req, snap, car_of(snap, c, vin), u.person)
+
+    @app.post("/dashboard/car/{c}/{vin}/arb")
+    async def arb_car_post(req: Request, c: str, vin: str) -> Response:
+        snap, u = need(req)
+        car = car_of(snap, c, vin)
+        form, files = await _multipart(req)
+        edited(u, "car arbitration", form, req, car.id)
+        msg = car_post(j, snap, car, u.person, form, files)
+        return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(msg[:300])}#arbitration", status_code=303)
+
+    @app.get("/dashboard/car/{c}/{vin}/arbphoto/{pid}")
+    def arb_photo(req: Request, c: str, vin: str, pid: int) -> Response:
+        snap, u = need(req)
+        got = photo_bytes(j, car_of(snap, c, vin), pid)
+        if got is None:
+            raise HTTPException(404)
+        return Response(got[0], media_type=got[1])
+
+    @app.get("/dashboard/car/{c}/{vin}/arbphotos/{aid}.zip")
+    def arb_zip(req: Request, c: str, vin: str, aid: int) -> Response:
+        snap, u = need(req)
+        car = car_of(snap, c, vin)
+        data = zip_bytes(j, car, aid)
+        if data is None:
+            raise HTTPException(404)
+        return Response(data, media_type="application/zip", headers={
+            "Content-Disposition": f"attachment; filename={car.stock or 'car'}-arbitration-photos.zip"})
