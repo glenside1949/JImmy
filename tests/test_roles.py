@@ -116,12 +116,12 @@ def test_backfill_and_auction_never_counts_as_manheim(make):
     snap = j.k.snapshot()
     marc = snap.person("Marc Rubino")
     done, left = procloc.backfill(j, snap, marc, go=False)
-    assert [c.id for c, _ in done] == ["rxa2"] and {"rxa1", "rxa3"} <= {c.id for c in left}
+    assert ("rxa2", "Salem") in [(c.id, loc) for c, loc in done] and {"rxa1", "rxa3"} <= {c.id for c in left}
     assert not procloc.saved(j, "rxa2")  # preview only
     procloc.backfill(j, snap, marc, go=True)
     assert procloc.saved(j, "rxa2")["loc"] == "Salem"
     rows = {r["loc"]: r for r in procloc.stats(j, snap)}
-    assert rows["Salem"]["now"] == 1 and rows["Manheim"]["now"] == 0
+    assert rows["Salem"]["now"] == 1 and not procloc.saved(j, "rxa1")  # the auction isn't our Manheim lot
 
 
 def test_billing_sees_everything_but_only_adds_costs_and_notes(site):
@@ -248,3 +248,13 @@ def test_billing_files_a_no_stock_bill_from_the_dashboard(site):
     r = c.post(f"/dashboard/bills/{d['id']}", data={"line": left["id"], "action": "file", "stock": "4830"},
                follow_redirects=False)
     assert "Every line is sorted" in unquote(r.headers["location"]), unquote(r.headers["location"])
+
+
+def test_glenside_lot_is_manheim_the_main_lot(make):
+    """Marc (Dec 17): "Main lot is Manheim", so the old "Glenside lot" matches Manheim with no setup."""
+    j = make()
+    assert roles.match_location(j, "Glenside lot") == "Manheim"
+    assert roles.match_location(j, j.cfg.home_location) == "Manheim"
+    assert roles.match_location(j, "Manheim Auto Auction") == ""
+    j.db.put("roles:aliases", '{"Salem": ["Salem Pike"]}')  # typed spellings add to the built-in ones
+    assert roles.match_location(j, "Glenside lot") == "Manheim" and roles.match_location(j, "Salem Pike") == "Salem"

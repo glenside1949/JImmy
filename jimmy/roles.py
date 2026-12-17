@@ -138,12 +138,26 @@ def locations(j: "Jimmy") -> list[str]:
     return list(DEFAULT_LOCATIONS)
 
 
+# Built-in other spellings (Marc, Dec 17: "Main lot is Manheim", so Jimmy's old "Glenside lot" is Manheim)
+DEFAULT_ALIASES = {"Manheim": ["Glenside lot", "Main lot"]}
+
+
 def aliases(j: "Jimmy") -> dict[str, list[str]]:
-    """Other spellings Kintone uses for each location ("Wyandotte Rd", ...)."""
+    """Other spellings Kintone uses for each location ("Wyandotte Rd", ...): the ones typed on People,
+    plus the built-in ones (Glenside lot and the home-location setting = Manheim, the main lot)."""
     try:
-        return {k: [str(x) for x in v] for k, v in json.loads(j.db.get("roles:aliases") or "{}").items()}
+        saved = {k: [str(x) for x in v] for k, v in json.loads(j.db.get("roles:aliases") or "{}").items()}
     except ValueError:
-        return {}
+        saved = {}
+    out = {k: list(v) for k, v in saved.items()}
+    home = (getattr(j.cfg, "home_location", "") or "").strip()
+    built = {k: list(v) + ([home] if k == "Manheim" and home and home.lower() != k.lower() else [])
+             for k, v in DEFAULT_ALIASES.items()}
+    for k, v in built.items():
+        if k in locations(j):
+            have = [x.lower() for x in out.get(k, [])]
+            out[k] = out.get(k, []) + [x for x in dict.fromkeys(v) if x.lower() not in have]
+    return out
 
 
 def _norm(s: str) -> str:
