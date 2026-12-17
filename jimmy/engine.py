@@ -200,6 +200,11 @@ class Jimmy:
                 agreement.coi_reminders(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("agreement_auto_failed", error=repr(e)[:500])
+            try:  # costs typed for a stock number Kintone didn't have yet: match them once the car shows up (costs.py)
+                from . import costs
+                costs.recheck(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("costs_recheck_failed", error=repr(e)[:500])
             if self.cfg.read_only:
                 # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending (consent links aside).
                 res.skipped = "read-only mode: cars copied in, nothing written or sent"
