@@ -9,6 +9,18 @@ from jimmy.models import NOT_SCHEDULED, Car, Person, Step
 from .test_teamedits import post, sign_in, site  # noqa: F401  (fixture)
 
 
+def _jpg():
+    import io
+
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (8, 8), "red").save(b, "JPEG")
+    return b.getvalue()
+
+
+_JPG = _jpg()
+
+
 def _fake(j):
     k = j.k
     while hasattr(k, "inner") or hasattr(k, "k"):
@@ -138,6 +150,13 @@ def test_billing_sees_everything_but_only_adds_costs_and_notes(site):
                follow_redirects=False)
     assert "Billing can" not in unquote(r.headers["location"])
     assert any("floor mats" in str(e["data"]) for e in j.db.events("page_action"))
+    # costs: added from the car page on the dashboard
+    from jimmy import costs as C
+    r = c.post(path + "/cost", data={"action": "add", "kind": "Parts", "paid_by": C.CREDIT_CARD, "paid_to": "AutoZone",
+                                     "amount": "84.17"}, files=[("receipt", ("r.jpg", _JPG, "image/jpeg"))],
+               follow_redirects=False)
+    assert r.status_code == 303 and "Costs: Added" in unquote(r.headers["location"]), unquote(r.headers["location"])
+    assert C.lines(j, car.id)[0]["amount"] == 84.17
 
 
 def test_locations_page_and_board_filter(site):

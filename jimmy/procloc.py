@@ -207,7 +207,7 @@ def best(rows: list[dict[str, Any]]) -> dict[str, str]:
     for k, low in (("avg_sale", True), ("avg_checkin", True), ("avg_recon", True), ("first_run", False),
                    ("avg_stock", True)):
         vals = [r for r in real if r[k] is not None]
-        if len(vals) >= 2:
+        if len(vals) >= 2 and len({round(r[k], 3) for r in vals}) > 1:  # a tie has no winner
             out[k] = (min if low else max)(vals, key=lambda r: r[k])["loc"]
     return out
 

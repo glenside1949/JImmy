@@ -181,7 +181,7 @@ def roles_card(j: "Jimmy", snap: "Snapshot", editor: "Person | None", owner: boo
     elif env_only:
         warn = ("<p class=sm>Signing in as Owner only through the Render list, not managed here yet: "
                 + ", ".join(escape(e) for e in env_only) + ". Add them below (+ Add a person) to manage their role in Jimmy.</p>")
-    rows = "".join(f"<tr><td><b>{escape(r)}</b></td><td>{escape(t)}</td></tr>" for r, t in ROLE_CAN)
+    rows = role_table()
     how = ("Tick roles with <b>Edit ...'s phone, email and roles</b> on each person. A person can have as many "
            "roles as they need, each for All locations or for one or more of our locations: work for a car goes to "
            "the person with that role at the car's processing location, then to whoever has it for All. Every change "
@@ -191,7 +191,7 @@ def roles_card(j: "Jimmy", snap: "Snapshot", editor: "Person | None", owner: boo
     return (f"<details class='p' id=roles open><summary>Roles and permissions</summary>"
             f"<p class=sm><b>Admin:</b> {escape(adm)}<br><b>Owners who can sign in:</b> {escape(names)}</p>{warn}"
             f"<p class=sm>{how}</p><div style='overflow-x:auto'><table class=sm style='border-collapse:collapse'>"
-            f"<tr><th align=left>Role</th><th align=left>What they can do</th></tr>{rows}</table></div>"
+            f"{rows}</table></div>"
             f"<p class=sm><b>On top of roles:</b> Prompt Permission (Ask Jimmy, owners turn it on per person) and "
             f"estimate approval limits per buyer (Settings &gt; Estimate approvals). Anyone Kintone lists as a car's "
             f"Buyer still approves estimates on that car.</p>"
@@ -330,6 +330,16 @@ def _contact_line(j: "Jimmy", p: "Person") -> str:
             f"<span class=src>({escape(src)})</span></div>")
 
 
+def role_table() -> str:
+    """Role | Can | Can't rows (Marc, Dec 17: Connor manages permissions, so each role says both)."""
+    from . import roles
+    rows = [(r, roles.CAN_DO[r], roles.CANT_DO[r], sc) for r, sc, _, _ in roles.ROLES4]
+    rows.append(("Vendor", roles.VENDOR_CAN_DO, roles.VENDOR_CANT_DO, False))
+    return ("<tr><th align=left>Role</th><th align=left>Can</th><th align=left>Can't</th></tr>" + "".join(
+        f"<tr><td><b>{escape(r)}</b>{'<br><span class=sm>per location</span>' if sc else ''}</td>"
+        f"<td>{escape(c)}</td><td>{escape(n)}</td></tr>" for r, c, n, sc in rows))
+
+
 def _contact_fields(j: "Jimmy", mobile: str, email: str, tags: dict, top: bool = True) -> str:
     """Phone, email and the roles grid: one row per role, a box for All locations and one per
     location (roles that aren't per location only have All). top: the editor may tick Owner or
@@ -355,7 +365,9 @@ def _contact_fields(j: "Jimmy", mobile: str, email: str, tags: dict, top: bool =
             f"placeholder='name@glensideauto.com'></label><input type=hidden name=rt_form value=1>"
             f"<div style='flex-basis:100%;overflow-x:auto'><b style='font-size:13px'>Roles</b> <span class=sm>(tick as "
             f"many as they need; All = every location)</span><table class='rm'><tr><th>Role</th>{head}</tr>"
-            f"{''.join(rows)}</table></div>")
+            f"{''.join(rows)}</table><details><summary class=sm>What each role can and can't do</summary>"
+            f"<div style='overflow-x:auto'><table class=sm style='border-collapse:collapse'>{role_table()}</table></div>"
+            f"</details></div>")
 
 
 def tags_from_form(values: list[str]) -> dict[str, list[str]]:

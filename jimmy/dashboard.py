@@ -1002,7 +1002,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(404)
         if req.method == "POST" and u.billing and not (
                 req.url.path in BILLING_POSTS or req.url.path.startswith(BILLING_POST_PREFIXES)
-                or re.fullmatch(r"/dashboard/car/[^/]+/[^/]+/act", req.url.path)):
+                or re.fullmatch(r"/dashboard/car/[^/]+/[^/]+/(act|cost)", req.url.path)):
             m = re.match(r"/dashboard/car/[^/]+/[^/]+", req.url.path)
             raise HTTPException(303, headers={"Location": f"{m.group(0) if m else '/dashboard/search'}?msg={quote(BILLING_NO)}"})
         if req.method == "GET":
@@ -1145,6 +1145,27 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         msg, anchor = carpage.act(j, snap, car_, u.person, form)
         return go(f"/dashboard/car/{c}/{vin}", msg + "​") if False else RedirectResponse(
             f"/dashboard/car/{c}/{vin}?msg={quote(msg[:300])}{anchor}", status_code=303)
+
+    @app.post("/dashboard/car/{c}/{vin}/cost")
+    async def car_cost(req: Request, c: str, vin: str) -> Response:
+        """Add or void a small recon cost from the car page on the dashboard (jimmy/costs.py decides who may)."""
+        from . import costs
+        snap, u = need(req)
+        car_ = car_of(snap, c, vin)
+        form, files = await costs._form_files(req)
+        edited(u, "car", {**form, "action": "cost_" + form.get("action", "")}, req, car_.id)
+        msg = costs.act(j, snap, u.person, form, files, car=car_)
+        return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(('Costs: ' + msg)[:600])}#costs", status_code=303)
+
+    @app.get("/dashboard/car/{c}/{vin}/cost/{lid}")
+    def car_cost_receipt(req: Request, c: str, vin: str, lid: int) -> Response:
+        from . import costs
+        snap, _u = need(req)
+        car_ = car_of(snap, c, vin)
+        x = costs.get(j, lid)
+        if x is None or x["car_id"] != car_.id:
+            raise HTTPException(404)
+        return costs._file_response(j, x)
 
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:

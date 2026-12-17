@@ -32,33 +32,66 @@ if TYPE_CHECKING:
 
 ALL = "All"
 
-# (role, scoped by location?, what it can do). Order = order on People.
-ROLES: list[tuple[str, bool, str]] = [
-    ("Admin", False, "Everything an Owner has, and the only one who can make, change, turn off or delete an Owner "
-                     "or Admin. Jimmy always keeps at least one Admin."),
-    ("Owner", False, "Sees and edits everything: Owner home, History log, Settings, People. Can't change an Owner "
-                     "or Admin unless also Admin."),
-    ("Manager", True, "Sees and edits the whole system on the dashboard: board, cars, vendors, approvals, people's "
-                      "focus, covering. No Owner home, History log or Owner settings, and can't change roles."),
-    ("Billing", False, "Signs in to the dashboard and sees everything, including every car's full history. Adds and "
-                       "voids costs and writes notes. Can't change anything else."),
-    ("Check In / Final Check", True, "Check-in inspections on newly stocked cars and final checks before the "
-                                     "Manheim run, at their locations. Other cars view only."),
-    ("Parts", True, "Orders parts for cars at their locations (Parts steps come to them). Other cars view only."),
-    ("Driver", True, "Moves cars: picks up and drops off. Sees their moves and can't edit anything else."),
-    ("Internal Detail", True, "In-house detailer: Detail steps at their locations come to them."),
-    ("Internal Wash", True, "In-house wash: Wash steps at their locations come to them."),
-    ("Internal Mechanic", True, "In-house mechanic: in-house mechanical steps at their locations come to them."),
-    ("Internal Wheel", True, "In-house wheel work: Wheels steps at their locations come to them."),
-    ("Internal Misc", True, "In-house odd jobs: in-house misc steps at their locations come to them."),
-    ("Arbitration", False, "Submits and follows up cars flagged for arbitration."),
-    ("Buyer", False, "Approves estimates on the cars they bought, up to their limit. (More later.)"),
+# (role, scoped by location?, can, can't). Order = order on People. Written so whoever manages
+# roles (Marc, Dec 17: "make sure Connor can manage the permissions") can pick without asking.
+ROLES4: list[tuple[str, bool, str, str]] = [
+    ("Admin", False,
+     "Everything an Owner can, plus make, change, turn off or delete Owners and other Admins.",
+     "Nothing is off limits. Jimmy won't let the last Admin be removed."),
+    ("Owner", False,
+     "See and edit everything: Owner home, History log, all Settings, add and change people and their roles "
+     "(everyone except Owners and Admins), give Prompt Permission (Ask Jimmy).",
+     "Make, change or delete an Owner or Admin (only an Admin can)."),
+    ("Manager", True,
+     "Sign in to the dashboard; see and edit the whole recon system: board, cars, steps, vendors, estimate "
+     "approvals (up to their limit), costs, notes, people's focus, covering for someone.",
+     "Open Owner home, the History log or Owner settings; change anyone's roles, phone or email."),
+    ("Billing", False,
+     "Sign in to the dashboard; see every car, its full history, invoices and costs; add and void costs; write "
+     "notes and answer team asks.",
+     "Edit cars or steps, approve estimates, move cars, or change people or settings."),
+    ("Check In / Final Check", True,
+     "Do check-in inspections on newly stocked cars and final checks before the Manheim run, at their locations "
+     "(each Fail becomes a recon step). Gets those on their daily list.",
+     "Edit other cars, approve estimates, or sign in to the dashboard (unless they also have Manager or Billing)."),
+    ("Parts", True,
+     "Get Parts steps for cars at their locations on their daily list; mark parts ordered and arrived.",
+     "Edit other cars or steps, approve estimates, or sign in to the dashboard."),
+    ("Driver", True,
+     "See their car moves and the Manheim run; tap Picked up and Delivered.",
+     "Edit anything else: cars, steps, costs or people."),
+    ("Internal Detail", True,
+     "Get in-house Detail steps for cars at their locations on their daily list; mark them done.",
+     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Internal Wash", True,
+     "Get in-house Wash steps for cars at their locations on their daily list; mark them done.",
+     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Internal Mechanic", True,
+     "Get in-house mechanical steps for cars at their locations on their daily list; mark them done.",
+     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Internal Wheel", True,
+     "Get in-house Wheels steps for cars at their locations on their daily list; mark them done.",
+     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Internal Misc", True,
+     "Get in-house odd-job steps for cars at their locations on their daily list; mark them done.",
+     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Arbitration", False,
+     "Get cars flagged for arbitration at check-in; submit them and follow up on the Arbitration list.",
+     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Buyer", False,
+     "Approve estimates on the cars Kintone lists them as Buyer for, up to their limit. (More coming.)",
+     "Approve estimates on other buyers' cars, or edit cars."),
 ]
+ROLES: list[tuple[str, bool, str]] = [(r, sc, f"Can: {c} Can't: {n}") for r, sc, c, n in ROLES4]
+CAN_DO = {r: c for r, _, c, _ in ROLES4}
+CANT_DO = {r: n for r, _, _, n in ROLES4}
 NAMES = [r for r, _, _ in ROLES]
 SCOPED = {r for r, s, _ in ROLES if s}
 CAN = {r: t for r, _, t in ROLES}
 VENDOR_CAN = ("Vendors aren't on People: they're on the Vendors list. A vendor sees only their own cars and "
               "steps, and can't edit anything that isn't theirs.")
+VENDOR_CAN_DO = "See only their own cars and steps; send estimates, photos and statuses; mark their work done."
+VENDOR_CANT_DO = "See other vendors' cars or names, prices or costs, or edit anything that isn't theirs."
 
 # Which Recon Steps Type each in-house role does (editable on People > Roles and permissions).
 DEPT_ROLES = {"Parts": "Parts", "Internal Detail": "Detail", "Internal Wash": "Wash",
