@@ -71,9 +71,10 @@ def _num(v: str) -> float | None:
 def buyers(j: "Jimmy", snap: Snapshot) -> list[Person]:
     """Team members who buy cars: Buyer role, or named as a car's buyer."""
     from .approvals import buyer_of
+    from .roles import tagged as _tagged
     seen: dict[str, Person] = {}
     for p in snap.team:
-        if (p.role or "").strip().lower() == "buyer":
+        if (p.role or "").strip().lower() == "buyer" or _tagged(p, "Buyer"):
             seen[p.name.lower()] = p
     for c in snap.cars:
         b = buyer_of(j, snap, c)

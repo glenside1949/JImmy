@@ -57,7 +57,10 @@ REQUIRED = {
     "Settings": ["setting", "value"],
     "Goals": ["goal", "target"],
 }
-ROLES = {"staff", "manager", "owner", "driver", "buyer", "inspector", "check-in inspector", "final inspector"}
+ROLES = {"staff", "manager", "owner", "driver", "buyer", "inspector", "check-in inspector", "final inspector",
+         # role tags (jimmy/roles.py, Dec 17); several per person are ticked on Settings > People
+         "admin", "billing", "check in / final check", "parts", "arbitration", "internal detail", "internal wash",
+         "internal mechanic", "internal wheel", "internal misc"}
 STATS_TAB = "Vendor Stats"
 STATS_HEADER = ["Vendor", "Open Cars", "Late Now", "Date Changes 30d", "Avg Slip Days", "Flag", "Updated"]
 # Vendor scorecard columns (scorecard.py) go between Flag and Updated.

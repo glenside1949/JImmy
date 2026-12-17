@@ -1,0 +1,374 @@
+"""Roles with locations (Marc, Dec 17: "People can have multiple permissions? I just want it
+to be flexible and simple ... Joey is assigned Parts for Manheim, Danny is parts for
+Wyandotte, Kevin is parts for Salem ... I want this to be easier to manipulate and filter").
+
+One idea instead of two: every person has a set of role tags, and each tag says where it
+applies (All locations, or one or more of our locations). A tag does both jobs:
+
+* what the person can see and edit (permissions: Owner, Admin, Manager, Billing, ...), and
+* what work comes to them (duties: Parts at Salem goes to Kevin, Check In / Final Check to Ben).
+
+Work for a car goes to the person whose tag matches the car's processing location
+(jimmy/procloc.py), then to whoever has the tag for All locations, then to the old
+departments setting. There is no "Staff" role any more (Marc, Dec 17): everyone on People
+has at least one real role.
+
+Tags are saved on Settings > People (teamedits record "roles"). Anyone not saved there yet
+gets tags worked out from what Jimmy used before (Team tab Role, inspection and arbitration
+ticks, the departments setting), so nothing changes for them until an owner edits them.
+
+Person.role keeps a single "main" role (Owner, Manager, Billing, Buyer, Inspector, Driver,
+Parts, ...) worked out from the tags, so every older check that reads p.role keeps working.
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .engine import Jimmy
+    from .models import Car, Person, Snapshot
+
+ALL = "All"
+
+# (role, scoped by location?, what it can do). Order = order on People.
+ROLES: list[tuple[str, bool, str]] = [
+    ("Admin", False, "Everything an Owner has, and the only one who can make, change, turn off or delete an Owner "
+                     "or Admin. Jimmy always keeps at least one Admin."),
+    ("Owner", False, "Sees and edits everything: Owner home, History log, Settings, People. Can't change an Owner "
+                     "or Admin unless also Admin."),
+    ("Manager", True, "Sees and edits the whole system on the dashboard: board, cars, vendors, approvals, people's "
+                      "focus, covering. No Owner home, History log or Owner settings, and can't change roles."),
+    ("Billing", False, "Signs in to the dashboard and sees everything, including every car's full history. Adds and "
+                       "voids costs and writes notes. Can't change anything else."),
+    ("Check In / Final Check", True, "Check-in inspections on newly stocked cars and final checks before the "
+                                     "Manheim run, at their locations. Other cars view only."),
+    ("Parts", True, "Orders parts for cars at their locations (Parts steps come to them). Other cars view only."),
+    ("Driver", True, "Moves cars: picks up and drops off. Sees their moves and can't edit anything else."),
+    ("Internal Detail", True, "In-house detailer: Detail steps at their locations come to them."),
+    ("Internal Wash", True, "In-house wash: Wash steps at their locations come to them."),
+    ("Internal Mechanic", True, "In-house mechanic: in-house mechanical steps at their locations come to them."),
+    ("Internal Wheel", True, "In-house wheel work: Wheels steps at their locations come to them."),
+    ("Internal Misc", True, "In-house odd jobs: in-house misc steps at their locations come to them."),
+    ("Arbitration", False, "Submits and follows up cars flagged for arbitration."),
+    ("Buyer", False, "Approves estimates on the cars they bought, up to their limit. (More later.)"),
+]
+NAMES = [r for r, _, _ in ROLES]
+SCOPED = {r for r, s, _ in ROLES if s}
+CAN = {r: t for r, _, t in ROLES}
+VENDOR_CAN = ("Vendors aren't on People: they're on the Vendors list. A vendor sees only their own cars and "
+              "steps, and can't edit anything that isn't theirs.")
+
+# Which Recon Steps Type each in-house role does (editable on People > Roles and permissions).
+DEPT_ROLES = {"Parts": "Parts", "Internal Detail": "Detail", "Internal Wash": "Wash",
+              "Internal Mechanic": "Internal Mechanical", "Internal Wheel": "Wheels", "Internal Misc": "Internal Misc"}
+DEFAULT_LOCATIONS = ["Manheim", "Wyandotte Road", "Salem"]  # Marc, Dec 17
+
+# Older role words (Team tab, the old picker) -> tags
+LEGACY = {"owner": "Owner", "manager": "Manager", "buyer": "Buyer", "driver": "Driver",
+          "inspector": "Check In / Final Check", "check-in inspector": "Check In / Final Check",
+          "checkin inspector": "Check In / Final Check", "final inspector": "Check In / Final Check",
+          "check in / final check": "Check In / Final Check", "billing": "Billing", "costs": "Billing",
+          "office": "Billing", "bookkeeper": "Billing", "accounting": "Billing", "arbitration": "Arbitration",
+          "parts": "Parts", "detail": "Internal Detail", "detailer": "Internal Detail", "admin": "Admin",
+          **{r.lower(): r for r in NAMES}}
+
+# Person.role (one word, for older checks) from the tags, strongest first
+_MAIN = [("Admin", "Owner"), ("Owner", "Owner"), ("Manager", "Manager"), ("Billing", "Billing"), ("Buyer", "Buyer"),
+         ("Check In / Final Check", "Inspector"), ("Driver", "Driver"), ("Parts", "Parts"),
+         ("Internal Detail", "Detail"), ("Internal Wash", "Wash"), ("Internal Mechanic", "Mechanic"),
+         ("Internal Wheel", "Wheel"), ("Internal Misc", "Misc"), ("Arbitration", "Arbitration")]
+
+SIGN_IN = ("Owner", "Admin", "Manager", "Billing")  # may sign in to the dashboard
+
+
+# ---- our locations ---------------------------------------------------------------------------
+def locations(j: "Jimmy") -> list[str]:
+    """Glenside's own locations (Settings > People > Roles and permissions)."""
+    raw = j.db.get("roles:locations")
+    if raw:
+        try:
+            got = [str(x).strip() for x in json.loads(raw) if str(x).strip()]
+            if got:
+                return got
+        except ValueError:
+            pass
+    return list(DEFAULT_LOCATIONS)
+
+
+def aliases(j: "Jimmy") -> dict[str, list[str]]:
+    """Other spellings Kintone uses for each location ("Wyandotte Rd", ...)."""
+    try:
+        return {k: [str(x) for x in v] for k, v in json.loads(j.db.get("roles:aliases") or "{}").items()}
+    except ValueError:
+        return {}
+
+
+def _norm(s: str) -> str:
+    s = re.sub(r"[^a-z0-9 ]", " ", (s or "").lower())
+    s = re.sub(r"\broad\b", "rd", s)
+    s = re.sub(r"\bstreet\b", "st", s)
+    return " ".join(s.split())
+
+
+def match_location(j: "Jimmy", text: str) -> str:
+    """Which of our locations a free-text place ("Manheim lot", "Wyandotte Rd") is, or ''.
+    A vendor or the auction never matches ("Manheim Auto Auction" is not our Manheim lot)."""
+    t = _norm(text)
+    if not t or t.startswith("in transit"):
+        return ""
+    if _norm(j.cfg.auction_location) and _norm(j.cfg.auction_location) in t or "auction" in t:
+        return ""
+    al = aliases(j)
+    for loc in locations(j):
+        for name in [loc] + al.get(loc, []):
+            n = _norm(name)
+            if n and (t == n or re.search(rf"\b{re.escape(n)}\b", t)):
+                return loc
+    return ""
+
+
+def save_locations(j: "Jimmy", editor: "Person", names: str, alias_text: str) -> str:
+    locs = []
+    for x in re.split(r"[\n,]", names or ""):
+        x = " ".join(x.split())[:40]
+        if x and x.lower() not in [y.lower() for y in locs]:
+            locs.append(x)
+    if not locs:
+        return "Type at least one location."
+    al: dict[str, list[str]] = {}
+    for line in (alias_text or "").splitlines():
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = next((x for x in locs if x.lower() == k.strip().lower()), "")
+        if k:
+            al[k] = [y.strip() for y in v.split(",") if y.strip()]
+    before = {"locations": locations(j), "aliases": aliases(j)}
+    j.db.put("roles:locations", json.dumps(locs))
+    j.db.put("roles:aliases", json.dumps(al))
+    j.db.log("roles_locations", actor=editor.name, before=before, after={"locations": locs, "aliases": al})
+    return "Saved our locations: " + ", ".join(locs) + "."
+
+
+def dept_types(j: "Jimmy") -> dict[str, str]:
+    """In-house role -> the Recon Steps Type it does."""
+    try:
+        saved = json.loads(j.db.get("roles:dept_types") or "{}")
+    except ValueError:
+        saved = {}
+    return {r: (saved.get(r) or t) for r, t in DEPT_ROLES.items()}
+
+
+def save_dept_types(j: "Jimmy", editor: "Person", form: dict[str, str]) -> str:
+    before = dept_types(j)
+    after = {r: (" ".join(str(form.get("dt_" + r.replace(" ", "_"), "")).split())[:40] or t)
+             for r, t in DEPT_ROLES.items()}
+    j.db.put("roles:dept_types", json.dumps(after))
+    j.db.log("roles_dept_types", actor=editor.name, before=before, after=after)
+    return "Saved which step types the in-house roles do."
+
+
+# ---- a person's tags --------------------------------------------------------------------------
+def clean(raw: Any, locs: list[str] | None = None) -> dict[str, list[str]]:
+    """{role: [locations]} with known roles only; unscoped roles and 'All' collapse to ['All']."""
+    out: dict[str, list[str]] = {}
+    if not isinstance(raw, dict):
+        return out
+    for k, v in raw.items():
+        r = LEGACY.get(str(k).strip().lower())
+        if not r:
+            continue
+        vs = [str(x).strip() for x in (v if isinstance(v, list) else [v]) if str(x).strip()]
+        if locs is not None:
+            vs = [ALL if x.lower() in ("all", "all locations") else
+                  next((y for y in locs if y.lower() == x.lower()), "") for x in vs]
+            vs = [x for x in vs if x]
+        if r not in SCOPED or not vs or ALL in vs:
+            vs = [ALL]
+        out[r] = sorted(set(out.get(r, []) + vs), key=lambda x: (x != ALL, x))
+        if ALL in out[r]:
+            out[r] = [ALL]
+    return out
+
+
+def main_role(tags: dict[str, list[str]]) -> str:
+    return next((m for r, m in _MAIN if r in tags), "")
+
+
+def tags(j: "Jimmy", p: "Person | None") -> dict[str, list[str]]:
+    """The person's role tags: saved on People, else worked out from the older settings."""
+    if p is None or getattr(p, "kind", "") != "team":
+        return {}
+    if p.tags:
+        return p.tags
+    return legacy(j, p)
+
+
+def legacy(j: "Jimmy", p: "Person") -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    r = LEGACY.get((p.role or "").strip().lower())
+    if r:
+        out[r] = [ALL]
+    if r == "Owner":
+        from . import teamedits
+        if teamedits.get(j.db, p.name).get("admin"):
+            out["Admin"] = [ALL]
+    col = (p.inspects or "").lower()
+    if col.strip():
+        out["Check In / Final Check"] = [ALL]
+    try:
+        from . import people
+        ins = people.profile(j, p).get("inspects") or []
+    except Exception:  # noqa: BLE001
+        ins = []
+    if "checkin" in ins or "final" in ins:
+        out["Check In / Final Check"] = [ALL]
+    if "arbitration" in ins:
+        out["Arbitration"] = [ALL]
+    if "costs" in ins:
+        out["Billing"] = [ALL]
+    for dept, name in j.cfg.departments.items():
+        if name == p.name:
+            role = next((k for k, t in DEPT_ROLES.items() if t.lower() == dept.lower()), "")
+            role = role or ("Internal Misc" if dept else "")
+            if role:
+                out[role] = [ALL]
+    return out
+
+
+def has(j: "Jimmy", p: "Person | None", role: str, loc: str = "") -> bool:
+    """Does p hold this role (at this location, when one is given)? Turned-off people hold nothing."""
+    if p is None or getattr(p, "kind", "") != "team" or p.contact_status == "Inactive":
+        return False
+    locs = tags(j, p).get(role)
+    if not locs:
+        return False
+    return not loc or ALL in locs or loc in locs
+
+
+def label(j: "Jimmy", p: "Person") -> str:
+    """'Manager, Parts · Manheim' for lists."""
+    return label_tags(tags(j, p))
+
+
+def label_tags(t: dict[str, list[str]]) -> str:
+    if not t:
+        return "No role yet"
+    if "Admin" in t:  # an Admin is always an Owner too: say Admin once
+        t = {k: v for k, v in t.items() if k != "Owner"}
+    return ", ".join(r + ("" if v == [ALL] else " · " + " + ".join(v)) for r, v in
+                     sorted(t.items(), key=lambda kv: NAMES.index(kv[0]) if kv[0] in NAMES else 99))
+
+
+def can_sign_in(j: "Jimmy", p: "Person") -> bool:
+    return any(has(j, p, r) for r in SIGN_IN)
+
+
+def billing_only(j: "Jimmy", p: "Person | None") -> bool:
+    """Billing and nothing that edits more (Owner, Admin, Manager)."""
+    return has(j, p, "Billing") and not any(has(j, p, r) for r in ("Owner", "Admin", "Manager"))
+
+
+# ---- who does in-house work for a car --------------------------------------------------------
+def dept_roles_for(j: "Jimmy", step_type: str) -> list[str]:
+    t = (step_type or "").strip().lower()
+    return [r for r, typ in dept_types(j).items() if typ.lower() == t]
+
+
+def doers(j: "Jimmy", snap: "Snapshot", role: str, loc: str = "") -> list["Person"]:
+    """People with this role at this location; if none, people with it for All locations."""
+    team = [p for p in snap.team if p.contact_status != "Inactive"]
+    here = [p for p in team if loc and has(j, p, role) and loc in tags(j, p).get(role, [])]
+    if here:
+        return here
+    return [p for p in team if has(j, p, role) and ALL in tags(j, p).get(role, [])]
+
+
+def dept_doer(j: "Jimmy", snap: "Snapshot", step_type: str, car: "Car | None") -> str:
+    """Who does an in-house step of this type on this car: the role holder at the car's
+    processing location, then All locations, then the old departments setting."""
+    from . import procloc
+    loc = procloc.of(j, car) if car is not None else ""
+    for role in dept_roles_for(j, step_type):
+        got = doers(j, snap, role, loc)
+        if got:
+            return got[0].name
+    return j.cfg.departments.get(step_type, "") or next(
+        (v for k, v in j.cfg.departments.items() if k.lower() == (step_type or "").lower()), "")
+
+
+def is_dept_type(j: "Jimmy", snap: "Snapshot | None", step_type: str) -> bool:
+    """An in-house step type: someone has its role, or the departments setting names it."""
+    if step_type in j.cfg.departments:
+        return True
+    roles = dept_roles_for(j, step_type)
+    if not roles or snap is None:
+        return False
+    return any(has(j, p, r) for r in roles for p in snap.team)
+
+
+def dept_types_of(j: "Jimmy", snap: "Snapshot", p: "Person") -> list[str]:
+    """Step types this person does in-house (any location)."""
+    out = [d for d, m in j.cfg.departments.items() if m == p.name]
+    for r, typ in dept_types(j).items():
+        if has(j, p, r) and typ not in out:
+            out.append(typ)
+    return out
+
+
+# ---- the People filter -----------------------------------------------------------------------
+def matches(j: "Jimmy", p: "Person", role: str = "", loc: str = "") -> bool:
+    t = tags(j, p)
+    if role and role not in t:
+        return False
+    if loc:
+        vs = t.get(role) if role else [v for vv in t.values() for v in vv]
+        if not vs or not (loc in vs or ALL in vs):
+            return False
+    return True
+
+
+def covers_car(j: "Jimmy", p: "Person", role: str, car: "Car") -> bool:
+    """Is this car in p's patch for the role? All locations: yes. Otherwise the car's processing
+    location (or where it is now) must be one of theirs; a car whose location isn't known shows
+    for everyone with the role, so nothing is missed."""
+    locs = tags(j, p).get(role) or []
+    if not locs or ALL in locs:
+        return True
+    from . import procloc
+    loc = procloc.of(j, car)
+    return not loc or loc in locs
+
+
+def active_dept_types(j: "Jimmy", snap: "Snapshot | None" = None) -> set[str]:
+    """Step types done in-house: the departments setting plus every in-house role somebody holds."""
+    def load() -> set[str]:
+        team = (snap or j.k.snapshot()).team
+        out = set(j.cfg.departments)
+        for r, typ in dept_types(j).items():
+            if any(has(j, p, r) for p in team):
+                out.add(typ)
+        return out
+    from .speed import active, memo
+    return memo("dept_types_active", load) if active() else load()
+
+
+def dept_pairs(j: "Jimmy", snap: "Snapshot") -> list[tuple[str, str]]:
+    """(step type, person) for every in-house list to send: each role holder, plus the old setting."""
+    out: list[tuple[str, str]] = list(j.cfg.departments.items())
+    for r, typ in dept_types(j).items():
+        for p in snap.team:
+            if has(j, p, r) and (typ, p.name) not in out:
+                out.append((typ, p.name))
+    return out
+
+
+def tagged(p: "Person | None", role: str) -> bool:
+    """Quick check without Jimmy at hand: a saved tag, or the old single role word."""
+    if p is None or getattr(p, "kind", "") != "team":
+        return False
+    if p.tags:
+        return role in p.tags
+    return LEGACY.get((p.role or "").strip().lower()) == role

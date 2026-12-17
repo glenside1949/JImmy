@@ -118,6 +118,8 @@ def does(j: "Jimmy", p: Person | None, kind: str) -> bool:
     column, or ticked on the People page)."""
     if p is None or p.kind != "team" or p.contact_status == "Inactive":
         return False
+    if p.tags:  # role tags set on People (jimmy/roles.py, Dec 17): one role covers both checks
+        return "Check In / Final Check" in p.tags
     role = (p.role or "").lower().replace("checkin", "check-in")
     if role == "inspector" or role == f"{'check-in' if kind == CHECKIN else 'final'} inspector":
         return True
@@ -232,7 +234,8 @@ def vendor_choices(j: "Jimmy", snap: Snapshot, car: Car, key: str, kind: str) ->
     typ = step_type(j, key)
     picks = assign.suggest(j, snap, Step(id="", car_id=car.id, type=typ), limit=0)
     opts: list[tuple[str, str]] = []
-    dept = j.cfg.departments.get(typ)
+    from . import roles
+    dept = roles.dept_doer(j, snap, typ, car) if roles.is_dept_type(j, snap, typ) else ""
     for i, x in enumerate(picks):
         opts.append((x["vendor"], f"{'Jimmy picks ' if i == 0 else ''}{x['vendor']} ({x['why']})"))
     if dept:
@@ -324,6 +327,10 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
         with j.db.engine.begin() as c:
             c.execute(inspections.update().where(inspections.c.id == iid).values(video_url=video))
 
+    if kind == CHECKIN:  # processing location (jimmy/procloc.py): set before the steps, so work routes by it
+        from . import procloc
+        procloc.stamp(j, car, form.get("checkin_loc", "") or procloc.checkin_default(j, car, p), p.name,
+                      "checked in", force=bool(form.get("checkin_loc")))
     # each Fail becomes a recon step (several Fails of one kind of work share one step)
     tag = "Check-in" if kind == CHECKIN else "Final check"
     by_type: dict[str, list[str]] = {}
@@ -346,7 +353,8 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
                 j._write_step(car, existing, {"vendor": pick}, p.name, f"{kind} inspection: vendor")
             sid = existing.id
         else:
-            dept = j.cfg.departments.get(typ, "")
+            from . import roles
+            dept = roles.dept_doer(j, snap, typ, car) if roles.is_dept_type(j, snap, typ) else ""
             owner = dept if (dept and not pick) else manager
             sid = j.k.add_step(car.id, {"type": typ, "vendor": pick, "owner": owner, "notes": note,
                                         "status": NOT_SCHEDULED})
@@ -363,11 +371,13 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
             j._write_step(car, existing, {"notes": (existing.notes + "\n" if existing.notes else "") + parts_note},
                           p.name, f"{kind} inspection: parts")
         else:
-            sid = j.k.add_step(car.id, {"type": "Parts", "vendor": "", "owner": j.cfg.departments.get("Parts", ""),
+            from . import roles
+            parts_by = roles.dept_doer(j, snap, "Parts", car)  # Parts at this car's location (Dec 17)
+            sid = j.k.add_step(car.id, {"type": "Parts", "vendor": "", "owner": parts_by,
                                         "notes": parts_note, "status": NOT_SCHEDULED})
             made.append(sid)
             j.db.log("step_added", car_id=car.id, step_id=sid, actor=p.name, type="Parts", vendor="",
-                     owner=j.cfg.departments.get("Parts", ""), source=f"{kind}_inspection", inspection=iid,
+                     owner=parts_by, source=f"{kind}_inspection", inspection=iid,
                      notes=parts_note)
 
     # photos: kept with the step they became (so the vendor sees them) or with the inspection
@@ -429,7 +439,9 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
                + (", planned back from the Target Run Date." if car2.target_sale else
                   ". Enter the Target Run Date so Jimmy can plan them."))
         if form.get("parts") == "Yes":
-            msg += " Parts is on Joey's list." if "Joey" in j.cfg.departments.get("Parts", "Joey") else " Parts is on the list."
+            from . import roles
+            who = roles.dept_doer(j, snap, "Parts", car)
+            msg += f" Parts is on {who.split()[0]}'s list." if who else " Parts is on the list."
     else:
         msg = ("Final check passed. Ready for the Manheim run." if not fails else
                f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
@@ -508,6 +520,12 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
     from . import purchase
     h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
     from . import walkaround as W
+    if kind == CHECKIN:  # which of our locations checked it in: its processing location (Marc, Dec 17)
+        from . import procloc
+        cur = procloc.saved(j, car.id).get("loc") or procloc.of(j, car)
+        h.append("<label class=lb>Checked in at (our location)</label>"
+                 + procloc.select(j, "checkin_loc", cur).replace("<select ", "<select required ", 1)
+                 + "<div class=note>This car's processing location from now on. Location stats count it here.</div>")
     if kind == FINAL and W.enabled(j.cfg):
         h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start"))
     elif kind == FINAL:
@@ -644,7 +662,10 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
     for kind in (CHECKIN, FINAL):
         if not does(j, p, kind):
             continue
+        from . import roles
         for car in waiting(j, snap, kind):
+            if not roles.covers_car(j, p, "Check In / Final Check", car):  # their locations only (Dec 17)
+                continue
             if kind == CHECKIN:
                 since = (f"Stocked {fmt_date(car.purchase_date)}" if car.purchase_date else "Newly stocked") + \
                     f"{', at ' + car.current_location if car.current_location else ''}."

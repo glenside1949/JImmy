@@ -155,7 +155,18 @@ class Jimmy:
         return bool(s.vendor) and (not self.cfg.photo_step_types or s.type in self.cfg.photo_step_types)
 
     def is_dept(self, s: Step) -> bool:
-        return s.type in self.cfg.departments and not s.vendor
+        """In-house work: a department type (setting or someone's in-house role, jimmy/roles.py) with no vendor."""
+        if s.vendor:
+            return False
+        if s.type in self.cfg.departments:
+            return True
+        from . import roles
+        return s.type in roles.active_dept_types(self)
+
+    def dept_doer(self, snap: Snapshot, s: Step, car: Car | None = None) -> str:
+        """Who does an in-house step: the role holder at the car's location (jimmy/roles.py)."""
+        from . import roles
+        return roles.dept_doer(self, snap, s.type, car if car is not None else snap.car(s.car_id))
 
     def _owner_of(self, snap: Snapshot, step: Step) -> Person | None:
         return snap.person(step.owner) or snap.person(self.cfg.escalation_owner)
@@ -638,8 +649,10 @@ class Jimmy:
         """Daily list for each in-house department manager (Parts, Detail...):
         what is coming to them, what is ready to start, what is due and late."""
         today = self.today()
-        for dept, mgr_name in self.cfg.departments.items():
-            k = f"dept:{dept}:{today}"
+        from . import roles
+        for dept, mgr_name in roles.dept_pairs(self, snap):
+            k = (f"dept:{dept}:{today}" if self.cfg.departments.get(dept) == mgr_name
+                 else f"dept:{dept}:{mgr_name}:{today}")
             if self.db.already_sent(k):
                 continue
             parts = dept.lower() == "parts"
@@ -649,7 +662,7 @@ class Jimmy:
                     continue
                 opens = car.open_steps()
                 for s in opens:
-                    if s.type != dept or s.vendor:
+                    if s.type != dept or s.vendor or roles.dept_doer(self, snap, dept, car) != mgr_name:
                         continue
                     earlier = [o for o in opens if o.order < s.order]
                     if s.status in (NOT_SCHEDULED, SCHEDULED) and not s.due:
@@ -739,7 +752,7 @@ class Jimmy:
                 quoting = p.kind == "vendor" and any(
                     a["kind"] == "quote" and a["step_id"] == s.id for a in self.db.open_asks(p.name))
                 mine = (s.vendor == p.name or quoting) if p.kind == "vendor" else (
-                    s.owner in names or (self.is_dept(s) and self.cfg.departments.get(s.type) in names))
+                    s.owner in names or (self.is_dept(s) and self.dept_doer(snap, s, car) in names))
                 relevant = s.is_open or s.bill_status == BILL_AWAITING or (s.done_reported and s.status != DONE)
                 if mine and relevant and car.status != SOLD:
                     out.append({"step_id": s.id, "car": car.label, "stock": car.stock, "vin_last6": car.vin[-6:],
@@ -747,7 +760,8 @@ class Jimmy:
                                 "bill_status": s.bill_status, "estimate_status": s.estimate_status,
                                 "approved_estimate": s.approved_estimate,
                                 "quote_request": s.vendor != p.name and p.kind == "vendor"})
-        if p.kind == "team" and (p.role.lower() == "driver" or p.name == self.cfg.dispatcher):
+        from .roles import tagged
+        if p.kind == "team" and (tagged(p, "Driver") or p.name == self.cfg.dispatcher):
             out = transport.items_for_driver(self, snap) + out
         return out[:60]
 

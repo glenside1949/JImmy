@@ -129,7 +129,7 @@ def test_arbitration_duty_on_people_page_gets_the_car(make):
     people.save(j, sam, snap.person("Ben Catanese"), "Manager", [], "", ["arbitration"])
     assert A.handles(j, sam) and not I.does(j, sam, I.CHECKIN)
     page = people.render(j, snap, snap.person("Ben Catanese"), "/dashboard")
-    assert "Arbitration (submits" in page and "class=insp>Arbitration<" in page
+    assert "class=rtag>Arbitration<" in page
     ok, msg = _checkin(j, cid, arb="1", arb_reason="Flood car")
     assert ok and "Sam Manager was texted" in msg
     snap = j.k.snapshot()

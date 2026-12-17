@@ -173,7 +173,7 @@ def test_people_page_sets_inspector_duty(make):
     assert not I.does(j, sam, I.CHECKIN)
     people.save(j, sam, ben, "Recon manager", ["approvals"], "", ["checkin"])
     assert I.does(j, sam, I.CHECKIN) and not I.does(j, sam, I.FINAL)
-    assert "Check-in Inspector" in people.render(j, snap, ben, "/t/x")
+    assert "class=rtag>Check In / Final Check<" in people.render(j, snap, ben, "/t/x")
     # the Team tab "Inspects" column works too
     sam.inspects = "Both"
     assert I.does(j, sam, I.FINAL)

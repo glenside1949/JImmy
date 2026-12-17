@@ -59,7 +59,13 @@ REMEMBER_DAYS = 30
 CODE_MINUTES = 15
 CODE_TRIES = 5
 CODES_PER_HOUR = 5
-ROLES = ("owner", "manager")
+ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_IN)
+# Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
+BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
+                 "/dashboard/act", "/dashboard/asks")
+BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/")
+BILLING_CAR_ACTIONS = ("comment", "answer_ask")  # notes on the car page
+BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
 # The menu, in sections (Marc, Dec 13: "shorten the menu ... clean this up for growth"; then
 # "find a car should be a small search box that expands in the top blue bar", People and History log
@@ -73,6 +79,7 @@ MENU = [
               ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
               ("/bills", "Invoices", False)]),
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
+                 ("/locations", "Locations", False),
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
@@ -103,6 +110,11 @@ class User:
     @property
     def owner(self) -> bool:
         return self.role == "Owner"
+
+    @property
+    def billing(self) -> bool:
+        """Billing only (no Manager or Owner role): view everything, edit costs and notes."""
+        return self.role == "Billing"
 
 
 def _norm(email: str) -> str:
@@ -490,8 +502,11 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
     """The menu sections and pages this person may open (owner-only pages stay owner-only)."""
     out = []
     for name, items in MENU:
+        if u.billing and name == "Settings":  # Billing: no People, consent or settings pages
+            continue
         keep = [(path, label, own) for path, label, own in items
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
+                and not (u.billing and path == "/cover")
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
             out.append((name, keep, len(items) == 1))
@@ -974,6 +989,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap = j.k.snapshot()
         return snap, user_from_cookie(j, snap, req.cookies.get(COOKIE, ""))
 
+    def roles_locations() -> list[str]:
+        from . import roles
+        return roles.locations(j)
+
     def need(req: Request, owner: bool = False):
         snap, u = current(req)
         if u is None:
@@ -981,6 +1000,11 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(303, headers={"Location": f"/dashboard/login?next={quote(nxt)}"})
         if owner and not u.owner:
             raise HTTPException(404)
+        if req.method == "POST" and u.billing and not (
+                req.url.path in BILLING_POSTS or req.url.path.startswith(BILLING_POST_PREFIXES)
+                or re.fullmatch(r"/dashboard/car/[^/]+/[^/]+/act", req.url.path)):
+            m = re.match(r"/dashboard/car/[^/]+/[^/]+", req.url.path)
+            raise HTTPException(303, headers={"Location": f"{m.group(0) if m else '/dashboard/search'}?msg={quote(BILLING_NO)}"})
         if req.method == "GET":
             j.db.log("dash_view", person=u.name, actor=u.name, path=req.url.path, email=u.email)
         return snap, u
@@ -1059,9 +1083,19 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     # -- pages --
     @app.get("/dashboard", response_class=H)
-    def overview(req: Request) -> str:
+    def overview(req: Request, loc: str = "") -> str:
+        from . import procloc
         snap, u = need(req)
-        return adapt(j, board.render(j, snap, me=me(u)), u, "")
+        view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
+        page_ = board.render(j, view, me=me(u))
+        return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
+
+    @app.get("/dashboard/locations", response_class=H)
+    def locations_page(req: Request, days: int = 90) -> str:
+        from . import procloc
+        snap, u = need(req)
+        return adapt(j, page("Locations", "Glenside Auto Sales · each car counts at the location that checked it in",
+                             procloc.page(j, snap, days)), u, "/locations")
 
     @app.get("/dashboard/home", response_class=H)
     def owner_home(req: Request) -> str:
@@ -1105,6 +1139,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         car_ = car_of(snap, c, vin)
         form = await form_of(req)
+        if u.billing and form.get("action", "") not in BILLING_CAR_ACTIONS:
+            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(BILLING_NO)}", status_code=303)
         edited(u, "car", form, req, car_.id)
         msg, anchor = carpage.act(j, snap, car_, u.person, form)
         return go(f"/dashboard/car/{c}/{vin}", msg + "​") if False else RedirectResponse(
@@ -1183,9 +1219,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return adapt(j, scorecard.render(j, snap, days, f"/t/{c}/vendors", me=c), u, "/vendors")
 
     @app.get("/dashboard/people", response_class=H)
-    def people_get(req: Request, msg: str = "", bad: int = 0) -> str:
+    def people_get(req: Request, msg: str = "", bad: int = 0, role: str = "", loc: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad)), u, "/people")
+        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad),
+                                         role_f=role, loc_f=loc), u, "/people")
 
     @app.post("/dashboard/people")
     async def people_post(req: Request) -> Response:
@@ -1200,6 +1237,18 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                 raise HTTPException(404)
             ok, msg = welcome.resend(j, snap, u.person, form.get("who", ""))
             return go("/dashboard/people" + ("" if ok else "?bad=1"), msg)
+        if act in ("roles_locations", "roles_dept_types", "procloc_fill"):  # owners only (jimmy/roles.py, procloc.py)
+            from . import procloc, roles
+            if not u.owner:
+                raise HTTPException(404)
+            if act == "roles_locations":
+                return go("/dashboard/people#roles", roles.save_locations(j, u.person, form.get("locs", ""),
+                                                                         form.get("aliases", "")))
+            if act == "roles_dept_types":
+                return go("/dashboard/people#roles", roles.save_dept_types(j, u.person, form))
+            done, left = procloc.backfill(j, snap, u.person, go=True)
+            return go("/dashboard/people#roles", f"Set the processing location on {len(done)} cars from where they are now. "
+                      f"{len(left)} cars aren't at one of our locations: they get theirs at check-in or on the car page.")
         if act in ("contact", "add_person", "contact_reset", "delete_person", "restore"):  # owners only
             from . import teamedits
             if not u.owner:
@@ -1217,7 +1266,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                 consent.baseline(j, snap)  # the first time, everyone already listed counts as seen (not this new person)
             ok, msg = teamedits.save(j.db, snap, u.person, form.get("who", ""), form.get("mobile", ""),
                                      form.get("email", ""), form.get("role", ""), active=form.get("active") == "1",
-                                     add=act == "add_person")
+                                     add=act == "add_person",
+                                     tags=people.tags_from_form([str(x) for x in data.getlist("rt")])
+                                     if form.get("rt_form") else None, locations=roles_locations())
             if ok and act == "add_person":
                 try:
                     snap2 = j.k.snapshot()

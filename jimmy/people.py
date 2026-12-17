@@ -54,7 +54,9 @@ INSPECTS = {"checkin": "Check-in Inspector (newly stocked cars)", "final": "Fina
 
 def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
     role = (p.role or "Staff").strip()
-    dept = next((d for d, m in j.cfg.departments.items() if m == p.name), "")
+    from . import roles
+    dept = next((d for d, m in j.cfg.departments.items() if m == p.name), "") or (
+        "Parts" if roles.tagged(p, "Parts") else "Detail" if roles.tagged(p, "Internal Detail") else "")
     if dept.lower() == "parts":
         return {"title": f"Parts{' and ' + role.lower() if role.lower() in ('manager', 'owner') else ''}",
                 "focus": ["parts", "sale_risk"], "notes": "Order parts the day a car needs them; chase back-orders."}
@@ -65,7 +67,7 @@ def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
         what = "Check-in" if "check" in role.lower() else "Final" if "final" in role.lower() else "Check-in and final"
         return {"title": f"{what} inspector", "focus": ["inspections", "sale_risk"],
                 "notes": "Inspect new cars the day they're stocked; final check and walkaround video before the sale."}
-    if role.lower() == "driver" or p.name == j.cfg.dispatcher:
+    if role.lower() == "driver" or roles.tagged(p, "Driver") or p.name == j.cfg.dispatcher:
         return {"title": "Driver", "focus": ["moves", "sale_risk"],
                 "notes": "Move cars the day a vendor finishes; every ready car to the auction by Thursday."}
     if role.lower() == "owner":
@@ -74,6 +76,8 @@ def default(j: "Jimmy", p: "Person") -> dict[str, Any]:
     if role.lower() == "manager":
         return {"title": "Recon manager", "focus": ["approvals", "late_vendors", "new_cars", "sale_risk"],
                 "notes": "Keep vendors moving and approvals same-day."}
+    if role.lower() == "billing":  # Billing (Dec 17): costs and notes
+        return {"title": "Billing", "focus": ["big_jobs"], "notes": "Keep every car's costs complete and current."}
     if role.lower() == "buyer":  # buyers approve estimates on the cars they bought (Marc, Dec 14)
         return {"title": "Buyer", "focus": ["approvals", "big_jobs", "sale_risk"],
                 "notes": "Approve estimates on your cars the same day; before photos are always in first."}
@@ -133,7 +137,12 @@ CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:
        ".chips span{display:inline-block;background:#eef1f5;border-radius:12px;padding:3px 9px;margin:3px 4px 0 0;"
        "font-size:13px}.chips span.askp{background:#e3f2fd;color:#0d47a1;font-weight:600}"
        ".pp{margin-top:8px;font-size:14px}.pp button{font-size:13px;padding:4px 10px;margin-left:4px}.pp button.off{background:#fff;color:#14365d}"
-       ".chips span.insp{background:#fff4e5;color:#a15c00;font-weight:600}.notes{font-size:14px;color:#444;margin-top:6px}.sm{font-size:12px;color:#777}"
+       ".chips span.insp{background:#fff4e5;color:#a15c00;font-weight:600}"
+       ".chips span.rtag{background:#fdecea;color:#8a1c12;font-weight:600}.fchips a{display:inline-block;border:1px solid #ccd;"
+       "border-radius:14px;padding:3px 10px;margin:3px 4px 0 0;font-size:13px;color:#1d1d1f;text-decoration:none;background:#fff}"
+       ".fchips a.on{background:#c62828;border-color:#c62828;color:#fff}.fchips b{font-size:12px;color:#777;margin-right:4px}"
+       "table.rm{border-collapse:collapse;font-size:13px;margin:4px 0}table.rm td,table.rm th{padding:3px 6px;"
+       "border-bottom:1px solid #eee;text-align:center}table.rm td:first-child,table.rm th:first-child{text-align:left}.notes{font-size:14px;color:#444;margin-top:6px}.sm{font-size:12px;color:#777}"
        "label.cb{display:inline-block;width:48%;font-size:14px;margin:3px 0}input[type=text],textarea{width:100%;font-family:inherit;"
        "font-size:15px;padding:7px;box-sizing:border-box;margin:4px 0}button{font-size:15px;padding:8px 14px;"
        "border-radius:8px;border:1px solid #14365d;background:#14365d;color:#fff}.flash{background:#e8f5e9;"
@@ -144,26 +153,17 @@ CSS = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:
        "details summary{color:#14365d;font-weight:600;cursor:pointer;margin-top:6px}")
 
 
-# What each role can do (Marc, Dec 15: roles and permissions live in Jimmy). Shown on People.
-ROLE_CAN = [
-    ("Admin", "Everything an Owner has, plus the only one who can make, change, turn off or delete an Owner "
-              "or Admin. Jimmy always keeps at least one Admin."),
-    ("Owner", "Everything: Owner home, History log, Owner settings, adding, changing and deleting Managers and "
-              "staff, and giving Prompt Permission. Signs in to the dashboard. Ask Jimmy is on by default. "
-              "Can't change an Owner or Admin."),
-    ("Manager", "Signs in to the dashboard: recon board, cars (edit car pages), map, reports, team asks, covering, "
-                "and people's focus. No Owner home, History log or Owner settings, and can't change roles."),
-    ("Buyer", "Approves estimates on the cars they bought (the Kintone Buyer on each car), up to their limit in "
-              "Owner settings > Estimate approvals. Gets a daily to-do list."),
-    ("Driver", "Moves cars between locations, vendors and the Manheim run. Gets a daily to-do list."),
-    ("Check-in Inspector", "Does check-in inspections on newly stocked cars. Gets a daily to-do list."),
-    ("Final Inspector", "Does final inspections before the Manheim run. Gets a daily to-do list."),
-    ("Inspector", "Does both check-in and final inspections. Gets a daily to-do list."),
-    ("Staff", "Gets a daily to-do list of their own steps and team asks."),
-]
+# What each role can do (Marc, Dec 15: roles and permissions live in Jimmy; Dec 17: several role
+# tags per person, each with locations, jimmy/roles.py). Shown on People and in welcome emails.
+def _role_can() -> list[tuple[str, str]]:
+    from . import roles
+    return [(r, t) for r, _, t in roles.ROLES] + [("Vendor", roles.VENDOR_CAN)]
 
 
-def roles_card(j: "Jimmy", snap: "Snapshot", editor: "Person | None", owner: bool) -> str:
+ROLE_CAN = _role_can()
+
+
+def roles_card(j: "Jimmy", snap: "Snapshot", editor: "Person | None", owner: bool, base: str = "") -> str:
     """Who the owners are, what each role can do, and the extra permissions on top of a role."""
     from . import teamedits
     from .dashboard import break_glass
@@ -180,23 +180,52 @@ def roles_card(j: "Jimmy", snap: "Snapshot", editor: "Person | None", owner: boo
         warn = ("<p class=sm>Signing in as Owner only through the Render list, not managed here yet: "
                 + ", ".join(escape(e) for e in env_only) + ". Add them below (+ Add a person) to manage their role in Jimmy.</p>")
     rows = "".join(f"<tr><td><b>{escape(r)}</b></td><td>{escape(t)}</td></tr>" for r, t in ROLE_CAN)
-    how = ("Change a role with <b>Edit ...'s phone, email and role</b> on each person. Every change goes in the "
-           "History log with your name. Only an Admin changes Owners and Admins, and the last Admin can't be "
-           "demoted, turned off or deleted."
+    how = ("Tick roles with <b>Edit ...'s phone, email and roles</b> on each person. A person can have as many "
+           "roles as they need, each for All locations or for one or more of our locations: work for a car goes to "
+           "the person with that role at the car's processing location, then to whoever has it for All. Every change "
+           "goes in the History log with your name. Only an Admin changes Owners and Admins, and the last Admin "
+           "can't be demoted, turned off or deleted."
            if owner and editor else "Only owners change roles and permissions.")
     return (f"<details class='p' id=roles open><summary>Roles and permissions</summary>"
             f"<p class=sm><b>Admin:</b> {escape(adm)}<br><b>Owners who can sign in:</b> {escape(names)}</p>{warn}"
             f"<p class=sm>{how}</p><div style='overflow-x:auto'><table class=sm style='border-collapse:collapse'>"
             f"<tr><th align=left>Role</th><th align=left>What they can do</th></tr>{rows}</table></div>"
-            f"<p class=sm><b>On top of a role:</b> Prompt Permission (Ask Jimmy, owners turn it on per person), "
-            f"Inspections (ticked under each person's focus), and estimate approval limits per buyer "
-            f"(Owner settings &gt; Estimate approvals). One person has one role: an Owner who also buys cars, "
-            f"like Ben, stays Owner and still approves estimates on the cars Kintone lists him as Buyer for.</p>"
-            f"</details>")
+            f"<p class=sm><b>On top of roles:</b> Prompt Permission (Ask Jimmy, owners turn it on per person) and "
+            f"estimate approval limits per buyer (Settings &gt; Estimate approvals). Anyone Kintone lists as a car's "
+            f"Buyer still approves estimates on that car.</p>"
+            + (locations_box(j, snap, base) if owner and editor else "") + "</details>")
+
+
+def locations_box(j: "Jimmy", snap: "Snapshot", base: str) -> str:
+    """Our locations, other spellings, in-house step types and the one-time processing-location fill."""
+    from . import procloc, roles
+    locs = roles.locations(j)
+    al = roles.aliases(j)
+    al_text = "\n".join(f"{k} = {', '.join(v)}" for k, v in al.items())
+    dts = roles.dept_types(j)
+    done, left = procloc.backfill(j, snap, None, go=False)
+    dt_rows = "".join(f"<label>{escape(r)} does<input type=text name='dt_{r.replace(' ', '_')}' value='{escape(t)}'>"
+                      f"</label>" for r, t in dts.items())
+    fill = (f"<form method=post action='{escape(base)}/people' onsubmit=\"return confirm('Set the processing location on '+this.dataset.n+' cars "
+            f"from where Kintone says they are now?')\" data-n='{len(done)}'><input type=hidden name=action value=procloc_fill>"
+            f"<p class=sm><b>Cars in stock with no processing location:</b> {len(done) + len(left)}. {len(done)} are at one "
+            f"of our locations now and can be set from that; {len(left)} are somewhere else (vendor, in transit, unknown) "
+            f"and get theirs at check-in or from a manager on the car page.</p>"
+            f"<button{' disabled' if not done else ''}>Set from where cars are now ({len(done)})</button></form>")
+    return (f"<h3 style='margin:14px 0 4px'>Our locations</h3><form method=post action='{escape(base)}/people'>"
+            f"<input type=hidden name=action value=roles_locations><div class=cg><label>Locations (one per line)"
+            f"<textarea name=locs rows=3>{escape(chr(10).join(locs))}</textarea></label><label>Other spellings Kintone "
+            f"uses (Location = spelling, spelling)<textarea name=aliases rows=3 placeholder='Wyandotte Road = Wyandotte Rd'>"
+            f"{escape(al_text)}</textarea></label></div><button>Save locations</button></form>"
+            f"<h3 style='margin:14px 0 4px'>Which step type each in-house role does</h3><form method=post action='{escape(base)}/people'>"
+            f"<input type=hidden name=action value=roles_dept_types><div class=cg>{dt_rows}</div>"
+            f"<p class=sm>Must match the Recon Steps Type in Kintone. A step of that type with no vendor goes to the "
+            f"person with the role at the car's location.</p><button>Save step types</button></form>"
+            f"<h3 style='margin:14px 0 4px'>Processing location for cars already in stock</h3>{fill}")
 
 
 def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, flash: str = "",
-           owner: bool = False, bad: bool = False) -> str:
+           owner: bool = False, bad: bool = False, role_f: str = "", loc_f: str = "") -> str:
     """The People page. editor = a manager or owner (can edit) or None (view only, the board link).
     owner=True (dashboard Owners): add people and edit their phone, email and role (jimmy/teamedits.py)."""
     from . import askjimmy, consent, teamedits, todo, welcome
@@ -207,21 +236,25 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
     if flash:
         out.append(f"<p class='flash{' bad' if bad else ''}'>{escape(flash)}</p>")
     if owner and editor:  # roles and permissions: owners only (Marc, Dec 15)
-        out.append(roles_card(j, snap, editor, owner))
+        out.append(roles_card(j, snap, editor, owner, base))
     if owner and editor:
         out.append("<details class='p addp'>"
                    f"<summary>+ Add a person</summary><form method=post action='{escape(base)}/people'>"
                    "<input type=hidden name=action value=add_person><input type=hidden name=active value=1>"
                    "<div class=cg><label>Name<input type=text name=who required placeholder='First and last name'></label>"
-                   + _contact_fields("", "", "Staff", top=teamedits.can_admin(j.db, snap, editor))
+                   + _contact_fields(j, "", "", {}, top=teamedits.can_admin(j.db, snap, editor))
                    + "</div><button>Add</button> <span class=sm>Jimmy texts them from "
                    "(717) 899-9707 once Go live is on. An Owner's phone works for Ask Jimmy by text right away.</span>"
                    "</form></details>")
+    out.append(filters(j, snap, role_f, loc_f))
     out.append(f"<div class=goal>{escape(GOAL)}</div><p class=sm>On top of that, each person watches for the things "
                f"checked below. Jimmy moves those items up on that person's list and says so (\"Your focus: ...\"). "
                + ("Edit anyone's role below; every change is logged with your name." if editor else
                   "Managers and owners edit these from the board link on their own list.") + "</p>")
+    from . import roles
     for p in snap.team:
+        if (role_f or loc_f) and not roles.matches(j, p, role_f, loc_f):
+            continue
         off = p.contact_status == "Inactive"
         if off and not (owner and editor and teamedits.get(j.db, p.name)):
             continue
@@ -231,15 +264,14 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
             continue
         pr = profile(j, p)
         n, nu = len(todo.tasks_for(j, snap, p)), 0
-        from . import inspections
-        from . import arbitration
-        duties = [INSPECTS[k].split(" (")[0] for k in INSPECTS
-                  if (arbitration.handles(j, p) if k == "arbitration" else inspections.does(j, p, k))]
+        duties = [r + ("" if v == [roles.ALL] else " · " + " + ".join(v))
+                  for r, v in roles.tags(j, p).items() if not ("Admin" in roles.tags(j, p) and r == "Owner")]
         out.append(f"<div class=p><div class=n>{escape(p.name)} <span class=ti>· {escape(pr['title'])}</span></div>"
-                   f"<div class=sm>{escape(teamedits.role_label(j.db, p))}{' · ' + str(n) + ' on their list' if n else ''}"
+                   f"<div class=sm>{str(n) + ' on their list' if n else 'Nothing on their list'}"
                    f"{'' if pr['custom'] else ' · default for their role'}</div><div class=chips>"
                    + "".join(f"<span>{escape(FOCUS[k][0])}</span>" for k in pr["focus"])
-                   + "".join(f"<span class=insp>{escape(d)}</span>" for d in duties)
+                   + "".join(f"<span class=rtag>{escape(d)}</span>" for d in duties)
+                   + ("" if duties else "<span class=insp>No role yet: an owner ticks at least one</span>")
                    + ("<span class=askp>Ask Jimmy</span>" if askjimmy.has_permission(j, p) else "") + "</div>"
                    + (f"<div class=notes>{escape(pr['notes'])}</div>" if pr["notes"] else "")
                    + (_contact_line(j, p) if editor else "")
@@ -253,7 +285,7 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                        f"<span class=sm>(Ask Jimmy on the dashboard, by text and email · {escape(askjimmy.source(j, p))})</span> "
                        f"<button class='{'on' if on else 'off'}'>{'On: turn off' if on else 'Off: turn on'}</button></form>")
         if owner and editor:
-            out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s phone, email and role</summary>"
+            out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s phone, email and roles</summary>"
                        f"{_contact_form(j, base, p, snap, editor)}</details>")
         if editor:
             out.append(f"<details><summary>Edit {escape(p.name.split()[0])}'s focus</summary>"
@@ -263,13 +295,9 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                        + "".join(f"<label class=cb><input type=checkbox name=focus value='{k}'"
                                  f"{' checked' if k in pr['focus'] else ''}> {escape(lbl)}</label>"
                                  for k, (lbl, _) in FOCUS.items())
-                       + "</div><div class=sm style='margin-top:6px'><b>Inspections and arbitration</b> (a Team tab role of "
-                         "Check-in Inspector, Final Inspector, Inspector or Arbitration also counts)</div><div>"
-                         "<input type=hidden name=inspects_form value=1>"
-                       + "".join(f"<label class=cb><input type=checkbox name=inspects value='{k}'"
-                                 f"{' checked' if k in (pr.get('inspects') or []) else ''}> {escape(lbl)}</label>"
-                                 for k, lbl in INSPECTS.items())
-                       + f"</div><textarea name=notes rows=2 placeholder='What else they look out for'>"
+                       + "</div><div class=sm style='margin-top:6px'>Inspections, arbitration, parts and the other "
+                         "duties are roles now: an owner ticks them in each person's roles grid.</div>"
+                       + f"<textarea name=notes rows=2 placeholder='What else they look out for'>"
                          f"{escape(pr['notes'])}</textarea><button>Save</button></form></details>")
         out.append("</div>")
     gone = teamedits.deleted(j.db) if owner and editor else []
@@ -300,14 +328,69 @@ def _contact_line(j: "Jimmy", p: "Person") -> str:
             f"<span class=src>({escape(src)})</span></div>")
 
 
-def _contact_fields(mobile: str, email: str, role: str, top: bool = True) -> str:
-    """top: the editor may pick Owner or Admin (only Admins, or any Owner while there is no Admin)."""
-    from . import teamedits
-    opts = "".join(f"<option{' selected' if r.lower() == (role or '').lower() else ''}>{escape(r)}</option>"
-                   for r in teamedits.ROLES if top or r not in ("Owner", "Admin"))
+def _contact_fields(j: "Jimmy", mobile: str, email: str, tags: dict, top: bool = True) -> str:
+    """Phone, email and the roles grid: one row per role, a box for All locations and one per
+    location (roles that aren't per location only have All). top: the editor may tick Owner or
+    Admin (only Admins, or any Owner while there is no Admin)."""
+    from . import roles
+    locs = roles.locations(j)
+    head = "".join(f"<th>{escape(x)}</th>" for x in ["All"] + locs)
+    rows = []
+    for r, scoped, what in roles.ROLES:
+        if not top and r in ("Owner", "Admin"):
+            continue
+        have = tags.get(r) or []
+        cells = []
+        for x in [roles.ALL] + locs:
+            if x != roles.ALL and not scoped:
+                cells.append("<td></td>")
+                continue
+            cells.append(f"<td><input type=checkbox name=rt value='{escape(r + '|' + x)}' aria-label='{escape(r)} {escape(x)}'"
+                         f"{' checked' if x in have else ''}></td>")
+        rows.append(f"<tr title='{escape(what)}'><td>{escape(r)}</td>{''.join(cells)}</tr>")
     return (f"<label>Mobile<input type=tel name=mobile inputmode=tel value='{escape(mobile)}' "
             f"placeholder='215-784-7052'></label><label>Email<input type=email name=email value='{escape(email)}' "
-            f"placeholder='name@glensideauto.com'></label><label>Role<select name=role>{opts}</select></label>")
+            f"placeholder='name@glensideauto.com'></label><input type=hidden name=rt_form value=1>"
+            f"<div style='flex-basis:100%;overflow-x:auto'><b style='font-size:13px'>Roles</b> <span class=sm>(tick as "
+            f"many as they need; All = every location)</span><table class='rm'><tr><th>Role</th>{head}</tr>"
+            f"{''.join(rows)}</table></div>")
+
+
+def tags_from_form(values: list[str]) -> dict[str, list[str]]:
+    """['Parts|Manheim', 'Manager|All'] -> {'Parts': ['Manheim'], 'Manager': ['All']}."""
+    out: dict[str, list[str]] = {}
+    for v in values:
+        r, _, loc = str(v).partition("|")
+        if r and loc:
+            out.setdefault(r, []).append(loc)
+    return out
+
+
+def _form_tags(j: "Jimmy", p: "Person") -> dict:
+    """What the grid starts on: their saved tags, else what Jimmy works out today (Admin = Admin + Owner)."""
+    from . import roles
+    return roles.tags(j, p)
+
+
+def filters(j: "Jimmy", snap: "Snapshot", role_f: str, loc_f: str) -> str:
+    """Filter chips: by role and by location (Marc, Dec 17: "easier to manipulate and filter")."""
+    from urllib.parse import urlencode
+
+    from . import roles
+    team = [p for p in snap.team if p.contact_status != "Inactive"]
+
+    def link(r: str, lo: str, text: str, on: bool) -> str:
+        q = urlencode({k: v for k, v in (("role", r), ("loc", lo)) if v})
+        return f"<a class='{'on' if on else ''}' href='?{q}'>{escape(text)}</a>"
+    counts = {r: sum(1 for p in team if roles.matches(j, p, r, loc_f)) for r in roles.NAMES}
+    rl = [link("", loc_f, f"Everyone ({sum(1 for p in team if roles.matches(j, p, '', loc_f))})", not role_f)] + [
+        link(r, loc_f, f"{r} ({n})", role_f == r) for r, n in counts.items() if n or role_f == r]
+    none = [p.name for p in team if not roles.tags(j, p)]
+    lo = [link(role_f, "", "All locations", not loc_f)] + [link(role_f, x, x, loc_f == x) for x in roles.locations(j)]
+    warn = (f"<p class='flash bad'>No role yet: {escape(', '.join(none))}. Every person needs at least one role "
+            f"(there's no Staff role any more).</p>") if none else ""
+    return (f"<div class='p fchips' id=filter><div><b>Role</b>{''.join(rl)}</div><div style='margin-top:4px'><b>Location</b>"
+            f"{''.join(lo)}</div></div>{warn}")
 
 
 def _contact_form(j: "Jimmy", base: str, p: "Person", snap: "Snapshot", editor: "Person") -> str:
@@ -332,8 +415,8 @@ def _contact_form(j: "Jimmy", base: str, p: "Person", snap: "Snapshot", editor: 
              f"{'Remove' if e.get('added') else 'Use the Team tab again'}</button></form>") if e else ""
     return (f"<form method=post action='{escape(base)}/people' class=ctf><input type=hidden name=who value='{escape(p.name)}'>"
             f"<input type=hidden name=action value=contact><div class=cg>"
-            + _contact_fields(teamedits.pretty(p.mobile) if p.mobile else "", p.email or "",
-                              teamedits.role_label(j.db, p), top=top)
+            + _contact_fields(j, teamedits.pretty(p.mobile) if p.mobile else "", p.email or "",
+                              _form_tags(j, p), top=top)
             + f"</div><label class=cb><input type=checkbox name=active value=1{' checked' if on else ''}> Active "
               f"(off = Jimmy stops texting them and they drop off lists)</label><div><button>Save</button> "
             + "</div></form>" + (f"<div style='margin-top:4px'>{reset}</div>" if reset else "")

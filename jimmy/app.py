@@ -532,17 +532,17 @@ async def cover_action(c: str, req: Request) -> Response:
 
 
 @app.get("/t/{c}/people", response_class=HTMLResponse)
-def people_page(c: str, msg: str = "") -> str:
+def people_page(c: str, msg: str = "", role: str = "", loc: str = "") -> str:
     """People and their role profiles (Marc, Dec 11). The board link views;
     a manager's or owner's own code edits."""
     from . import people, search
     snap, name = _who(c)
     if name == board.BOARD:
-        return people.render(jimmy, snap, None, f"/t/{c}")
+        return people.render(jimmy, snap, None, f"/t/{c}", role_f=role, loc_f=loc)
     p = snap.person(name)
     if not search.can_edit(jimmy, p):
         raise HTTPException(404)
-    return people.render(jimmy, snap, p, f"/t/{c}", msg)
+    return people.render(jimmy, snap, p, f"/t/{c}", msg, role_f=role, loc_f=loc)
 
 
 @app.post("/t/{c}/people")
