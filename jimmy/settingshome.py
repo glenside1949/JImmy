@@ -54,6 +54,8 @@ GROUPS = [
     Group("people", "People & access", "team", "Who's on the team, their roles, who can sign in, private page links.", [
         Item("People: roles, phones, emails", "/dashboard/people", "team staff vendor role owner manager phone mobile "
              "email add person permission prompt ask jimmy inspector focus", owner=False),
+        Item("Heads-up before launch: email everyone", "/dashboard/headsup", "heads up headsup launch monday "
+             "announce announcement coming email everyone vendors staff video starts", owner=False),
         Item("Who can sign in", "/dashboard/settings/people#signin", "sign in login dashboard access break glass render"),
         Item("Private page links", "/dashboard/settings/people#links", "link url leak new link to-do page board map"),
     ], manager_blurb="Who's on the team, their roles and focus."),
