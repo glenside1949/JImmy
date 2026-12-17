@@ -1,0 +1,170 @@
+"""Small recon costs: credit card receipts and other costs entered in Jimmy (Marc, Dec 17)."""
+from jimmy import carpage, costs as C, people, todo
+from tests.test_dashboard import sign_in, site  # noqa: F401
+
+JPG = b"\xff\xd8\xff\xe0receipt"
+
+
+def _car(j, stock="4821"):
+    return next(c for c in j.k.snapshot().cars if c.stock == stock)
+
+
+def test_add_needs_type_amount_and_card_receipt(make):
+    j = make()
+    car = _car(j)
+    f = {"kind": "Parts", "paid_by": C.CREDIT_CARD, "paid_to": "AutoZone", "amount": "$84.17", "on": "12/18/2026"}
+    assert C.add(j, car, "Joey Parts", {**f, "kind": ""})[0] is None
+    assert C.add(j, car, "Joey Parts", {**f, "amount": "lots"})[1].startswith("The amount must be")
+    lid, msg = C.add(j, car, "Joey Parts", f)
+    assert lid is None and "need the receipt" in msg
+    lid, msg = C.add(j, car, "Joey Parts", f, receipt=(JPG, "image/jpeg"))
+    assert lid and "Added $84.17 parts (credit card) to 4821" in msg
+    x = C.get(j, lid)
+    assert x["paid_on"] == "2026-12-18" and x["receipt_key"].startswith("costs/") and x["status"] == "active"
+    # paid by vendor bill: no receipt needed, goes in its type's box; credit card goes in Credit Card
+    C.add(j, car, "Joey Parts", {"kind": "Detail", "paid_by": C.VENDOR_BILL, "amount": "40"})
+    assert C.box_totals(j, car.id) == {"Detail": 40.0, "Credit Card": 84.17}
+    assert C.total(j, car.id) == 124.17
+    ev = [e for e in j.db.events(car_id=car.id) if e["kind"] == "cost_added"]
+    assert len(ev) == 2 and ev[0]["data"]["box"] == "Credit Card"
+
+
+def test_duplicate_is_flagged_and_void_keeps_the_line(make):
+    j = make()
+    car = _car(j)
+    f = {"kind": "Other", "paid_by": C.CASH, "paid_to": "Car wash", "amount": "15", "on": "2026-12-18"}
+    a, _ = C.add(j, car, "Sam Manager", f)
+    b, msg = C.add(j, car, "Sam Manager", f)
+    assert f"looks like line #{a}" in msg and C.twin(j, b)["id"] == a
+    assert "Say why" in C.void(j, b, "Sam Manager", " ")
+    assert "Voided line" in C.void(j, b, "Sam Manager", "duplicate")
+    assert C.get(j, b)["status"] == "void" and C.twin(j, a) is None
+    assert C.total(j, car.id) == 15 and len(C.lines(j, car.id)) == 2
+    assert "already voided" in C.void(j, b, "Sam Manager", "again")
+
+
+def test_who_can_add(make):
+    j = make()
+    snap = j.k.snapshot()
+    dan = snap.person("Dan Driver")
+    assert C.can_edit_costs(j, snap.person("Sam Manager")) and not C.can_edit_costs(j, dan)
+    assert C.act(j, snap, dan, {"action": "rows"}).startswith("Only people with the Costs duty")
+    people.save(j, dan, snap.person("Ben Catanese"), "", [], "", inspects=["costs"])  # ticked on Settings > People
+    assert C.can_edit_costs(j, dan) and "costs" in people.INSPECTS
+    people.save(j, dan, snap.person("Ben Catanese"), "", [], "", inspects=[])
+    assert not C.can_edit_costs(j, dan)
+    dan.role = "Office"  # or a Team tab role
+    assert C.can_edit_costs(j, dan)
+    assert not C.can_edit_costs(j, next(p for p in snap.vendors))
+
+
+def test_quick_entry_rows_and_shared_receipt(make):
+    j = make()
+    snap = j.k.snapshot()
+    sam = snap.person("Sam Manager")
+    form = {"action": "rows",
+            "car_0": "4821", "kind_0": "Parts", "paid_by_0": C.CREDIT_CARD, "amount_0": "30", "paid_to_0": "NAPA",
+            "car_1": "4790", "kind_1": "Parts", "paid_by_1": C.CREDIT_CARD, "amount_1": "20", "same_1": "1",
+            "car_2": "9999", "kind_2": "Parts", "paid_by_2": C.CASH, "amount_2": "5",
+            "car_3": "4800", "kind_3": "Body", "paid_by_3": C.CREDIT_CARD, "amount_3": "12"}
+    msg = C.act(j, snap, sam, form, {0: (JPG, "image/jpeg")})
+    assert msg.startswith("Saved 2 cost lines.") and 'no car with stock or VIN "9999"' in msg
+    assert "Row 4 (4800) not saved" in msg
+    a, b = C.lines(j)
+    assert a["receipt_key"] and a["receipt_key"] == b["receipt_key"]
+    assert C.act(j, snap, sam, {"action": "rows"}).startswith("Fill in at least one row")
+
+
+def test_month_csv_for_the_card_statement(make):
+    j = make()
+    car = _car(j)
+    C.add(j, car, "Sam Manager", {"kind": "Parts", "paid_by": C.CREDIT_CARD, "amount": "10", "on": "2026-12-18"},
+          receipt=(JPG, "image/jpeg"))
+    C.add(j, car, "Sam Manager", {"kind": "Detail", "paid_by": C.CASH, "amount": "7", "on": "2026-12-19"})
+    text = C.csv_text(j, j.k.snapshot(), "2026-12", C.CREDIT_CARD)
+    assert text.count("\n") == 2 and "4821" in text and "Credit Card" in text
+    assert C.csv_text(j, j.k.snapshot(), "2026-12").count("\n") == 3
+
+
+def test_car_page_card_add_and_receipt(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/c.db")
+    monkeypatch.setenv("PHOTO_LOCAL_DIR", str(tmp_path / "ph"))
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    c = TestClient(appmod.app)
+    j = appmod.jimmy
+    car = _car(j)
+    path = carpage.path(j.cfg, car)
+    me = todo.code(j.cfg, "Sam Manager", j.db)
+    page = c.get(f"{path}?me={me}").text
+    assert "id=costs" in page and "Add a cost" in page
+    assert "Add a cost" not in c.get(path).text  # the Kintone link is view only
+    r = c.post(f"{path}/cost", data={"me": me, "action": "add", "kind": "Parts", "paid_by": C.CREDIT_CARD,
+                                     "paid_to": "AutoZone", "amount": "84.17"},
+               files=[("receipt", ("r.jpg", JPG, "image/jpeg"))], follow_redirects=False)
+    assert r.status_code == 303 and "Costs%3A%20Added" in r.headers["location"]
+    lid = C.lines(j, car.id)[0]["id"]
+    page = c.get(f"{path}?me={me}&msg=Costs:%20Added").text
+    assert "AutoZone" in page and "$84.17" in page and "Credit Card" in page
+    assert c.get(f"{path}/cost/{lid}?me={me}").status_code == 200
+    other = carpage.path(j.cfg, _car(j, "4790"))
+    assert c.get(f"{other}/cost/{lid}?me={me}").status_code == 404  # only from its own car's page
+    assert c.post(f"{path}/cost", data={"me": "", "action": "add"}).status_code == 403
+    # read-only mode: costs are Jimmy's own database, so they still save
+    j.cfg.read_only = True
+    from jimmy import readonly
+    j.db.put(readonly.KEY, "1")
+    r = c.post(f"{path}/cost", data={"me": me, "action": "add", "kind": "Detail", "paid_by": C.CASH, "amount": "9"},
+               follow_redirects=False)
+    assert r.status_code == 303 and len(C.lines(j, car.id)) == 2
+    # staff page from the person's own list
+    sp = c.get(f"/t/{me}/costs")
+    assert sp.status_code == 200 and "Add costs" in sp.text and "4821" in sp.text
+    dan = todo.code(j.cfg, "Dan Driver", j.db)
+    assert c.get(f"/t/{dan}/costs").status_code == 404
+    assert "/costs'><b>Costs</b>" in c.get(f"/t/{me}").text
+
+
+def test_dashboard_costs_page(site):  # noqa: F811
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    page = c.get("/dashboard/costs")
+    assert page.status_code == 200 and "Add costs" in page.text and "Costs from" in page.text
+    j.cfg.read_only = True
+    r = c.post("/dashboard/costs", data={"action": "rows", "car_0": "4821", "kind_0": "Transport",
+                                         "paid_by_0": C.VENDOR_BILL, "amount_0": "85"}, follow_redirects=False)
+    assert r.status_code == 303 and "Saved%201%20cost%20line" in r.headers["location"]
+    assert "$85.00" in c.get("/dashboard/costs").text
+    csv = c.get("/dashboard/costs.csv?month=" + j.today().strftime("%Y-%m"))
+    assert csv.status_code == 200 and "4821" in csv.text
+
+
+def test_forwarded_receipt_becomes_a_cost_once(make):
+    j = make()
+    from datetime import datetime, timezone
+
+    from sqlalchemy import insert
+
+    from jimmy import bills
+    car = _car(j)
+    now = datetime(2026, 12, 18, 15, tzinfo=timezone.utc)
+    with j.db.engine.begin() as cx:
+        did = cx.execute(insert(bills.bill_docs).values(
+            ts=now, source="sms", sender="Joey Parts", storage_key="bills/x.jpg", content_type="image/jpeg",
+            doc_type="invoice", vendor="AutoZone", status="filed", doc_date="2026-12-18")).inserted_primary_key[0]
+        bl = cx.execute(insert(bills.bill_lines).values(
+            ts=now, doc_id=did, n=1, amount=33.5, car_id=car.id, doc_type="invoice", status="filed",
+            description="bulbs")).inserted_primary_key[0]
+    snap = j.k.snapshot()
+    assert [x[0]["id"] for x in C.forwarded(j, snap)] == [bl]
+    sam = snap.person("Sam Manager")
+    msg = C.act(j, snap, sam, {"action": "from_bill", "bill_line": str(bl), "kind": "Parts", "paid_by": C.CREDIT_CARD})
+    assert msg.startswith("Added $33.50 parts")
+    x = C.lines(j, car.id)[0]
+    assert x["paid_to"] == "AutoZone" and x["receipt_key"] == "bills/x.jpg" and x["bill_line_id"] == bl
+    assert C.forwarded(j, snap) == []
+    assert "already entered" in C.act(j, snap, sam, {"action": "from_bill", "bill_line": str(bl), "kind": "Parts",
+                                                    "paid_by": C.CREDIT_CARD})

@@ -963,6 +963,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "") ->
         nout = len(cover.active(j))
         html.append(f"<p style='text-align:center'><a href='{base}/cover'>Who's covering"
                     f"{f': {nout} out today' if nout else ''}</a> (sick day, vacation, new role)</p>")
+    from . import costs  # small recon costs and receipts (Dec 17): Costs duty, managers, owners
+    html.append(costs.link_line(j, p, base))
     if p.kind == "team":  # "how do I ...?" (help.py)
         from . import help as help_
         html.append(help_.staff_box(base, p))

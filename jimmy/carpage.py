@@ -333,6 +333,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):
         h.append(f"<p class=flash id=iflash>{escape(flash)}</p>")
         flash = ""
+    cost_flash = flash[len("Costs: "):] if flash.startswith("Costs: ") else ""  # shown in the Costs card
+    flash = "" if cost_flash else flash
 
     # ---- check-in and final inspections (Marc, Dec 11)
     from . import inspections
@@ -472,6 +474,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- forwarded invoices and bills (Marc, Dec 14), each with a copy of the paper
     from . import bills
     h.append(bills.car_section(j, car, base))
+
+    # ---- small recon costs: credit card receipts and other costs (Marc, Dec 17)
+    from . import costs
+    h.append(costs.car_section(j, car, base, viewer, me, cost_flash))
 
     # ---- photos
     pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final")]  # those show under Inspections
