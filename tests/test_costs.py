@@ -68,10 +68,11 @@ def test_quick_entry_rows_and_shared_receipt(make):
             "car_2": "9999", "kind_2": "Parts", "paid_by_2": C.CASH, "amount_2": "5",
             "car_3": "4800", "kind_3": "Body", "paid_by_3": C.CREDIT_CARD, "amount_3": "12"}
     msg = C.act(j, snap, sam, form, {0: (JPG, "image/jpeg")})
-    assert msg.startswith("Saved 2 cost lines.") and 'no car with stock or VIN "9999"' in msg
+    assert msg.startswith("Saved 3 cost lines.") and 'no car "9999" yet' in msg
     assert "Row 4 (4800) not saved" in msg
-    a, b = C.lines(j)
+    a, b, nm = C.lines(j)
     assert a["receipt_key"] and a["receipt_key"] == b["receipt_key"]
+    assert nm["car_id"] == "" and nm["written_car"] == "9999" and C.unmatched(j) == [nm]
     assert C.act(j, snap, sam, {"action": "rows"}).startswith("Fill in at least one row")
 
 
@@ -168,3 +169,41 @@ def test_forwarded_receipt_becomes_a_cost_once(make):
     assert C.forwarded(j, snap) == []
     assert "already entered" in C.act(j, snap, sam, {"action": "from_bill", "bill_line": str(bl), "kind": "Parts",
                                                     "paid_by": C.CREDIT_CARD})
+
+
+def test_no_match_list_rechecks_and_can_be_matched_or_marked_not_ours(make):
+    j = make()
+    snap = j.k.snapshot()
+    sam = snap.person("Sam Manager")
+    f = {"kind": "Parts", "paid_by": C.VENDOR_BILL, "paid_to": "NAPA", "amount": "50"}
+    a, msg = C.add(j, None, "Sam Manager", {**f, "car": "5001"})
+    assert a and "No match yet" in msg
+    b, _ = C.add(j, None, "Sam Manager", {**f, "car": "48211", "amount": "20"})  # a typo
+    c, _ = C.add(j, None, "Sam Manager", {**f, "car": "7777", "amount": "99"})
+    assert C.add(j, None, "Sam Manager", {**f, "car": " "})[0] is None
+    html = C.render_body(j, snap, "/p", "", "/r", lambda car: "/car", "/csv")
+    assert "No match yet (3, $169.00)" in html and "Not ours" in html
+    # the car shows up in Kintone: the hourly run files it
+    car = next(x for x in j.k.cars if x.stock == "4821")
+    car.stock = "5001"
+    assert C.recheck(j, j.k.snapshot()) == 1 and C.get(j, a)["car_id"] == car.id
+    assert any(e["kind"] == "cost_matched" for e in j.db.events(car_id=car.id))
+    # a typo, filed by hand
+    assert "either" in C.act(j, snap, sam, {"action": "match", "id": str(b), "car": "0000"})
+    assert C.act(j, j.k.snapshot(), sam, {"action": "match", "id": str(b), "car": "4790"}).startswith("Filed $20.00")
+    # billed for a car that isn't ours
+    C.act(j, snap, sam, {"action": "void", "id": str(c), "why": "Not ours"})
+    html = C.render_body(j, j.k.snapshot(), "/p", "", "/r", lambda car: "/car", "/csv")
+    assert "id=nomatch" not in html and "no match, voided" in html and C.unmatched(j) == []
+    assert "7777 (no match)" in C.csv_text(j, snap, j.today().strftime("%Y-%m"))
+
+
+def test_type_ahead_lists(make):
+    j = make()
+    snap = j.k.snapshot()
+    C.add(j, next(c for c in snap.cars if c.stock == "4821"), "Sam Manager",
+          {"kind": "Other", "paid_by": C.CASH, "paid_to": "Prestige Car Wash", "amount": "15"})
+    names = C.payees(j, snap)
+    assert names[0] in {v.name for v in snap.vendors} and "Prestige Car Wash" in names
+    html = C.render_body(j, snap, "/p", "", "/r", lambda car: "/car", "/csv")
+    assert "<datalist id=cstcars>" in html and "value='4821'" in html and "list=cstpay" in html

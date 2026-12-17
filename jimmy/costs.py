@@ -21,6 +21,15 @@ How it works
   in the Credit Card box (how the office does it today); the rest go in their type's box.
   The Costs page and the car page show the totals per box. Writing them to Kintone comes
   with the field codes (box_totals() is what will be written).
+* No car with that stock number yet (Marc, Dec 17: "allow them to enter a cost but it stays
+  on a list of no matches. That list then will keep checking for stock numbers ... that would
+  show us if we're getting billed for things that are not ours"): the line is saved with the
+  number as typed and sits on the Costs page's "No match yet" list. Every hourly run and every
+  Costs page view checks it again (stock number, VIN, last 6 of the VIN) and files it to the
+  car once it shows up. "Not ours" voids it with that reason, so it stays countable.
+* Type-ahead: the car box suggests every car in Kintone (sold ones too: bills come late),
+  and Paid to suggests vendors from the Vendors list and stores already used; anything typed
+  is still allowed.
 * Nothing is ever erased: a wrong line is voided with who, when and why, and stays listed.
   Every add and void is logged (cost_added / cost_voided), so it's in the nightly backup.
 * Same car + amount + date + paid to as another live line: saved, but marked "possible
@@ -62,7 +71,8 @@ cost_lines = Table(
     metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("ts", DateTime(timezone=True), nullable=False, index=True),  # when it was added
-    Column("car_id", String(64), index=True),
+    Column("car_id", String(64), index=True),  # "" until the typed stock number matches a car
+    Column("written_car", String(64)),  # the stock number or VIN as typed
     Column("kind", String(20)),  # Transport / Parts / Service / Body / PDR / Detail / Other
     Column("paid_by", String(20)),  # Credit card / Vendor bill / Cash / check
     Column("paid_to", String(200)),
@@ -188,7 +198,7 @@ def store(j: "Jimmy", blob: bytes, ctype: str) -> str:
     return key
 
 
-def add(j: "Jimmy", car: Car, by: str, fields: dict[str, str], receipt: tuple[bytes, str] | None = None,
+def add(j: "Jimmy", car: Car | None, by: str, fields: dict[str, str], receipt: tuple[bytes, str] | None = None,
         source: str = "car page", receipt_key: str = "", receipt_type: str = "",
         bill_line_id: int | None = None) -> tuple[int | None, str]:
     """Save one cost line. Returns (id, message); id None when it wasn't saved."""
@@ -216,16 +226,22 @@ def add(j: "Jimmy", car: Car, by: str, fields: dict[str, str], receipt: tuple[by
         return None, "Credit card costs need the receipt: take a photo of it."
     paid_to = (fields.get("paid_to") or "").strip()[:200]
     note = (fields.get("note") or "").strip()[:1000]
+    written = (fields.get("car") or "").strip().upper()[:64] if car is None else (car.stock or car.vin)
+    if car is None and not written:
+        return None, "Type the stock number."
     now = j.now()
     with j.db.engine.begin() as c:
         lid = c.execute(insert(cost_lines).values(
-            ts=now, car_id=car.id, kind=kind, paid_by=paid_by, paid_to=paid_to, amount=amount, paid_on=on, note=note,
+            ts=now, car_id=car.id if car else "", written_car=written, kind=kind, paid_by=paid_by, paid_to=paid_to, amount=amount, paid_on=on, note=note,
             receipt_key=receipt_key or "", receipt_type=receipt_type or "", bill_line_id=bill_line_id,
             source=source, added_by=by, status="active")).inserted_primary_key[0]
-    j.db.log("cost_added", car_id=car.id, person=by, actor=by, cost=lid, kind=kind, paid_by=paid_by,
+    j.db.log("cost_added", car_id=car.id if car else None, written_car=written, person=by, actor=by, cost=lid, kind=kind, paid_by=paid_by,
              paid_to=paid_to, amount=amount, on=on, note=note, receipt=bool(receipt_key), source=source,
              box=box({"kind": kind, "paid_by": paid_by}), bill_line=bill_line_id)
     dup = twin(j, lid)
+    if car is None:
+        return lid, (f"Saved {_m(amount)} {kind.lower()} for \"{written}\" on the No match yet list: no car has that "
+                     "stock number yet. Jimmy keeps checking and files it when the car shows up.")
     msg = f"Added {_m(amount)} {kind.lower()} ({paid_by.lower()}) to {car.stock or car.vin[-6:]}."
     if dup:
         msg += f" It looks like line #{dup['id']} (same car, amount, date and store): void one if it's the same receipt."
@@ -235,7 +251,7 @@ def add(j: "Jimmy", car: Car, by: str, fields: dict[str, str], receipt: tuple[by
 def twin(j: "Jimmy", lid: int) -> dict | None:
     """Another live line with the same car, amount, date and paid to."""
     x = get(j, lid)
-    if x is None or x["status"] != "active":
+    if x is None or x["status"] != "active" or not x["car_id"]:
         return None
     key = (x["amount"], x["paid_on"], (x["paid_to"] or "").strip().lower())
     return next((y for y in lines(j, x["car_id"], live=True)
@@ -256,6 +272,40 @@ def void(j: "Jimmy", lid: int, by: str, why: str) -> str:
             status="void", void_by=by, void_ts=j.now(), void_why=why))
     j.db.log("cost_voided", car_id=x["car_id"], person=by, actor=by, cost=lid, amount=x["amount"], why=why)
     return f"Voided line #{lid} ({_m(x['amount'])}). It stays listed, crossed out."
+
+
+def unmatched(j: "Jimmy") -> list[dict]:
+    return [x for x in lines(j) if x["status"] == "active" and not x["car_id"]]
+
+
+def _file_to(j: "Jimmy", x: dict, car: Car, by: str, how: str) -> None:
+    with j.db.engine.begin() as c:
+        c.execute(cost_lines.update().where(cost_lines.c.id == x["id"]).values(car_id=car.id))
+    j.db.log("cost_matched", car_id=car.id, person=by, actor=by, cost=x["id"], written_car=x["written_car"],
+             amount=x["amount"], how=how)
+
+
+def recheck(j: "Jimmy", snap: Snapshot) -> int:
+    """File each No match yet line to its car once Kintone has the stock number. Returns how many."""
+    n = 0
+    for x in unmatched(j):
+        car = find_car(snap, x["written_car"] or "")
+        if car is not None:
+            _file_to(j, x, car, "Jimmy", "stock number showed up in Kintone")
+            n += 1
+    return n
+
+
+def match(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
+    """A person files a No match yet line to a car by hand (a typo in the stock number)."""
+    x = get(j, int(form["id"])) if str(form.get("id", "")).isdigit() else None
+    if x is None or x["status"] != "active" or x["car_id"]:
+        return "That line isn't on the No match yet list."
+    car = find_car(snap, form.get("car", ""))
+    if car is None:
+        return f"No car with stock or VIN \"{form.get('car', '').strip()}\" either."
+    _file_to(j, x, car, by, f"matched by hand (typed {x['written_car']})")
+    return f"Filed {_m(x['amount'])} to {car.stock}."
 
 
 def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
@@ -309,6 +359,8 @@ def act(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str], files: dict[in
         return void(j, int(form["id"]), p.name, form.get("why", ""))
     if what == "from_bill":
         return from_bill(j, snap, p.name, form)
+    if what == "match":
+        return match(j, snap, p.name, form)
     if what == "add" and car is not None:
         _id, msg = add(j, car, p.name, form, files.get(0), source="car page")
         return msg
@@ -326,8 +378,8 @@ def add_rows(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str], files: d
         if not (f["car"].strip() or f["amount"].strip()):
             continue
         car = find_car(snap, f["car"])
-        if car is None:
-            said.append(f"Row {i + 1}: no car with stock or VIN \"{f['car'].strip()}\".")
+        if car is None and not f["car"].strip():
+            said.append(f"Row {i + 1}: type the stock number.")
             continue
         rk, rt = "", ""
         if i in files:
@@ -336,9 +388,11 @@ def add_rows(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str], files: d
             rk, rt = last_receipt
         lid, msg = add(j, car, by, f, source="costs page", receipt_key=rk, receipt_type=rt)
         if lid is None:
-            said.append(f"Row {i + 1} ({car.stock}) not saved: {msg}")
+            said.append(f"Row {i + 1} ({car.stock if car else f['car'].strip()}) not saved: {msg}")
             continue
         saved += 1
+        if car is None:
+            said.append(f"Row {i + 1}: no car \"{f['car'].strip().upper()}\" yet, so it's on the No match yet list.")
         if rk:
             last_receipt = (rk, rt)
         if "looks like line" in msg:
@@ -361,7 +415,7 @@ def csv_text(j: "Jimmy", snap: Snapshot, month: str, paid_by: str | None = None)
                 "Receipt", "Added by", "Added", "Status", "Void reason"])
     for x in month_lines(j, month, paid_by):
         c = snap.car(x["car_id"])
-        w.writerow([x["id"], x["paid_on"], c.stock if c else "", c.vin if c else x["car_id"],
+        w.writerow([x["id"], x["paid_on"], c.stock if c else f"{x['written_car'] or ''} (no match)", c.vin if c else x["car_id"],
                     f"{c.year} {c.make} {c.model}" if c else "", x["kind"], box(x), x["paid_by"], x["paid_to"],
                     f"{x['amount']:.2f}", x["note"], "yes" if x["receipt_key"] else "no", x["added_by"],
                     local(j.cfg, x["ts"]).strftime("%Y-%m-%d %H:%M") if x["ts"] else "", x["status"], x["void_why"] or ""])
@@ -437,14 +491,44 @@ def _line_row(j: "Jimmy", x: dict, rbase: str, post: str, hidden: str, car_cell:
             f"<td>{_receipt(x, rbase, suffix)}</td>{why}</tr>")
 
 
-def add_form(post: str, hidden: str, today: date) -> str:
+def payees(j: "Jimmy", snap: Snapshot) -> list[str]:
+    """Paid to suggestions: active vendors from the Vendors list, then stores already used."""
+    vs = [v.name for v in snap.vendors if v.contact_status != "Inactive" and v.name]
+    seen = {v.lower() for v in vs}
+    used = []
+    for x in reversed(lines(j)):
+        n = (x["paid_to"] or "").strip()
+        if n and n.lower() not in seen:
+            seen.add(n.lower())
+            used.append(n)
+    return sorted(vs, key=str.lower) + sorted(used, key=str.lower)
+
+
+def payee_list(j: "Jimmy", snap: Snapshot) -> str:
+    vendors = {v.name for v in snap.vendors}
+    return ("<datalist id=cstpay>" + "".join(
+        f"<option value='{escape(n)}'>{'vendor' if n in vendors else 'used before'}</option>" for n in payees(j, snap))
+        + "</datalist>")
+
+
+def car_list(snap: Snapshot) -> str:
+    """Every car in Kintone, sold ones too (bills come late), newest stock numbers first."""
+    cars = sorted((c for c in snap.cars if c.stock), key=lambda c: c.stock, reverse=True)
+    return ("<datalist id=cstcars>" + "".join(
+        f"<option value='{escape(c.stock)}'>{escape(f'{c.year} {c.make} {c.model}')}"
+        f"{' · ' + escape(c.status.lower()) if c.status and c.status != 'IN STOCK' else ''}</option>" for c in cars)
+        + "</datalist>")
+
+
+def add_form(post: str, hidden: str, today: date, pay: str = "") -> str:
     """The car page's Add a cost form."""
     return (f"<details><summary><b>Add a cost</b> (credit card receipt, parts run, small bill)</summary>"
             f"<form method=post action='{escape(post)}' enctype=multipart/form-data>{hidden}"
             "<input type=hidden name=action value=add><div class=grid>"
             f"<div><label>Type</label><select name=kind required>{_opts(TYPES, blank='Pick one')}</select></div>"
             f"<div><label>Paid by</label><select name=paid_by required>{_opts(PAID_BY, CREDIT_CARD)}</select></div>"
-            "<div><label>Paid to (store or vendor)</label><input name=paid_to placeholder='AutoZone'></div>"
+            "<div><label>Paid to (store or vendor)</label><input name=paid_to list=cstpay autocomplete=off "
+            f"placeholder='Start typing: vendor or store'>{pay}</div>"
             "<div><label>Amount</label><input name=amount inputmode=decimal placeholder='$' required></div>"
             f"<div><label>Receipt date</label><input type=date name=on value='{today.isoformat()}'></div></div>"
             "<label class=lb>What was it for</label><input name=note style='width:100%' placeholder='Wiper blades, two bulbs'>"
@@ -472,42 +556,47 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
             f"<p class=muted style='margin:0'>Costs entered in Jimmy from {fmt_date(start(j))} on, by Kintone box. "
             "Vendor recon with an approved estimate is shown above, not here.</p>"
             f"{_boxes_html(box_totals(j, car.id))}{table}"
-            + (add_form(f"{base}/cost", hidden, j.today()) if adder else "") + "</div>")
+            + (add_form(f"{base}/cost", hidden, j.today(), payee_list(j, j.k.snapshot())) if adder else "") + "</div>")
 
 
-def grid_html(snap: Snapshot, post: str, hidden: str, today: date) -> str:
+def grid_html(j: "Jimmy", snap: Snapshot, post: str, hidden: str, today: date) -> str:
     rows = []
     for i in range(ROWS):
         same = ("" if i == 0 else f"<label style='font-size:12px'><input type=checkbox name=same_{i} value=1 "
                 "style='width:auto'> same receipt as the row above</label>")
         rows.append(
             f"<div class=row><div class=grid>"
-            f"<div><label>Car (stock or last 6 of VIN)</label><input name=car_{i} list=cstcars autocomplete=off></div>"
+            f"<div><label>Stock # (or last 6 of VIN)</label><input name=car_{i} list=cstcars autocomplete=off "
+            "placeholder='Start typing'></div>"
             f"<div><label>Type</label><select name=kind_{i}>{_opts(TYPES, blank='Pick one')}</select></div>"
             f"<div><label>Paid by</label><select name=paid_by_{i}>{_opts(PAID_BY, CREDIT_CARD)}</select></div>"
-            f"<div><label>Paid to</label><input name=paid_to_{i} placeholder='AutoZone'></div>"
+            f"<div><label>Paid to</label><input name=paid_to_{i} list=cstpay autocomplete=off placeholder='Vendor or store'></div>"
             f"<div><label>Amount</label><input name=amount_{i} inputmode=decimal placeholder='$'></div>"
             f"<div><label>Receipt date</label><input type=date name=on_{i} value='{today.isoformat()}'></div></div>"
             f"<div class=grid><div style='grid-column:span 2'><label>What was it for</label><input name=note_{i}></div>"
             f"<div style='grid-column:span 2'><label>Receipt</label><input type=file name=receipt_{i} "
             f"accept='image/*,application/pdf'>{same}</div></div></div>")
-    cars = "".join(f"<option value='{escape(c.stock)}'>{escape(f'{c.year} {c.make} {c.model}')}</option>"
-                   for c in snap.cars if c.stock and c.status != "SOLD")
     return (f"<form method=post action='{escape(post)}' enctype=multipart/form-data>{hidden}"
-            f"<input type=hidden name=action value=rows><datalist id=cstcars>{cars}</datalist>{''.join(rows)}"
+            f"<input type=hidden name=action value=rows>{car_list(snap)}{payee_list(j, snap)}{''.join(rows)}"
             "<button>Save these costs</button> <span class=muted>Empty rows are skipped. A receipt for several cars: "
-            "one row per car, attach it on the first and tick \"same receipt\" on the rest.</span></form>")
+            "one row per car, attach it on the first and tick \"same receipt\" on the rest. A stock number Kintone doesn't "
+            "have yet is saved on the No match yet list.</span></form>")
 
 
 def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, carlink: Any, csv_link: str,
                 flash: str = "", month: str = "", bill_file: Any = None) -> str:
     today = j.today()
     month = month if re.match(r"^\d{4}-\d{2}$", month or "") else today.strftime("%Y-%m")
+    recheck(j, snap)  # a car added in Kintone since the last run picks up its costs now
     cars = {c.id: c for c in snap.cars}
 
     def carcell(x: dict) -> str:
         c = cars.get(x["car_id"])
         if c is None:
+            if not x["car_id"]:
+                tag = "no match yet" if x["status"] == "active" else "no match, voided"
+                return (f"<td><b>{escape(x['written_car'] or '?')}</b><br><small style='color:#c62828'>{tag}"
+                        "</small></td>")
             return f"<td><b>{escape(x['car_id'])}</b></td>"
         return (f"<td><a href='{escape(carlink(c))}#costs'><b>{escape(c.stock or c.vin[-6:])}</b></a><br>"
                 f"<small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>")
@@ -517,7 +606,7 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
             "Kintone.</b> Each line goes in one Kintone Vehicle Costing box: credit card buys in Credit Card, the rest "
             "in their type's box. Receipts texted to (717) 899-9707 or emailed to jimmy@glensideauto.com show up below "
             "to add with one tap.</p></div>")
-    entry = f"<div class=card><h3 style='margin-top:0'>Add costs</h3>{grid_html(snap, post, hidden, today)}</div>"
+    entry = f"<div class=card><h3 style='margin-top:0'>Add costs</h3>{grid_html(j, snap, post, hidden, today)}</div>"
     fw = forwarded(j, snap)
     sec_fw = ""
     if fw:
@@ -538,6 +627,32 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
         sec_fw = (f"<div class=card><h3 style='margin-top:0'>Forwarded receipts to add ({len(fw)})</h3>"
                   "<p class=muted>Sent to Jimmy since the cutoff, filed to a car, not part of a vendor's recon step.</p>"
                   + "".join(items) + "</div>")
+    um = unmatched(j)
+    sec_um = ""
+    if um:
+        items = []
+        for x in reversed(um):
+            waited = (today - local(j.cfg, x["ts"]).date()).days if x["ts"] else 0
+            items.append(
+                f"<div class=row id=c{x['id']}><div style='display:flex;gap:10px;align-items:flex-start'>"
+                f"{_receipt(x, rbase) if x['receipt_key'] else ''}<div><b>\"{escape(x['written_car'] or '?')}\"</b> · "
+                f"{escape(x['kind'])} · {escape(x['paid_to'] or '?')} · <b>{_m(x['amount'])}</b> · {_d(x['paid_on'])}<br>"
+                f"<small class=muted>{escape(x['note'] or '')} Added by {escape(x['added_by'] or '?')}, "
+                f"{'today' if waited == 0 else f'{waited} day' + ('s' if waited != 1 else '') + ' ago'}.</small></div></div>"
+                f"<div style='display:flex;gap:12px;flex-wrap:wrap;margin-top:6px'>"
+                f"<form method=post action='{escape(post)}'>{hidden}<input type=hidden name=action value=match>"
+                f"<input type=hidden name=id value={x['id']}><input name=car list=cstcars autocomplete=off "
+                f"placeholder='Right stock #' required style='width:130px'> <button>File it</button></form>"
+                f"<form method=post action='{escape(post)}'>{hidden}<input type=hidden name=action value=void>"
+                f"<input type=hidden name=id value={x['id']}><input type=hidden name=why value='Not ours'>"
+                f"<button style='background:#fff;color:#c62828;border:1px solid #c62828'>Not ours</button></form></div></div>")
+        notours = [x for x in lines(j) if x["status"] == "void" and not x["car_id"] and x["void_why"] == "Not ours"]
+        sec_um = (f"<div class=card id=nomatch><h3 style='margin-top:0'>No match yet ({len(um)}, "
+                  f"{_m(sum(x['amount'] or 0 for x in um))})</h3><p class=muted>Costs typed for a stock number that "
+                  "isn't in Kintone. Jimmy checks again every hour and files each one when the car shows up. A typo? "
+                  "Type the right stock number. Billed for a car that isn't ours? Press Not ours: it stays counted"
+                  + (f" ({len(notours)} so far, {_m(sum(x['amount'] or 0 for x in notours))})" if notours else "")
+                  + f".</p>{''.join(items)}</div>")
     recent = list(reversed(lines(j)))[:60]
     rows = "".join(_line_row(j, x, rbase, post, hidden, carcell(x)) for x in recent)
     sec_recent = (f"<div class=card><h3 style='margin-top:0'>Latest costs</h3><table><tr><th>Car</th><th>Date</th>"
@@ -557,7 +672,7 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                  f"<p class=muted><a href='?month={prev}#month'>&larr; {date(int(prev[:4]), int(prev[5:]), 1):%B}</a>"
                  + (f" · <a href='?month={nxt}#month'>{date(int(nxt[:4]), int(nxt[5:]), 1):%B} &rarr;</a>"
                     if nxt <= today.strftime("%Y-%m") else "") + "</p></div>")
-    return f"<style>{CSS}</style><div class=cst>{fl}{head}{entry}{sec_fw}{sec_recent}{sec_month}</div>"
+    return f"<style>{CSS}</style><div class=cst>{fl}{head}{sec_um}{entry}{sec_fw}{sec_recent}{sec_month}</div>"
 
 
 # ---- routes -----------------------------------------------------------------------------------
