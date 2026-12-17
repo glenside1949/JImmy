@@ -43,14 +43,14 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
                           "final invoices, and replying to Jimmy's texts."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "8 min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "8½ min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "One car from the check-in inspection (where it's checked in, and flagging it for arbitration) to the Manheim auction: "
                           "roles by location and who gets the work, recon steps, vendors, driver "
                           "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, the Locations report, completed photos, the "
                           "final inspection with the walkaround video, the buyers' video page and the auction list."},
     # Marc, Dec 17: "I need a video for my billing team" (costs in Jimmy from Fri Dec 18, the Billing role)
-    "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "4½ min",
+    "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "5 min",
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                 "covers": "Entering costs and receipts from Fri Dec 18, one receipt for several cars, Kintone boxes, duplicates and voids, "
                           "texting or emailing receipts, vendor invoices, the credit card CSV, and what the Billing role can change."},
