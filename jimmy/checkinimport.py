@@ -15,16 +15,18 @@ a car's first row). Jimmy keeps, per VIN:
   Status, Estimate ... Pay By), for the record. They are NOT added as new steps: those rows are the
   same Recon Steps table Jimmy already reads live.
 
-Where it shows:
-* The check-in inspection (the purchase box at the top of the form, and the car's Inspections
-  block once it's checked in): everything except the three ARB fields.
-* The three ARB fields show only with arbitration: the car's Arbitration card and the "Kintone
-  says ARB requested" list on Cars > Arbitration, where "Add to the list" carries the requested
-  date (as date submitted), the notes and the requested adjustment (as amount requested).
+Where it shows (Marc, Dec 17: "I don't think all fields should be on the check-in. It should show the
+history before. Then the arb fields are on the arb task list view"):
+* "History before Jimmy", read only and kept apart from today's Kintone purchase info: on the check-in
+  inspection form, on the car's Inspections block ("Check-in inspection: Imported", with "Re-do this
+  check-in in Jimmy" for inspectors) and at the bottom of the car page's Purchase info card.
+* The three ARB fields show only with arbitration: the car's Arbitration card and the "Kintone says
+  ARB requested" list on Cars > Arbitration, where "Add to the list" carries the requested date (as
+  date submitted), the notes and the requested adjustment (as amount requested).
+* Board cards say "Imported check-in" until a check-in is done in Jimmy.
 
 Rules:
-* What Kintone has today wins; the import only fills fields that are blank in Kintone now (so it
-  keeps the old values after the Kintone records are cleaned up).
+* The import never changes today's purchase info; only the ARB fields fill in where Kintone's are blank.
 * A car with a Check In Date or Check In Notes counts as checked in ("checked in before Jimmy"), so
   it is not "waiting for check-in inspection".
 * Uploading a newer export replaces that VIN's saved copy; VINs not in the new file are kept.
@@ -222,8 +224,10 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
 
 # ---- putting it on the cars (every read) ------------------------------------------------------------
 def apply(db: Any, snap: Snapshot) -> Snapshot:
-    """Fill each car's blank purchase items from its imported copy, add the old step rows and other
-    fields, and count a car with an old check-in as checked in. One query."""
+    """Keep each car's imported copy as its "history before Jimmy" (car.purchase["history"]), fill only the
+    three Purchase ARB fields where Kintone's are blank (they show with arbitration), and count a car with an
+    old check-in as checked in. One query. (Marc, Dec 17: "I don't think all fields should be on the check-in.
+    It should show the history before. Then the arb fields are on the arb task list view.")"""
     raw = db.get_prefix(PREFIX)
     if not raw:
         return snap
@@ -236,14 +240,13 @@ def apply(db: Any, snap: Snapshot) -> Snapshot:
         except ValueError:
             continue
         p = dict(car.purchase or {})
-        for k, val in (rec.get("fields") or {}).items():
+        for k in ARB_KEYS:
+            val = (rec.get("fields") or {}).get(k)
             if val and not p.get(k):
                 p[k] = val
-        if rec.get("steps"):
-            p["old_steps"] = rec["steps"]
-        if rec.get("extra"):
-            p["old_extra"] = rec["extra"]
-        p["imported_on"] = str(rec.get("on", ""))[:10]
+        p["history"] = {"fields": {k: x for k, x in (rec.get("fields") or {}).items() if k not in ARB_KEYS},
+                        "extra": rec.get("extra") or {}, "steps": rec.get("steps") or [],
+                        "on": str(rec.get("on", ""))[:10]}
         car.purchase = p
         f = rec.get("fields") or {}
         if not car.checkin_inspection and (f.get("checkin_date") or f.get("checkin_notes")):
@@ -273,8 +276,8 @@ TAG = "<span class='tg blu' title='Check-in imported from the old Kintone record
 
 
 def old_checkin(car: Any) -> bool:
-    p = car.purchase or {}
-    return bool(p.get("checkin_date") or p.get("checkin_notes"))
+    f = ((car.purchase or {}).get("history") or {}).get("fields") or {}
+    return bool(f.get("checkin_date") or f.get("checkin_notes"))
 
 
 # ---- showing the old steps and extra fields (used by purchase.section) ----------------------------
@@ -286,6 +289,46 @@ def steps_html(steps: list[dict]) -> str:
     th = "".join(f"<th>{escape(c)}</th>" for c in cols)
     trs = "".join("<tr>" + "".join(f"<td>{escape(s.get(c, ''))}</td>" for c in cols) + "</tr>" for s in steps)
     return (f"<div style='overflow-x:auto'><table class=oldsteps><tr>{th}</tr>{trs}</table></div>")
+
+
+LABELS = [("checkin_date", "Check-in date"), ("checkin_notes", "Check-in notes"), ("review_notes", "Inventory review notes"),
+          ("kintone_location", "Vehicle location"), ("light", "Red / Green Light"), ("light_notes", "Light notes"),
+          ("cr_score", "CR"), ("cr_date", "CR date"), ("pre_existing", "Pre-existing conditions"),
+          ("carfax_notes", "Carfax notes"), ("last_service", "Last service"), ("warranty", "Factory warranty remaining"),
+          ("est_processing", "Est processing time")]
+
+
+def history_html(car: Any, open_: bool = False) -> str:
+    """The car's history before Jimmy, read only, from the imported Kintone export (no ARB fields)."""
+    from .purchase import _date, light_badge, pre_list
+    h = (car.purchase or {}).get("history")
+    if not h:
+        return ""
+    f = h.get("fields") or {}
+    rows = []
+    for k, lbl in LABELS:
+        v = f.get(k)
+        if not v:
+            continue
+        if k in DATES:
+            v = escape(_date(v))
+        elif k == "light":
+            v = light_badge(v)
+        elif k == "pre_existing":
+            v = pre_list(v) or escape(v)
+        else:
+            v = f"<span style='white-space:pre-wrap'>{escape(v)}</span>"
+        rows.append((lbl, v))
+    rows += [(k, f"<span style='white-space:pre-wrap'>{escape(str(v))}</span>") for k, v in (h.get("extra") or {}).items()]
+    kv = "".join(f"<b>{escape(a)}</b><span>{b}</span>" for a, b in rows)
+    steps = h.get("steps") or []
+    st = (f"<div style='margin-top:8px'><b style='font-size:14px;color:#555'>Recon steps then ({len(steps)})</b>"
+          f"{steps_html(steps)}</div>") if steps else ""
+    when = f" (imported {escape(_date(h['on']))})" if h.get("on") else ""
+    return (f"<details class=pi{' open' if open_ else ''} style='background:#f3f6fb;border-radius:8px;padding:8px;"
+            f"margin:6px 0 10px'><summary style='cursor:pointer;font-weight:600'>History before Jimmy{when}</summary>"
+            f"<div class=muted style='margin:4px 0'>From the old Kintone records, as they were. Read only.</div>"
+            f"<div class=kv>{kv}</div>{st}</details>")
 
 
 # ---- page -------------------------------------------------------------------------------------------
@@ -305,11 +348,12 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str) -> str:
     h.append("<div class=card><p style='margin-top:0'>Upload the <b>Inventory export from Kintone</b> (CSV). Jimmy keeps "
              "each car's check-in fields (Check In Date, CR Date and CR, Inventory Review Notes, Vehicle Location, "
              "Red / Green Light and notes, Factory Warranty Remaining, Last Service Date, Pre-Existing Conditions, "
-             "Carfax Notes, Check In Notes) and its recon step rows, and shows them on the check-in inspection. "
+             "Carfax Notes, Check In Notes) and its recon step rows, and shows them as a read-only <b>History before Jimmy</b> on the check-in "
+             "inspection and the car page. "
              "Purchase ARB Requested, Purchase ARB Notes and Requested Adjustment show only with arbitration "
              "(the car's Arbitration card and Cars &gt; Arbitration).</p>"
-             "<p class=muted>What's in Kintone now always wins; the import fills fields that are blank there, so the "
-             "old values stay after Kintone is cleaned up. A car with a check-in date or notes counts as checked in. "
+             "<p class=muted>The history stays after Kintone is cleaned up. A car with a check-in date or notes counts as "
+             "checked in and is marked \"Imported check-in\" until someone re-does its check-in in Jimmy. "
              "Nothing is written to Kintone. Uploading a newer export updates those cars.</p>"
              "<form method=post action='/dashboard/checkin-import/upload' enctype='multipart/form-data'>"
              "<input type=file name=file accept='.csv,text/csv' required> <button>Import</button></form></div>")
