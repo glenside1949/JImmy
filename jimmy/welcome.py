@@ -80,6 +80,20 @@ FIRST_STEPS: dict[str, list[str]] = {
         "(717) 899-9707) with the stock number on it. Jimmy files it to the car and sends it to our Bill.com for payment.",
         "Add the page to your phone's home screen so it's one tap away. It's just for you: please don't share it.",
     ],
+    # Marc, Dec 18: texting is recommended; a vendor who won't text must use email (or isn't in the system and gets
+    # no work from us). Dealerships use a generic service email.
+    "Vendor (email)": [
+        "Open your page. It shows the Glenside cars that are with you and what each one needs.",
+        "You're set up for email, so check this inbox during the day: Jimmy emails you a link to your list each "
+        "morning, and emails you about a car only when it needs you. Just reply to Jimmy's emails in plain words, "
+        "with the stock number.",
+        "Before you start work on a car, send your estimate and before photos and wait for approval. "
+        "A change to an estimate needs approval before the extra work.",
+        "When the work is done, add the completed photos. That starts your NET 15.",
+        "Send your final invoice from the car on your page, or email it to {invoice_to} with the stock number on it. "
+        "Jimmy files it to the car and sends it to our Bill.com for payment.",
+        "Add the page to your phone's home screen so it's one tap away. It's just for you: please don't share it.",
+    ],
 }
 # Marc, Dec 15: "different for our employees vs vendors". Employees: how Jimmy changes their work.
 # Vendors: what's in it for them.
@@ -169,8 +183,11 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
     who = by if by and not by.startswith("Jimmy") else ""
     subject = f"Welcome to Jimmy, {first}" + (f": you're set up as {role}" if dash else "")
     from .billcom import inbox_address
+    from . import training  # the short "how Jimmy works" video (Dec 15); the email one for email vendors (Dec 18)
+    by_email = training.email_only(p, j)
     steps = [x.replace("{invoice_to}", inbox_address(j)) for x in
-             FIRST_STEPS.get(role if role in FIRST_STEPS else ("Vendor" if p.kind == "vendor" else "Staff"))]
+             (FIRST_STEPS["Vendor (email)"] if by_email else
+              FIRST_STEPS.get(role if role in FIRST_STEPS else ("Vendor" if p.kind == "vendor" else "Staff")))]
     if consent_url and not dash:
         steps.insert(0, "Sign our vendor agreement (link below)." if agreement else
                      "Sign our text consent (link below) so Jimmy can text you about your work.")
@@ -202,13 +219,20 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
                        f"up for work texts from {JIMMY_NUMBER}: texting is essential, it's how Jimmy keeps car locations "
                        f"and jobs up to date. You can also upload your certificate of insurance there. "
                        f"The link is just for you and works for {LINK_DAYS} days.")
+        if by_email:
+            consent_txt = (f"Please read and sign our vendor agreement. It covers estimates and approvals, turnaround, "
+                           f"payment, and insurance for our cars while they're in your care. You can also upload your "
+                           f"certificate of insurance there. Texting is recommended: it's the fastest way to keep car "
+                           f"locations and jobs up to date. If you won't text, everything comes to this email: leave the "
+                           f"text box unticked, and Jimmy emails you instead. Vendors who use neither texts nor email "
+                           f"aren't in our system and can't get work from us. "
+                           f"The link is just for you and works for {LINK_DAYS} days.")
     consent_head = "Vendor agreement" if agreement else "Text consent"
     m = re.search(r"[\w.+-]+@[\w.-]+\.\w+", j.cfg.support_line or "")
     help_txt = f"Questions? Call {MAIN_PHONE}" + (f" or email {m.group(0)}" if m else "") + "."
 
     why_title, why = WHY["vendor" if p.kind == "vendor" else "team"]
-    from . import training  # the short "how Jimmy works" video (Dec 15)
-    vk = training.kind_for(p)
+    vk = training.kind_for(p, j)
     video_url, video = training.url(j, vk), training.VIDEOS[vk]
     video_txt = f"Watch the {video['length']} video, {video['title']}: {video['covers']}"
 

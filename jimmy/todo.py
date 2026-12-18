@@ -920,7 +920,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")
     from . import training as _training  # the video link at the top (Marc, Dec 16)
-    html.append(_training.top_link(p))
+    html.append(_training.top_link(p, j))
     if p.kind == "team":
         from . import cover
         html.append(cover.banner(j, p))
@@ -934,7 +934,9 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
                     + "".join(f"<span>{escape(g)}: {n}</span>" for g, n in
                               __import__('collections').Counter(t.group for t in tasks).items()) + "</div>")
     if not tasks:
-        html.append(shell.empty("check", "All done", "Nothing on your list right now. Jimmy texts you if something new needs you.", good=True))
+        from . import training as _tr
+        html.append(shell.empty("check", "All done", "Nothing on your list right now. Jimmy "
+                                + ("emails" if _tr.email_only(p, j) else "texts") + " you if something new needs you.", good=True))
     html.append(f"<style>{priority.NEXT_CSS}</style>" + priority.next_html(j, p, tasks))
     if p.kind == "team":  # their role profile (People page)
         from . import people
@@ -999,7 +1001,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
         from . import help as help_
         html.append(help_.staff_box(base, p))
     from . import training  # the 2-minute "how Jimmy works" video, for staff and vendors (Dec 15)
-    html.append(training.link_card(p))
+    html.append(training.link_card(p, j))
     from . import overview  # "What Jimmy does": every feature in plain words (Dec 16)
     html.append(overview.link_line(p))
     if p.kind == "team":
@@ -1008,8 +1010,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     from . import onboarding  # first-time walkthrough for the person's role (Dec 16); reopens from #tour
     html.append(onboarding.again_link())
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
-                "This page always has the same address: bookmark it or add it to your home screen. Texting Jimmy still works too.</p></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras()
-                + onboarding.html(j, onboarding.kind_for(p), p.name, f"{base}/tour", mark=not preview) + "</body></html>")
+                "This page always has the same address: bookmark it or add it to your home screen. "
+                + ("Replying to Jimmy's emails works too." if training.email_only(p, j) else "Texting Jimmy still works too.")
+                + "</p></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras()
+                + onboarding.html(j, onboarding.kind_for(p), p.name, f"{base}/tour", mark=not preview,
+                                  email=training.email_only(p, j)) + "</body></html>")
     if not preview:
         j.db.log("page_opened", person=p.name, tasks=len(tasks))
     return "".join(html)

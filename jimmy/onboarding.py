@@ -105,6 +105,24 @@ window.addEventListener('hashchange',function(){if(location.hash==='#tour')open(
 if(t.dataset.auto||location.hash==='#tour')open()})();</script>"""
 
 
+# Vendors who use email instead of texts (Marc, Dec 18): same tour, with email in place of texts.
+VENDOR_EMAIL_STEPS: list[tuple[str, str]] = [
+    ("Welcome to Jimmy", "Jimmy is Glenside Auto Sales' assistant for recon work. He keeps track of every Glenside car "
+     "with you or coming your way, tells you what we need next, and passes your answers to the right person."),
+    ("This page is your work page", "It shows only the Glenside cars that are yours, the job we need most on top. "
+     "No sign-in: keep this link, and please don't share it. Jimmy emails it to you each morning."),
+    ("Estimate and before photos first", "When a car reaches you, tap Send estimate: the total, the work and a few "
+     "BEFORE photos. No work until Glenside approves it. Found more work? Send it the same way and wait for approval."),
+    ("Tap your status", "Car here when it arrives, Working on it once approved, Waiting on something for parts or "
+     "anything you need from Glenside. Finished? Add completed photos and tap Done, then send your final invoice."),
+    ("You're set up for email", "Jimmy emails you instead of texting. Check your email during the day and reply in plain "
+     "words with the stock number, the last 6 of the VIN: yes, done, or a new date and the reason. Texting is still "
+     "recommended: it's faster. Ask your Glenside contact to switch you."),
+    ("Questions?", "Ask your Glenside contact. You can open this tour again from Show me around at the bottom of "
+     "your page."),
+]
+
+
 def kind_for(p: "Person") -> str:
     return "vendors" if getattr(p, "kind", "") == "vendor" else "team"
 
@@ -119,12 +137,13 @@ def mark_done(j: "Jimmy", kind: str, name: str) -> None:
         j.db.log("tour_done", person=name, actor=name, tour=kind)
 
 
-def html(j: "Jimmy", kind: str, name: str, done_url: str, mark: bool = True) -> str:
+def html(j: "Jimmy", kind: str, name: str, done_url: str, mark: bool = True, email: bool = False) -> str:
     """The tour, ready to drop before </body>. It opens by itself until the person has finished or skipped it.
     mark=False (a "View as vendor" preview): never opens by itself and nothing is marked seen."""
-    steps = STEPS[kind]
+    steps = VENDOR_EMAIL_STEPS if (email and kind == "vendors") else STEPS[kind]
     about = "/about/vendors" if kind == "vendors" else ("/dashboard/about" if kind == "dashboard" else "/about")
-    video = {"vendors": "/training/vendors", "team": "/training/team", "dashboard": "/training"}[kind]
+    video = {"vendors": "/training/vendors-email" if email else "/training/vendors", "team": "/training/team",
+             "dashboard": "/training"}[kind]
     last = (f"<div class=links><a href='{video}' target=_blank rel=noopener>&#9654; Watch the short training video</a>"
             f"<a href='{about}'{'' if kind == 'dashboard' else ' target=_blank rel=noopener'}>What Jimmy does: every "
             f"feature in plain words</a></div>")

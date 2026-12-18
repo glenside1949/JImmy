@@ -120,6 +120,8 @@ class Jimmy:
             return False
         car_ids = sorted({c.id for c in cars})
         step_ids = [s.id for s in steps]
+        if channel == "email" and p.kind == "vendor":
+            body = T.for_email(body)  # vendors who use email (Marc, Dec 18): no STOP line, "reply" not "text"
         if TT.gate(self, p, body, kind=kind, car_ids=car_ids, step_ids=step_ids, ask=ask) == "held":
             return True
         if p.kind in ("team", "vendor"):

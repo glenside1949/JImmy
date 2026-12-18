@@ -9,6 +9,13 @@ cover.set_cover = lambda *a, **k: None
 for c in mockup.CARS:
     c["stock"] = str(250000 + int(c["stock"]))
     c["vin"] = "1HGCV1F3" + "0KA" + c["stock"]
+# EMAIL_VENDOR=1: the sample vendor works by email, no mobile (the email-only vendor video, Marc Dec 18).
+# Dealerships use a generic service email.
+EMAIL_VENDOR = os.environ.get("EMAIL_VENDOR") == "1"
+if EMAIL_VENDOR:
+    for v in mockup.VENDORS:
+        if v["name"] == "Keystone Collision":
+            v["mobile"], v["email"] = "", "service@keystone.example.com"
 from jimmy.dashboard_mock import sample
 keep = sample()
 j = keep["j"]; j.ask_sync = True
@@ -43,7 +50,8 @@ codes = {}
 for p in list(snap.team) + list(snap.vendors):
     codes[p.name] = todo.code(j.cfg, p.name, j.db)
 mails = {}
-for name, email in (("Keystone Collision", "office@keystone.example.com"), ("Dee Detail", "dee@example.com")):
+for name, email in (("Keystone Collision", "service@keystone.example.com" if EMAIL_VENDOR else "office@keystone.example.com"),
+                    ("Dee Detail", "dee@example.com")):
     p = snap.person(name)
     r = consent.new_request(j, p, "email", email, "Marc Rubino", via="welcome", parts=agreement.parts_for(j, p, True))
     r["status"] = "sent"
@@ -68,6 +76,35 @@ def mail(name: str):
             f"<div style='color:#666'>From: Jimmy at Glenside Auto</div><b style='font-size:16px'>{s}</b></div>{h}</body>")
 
 CONVOS = {}
+MAILBOX = {}
+@A.app.get("/preview/inbox/{key}", response_class=HTMLResponse)
+def inbox(key: str):
+    """An email thread as it looks in a phone's mail app (the email-only vendor video)."""
+    from html import escape as e
+    msgs = MAILBOX.get(key, {"subject": "", "msgs": []})
+    css = ("body{margin:0;background:#fff;font-family:-apple-system,system-ui,sans-serif;color:#111}"
+           ".top{display:flex;justify-content:space-between;padding:14px 16px;color:#0b5cd5;font-size:16px;border-bottom:1px solid #e5e5e5}"
+           "h1{font-size:21px;margin:14px 16px 6px;line-height:1.25}.m{border-top:1px solid #eee;padding:12px 16px}"
+           ".h{display:flex;gap:10px;align-items:center;margin-bottom:8px}.av{width:38px;height:38px;border-radius:50%;flex:none;"
+           "display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}.j{background:#c62828}.me{background:#5b6b7f}"
+           ".n{font-weight:600;font-size:15px}.t{font-size:13px;color:#888}.b{font-size:15.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}"
+           ".b a{color:#0b5cd5}.att{display:inline-block;margin-top:8px;padding:6px 10px;border:1px solid #ddd;border-radius:8px;font-size:13px;color:#444}")
+    def link(t):
+        return re.sub(r"(https?://[^ <\n]+)", lambda m: f"<a>{m.group(1)}</a>", e(t))
+    body = "".join(
+        f"<div class=m><div class=h><span class='av {'me' if who == 'me' else 'j'}'>{'K' if who == 'me' else 'J'}</span>"
+        f"<div><div class=n>{'Keystone Collision' if who == 'me' else 'Jimmy at Glenside Auto'}</div><div class=t>"
+        f"{'to Jimmy' if who == 'me' else 'to service@keystone.example.com'} · {e(when)}</div></div></div>"
+        f"<div class=b>{link(text)}</div>" + "".join(f"<span class=att>&#128206; {e(a)}</span> " for a in att) + "</div>"
+        for who, when, text, *rest in msgs["msgs"] for att in [rest[0] if rest else []])
+    return (f"<!doctype html><meta name=viewport content='width=device-width'><style>{css}</style>"
+            f"<div class=top><span>&lsaquo; Inbox</span><span>Reply</span></div><h1>{e(msgs['subject'])}</h1>{body}")
+
+@A.app.post("/preview/inbox/{key}")
+async def setinbox(key: str, req: A.Request):
+    MAILBOX[key] = json.loads(await req.body())
+    return {"ok": True}
+
 @A.app.get("/preview/phone/{key}", response_class=HTMLResponse)
 def phone(key: str):
     return phone_html(j, CONVOS.get(key, []), "Text message")

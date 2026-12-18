@@ -3,6 +3,8 @@ const fs = require('fs');
 const B = 'http://127.0.0.1:8765';
 const codes = JSON.parse(fs.readFileSync('codes.json'));
 const meta = {};
+// EMAIL_VENDOR=1 (with serve.py EMAIL_VENDOR=1): the vendor uses email, so the text box stays unticked
+const EMAIL = process.env.EMAIL_VENDOR === '1';
 const M = f => process.cwd() + '/media/' + f;
 async function run(py) {
   const r = await fetch(B + '/preview/run', { method: 'POST', body: py });
@@ -21,6 +23,7 @@ async function run(py) {
     return await loc.first().evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height]; });
   }
   async function shot(name, hls = [], focus = null) {
+    if (EMAIL) name = name.replace(/^v_/, 've_');  // the email-only vendor video's screens
     await p.waitForLoadState('networkidle');
     const boxes = [];
     for (const h of hls) { try { boxes.push(await box(typeof h === 'string' ? p.locator(h) : h)); } catch (e) { console.log('no box', name, String(h)); } }
@@ -35,6 +38,7 @@ async function run(py) {
     await p.goto(B + '/preview/phone/' + key); await shot('ph_' + key, [], 0);
   }
   async function tour(name, who, nexts = 0) {  // the first-time tour, opened as "Show me around" does (#tour)
+    if (EMAIL) name = name.replace(/^v_/, 've_');
     await p.goto(page(who) + '#tour'); await p.waitForSelector('#tour.open, .tour.open', { timeout: 5000 }).catch(e => console.log('tour?', e.message));
     for (let i = 0; i < nexts; i++) { await p.locator('#tour .nx').click(); await p.waitForTimeout(200); }
     await p.waitForTimeout(400); await p.screenshot({ path: `shots/${name}.png` });
@@ -61,15 +65,15 @@ async function run(py) {
   await p.mouse.move(cb.x + 30, cb.y + cb.height * 0.6); await p.mouse.down();
   for (let i = 0; i <= 160; i++) { const t = i / 160; const a = t * Math.PI * 2 * 7; const amp = 16 + 10 * Math.sin(t * 5); await p.mouse.move(cb.x + 30 + t * (cb.width - 90) - 9 * Math.sin(a), cb.y + cb.height * 0.55 - amp * Math.cos(a) * (i % 37 < 20 ? 1 : 0.6)); }
   await p.mouse.up();
-  await p.check('input[name=agree_agreement]'); await p.check('input[name=agree]');
-  await shot('v_sign_form', [p.locator('form.card')]);
+  await p.check('input[name=agree_agreement]'); if (!EMAIL) await p.check('input[name=agree]');
+  await shot('v_sign_form', EMAIL ? [p.locator('label.agree').last()] : [p.locator('form.card')]);
   await submit(p.locator('form.card button:has-text("I agree and sign")'));
   await shot('v_signed', [], 0);
   // vendor page: the first-time tour, then the page
-  await tour('v_tour', 'Keystone Collision', 3);
+  await tour('v_tour', 'Keystone Collision', EMAIL ? 4 : 3);
   await p.goto(page('Keystone Collision'));
   await shot('v_page', [p.locator('.next, .hero, [class*=next]').first()], 0);
-  const acc = card('stock 254901, VIN');
+  const acc = card('stock 254901, Body work');
   await acc.locator('summary:has-text("Send estimate")').click();
   await acc.locator('input[name=amount]').fill('780');
   await acc.locator('input[name=note]').fill('Rear bumper repair and paint');
@@ -84,25 +88,30 @@ async function run(py) {
   const a254901 = jp.locator('div.card', { hasText: 'stock 254901' }).filter({ has: jp.locator('button[value=y]') });
   console.log('approve cards 254901', await a254901.count());
   if (await a254901.count()) { await a254901.first().locator('button[value=y]').click(); await jp.waitForLoadState('networkidle'); }
-  const vtexts = await run(`import json\nout=json.dumps([(m["direction"],m["person"],m["body"]) for m in sorted(j.db.messages(),key=lambda m:m["id"]) if m["id"]>${n0} and m["channel"]=="sms" and m["person"]=="Keystone Collision"])`);
+  const vtexts = await run(`import json\nout=json.dumps([(m["direction"],m["person"],m["body"]) for m in sorted(j.db.messages(),key=lambda m:m["id"]) if m["id"]>${n0} and m["channel"] in ("sms", "email") and m["person"]=="Keystone Collision"])`);
   fs.writeFileSync('vtexts.json', vtexts);
   await p.goto(page('Keystone Collision'));
-  const job = card('stock 254901, VIN');
+  const job = card('stock 254901, Body work');
   await shot('v_job_approved', [job]);
-  // job status: Car here / Working on it, or Waiting on something (a part and its date, or Glenside)
-  const wait = job.locator('details:has(summary:has-text("Waiting on something"))');
+  // job status (PR 117 job card): Working on it is one tap; Something else holds Waiting on something (a part and
+  // its date, or Glenside), a new date, and extra work
+  const wait = job.locator('details:has(summary:has-text("Something else"))');
   await wait.locator('summary').click();
   await wait.locator('input[name=what]').fill('Rear bumper cover');
   await wait.locator('input[name=eta]').fill('2026-12-18');
-  await shot('v_status', [job.locator('.segs'), wait]);
+  await shot('v_status', [job.locator('button[value="status=working"]'), wait]);
   await wait.locator('summary').click();
   await job.locator('summary:has-text("Done")').click();
   await job.locator('input[name=files]').first().setInputFiles([M('after1.jpg'), M('after2.jpg')]).catch(e => console.log('no files input', e.message));
   await shot('v_done_form', [job.locator('button[value=done]'), job]);
-  const esc2 = card('stock 254903, VIN');
+  await job.locator('summary:has-text("Done")').click();
+  const esc2 = card('stock 254903, Body work');
   await esc2.locator('summary:has-text("Done")').click();
   await esc2.locator('input[name=invoice_file]').setInputFiles(M('invoice.jpg')).catch(e => console.log('noinv', e.message));
-  await shot('v_invoice', [esc2.locator('button[value=invoice]'), p.getByText('Final invoices:').locator('..')]);
+  const finals = p.getByText('Final invoices:');
+  await shot('v_invoice', [esc2.locator('button[value=invoice]')].concat(await finals.count() ? [finals.locator('..')] : []));
+  await esc2.locator('summary:has-text("Done")').click();
+  await job.locator('summary:has-text("Done")').click();
   await submit(job.locator('button[value=done]'));
   await shot('v_done_sent', [], 0);
 

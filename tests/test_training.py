@@ -34,7 +34,7 @@ def test_pages_and_files_are_public(site):
     both = c.get("/training")
     assert both.status_code == 200 and "Team training" in both.text and "Vendor training" in both.text
     assert "/training/team.mp4" in both.text and "/training/vendors.mp4" in both.text
-    assert both.text.count("Step-by-step guide") == 4
+    assert both.text.count("Step-by-step guide") == len(training.VIDEOS)
     assert "Billing training" in both.text and "/training/billing.mp4" in both.text
     assert "Car process" in both.text and "/training/process.mp4" in both.text
     # vendors' page doesn't point them at the team-only car process video

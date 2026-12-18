@@ -752,9 +752,11 @@ def sign(j: "Jimmy", token: str, form: dict[str, str], ip: str, ua: str,
     ins, col = agreement.coi_status(j, r["name"])
     ins_line = (f"<p>Insurance certificate received. {escape(ins)}.</p>" if blob else
                 f"<p><b>Next:</b> send your certificate of insurance within 30 days ({escape(ins.lower())}). "
-                f"Upload it on your Jimmy page (the link in Jimmy's morning text) or reply to Jimmy's email with it.</p>")
+                f"Upload it on your Jimmy page (the link in Jimmy's morning text or email) or reply to Jimmy's email with it.</p>")
     texts = (f"<p>You're signed up for work texts from {escape(JIMMY_NUMBER)}. Reply STOP to any text to stop them.</p>"
-             if consents else ("<p>You didn't sign up for texts: Glenside will use email or phone.</p>" if show_c else ""))
+             if consents else ("<p>You didn't sign up for texts, so Jimmy will email you instead: your morning list link, and a note "
+                         "when a car needs you. Just reply to Jimmy's emails. Texting is still recommended: it's faster. "
+                         "Ask your Glenside contact to switch you any time.</p>" if show_c else ""))
     html = _shell("Signed", f"<div class=card><p class=ok>Thanks, {escape(first)}. You signed "
                   f"{' and '.join(done)}.</p><p>Signed {escape(fmt_time(j.cfg, now))} Eastern as <b>{escape(typed)}</b>."
                   f"</p>{ins_line}{texts}<p class=sm><a href='/c/{escape(token)}/agreement'>Your copy of the agreement"
