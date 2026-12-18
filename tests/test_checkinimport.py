@@ -77,9 +77,13 @@ def test_import_fills_blanks_checks_in_and_keeps_arb_for_arbitration(make):
     car = snap.car(cid)
     # the import stays separate: Kintone's purchase info is untouched, the old record is "history before Jimmy"
     assert car.purchase["cr_score"] == "3.9" and "light" not in car.purchase
+    # old CR and Carfax info fills the blanks (Marc, Dec 18), marked as old
+    assert car.purchase["cr_date"] == "2026-07-30" and car.purchase["carfax_notes"] == "1 accident"
+    assert car.purchase["last_service"] == "2024-06-17" and car.purchase["from_old"] == ["cr_date", "carfax_notes", "last_service"]
     assert not I.needs_checkin(j, car) and "Checked in before Jimmy" in car.checkin_inspection
     box = purchase.form_box(car, "/car/x/y")
     assert "For sale @ VW" not in box and "History before Jimmy" not in box
+    assert "1 accident <span class=muted>(old Kintone)</span>" in box and "3.9</span><" in box
     hist = K.history_html(car)
     for s in ("History before Jimmy", "Check-in date", "Aug 25, 2026", "CR date", "For sale @ VW", "GLENSIDE SHOP",
               "Test drive fail", "Star in Glass", "Recon steps then (2)", "Headlight Amazon", "4.6"):
