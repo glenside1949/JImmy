@@ -1462,6 +1462,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     costs.register(app, j, need, go, edited)
     from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
     statements.register(app, j, need, go, edited)
+    from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
+    checkinimport.register(app, j, need, go, edited)
     from . import help as help_
     help_.register(app, j, need, go)
     from . import overview  # Help > What Jimmy does (every feature in plain words)

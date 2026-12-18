@@ -659,7 +659,12 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
         h.append(f"<div class=card>{video_html(j, vid)}</div>")
     for r in reversed(rows[-4:]):
         h.append(result_html(j, car, r, base, when))
-    if not rows and not need:
+    from . import checkinimport, purchase
+    if checkinimport.old_checkin(car) and purchase.visible(viewer) and not any(r["kind"] == CHECKIN for r in rows):
+        # checked in on Kintone before Jimmy: the imported check-in, ARB fields left out (Marc, Dec 17)
+        h.append(f"<div class=card><div class=t>Check-in inspection: done in Kintone before Jimmy</div>"
+                 f"{purchase.form_box(car, base).replace('<details class=pi open', '<details class=pi', 1)}</div>")
+    elif not rows and not need:
         h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
                                                                   if car.checkin_inspection else "") + "</div>")
     if not need and rows and viewer is not None:

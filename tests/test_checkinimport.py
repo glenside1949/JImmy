@@ -1,0 +1,126 @@
+"""Old Kintone check-ins imported from an Inventory export (Marc, Dec 17)."""
+import csv
+import io
+
+from jimmy import arbitration as A, checkinimport as K, inspections as I, purchase
+from jimmy.readonly import ReadOnlyStore
+from tests.test_dashboard import sign_in, site  # noqa: F401
+from tests.test_inspections import _new_car
+
+HEAD = ["New record flag", "Status", "VIN", "Stock Number", "Miles", "Color", "Check In Date", "CR Date", "CR",
+        "Inventory Review Notes", "Vehicle Location", "Owner", "Type", "Vendor", "Drop Off", "Due", "Date Completed",
+        "Notes", "Status", "Estimate", "Estimate Status", "Approved Estimate", "Photos Link", "Ready To Pay", "Pay By",
+        "Red / Green Light", "Factory Warranty Remaining", "Red / Green Light Notes", "Check In Date",
+        "Last Service Date", "Pre-Existing Conditions", "Carfax Notes", "Purchase ARB Requested", "Check In Notes",
+        "Purchase ARB Notes", "Requested Adjustment"]
+
+
+def _row(flag, vin, stock, car=None, step=None):
+    r = dict.fromkeys(range(len(HEAD)), "")
+    r[0], r[1], r[2], r[3], r[4], r[5] = flag, "IN STOCK", vin, stock, "68869", "BLUE"
+    for i, v in (car or {}).items():
+        r[i] = v
+    for i, v in (step or {}).items():
+        r[i] = v
+    return [r[i] for i in range(len(HEAD))]
+
+
+CAR = {7: "07/30/2026", 8: "4.6", 9: "For sale @ VW", 10: "GLENSIDE SHOP", 25: "Red Light", 27: "TA",
+       28: "08/25/2026", 29: "06/17/2024", 30: " Windshield \tStar in Glass\nLF Door \tDent/Paint Dmg",
+       31: "1 accident", 32: "12/14/2026", 33: "Test drive fail, engine runs rough, cel",
+       34: "91902, rear diff binds", 35: "2500"}
+
+
+def _csv(vin):
+    rows = [HEAD,
+            _row("*", vin, "4999", CAR, {11: "joey@glensideauto.com", 12: "Parts", 17: "Headlight Amazon",
+                                         18: "Not scheduled"}),
+            _row("", vin, "4999", CAR, {12: "Detail", 18: "Not scheduled"}),
+            _row("", vin, "4999", CAR, {18: "Not scheduled"}),  # empty table row
+            _row("*", "1GTW7FCG4F1144543", "144543", {6: "12/29/2025", 25: "Green Light"})]
+    out = io.StringIO()
+    csv.writer(out).writerows(rows)
+    return out.getvalue().encode("utf-8-sig")
+
+
+def _vin(j, cid):
+    return j.k.snapshot().car(cid).vin
+
+
+def test_parse_splits_car_fields_and_step_rows(make):
+    j = make()
+    cid = _new_car(j)
+    cars = K.parse(_csv(_vin(j, cid)))
+    assert len(cars) == 2
+    c = cars[0]
+    f = c["fields"]
+    assert f["checkin_date"] == "2026-08-25" and f["cr_date"] == "2026-07-30" and f["cr_score"] == "4.6"
+    assert f["review_notes"] == "For sale @ VW" and f["kintone_location"] == "GLENSIDE SHOP"
+    assert f["light"] == "Red Light" and f["light_notes"] == "TA" and f["last_service"] == "2024-06-17"
+    assert f["pre_existing"].startswith("Windshield") and f["arb_requested"] == "12/14/2026"
+    assert f["arb_adjust"] == "2500" and f["checkin_notes"].startswith("Test drive fail")
+    assert [s.get("Type") for s in c["steps"]] == ["Parts", "Detail"]  # the empty table row is dropped
+    assert c["steps"][0]["Notes"] == "Headlight Amazon" and c["steps"][0]["Owner"] == "joey@glensideauto.com"
+    assert cars[1]["fields"]["checkin_date"] == "2025-12-29"  # the first Check In Date column counts too
+
+
+def test_import_fills_blanks_checks_in_and_keeps_arb_for_arbitration(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    assert I.needs_checkin(j, snap.car(cid))
+    msg = K.upload(j, snap, "Marc", "Inventory.csv", _csv(_vin(j, cid)))
+    assert "2 cars. 2 new" in msg and "2 have an old check-in" in msg and "1 have Purchase ARB" in msg
+    assert "1 VINs aren't in Kintone" in msg
+    # Kintone's own value wins over the import
+    next(c for c in j.k.cars if c.id == cid).purchase = {"cr_score": "3.9"}
+    snap = K.apply(j.db, j.k.snapshot())
+    car = snap.car(cid)
+    assert car.purchase["cr_score"] == "3.9" and car.purchase["light"] == "Red Light"
+    assert not I.needs_checkin(j, car) and "Checked in before Jimmy" in car.checkin_inspection
+    # check-in inspection: everything but the ARB fields
+    box = purchase.form_box(car, "/car/x/y")
+    for s in ("Check-in date", "Aug 25, 2026", "CR date", "For sale @ VW", "GLENSIDE SHOP", "Test drive fail",
+              "Star in Glass", "Recon steps in the Kintone export (2)", "Headlight Amazon"):
+        assert s in box, s
+    assert "rear diff" not in box and "2500" not in box and "ARB" not in box
+    sec = I.car_section(j, snap, car, "/car/x/y", snap.person("Ben Catanese"), "", None)
+    assert "done in Kintone before Jimmy" in sec and "Headlight Amazon" in sec
+    # arbitration: shown there, and added with date submitted + amount requested, no text
+    card = A.car_section(j, car, snap.person("Ben Catanese"), "/car/x/y")
+    assert "rear diff binds" in card and "$2,500" in card
+    page = A.render(j, snap)
+    assert "Kintone says ARB requested (1)" in page and "$2,500" in page and "Add all 1" in page
+    sent = len(j.sms.sent)
+    assert A.act(j, snap, snap.person("Ben Catanese"), {"action": "kintone_all"}) == "Added 1 cars from Kintone."
+    r = A.for_car(j, cid)
+    assert r["status"] == A.SUBMITTED and r["submitted_on"] == "2026-12-14" and r["requested"] == 2500
+    assert r["reason"] == "91902, rear diff binds" and len(j.sms.sent) == sent
+
+
+def test_reupload_same_file_changes_nothing_and_readonly_store_applies_it(make):
+    j = make()
+    cid = _new_car(j)
+    blob = _csv(_vin(j, cid))
+    K.upload(j, j.k.snapshot(), "Marc", "a.csv", blob)
+    assert "0 new, 0 updated, 2 unchanged" in K.upload(j, j.k.snapshot(), "Marc", "b.csv", blob)
+    j.cfg.read_only = True
+    snap = ReadOnlyStore(j.cfg, j.db, j.k).snapshot()
+    assert snap.car(cid).purchase["review_notes"] == "For sale @ VW"
+
+
+def test_bad_file(make):
+    j = make()
+    assert "no VIN column" in K.upload(j, j.k.snapshot(), "Marc", "x.csv", b"a,b\n1,2\n")
+
+
+def test_dashboard_page_owner_upload(site):  # noqa: F811
+    j, c, _ = site
+    cid = _new_car(j)
+    sign_in(j, c, "boss@example.com")
+    assert "Import old check-ins" in c.get("/dashboard/checkin-import").text
+    assert "/dashboard/checkin-import" in c.get("/dashboard/settings").text
+    r = c.post("/dashboard/checkin-import/upload", files={"file": ("Inventory.csv", _csv(_vin(j, cid)), "text/csv")},
+               follow_redirects=False)
+    assert r.status_code == 303
+    assert "<b>2</b> cars imported" in c.get("/dashboard/checkin-import").text
