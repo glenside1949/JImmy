@@ -208,6 +208,10 @@ def _card(j: "Jimmy", c: Car, q: str) -> tuple[str, float]:
         tags.append(f"<span class='tg red'>{c.days_behind}d behind</span>")
     if not c.target_sale and not pending:
         tags.append("<span class='tg yel'>No run date</span>")
+    from . import knownissues  # known issues left not fixed at the final check (Marc, Dec 17)
+    dis = knownissues.board_tag(j, c)
+    if dis:
+        tags.append(dis)
     dstep, dstock = days_in_step(j, c), days_in_stock(j, c)
     if dstep is not None:
         tone = step_tone(j, c)

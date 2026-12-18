@@ -195,6 +195,7 @@ class Sheet:
     made_at: datetime
     codes: dict[str, str] = field(default_factory=dict)
     totals: dict[str, float] = field(default_factory=dict)
+    announce: list[dict] = field(default_factory=list)  # known issues not fixed at the final check
 
     @property
     def filename(self) -> str:
@@ -220,7 +221,9 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
     sale = sale or sale_for(j)
     codes = field_codes(j, snap)
     rows: list[dict[str, str]] = []
+    announce: list[dict] = []
     tot = {k: 0.0 for k in MONEY}
+    from . import knownissues
     for i, c in enumerate(cars_for(snap, sale), 1):
         d = c.details or {}
 
@@ -263,7 +266,23 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
             "_car": c.id,
             "_path": carpage.path(j.cfg, c),
         })
-    return Sheet(sale=sale, rows=rows, made_at=j.now(), codes=codes, totals=tot)
+        dis = knownissues.disclosures(j, c)
+        if dis:  # Marc, Dec 17: known issues left not fixed are announced at the sale
+            announce.append({"run": str(i), "stock": c.stock or "", "car": " ".join(x for x in (c.year, c.make, c.model) if x),
+                             "items": [knownissues.disclose_text(m) for m in dis]})
+    return Sheet(sale=sale, rows=rows, made_at=j.now(), codes=codes, totals=tot, announce=announce)
+
+
+def announce_html(sheet: Sheet) -> str:
+    """'Announce at the sale': each car's known issues the final check left not fixed (inline styles, for email)."""
+    if not sheet.announce:
+        return ""
+    li = "".join(f"<li style='margin:2px 0'><b>Run {escape(a['run'])} · Stock {escape(a['stock'])}</b> {escape(a['car'])}: "
+                 f"{escape('; '.join(a['items']))}</li>" for a in sheet.announce)
+    return ("<div style='font-family:Arial,sans-serif;font-size:13px;margin-top:10px'><b style='color:#c62828'>"
+            f"Announce at the sale ({len(sheet.announce)} car{'s' if len(sheet.announce) != 1 else ''})</b>"
+            f"<div style='color:#666;font-size:12px'>Known issues the final check marked not fixed.</div>"
+            f"<ul style='margin:4px 0;padding-left:18px'>{li}</ul></div>")
 
 
 # ---- output: HTML table (email body, dashboard) and PDF (attachment) --------------------------
@@ -294,7 +313,8 @@ def summary(sheet: Sheet) -> str:
     n = len(sheet.rows)
     t = sheet.totals
     return (f"{n} car{'s' if n != 1 else ''} for the {sheet.sale:%a %m/%d/%Y} sale · PAID {money(t['paid'])} · "
-            f"Total Recon {money(t['recon'])} · Estimates {money(t['estimates'])} · Floor {money(t['floor'])}")
+            f"Total Recon {money(t['recon'])} · Estimates {money(t['estimates'])} · Floor {money(t['floor'])}"
+            + (f" · {len(sheet.announce)} to announce" if sheet.announce else ""))
 
 
 def pdf(sheet: Sheet, cfg: Any = None) -> bytes:
@@ -339,6 +359,12 @@ def pdf(sheet: Sheet, cfg: Any = None) -> bytes:
     story = [Paragraph(escape(f"Glenside Auto Sales · {sheet.title}"), head),
              Paragraph(escape(summary(sheet) + f" · made by Jimmy {when:%a %m/%d %I:%M %p}"), sub),
              Spacer(1, 4), t]
+    if sheet.announce:  # known issues left not fixed at the final check
+        ah = ParagraphStyle("a", fontName="Helvetica-Bold", fontSize=7, leading=9, textColor=colors.HexColor("#c62828"))
+        ai = ParagraphStyle("ai", fontName="Helvetica", fontSize=6, leading=8, leftIndent=6)
+        story += [Spacer(1, 6), Paragraph(f"Announce at the sale ({len(sheet.announce)})", ah)]
+        story += [Paragraph(f"<b>Run {escape(a['run'])} · Stock {escape(a['stock'])}</b> {escape(a['car'])}: "
+                            f"{escape('; '.join(a['items']))}", ai) for a in sheet.announce]
 
     def footer(canvas: Any, doc_: Any) -> None:
         canvas.saveState()
@@ -415,7 +441,7 @@ def send(j: "Jimmy", snap: Snapshot, sale: date | None = None, to: list[str] | N
     html = (f"<div style='font-family:Arial,sans-serif;font-size:14px'><p><b>{escape(sheet.title)}</b><br>"
             f"{escape(summary(sheet))}</p><p>The sheet is attached as a PDF"
             + (f", or <a href='{escape(link)}'>open it on the dashboard</a>" if link else "") + ".</p>"
-            f"{html_table(sheet, base or None)}"
+            f"{html_table(sheet, base or None)}{announce_html(sheet)}"
             "<p style='color:#666'>Jimmy<br>Glenside Auto Sales · Since 1949!</p></div>")
     att = [{"Name": sheet.filename, "Content": data, "ContentType": "application/pdf"}]
     ob = _outbox(j)
@@ -470,7 +496,7 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
                    "and where each column comes from: <a href='/dashboard/settings/reports#auction'>Settings &gt; Auction sheet &amp; Ask Jimmy</a>."
                    "</p></div>")
     tbl = html_table(sheet, "") if sheet.rows else "<p>No cars for this sale.</p>"
-    out.append(f"<div class=tw style='overflow-x:auto'>{tbl}</div>")
+    out.append(f"<div class=tw style='overflow-x:auto'>{tbl}</div>{announce_html(sheet)}")
     return "".join(out)
 
 

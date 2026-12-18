@@ -26,6 +26,12 @@ def _new_car(j, cid="c9", stock="4999", target=date(2026, 12, 18)):
     return cid
 
 
+def _ok(j, cid):
+    """Every known issue on the car marked Fixed (the final form requires a mark on each)."""
+    from jimmy import knownissues
+    return {f"ki_{i['key']}": "fixed" for i in knownissues.issues(j, j.k.snapshot().car(cid))}
+
+
 def _form(fails=(), **extra):
     f = {k: ("fail" if k in fails else "pass") for k, _ in I.CATEGORIES}
     form = {f"r_{k}": v for k, v in f.items()}
@@ -131,7 +137,7 @@ def test_final_inspection_video_fail_offtrack_then_pass(make, clock):
     pick, _ = I.vendor_choices(j, snap, snap.car(cid), "pdr", I.FINAL)
     assert pick == "Dent Guy"
     ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
-                     _form(["pdr"], v_pdr="Dent Guy", video="https://youtu.be/dQw4w9WgXcQ"), {"p_pdr": [PIC]})
+                     _form(["pdr"], v_pdr="Dent Guy", **_ok(j, cid), video="https://youtu.be/dQw4w9WgXcQ"), {"p_pdr": [PIC]})
     assert ok and "off track" in msg
     car = j.k.snapshot().car(cid)
     assert car.off_track == "Yes" and "failed final check" in car.off_track_reason
@@ -143,7 +149,7 @@ def test_final_inspection_video_fail_offtrack_then_pass(make, clock):
     snap = j.k.snapshot()
     assert cid in [c.id for c in I.waiting(j, snap, I.FINAL)]
     ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
-                     _form(video="https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3s"), {})
+                     _form(**_ok(j, cid), video="https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3s"), {})
     assert ok and "Ready for the Manheim run" in msg
     j.run()
     snap = j.k.snapshot()
