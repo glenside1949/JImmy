@@ -39,6 +39,11 @@ def main(argv: list[str]) -> int:
         j = build()
         r = j.run()
         _reports(j)
+        try:  # nightly backup late? one alert a day (jimmy/safety.py)
+            from .safety import hourly
+            hourly(j)
+        except Exception as e:  # noqa: BLE001
+            j.db.log("safety_check_failed", error=repr(e)[:300])
         print(f"sent={r.sent} writes={r.kintone_writes} errors={len(r.errors)} halted={r.halted} {r.skipped}")
         for e in r.errors:
             print(f"ERROR: {e}", flush=True)

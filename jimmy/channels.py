@@ -262,7 +262,7 @@ class Outbox:
         """Send one message. Returns False if it was blocked (opt-out, allow-list, read-only);
         self.last_block then says why (why_blocked turns it into a sentence)."""
         self.last_block = ""
-        if self.cfg.read_only:
+        if self.cfg.read_only and kind != "alert":  # health alerts to Marc still go out (Dec 18 outage)
             self.last_block = "read-only mode"
             # JIMMY_READ_ONLY=1: keep it in the History log, send nothing, mark nothing as sent.
             self.db.add_message(
