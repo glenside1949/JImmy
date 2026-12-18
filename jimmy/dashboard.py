@@ -77,6 +77,7 @@ MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
+              ("/crdrops", "CR drops", False),
               ("/bills", "Invoices", False), ("/costs", "Costs", False),
               ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
@@ -1458,6 +1459,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     bills.register(app, j, need, go, edited)
     from . import arbitration  # Cars > Arbitration (owners and managers)
     arbitration.register(app, j, need, go, edited)
+    from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
+    crdrop.register(app, j, need, go, edited)
     from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)
     costs.register(app, j, need, go, edited)
     from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)

@@ -29,7 +29,10 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     ("light", "Red / Green Light", False, ("red green light", "green light", "red light", "light"), ("note",)),
     ("light_notes", "Light notes", False, ("red green light notes", "light notes"), ()),
     ("cr_score", "Incoming CR", False, ("incoming cr", "cr score", "cr grade", "condition grade", "incoming cr grade"),
-     ("report", "note", "photo")),
+     ("report", "note", "photo", "sale", "selling", "outgoing", "resale")),
+    # the CR the car is being sold with (crdrop.py, Marc Dec 18); usually typed in Jimmy instead
+    ("cr_sale", "Sale CR", False, ("sale cr", "selling cr", "outgoing cr", "resale cr", "auction cr", "sale cr grade",
+                                   "sale condition grade"), ("report", "note", "photo", "incoming", "date")),
     ("cr_report", "CR report", True, ("incoming cr report", "cr report", "condition report"), ()),
     ("carfax", "Carfax", True, ("incoming carfax", "carfax report", "carfax"), ("note",)),
     ("carfax_notes", "Carfax notes", False, ("carfax notes", "carfax note"), ()),

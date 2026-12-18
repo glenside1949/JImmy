@@ -360,6 +360,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     from . import arbitration
     h.append(arbitration.car_section(j, car, viewer, base, me))
 
+    # ---- CR: the grade we bought it on vs the grade it's selling with (Marc, Dec 18); team only
+    from . import crdrop
+    h.append(crdrop.car_section(j, car, viewer, base, me))
+
     # ---- where the days went (Marc, Dec 13)
     from . import daysplit
     h.append(daysplit.car_section(j, car, snap))

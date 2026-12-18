@@ -39,6 +39,7 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 # POSTs that still work in read-only mode: signing in/out, asking Jimmy a question, owner settings, typed MMRs.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
+                "/dashboard/crdrops", "/dashboard/crdrops/settings",  # CR drops: Jimmy's own database (crdrop.py)
                 "/dashboard/arbitration",  # the Arbitration list is kept in Jimmy's own database (arbitration.py)
                 "/dashboard/underwater",  # MMRs are saved in Jimmy's own database, never in Kintone
                 "/dashboard/agreement",  # vendor agreement links, wording and insurance certificates (agreement.py)
@@ -54,7 +55,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
 POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
 BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs)|(/dashboard)?/car/[^/]+/[^/]+/cost"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
-             r"|(/dashboard)?/car/[^/]+/[^/]+/arb(/video/start)?|/dashboard/arbitration/video/start)$")  # arbitration photos/video: Jimmy's own database + Cloudflare (arbitration.py)
+             r"|/dashboard/car/[^/]+/[^/]+/crdrop|(/dashboard)?/car/[^/]+/[^/]+/arb(/video/start)?|/dashboard/arbitration/video/start)$")  # arbitration photos/video: Jimmy's own database + Cloudflare (arbitration.py)
 KEY = "setting:read_only"
 
 NOTICE = ("Jimmy is in read-only mode: it shows the cars from Kintone but doesn't change anything "

@@ -81,6 +81,10 @@ ROLES4: list[tuple[str, bool, str, str]] = [
     ("Arbitration", False,
      "Get cars flagged for arbitration at check-in; submit them and follow up on the Arbitration list.",
      "Edit other cars or steps, or sign in to the dashboard."),
+    ("CR Disputes", False,
+     "Get cars the auction graded lower for the sale than the CR we bought them on (Cars > CR drops); dispute "
+     "them and record the result. Can type a car's sale CR.",
+     "Edit other cars or steps, or sign in to the dashboard (unless they also have Manager or Billing)."),
     ("Buyer", False,
      "Approve estimates on the cars Kintone lists them as Buyer for, up to their limit. (More coming.)",
      "Approve estimates on other buyers' cars, or edit cars."),

@@ -225,6 +225,11 @@ class Jimmy:
                 statements.nudge(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("statements_recheck_failed", error=repr(e)[:500])
+            try:  # sale CR lower than the CR we bought on: on the CR drops list (crdrop.py, no text in read-only)
+                from . import crdrop
+                crdrop.sync(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("crdrop_sync_failed", error=repr(e)[:500])
             if self.cfg.read_only:
                 # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending (consent links aside).
                 res.skipped = "read-only mode: cars copied in, nothing written or sent"
