@@ -154,3 +154,8 @@ def test_imported_label_on_board_and_redo_in_jimmy(make):
     car = snap.car(cid)
     assert not K.is_imported(car) and "Imported check-in" not in boardcols._card(j, car, "")[0]
     assert "Imported from the old Kintone" not in I.car_section(j, snap, car, "/car/x/y", ivy, "", str)
+
+
+def test_import_works_in_read_only_mode():
+    from jimmy.readonly import POST_ALLOWED
+    assert "/dashboard/checkin-import/upload" in POST_ALLOWED  # Jimmy's own database only, before Go live
