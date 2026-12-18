@@ -248,7 +248,7 @@ def apply(db: Any, snap: Snapshot) -> Snapshot:
         f = rec.get("fields") or {}
         if not car.checkin_inspection and (f.get("checkin_date") or f.get("checkin_notes")):
             when = _fmt(f.get("checkin_date", ""))
-            car.checkin_inspection = f"Checked in before Jimmy (Kintone{', ' + when if when else ''})"
+            car.checkin_inspection = f"{IMPORTED} (Kintone{', ' + when if when else ''})"
     return snap
 
 
@@ -258,6 +258,18 @@ def _fmt(v: str) -> str:
     except ValueError:
         return v or ""
     return f"{d.month}/{d.day}/{d.year}"
+
+
+IMPORTED = "Checked in before Jimmy"
+
+
+def is_imported(car: Any) -> bool:
+    """Checked in only by the imported Kintone export, not yet through Jimmy's check-in (Marc, Dec 17:
+    "label that card as imported vs the new process"). A Jimmy check-in replaces the text, so the label goes."""
+    return (car.checkin_inspection or "").startswith(IMPORTED)
+
+
+TAG = "<span class='tg blu' title='Check-in imported from the old Kintone records, not done in Jimmy'>Imported check-in</span>"
 
 
 def old_checkin(car: Any) -> bool:
