@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 READY = "Ready for sale"
 # A car with no recon steps at all (Kintone has none and Jimmy added none) is NOT ready: nobody has
 # checked it in or planned its work yet (Marc, Dec 18: "It's showing all of my cars are ready for the sale").
-NO_STEPS = "No recon steps yet"
+NO_STEPS = "Waiting for check-in"
 PENDING_COL = "Pending sale"
 # Usual order of the work; any other step type goes after these, A to Z.
 ORDER = ["Check-in", "Inspection", "Transport", "Mechanical", "Parts", "BodyShop", "Body", "Glass", "Wheels",
@@ -170,7 +170,7 @@ def stock_tone(n: int | None) -> str:
 
 def columns(snap: Snapshot) -> list[tuple[str, list[Car]]]:
     """(column name, its cars). A car sits under the first step still open; every step done = ready;
-    no steps at all = "No recon steps yet" (first column), never ready."""
+    no steps at all = "Waiting for check-in" (first column), never ready."""
     cols: dict[str, list[Car]] = {}
     for c in snap.cars:
         if c.status == PENDING:
@@ -260,7 +260,7 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
         def seg(n: int, cls: str) -> str:
             return f"<i class={cls} style='width:{100 * n / len(cars):.1f}%'></i>" if n else ""
         meta = ("<div class=col-m>Sold, waiting on payment</div>" if name == PENDING_COL else
-                "<div class='col-m att'>Needs a check-in or its recon steps added</div>" if name == NO_STEPS else
+                "<div class='col-m att'>No check-in or recon steps yet</div>" if name == NO_STEPS else
                 ("<div class='col-m att'>&#9888; " + f"{need} need{'s' if need == 1 else ''} attention</div>" if need else
                  "<div class='col-m ok'>All on track</div>")
                 + (f"<div class=col-m>{_money(total)} open work</div>" if total else "")

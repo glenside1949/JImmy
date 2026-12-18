@@ -411,7 +411,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- recon steps
     h.append(f"<h2>Recon steps ({len([s for s in car.steps if s.status != DONE])} open)</h2>")
     if not car.steps:
-        h.append("<div class=card>No recon steps yet.</div>")
+        h.append("<div class=card>Waiting for check-in.</div>")
     for s in sorted(car.steps, key=lambda s: s.order):
         late = s.status != DONE and ((s.due and s.due < today) or (s.planned_due and s.due and s.due > s.planned_due))
         cls = "done" if s.status == DONE else ("late" if late else "")

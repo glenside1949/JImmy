@@ -78,7 +78,7 @@ def last_stop(j: "Jimmy", car: Car) -> dict:
     elif car.open_steps():
         state = "After recon"
     elif not car.steps:
-        state = "No recon steps yet"
+        state = "Waiting for check-in"
     else:
         state = "Recon done, waiting for the run"
     return {"to": j.cfg.auction_location, "by": run, "sale": car.target_sale, "state": state}
