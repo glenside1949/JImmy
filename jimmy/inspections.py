@@ -661,9 +661,16 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
         h.append(result_html(j, car, r, base, when))
     from . import checkinimport, purchase
     if checkinimport.old_checkin(car) and purchase.visible(viewer) and not any(r["kind"] == CHECKIN for r in rows):
-        # checked in on Kintone before Jimmy: the imported check-in, ARB fields left out (Marc, Dec 17)
-        h.append(f"<div class=card><div class=t>Check-in inspection: done in Kintone before Jimmy</div>"
-                 f"{purchase.form_box(car, base).replace('<details class=pi open', '<details class=pi', 1)}</div>")
+        # checked in on Kintone before Jimmy: the imported check-in, ARB fields left out, labeled (Marc, Dec 17)
+        redo = ""
+        if viewer is not None and can_inspect(j, viewer, CHECKIN):
+            redo = (f"<details style='margin-top:8px'><summary>Re-do this check-in in Jimmy</summary>"
+                    f"{form_html(j, snap, car, CHECKIN, f'{base}/inspect', me)}</details>")
+        h.append(f"<div class=card style='border-left:4px solid #1a4fb5'><div class=t>Check-in inspection "
+                 f"<span style='background:#e8f0fe;color:#1a4fb5;border-radius:999px;padding:2px 9px;font-size:13px'>"
+                 f"Imported</span></div><div class=note>Imported from the old Kintone records, not done in Jimmy. "
+                 f"Check it as you work the car; a check-in done in Jimmy replaces it.</div>"
+                 f"{purchase.form_box(car, base).replace('<details class=pi open', '<details class=pi', 1)}{redo}</div>")
     elif not rows and not need:
         h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
                                                                   if car.checkin_inspection else "") + "</div>")

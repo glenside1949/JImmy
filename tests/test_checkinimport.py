@@ -85,7 +85,8 @@ def test_import_fills_blanks_checks_in_and_keeps_arb_for_arbitration(make):
         assert s in box, s
     assert "rear diff" not in box and "2500" not in box and "ARB" not in box
     sec = I.car_section(j, snap, car, "/car/x/y", snap.person("Ben Catanese"), "", None)
-    assert "done in Kintone before Jimmy" in sec and "Headlight Amazon" in sec
+    assert "Imported from the old Kintone records" in sec and "Headlight Amazon" in sec
+    assert K.is_imported(car)
     # arbitration: shown there, and added with date submitted + amount requested, no text
     card = A.car_section(j, car, snap.person("Ben Catanese"), "/car/x/y")
     assert "rear diff binds" in card and "$2,500" in card
@@ -124,3 +125,23 @@ def test_dashboard_page_owner_upload(site):  # noqa: F811
                follow_redirects=False)
     assert r.status_code == 303
     assert "<b>2</b> cars imported" in c.get("/dashboard/checkin-import").text
+
+
+def test_imported_label_on_board_and_redo_in_jimmy(make):
+    from jimmy import boardcols
+    from tests.test_inspections import _form
+    j = make()
+    cid = _new_car(j)
+    K.upload(j, j.k.snapshot(), "Marc", "a.csv", _csv(_vin(j, cid)))
+    snap = K.apply(j.db, j.k.snapshot())
+    car = snap.car(cid)
+    assert "Imported check-in" in boardcols._card(j, car, "")[0]
+    ivy = snap.person("Ivy Inspector")
+    sec = I.car_section(j, snap, car, "/car/x/y", ivy, "", None)
+    assert "Re-do this check-in in Jimmy" in sec
+    ok, _ = I.save(j, snap, car, ivy, I.CHECKIN, _form(), {})
+    assert ok
+    snap = K.apply(j.db, j.k.snapshot())
+    car = snap.car(cid)
+    assert not K.is_imported(car) and "Imported check-in" not in boardcols._card(j, car, "")[0]
+    assert "Imported from the old Kintone" not in I.car_section(j, snap, car, "/car/x/y", ivy, "", str)
