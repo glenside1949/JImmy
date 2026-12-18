@@ -83,3 +83,19 @@ def test_auction_list_tracks_the_driver_move(make, clock):
     assert c5.current_location == "Manheim Auto Auction" and auction.move(j, c5)[0].startswith("Delivered")
     html = auction.render(j, j.k.snapshot(), base="/t/x")
     assert "1</b> at the auction" in html and "Move to auction" in html and "your Jimmy list" in html
+
+
+def test_car_with_no_recon_steps_is_not_ready(make, clock):
+    """Marc, Dec 18: every Kintone car with no Recon Steps rows showed as Ready for sale."""
+    from jimmy import boardcols
+    clock.set(2026, 12, 17, 9)
+    j = make()
+    snap = j.k.snapshot()
+    car = next(c for c in snap.cars if c.status == boardcols.IN_STOCK)
+    car.steps = []
+    assert not auction.ready(car)
+    cols = boardcols.columns(snap)
+    assert cols[0][0] == boardcols.NO_STEPS and car in cols[0][1]
+    assert all(car not in cars for n, cars in cols if n == boardcols.READY)
+    done = next(c for c in snap.cars if c.steps and not c.open_steps())
+    assert auction.ready(done)
