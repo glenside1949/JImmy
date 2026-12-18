@@ -79,6 +79,9 @@ GROUPS = [
              "google sheet vendors team locations price book step templates goals share test connection key"),
         Item("Inventory fields (MMR, purchase price, miles)", "/dashboard/settings/connections#fields",
              "mmr purchase price miles odometer stock vin buyer source field kintone carfax cr arb purchase type hide"),
+        Item("Import old check-ins (Kintone export)", "/dashboard/checkin-import",
+             "import export csv check in checkin notes old cr date pre-existing carfax red green light arb "
+             "requested adjustment vehicle location inventory review notes transition"),
     ]),
     Group("texting", "Texting & consent", "check", "Signed text consents, and whether Jimmy's texting is hooked up.", [
         Item("Text consent list", "/dashboard/consent", "consent sign signed link opt-in stop withdrawn csv", owner=False),
