@@ -72,18 +72,23 @@ def test_import_fills_blanks_checks_in_and_keeps_arb_for_arbitration(make):
     msg = K.upload(j, snap, "Marc", "Inventory.csv", _csv(_vin(j, cid)))
     assert "2 cars. 2 new" in msg and "2 have an old check-in" in msg and "1 have Purchase ARB" in msg
     assert "1 VINs aren't in Kintone" in msg
-    # Kintone's own value wins over the import
     next(c for c in j.k.cars if c.id == cid).purchase = {"cr_score": "3.9"}
     snap = K.apply(j.db, j.k.snapshot())
     car = snap.car(cid)
-    assert car.purchase["cr_score"] == "3.9" and car.purchase["light"] == "Red Light"
+    # the import stays separate: Kintone's purchase info is untouched, the old record is "history before Jimmy"
+    assert car.purchase["cr_score"] == "3.9" and "light" not in car.purchase
     assert not I.needs_checkin(j, car) and "Checked in before Jimmy" in car.checkin_inspection
-    # check-in inspection: everything but the ARB fields
     box = purchase.form_box(car, "/car/x/y")
-    for s in ("Check-in date", "Aug 25, 2026", "CR date", "For sale @ VW", "GLENSIDE SHOP", "Test drive fail",
-              "Star in Glass", "Recon steps in the Kintone export (2)", "Headlight Amazon"):
-        assert s in box, s
-    assert "rear diff" not in box and "2500" not in box and "ARB" not in box
+    assert "For sale @ VW" not in box and "History before Jimmy" not in box
+    hist = K.history_html(car)
+    for s in ("History before Jimmy", "Check-in date", "Aug 25, 2026", "CR date", "For sale @ VW", "GLENSIDE SHOP",
+              "Test drive fail", "Star in Glass", "Recon steps then (2)", "Headlight Amazon", "4.6"):
+        assert s in hist, s
+    assert "rear diff" not in hist and "2500" not in hist and "ARB" not in hist
+    form = I.form_html(j, snap, car, I.CHECKIN, "/car/x/y/inspect", "")
+    assert "History before Jimmy" in form
+    assert "History before Jimmy" not in I.form_html(j, snap, car, I.FINAL, "/car/x/y/inspect", "")
+    assert "History before Jimmy" in purchase.car_card(car, "/car/x/y", snap.person("Ben Catanese"))
     sec = I.car_section(j, snap, car, "/car/x/y", snap.person("Ben Catanese"), "", None)
     assert "Imported from the old Kintone records" in sec and "Headlight Amazon" in sec
     assert K.is_imported(car)
@@ -107,7 +112,7 @@ def test_reupload_same_file_changes_nothing_and_readonly_store_applies_it(make):
     assert "0 new, 0 updated, 2 unchanged" in K.upload(j, j.k.snapshot(), "Marc", "b.csv", blob)
     j.cfg.read_only = True
     snap = ReadOnlyStore(j.cfg, j.db, j.k).snapshot()
-    assert snap.car(cid).purchase["review_notes"] == "For sale @ VW"
+    assert snap.car(cid).purchase["history"]["fields"]["review_notes"] == "For sale @ VW"
 
 
 def test_bad_file(make):

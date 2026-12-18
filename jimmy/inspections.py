@@ -531,6 +531,9 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
     # what was known at purchase: light, CR, Carfax, pre-existing conditions (Marc, Dec 14)
     from . import purchase
     h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
+    if kind == CHECKIN:  # the old Kintone record, separate and read only (Marc, Dec 17)
+        from . import checkinimport
+        h.append(checkinimport.history_html(car))
     from . import walkaround as W
     if kind == CHECKIN:  # which of our locations checked it in: its processing location (Marc, Dec 17)
         from . import procloc
@@ -670,7 +673,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                  f"<span style='background:#e8f0fe;color:#1a4fb5;border-radius:999px;padding:2px 9px;font-size:13px'>"
                  f"Imported</span></div><div class=note>Imported from the old Kintone records, not done in Jimmy. "
                  f"Check it as you work the car; a check-in done in Jimmy replaces it.</div>"
-                 f"{purchase.form_box(car, base).replace('<details class=pi open', '<details class=pi', 1)}{redo}</div>")
+                 f"{checkinimport.history_html(car, open_=True)}{redo}</div>")
     elif not rows and not need:
         h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
                                                                   if car.checkin_inspection else "") + "</div>")

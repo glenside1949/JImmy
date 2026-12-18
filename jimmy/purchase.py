@@ -231,16 +231,6 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
                       if pics else ""))
     # Purchase ARB Requested / Notes / Requested Adjustment show only with arbitration (Marc, Dec 17):
     # the car's Arbitration card and Cars > Arbitration (arbitration.kintone_kv).
-    from . import checkinimport
-    extra = p.get("old_extra") or {}
-    if extra:
-        out.append("<h3>Other fields from the Kintone export</h3>"
-                   + _kv([(k, f"<span class=pnote>{escape(str(v))}</span>") for k, v in extra.items()]))
-    steps = p.get("old_steps") or []
-    if steps:
-        out.append(f"<h3>Recon steps in the Kintone export ({len(steps)})</h3>"
-                   + (f"<div class=muted>Imported {escape(_date(p['imported_on']))}, as they were then.</div>"
-                      if p.get("imported_on") else "") + checkinimport.steps_html(steps))
     if not out:
         return "" if compact else "<p class=muted>Nothing in the Purchase Type fields in Kintone for this car yet.</p>"
     return "".join(out)
@@ -250,7 +240,9 @@ def car_card(car: "Car", base: str, viewer: Any) -> str:
     """Purchase info card on the car page (open), right under the car's status."""
     if not visible(viewer):
         return ""
-    return f"<h2 id=purchase>Purchase info</h2><div class='card pi'>{section(car, base)}</div>"
+    from . import checkinimport
+    return (f"<h2 id=purchase>Purchase info</h2><div class='card pi'>{section(car, base)}"
+            f"{checkinimport.history_html(car)}</div>")
 
 
 def form_box(car: "Car", base: str) -> str:
