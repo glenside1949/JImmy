@@ -221,6 +221,9 @@ def _card(j: "Jimmy", c: Car, q: str) -> tuple[str, float]:
         tags.append(f"<span class='tg{' ' + tone if tone else ''}' title='Days since purchase'>{dstock}d in stock</span>")
     if c.target_sale:
         tags.append(f"<span class=tg>Run {fmt_date(c.target_sale)}</span>")
+    from . import checkinimport
+    if checkinimport.is_imported(c):  # old Kintone check-in vs Jimmy's check-in (Marc, Dec 17)
+        tags.append(checkinimport.TAG)
     ymm = " ".join(x for x in (c.year, c.make, c.model) if x)
     mark = "" if pending else (f"<span class='mk {lvl}' title='{escape(WORDS[lvl] + (': ' + why if why else ''), quote=True)}' "
                                f"aria-label='{escape(WORDS[lvl], quote=True)}'>{'!' if lvl != ON else '&#10003;'}</span>")

@@ -110,7 +110,7 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
-OWNER_TABLES = ["events", "messages"]
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17)
 NOTES = {
     "cars_current": "one row per car Jimmy has seen (in_open_list false once it sold or left). purchase_date, sold_date, "
                     "target_sale = Target Run Date (the Friday Manheim sale it's planned for), off_track Yes/No, "
@@ -130,6 +130,16 @@ NOTES = {
     "cost_lines": "small recon costs entered in Jimmy from Fri 12/18 (jimmy/costs.py): car_id, kind (Transport, Parts, "
                   "Service, Body, PDR, Detail, Other), paid_by (Credit card, Vendor bill, Cash / check), paid_to, amount, "
                   "paid_on (receipt date), note, added_by, status active/void (always filter status='active' for totals)",
+    "manheim_sales": "Manheim sales from the uploaded daily Sales export (jimmy/statements.py): one row per sale (a car "
+                     "re-run after an undone sale has 2 rows). vin, sale_ts, sale_date, car_id (joins cars_current; '' = "
+                     "not in Kintone), channel, lane, run, buyer, sale_price, sell_fee, other_charges (+ extra_charges), "
+                     "sale_invoice_balance, total_balance, invoice_status PAID/UNPAID, arb_status ('' / In progress / "
+                     "Buyer withdrew = undone sale / Buyer bought = buyer kept it), title_status. Updated by each upload",
+    "ng_units": "NextGear floor plan from the uploaded Exportable Inventory reports: one row per car per report "
+                "(report_run). current = on the newest report (filter current for today's floor). vin, stock, car_id, "
+                "principal, interest, fee, total, due_date, flooring_date, days_on_floor, last_paid, vehicle_status, "
+                "title_status. A current row whose car is SOLD or not in Kintone = needs payoff",
+    "stmt_files": "each uploaded Manheim/NextGear file: source, filename, report_date, rows, added, changed, uploaded_by, ts",
     "car_locations": "each car's processing location: the Glenside location that checked it in (Manheim, Wyandotte "
                      "Road, Salem...), kept even while it's at a vendor. car_id, location, set_by, how (checked in / "
                      "changed / filled from where cars are), set_day. Cars without a row have none yet. Use it for "
@@ -270,7 +280,7 @@ def tables_for(owner: bool) -> list[str]:
 
 
 def ensure_views(engine: Any) -> None:
-    sql = ("SELECT * FROM events WHERE kind NOT LIKE 'dash%' AND kind NOT LIKE 'askjimmy%'")
+    sql = ("SELECT * FROM events WHERE kind NOT LIKE 'dash%' AND kind NOT LIKE 'askjimmy%' AND kind NOT LIKE 'statement%'")
     pg = engine.dialect.name == "postgresql"
     # processing location per car (jimmy/procloc.py keeps it in kv as procloc:<car id> = JSON)
     if pg:

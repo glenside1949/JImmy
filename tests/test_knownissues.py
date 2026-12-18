@@ -131,3 +131,13 @@ def test_car_without_known_issues_saves_as_before(make, clock):
     fran = snap.person("Fran Final")
     page = carpage.render(j, snap, snap.car(cid), "/car/x/y", fran, todo.code(j.cfg, fran.name, j.db))
     assert "No known issues from the CR" in page
+
+
+def test_imported_old_checkin_counts_once(make, clock):
+    j = make()
+    cid = _ready_for_final(j, clock)
+    car = j.k.snapshot().car(cid)
+    car.purchase["history"] = {"fields": {"pre_existing": "Rear Bumper\tCracked\nLR Door\tScratch",
+                                          "review_notes": "Needs a second key"}}
+    texts = [i["text"] for i in K.issues(j, car)]
+    assert texts.count("Rear Bumper · Cracked") == 1 and "LR Door · Scratch" in texts and "Needs a second key" in texts

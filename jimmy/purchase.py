@@ -126,7 +126,8 @@ font-weight:700;font-size:14px}.pi .lt.g{background:#e8f5e9;color:#2e7d32}.pi .l
 .pi ul.pre{margin:4px 0 0;padding-left:18px;font-size:14px}.pi ul.pre li{margin:2px 0}.pi ul.pre b{font-weight:600}
 .pi .file{display:inline-block;margin:2px 0;padding:6px 10px;border:1px solid #ccd;border-radius:8px;background:#fff;
 font-size:14px;text-decoration:none;word-break:break-all}.pi .pics{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-.pi .pics img{height:84px;border-radius:6px}.pi .muted{color:#777;font-size:13px}.pi .pnote{white-space:pre-wrap}"""
+.pi .pics img{height:84px;border-radius:6px}.pi table.oldsteps{border-collapse:collapse;font-size:13px}
+.pi table.oldsteps td,.pi table.oldsteps th{padding:3px 6px;border-bottom:1px solid #e3e6ea;text-align:left;vertical-align:top}.pi .muted{color:#777;font-size:13px}.pi .pnote{white-space:pre-wrap}"""
 
 
 def visible(viewer: Any) -> bool:
@@ -205,15 +206,21 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
     if head:
         out.append(f"<h3>Red / Green Light</h3>{head}")
     cr = _kv([("Incoming CR", f"<span class=cr>{_t(car, 'cr_score')}</span>" if p.get("cr_score") else ""),
+              ("CR date", escape(_date(p["cr_date"])) if p.get("cr_date") else ""),
               ("CR report", files_html(car, "cr_report", base))])
     if cr:
         out.append(f"<h3>Condition report</h3>{cr}")
     fax = _kv([("Carfax", files_html(car, "carfax", base)), ("Carfax notes", _t(car, "carfax_notes")),
-               ("Last service", escape(_date(p["last_service"])) if p.get("last_service") else "")])
+               ("Last service", escape(_date(p["last_service"])) if p.get("last_service") else ""),
+               ("Factory warranty remaining", _t(car, "warranty"))])
     if fax:
         out.append(f"<h3>Carfax and service</h3>{fax}")
-    chk = _kv([("Est processing time", _t(car, "est_processing")),
-               ("Check-in notes", f"<span class=pnote>{_t(car, 'checkin_notes')}</span>" if p.get("checkin_notes") else "")])
+    chk = _kv([("Check-in date", escape(_date(p["checkin_date"])) if p.get("checkin_date") else ""),
+               ("Est processing time", _t(car, "est_processing")),
+               ("Check-in notes", f"<span class=pnote>{_t(car, 'checkin_notes')}</span>" if p.get("checkin_notes") else ""),
+               ("Inventory review notes",
+                f"<span class=pnote>{_t(car, 'review_notes')}</span>" if p.get("review_notes") else ""),
+               ("Location in Kintone", _t(car, "kintone_location"))])
     pre = pre_list(p.get("pre_existing", "")) if isinstance(p.get("pre_existing"), str) else ""
     pics = files_html(car, "checkin_photos", base)
     if chk or pre or pics:
@@ -222,10 +229,8 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
                       f"({pre.count('<li>')})</b>{pre}</div>" if pre else "")
                    + (f"<div style='margin-top:6px'><b style='font-size:14px;color:#555'>Check-in photos</b>{pics}</div>"
                       if pics else ""))
-    arb = _kv([("ARB requested", _t(car, "arb_requested")),
-               ("ARB notes", f"<span class=pnote>{_t(car, 'arb_notes')}</span>" if p.get("arb_notes") else "")])
-    if arb:
-        out.append(f"<h3>Purchase arbitration</h3>{arb}")
+    # Purchase ARB Requested / Notes / Requested Adjustment show only with arbitration (Marc, Dec 17):
+    # the car's Arbitration card and Cars > Arbitration (arbitration.kintone_kv).
     if not out:
         return "" if compact else "<p class=muted>Nothing in the Purchase Type fields in Kintone for this car yet.</p>"
     return "".join(out)
@@ -235,7 +240,9 @@ def car_card(car: "Car", base: str, viewer: Any) -> str:
     """Purchase info card on the car page (open), right under the car's status."""
     if not visible(viewer):
         return ""
-    return f"<h2 id=purchase>Purchase info</h2><div class='card pi'>{section(car, base)}</div>"
+    from . import checkinimport
+    return (f"<h2 id=purchase>Purchase info</h2><div class='card pi'>{section(car, base)}"
+            f"{checkinimport.history_html(car)}</div>")
 
 
 def form_box(car: "Car", base: str) -> str:
@@ -248,7 +255,7 @@ def form_box(car: "Car", base: str) -> str:
     n = (car.purchase or {}).get("pre_existing", "")
     n = len([x for x in n.splitlines() if x.strip()]) if isinstance(n, str) else 0
     return (f"<details class=pi open style='background:#f6f8fa;border-radius:8px;padding:8px;margin:6px 0 10px'>"
-            f"<summary style='cursor:pointer;font-weight:600'>Purchase info: light, CR, Carfax"
+            f"<summary style='cursor:pointer;font-weight:600'>Purchase and check-in info: light, CR, Carfax"
             f"{f', {n} pre-existing conditions' if n else ''}</summary><div style='margin-top:8px'>{body}</div></details>")
 
 

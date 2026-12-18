@@ -79,6 +79,9 @@ GROUPS = [
              "google sheet vendors team locations price book step templates goals share test connection key"),
         Item("Inventory fields (MMR, purchase price, miles)", "/dashboard/settings/connections#fields",
              "mmr purchase price miles odometer stock vin buyer source field kintone carfax cr arb purchase type hide"),
+        Item("Import old check-ins (Kintone export)", "/dashboard/checkin-import",
+             "import export csv check in checkin notes old cr date pre-existing carfax red green light arb "
+             "requested adjustment vehicle location inventory review notes transition"),
     ]),
     Group("texting", "Texting & consent", "check", "Signed text consents, and whether Jimmy's texting is hooked up.", [
         Item("Text consent list", "/dashboard/consent", "consent sign signed link opt-in stop withdrawn csv", owner=False),
@@ -96,6 +99,8 @@ GROUPS = [
              "auction sheet email thursday recipients floor arb recon columns manheim"),
         Item("Ask Jimmy: monthly cap, who can ask", "/dashboard/settings/reports#ask",
              "ask jimmy claude cap budget spend prompt permission reports"),
+        Item("Daily Manheim and NextGear upload: who", "/dashboard/settings/reports#statements",
+             "manheim nextgear upload daily sales remittance floor plan principal payoff billing task"),
     ]),
     Group("videos", "Walkaround videos", "car", "Video quality for the final inspection, and how long videos are kept.", [
         Item("Walkaround video quality and keep days", "/dashboard/settings/videos#videos",
@@ -403,7 +408,9 @@ def _approvals(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from . import askpage, auctionsheet
-    return auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
+    from . import statements
+    return (auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
+            + statements.settings_card(j, snap))
 
 
 def _videos(j: "Jimmy", snap: Snapshot, here: str) -> str:

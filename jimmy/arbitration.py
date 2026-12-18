@@ -173,14 +173,42 @@ def assignee(j: "Jimmy", snap: Snapshot, car: Car, r: dict | None = None) -> Per
 
 
 def kintone_says_yes(car: Car) -> bool:
+    """Kintone's Purchase ARB Requested says yes: "Yes", or (as Glenside fills it) the date it was requested."""
     v = (car.purchase or {}).get("arb_requested")
-    return isinstance(v, str) and v.strip().lower() in ("yes", "y", "true", "1", "requested")
+    return isinstance(v, str) and bool(v.strip()) and v.strip().lower() not in ("no", "n", "false", "0", "none", "-")
+
+
+def kintone_arb(car: Car) -> dict[str, Any]:
+    """Kintone's three Purchase ARB fields (live, or from an imported export): requested (date if it's a
+    date, else ""), notes, requested adjustment (number or None). Shown only with arbitration (Marc, Dec 17)."""
+    p = car.purchase or {}
+    req = str(p.get("arb_requested") or "").strip()
+    try:
+        on = _date(req)
+    except ValueError:
+        on = ""
+    try:
+        adj = _money(str(p.get("arb_adjust") or ""))
+    except ValueError:
+        adj = None
+    return {"requested": req, "on": on, "notes": str(p.get("arb_notes") or "").strip(), "adjust": adj,
+            "adjust_text": str(p.get("arb_adjust") or "").strip()}
+
+
+def kintone_kv(car: Car) -> str:
+    k = kintone_arb(car)
+    rows = [("Purchase ARB requested", escape(_d(k["on"]) if k["on"] else k["requested"])),
+            ("Purchase ARB notes", f"<span style='white-space:pre-wrap'>{escape(k['notes'])}</span>" if k["notes"] else ""),
+            ("Requested adjustment", _m(k["adjust"]) if k["adjust"] is not None else escape(k["adjust_text"]))]
+    body = "".join(f"<b>{a}</b><span>{b}</span>" for a, b in rows if b)
+    return (f"<div class=kv style='margin-top:6px;padding-top:6px;border-top:1px dashed #ddd'>"
+            f"<b style='grid-column:1/-1;color:#555'>From Kintone</b>{body}</div>") if body else ""
 
 
 # ---- flagging ---------------------------------------------------------------------------
 def flag(j: "Jimmy", snap: Snapshot, car: Car, by: str, reason: str, source: str,
          inspection_id: int | None = None, photos: list[tuple[bytes, str]] | None = None,
-         video_uid: str = "") -> tuple[int, bool]:
+         video_uid: str = "", tell: bool = True) -> tuple[int, bool]:
     """Put a car on the Arbitration list. Returns (id, new?). A car already open on the
     list gets the new reason added as a note instead of a second row. Photos and a video
     uploaded with the flag are kept with it."""
@@ -200,8 +228,20 @@ def flag(j: "Jimmy", snap: Snapshot, car: Car, by: str, reason: str, source: str
     j.db.log("arb_flagged", car_id=car.id, person=by, actor=by, arbitration=aid, reason=reason, source=source,
              inspection=inspection_id, assigned_to=who.name if who else "")
     got = add_evidence(j, aid, car, by, photos or [], video_uid)
-    _tell(j, car, who, by, reason, got)
+    if tell:
+        _tell(j, car, who, by, reason, got)
     return aid, True
+
+
+def add_from_kintone(j: "Jimmy", snap: Snapshot, car: Car, by: str) -> bool:
+    """Put a car whose Kintone Purchase ARB Requested is filled on the list, with its requested date as
+    date submitted, its ARB notes as the reason and its Requested Adjustment as amount requested. No text:
+    it was already requested. False when it was already on the list."""
+    k = kintone_arb(car)
+    aid, new = flag(j, snap, car, by, k["notes"] or "Purchase ARB requested in Kintone", "Kintone ARB field", tell=False)
+    if new and (k["on"] or k["adjust"] is not None):
+        update(j, aid, by, {"submitted_on": k["on"], "requested": "" if k["adjust"] is None else str(k["adjust"])})
+    return new
 
 
 def submitter(j: "Jimmy", snap: Snapshot, car: Car) -> Person | None:
@@ -581,9 +621,13 @@ def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str],
         car = snap.car(form.get("car_id", ""))
         if car is None:
             return "That car isn't in Kintone any more."
-        reason = (car.purchase or {}).get("arb_notes") or "Purchase ARB requested in Kintone"
-        flag(j, snap, car, u.name, str(reason), "Kintone ARB field")
+        add_from_kintone(j, snap, car, u.name)
         return f"{car.stock} added from Kintone."
+    if what == "kintone_all":
+        on_list = {r["car_id"] for r in rows(j)}
+        n = sum(add_from_kintone(j, snap, c, u.name) for c in snap.cars
+                if kintone_says_yes(c) and c.id not in on_list)
+        return f"Added {n} cars from Kintone."
     if what == "save" and str(form.get("id", "")).isdigit():
         msg = update(j, int(form["id"]), u.name, form)
         r = get(j, int(form["id"]))
@@ -648,7 +692,14 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
     rs = rows(j, car.id)
     hid = f"<input type=hidden name=me value='{escape(me, quote=True)}'>" if me else ""
     post = f"{base}/arb"
+    kk = kintone_kv(car)
     if not rs:
+        if kk and kintone_says_yes(car):
+            # Kintone says ARB requested, not on Jimmy's list yet: show its ARB fields (Marc, Dec 17)
+            more = ("<p style='margin:8px 0 0'><a href='/dashboard/arbitration'>Add it on the Arbitration list</a></p>"
+                    if can_edit(viewer) else "")
+            return (f"<h2 id=arbitration>Arbitration</h2><div class=card style='border-left:4px solid #c62828'>"
+                    f"<div class=t>Purchase ARB requested in Kintone</div>{kk}{more}</div>")
         if not (base and can_flag(j, viewer)):
             return ""
         return (f"<details id=arbitration style='margin:12px 0'><summary class=muted style='cursor:pointer'>"
@@ -683,7 +734,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
     elif ev:
         add = f"<style>{EV_CSS}</style>"
     return (f"<h2 id=arbitration>Arbitration</h2><div class=card style='border-left:4px solid #c62828'>"
-            f"<div class=kv>{body}</div>{ev}{_notes_html(j, r)}{older}{add}{link}</div>")
+            f"<div class=kv>{body}</div>{kk}{ev}{_notes_html(j, r)}{older}{add}{link}</div>")
 
 
 def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
@@ -823,14 +874,22 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     k_yes = [c for c in snap.cars if kintone_says_yes(c) and c.id not in {r["car_id"] for r in rs}]
     sec_k = ""
     if k_yes:
-        trs = "".join(
-            f"<tr><td>{carcell({'car_id': c.id})}</td><td>{escape(str((c.purchase or {}).get('arb_notes') or ''))}</td>"
-            f"<td><form method=post action='/dashboard/arbitration'><input type=hidden name=action value=kintone>"
-            f"<input type=hidden name=car_id value='{escape(c.id)}'><button>Add to the list</button></form></td></tr>"
-            for c in k_yes)
+        def krow(c: Car) -> str:
+            k = kintone_arb(c)
+            adj = _m(k["adjust"]) if k["adjust"] is not None else escape(k["adjust_text"])
+            return (f"<tr><td>{carcell({'car_id': c.id})}</td><td>{escape(_d(k['on']) if k['on'] else k['requested'])}</td>"
+                    f"<td>{escape(k['notes'])}</td><td>{adj}</td>"
+                    f"<td><form method=post action='/dashboard/arbitration'><input type=hidden name=action value=kintone>"
+                    f"<input type=hidden name=car_id value='{escape(c.id)}'><button>Add to the list</button></form></td></tr>")
+        trs = "".join(krow(c) for c in k_yes)
         sec_k = (f"<div class=card><h3 style='margin-top:0'>Kintone says ARB requested ({len(k_yes)})</h3><p class=muted>"
-                 "These cars have Purchase ARB requested in Kintone but aren't on this list yet.</p>"
-                 f"<table><tr><th>Car</th><th>ARB notes</th><th></th></tr>{trs}</table></div>")
+                 "These cars have Purchase ARB requested in Kintone (or in the imported Kintone export) but aren't on "
+                 "this list yet. Adding one carries the requested date as date submitted and the requested adjustment "
+                 "as amount requested; nobody gets a text.</p>"
+                 "<form method=post action='/dashboard/arbitration' style='margin:0 0 8px'><input type=hidden name=action "
+                 f"value=kintone_all><button>Add all {len(k_yes)}</button></form>"
+                 f"<table><tr><th>Car</th><th>Requested</th><th>ARB notes</th><th>Requested adjustment</th><th></th></tr>"
+                 f"{trs}</table></div>")
     add = ("<div class=card><h3 style='margin-top:0'>Flag a car</h3><p class=muted>Missed it at check-in? Stock number "
            "or VIN (the last 6 works), and why.</p><form method=post action='/dashboard/arbitration' "
            "enctype='multipart/form-data'>"

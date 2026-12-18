@@ -154,7 +154,7 @@ def test_file_route_proxies_kintone_and_blocks_vendors(tmp_path, monkeypatch):
     path = carpage.path(j.cfg, car)
     me = todo.code(j.cfg, "Sam Manager", j.db)
     page = c.get(f"{path}?me={me}").text
-    assert "Purchase info: light, CR, Carfax, 3 pre-existing conditions" in page  # on the check-in form
+    assert "Purchase and check-in info: light, CR, Carfax, 3 pre-existing conditions" in page  # on the check-in form
     assert I.needs_checkin(j, car)
     r = c.get(f"{path}/kfile/cr_report/0")
     assert r.status_code == 200 and r.content == b"%PDF-cr" and r.headers["content-type"] == "application/pdf"

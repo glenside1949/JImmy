@@ -101,6 +101,8 @@ class ReadOnlyStore:
         from . import consent, teamedits  # Settings > People edits win over the Team tab; signed consent sets Text Opt-in
         try:
             snap = consent.apply(self.db, teamedits.apply(self.db, self.inner.snapshot()))
+            from . import checkinimport  # old Kintone check-ins from an uploaded export fill blank purchase fields
+            checkinimport.apply(self.db, snap)
             from . import pilot
             pilot.refresh(self.cfg, self.db, snap)  # pilot people's current email/mobile into the allow-list
             return snap
@@ -109,7 +111,8 @@ class ReadOnlyStore:
                 raise
             # The Jimmy Lists sheet isn't ready: show the Kintone cars anyway.
             self.db.log("sheet_skipped", reason=f"{e.__class__.__name__}: {e}"[:300])
-            return consent.apply(self.db, teamedits.apply(self.db, self.cars_only.snapshot()))
+            from . import checkinimport
+            return checkinimport.apply(self.db, consent.apply(self.db, teamedits.apply(self.db, self.cars_only.snapshot())))
 
     def _blocked(self, name: str) -> Any:
         def drop(*args: Any, **kw: Any) -> Any:

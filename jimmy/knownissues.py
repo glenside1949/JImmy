@@ -9,7 +9,8 @@ issue we already knew about. The final inspection form lists them at the top:
   one line each.
 * The Red / Yellow light announcement (light notes), when the car wasn't a Green light.
 * Kintone's Check In Notes, and the Kintone check-in result when the car was checked in
-  there and never in Jimmy.
+  there and never in Jimmy, plus the imported old check-in ("History before Jimmy"): its
+  pre-existing conditions, light notes, check-in notes and Inventory Review Notes.
 * Every Fail at a check-in inspection in Jimmy (and the Inventory Review Notes),
   plus every Fail at an earlier final check.
 * Arbitration: the car's Arbitration list row (any status) and Kintone's Purchase ARB
@@ -102,6 +103,20 @@ def issues(j: "Jimmy", car: "Car", rows: list[dict] | None = None) -> list[dict]
         add(f"light:{_h(light + notes)}", light, notes or f"Bought on a {light}: see the CR")
     if isinstance(p.get("checkin_notes"), str) and p["checkin_notes"].strip():
         add(f"knote:{_h(p['checkin_notes'])}", "Kintone check-in notes", p["checkin_notes"])
+
+    # the old Kintone check-in imported from an Inventory export ("History before Jimmy", jimmy/checkinimport.py);
+    # an item that matches today's purchase info has the same key, so it shows once
+    hist = ((p.get("history") or {}).get("fields") or {}) if isinstance(p.get("history"), dict) else {}
+    for line in _lines(hist.get("pre_existing")):
+        add(f"pre:{_h(line)}", "Pre-existing (old Kintone check-in)", _pre_text(line))
+    hl = hist.get("light") if isinstance(hist.get("light"), str) else ""
+    if hl and "green" not in hl.lower():
+        hn = hist.get("light_notes") if isinstance(hist.get("light_notes"), str) else ""
+        add(f"light:{_h(hl + hn)}", f"{hl} (old Kintone check-in)", hn or f"Bought on a {hl}: see the CR")
+    if isinstance(hist.get("checkin_notes"), str) and hist["checkin_notes"].strip():
+        add(f"knote:{_h(hist['checkin_notes'])}", "Old Kintone check-in notes", hist["checkin_notes"])
+    if isinstance(hist.get("review_notes"), str) and hist["review_notes"].strip():
+        add(f"kreview:{_h(hist['review_notes'])}", "Old Kintone Inventory Review Notes", hist["review_notes"])
 
     steps = {s.id: s for s in car.steps}
 
