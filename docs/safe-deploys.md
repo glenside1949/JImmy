@@ -55,7 +55,9 @@ New on Dec 18:
 
 ## One-time setup (Marc)
 
-1. Render > Account settings > **API keys** > Create API key.
+1. Render > Account settings > **API keys** > Create API key with **Services: Read** and **Deploys: Run**.
+   (If Render doesn't let that key start the backup job, the update uses last night's verified backup
+   instead, as long as it's under 24 hours old; otherwise nothing is updated.)
 2. GitHub > glenside1949/jimmy > Settings > Secrets and variables > Actions > **New repository secret**:
    - `RENDER_API_KEY` = the key from step 1
    - `JIMMY_ADMIN_TOKEN` = the value of `JIMMY_ADMIN_TOKEN` in Render (Environment group jimmy-settings)

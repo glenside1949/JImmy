@@ -163,7 +163,18 @@ def is_night(t: datetime | None = None) -> bool:
 def fresh_backup(r: Render, minutes: int = 20) -> None:
     """Run the backup job now and wait until Jimmy says a backup finished after we asked."""
     asked = now()
-    r.call("POST", f"/cron-jobs/{r.service_id(BACKUP)}/runs")
+    try:
+        r.call("POST", f"/cron-jobs/{r.service_id(BACKUP)}/runs")
+    except Problem as e:
+        # a key with only Services: Read + Deploys: Run may not be allowed to start a job run.
+        # Then last night's backup counts, if it finished and read back fine in the last 24 hours.
+        _ok, out = deep_health()
+        b = (out or {}).get("last_backup") or {} if isinstance(out, dict) else {}
+        if b.get("at") and b.get("verified") and (b.get("hours_ago") or 99) < 24:
+            print(f"couldn't start a fresh backup ({e}); using the verified backup from {b['at']}", flush=True)
+            return
+        raise Problem(f"couldn't start a backup ({e}) and there's no verified backup from the last 24 hours, "
+                      f"so nothing was updated") from e
     end = time.monotonic() + minutes * 60
     while time.monotonic() < end:
         sleep(30)

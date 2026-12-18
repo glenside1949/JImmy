@@ -250,3 +250,26 @@ def test_rollback_by_hand_goes_to_the_version_before(dep, monkeypatch):
     assert dep.rollback(dep.Render("k")) == 0
     rb = [b for (meth, u, b) in f.calls if u.endswith("/rollback")]
     assert rb[0] == {"deployId": "srv-jimmy-web-older"} and len(rb) == 1 + len(dep.CRONS)
+
+
+def test_key_without_job_permission_uses_last_nights_verified_backup(dep, monkeypatch):
+    f = FakeRender(dep)
+    real = f.__call__
+
+    def no_runs(method, url, body=None, headers=None, timeout=30):  # noqa: ANN001, ANN202
+        if "/cron-jobs/" in url:
+            return 403, {"message": "forbidden"}
+        code, out = real(method, url, body, headers, timeout)
+        if url.endswith("/health/deep") and isinstance(out, dict):
+            out["last_backup"] = {"at": "2026-12-18T07:31:00+00:00", "hours_ago": 21.0, "verified": verified[0]}
+        return code, out
+
+    verified = [True]
+    monkeypatch.setattr(dep, "http", no_runs)
+    assert dep.deploy(dep.Render("k"), "c0ffee12") == 0
+    f2 = FakeRender(dep)
+    real = f2.__call__
+    verified[0] = False
+    with pytest.raises(dep.Problem, match="no verified backup"):  # main() reports it and exits 1
+        dep.deploy(dep.Render("k"), "c0ffee12")
+    assert not any(meth == "POST" and u.endswith("/deploys") for (meth, u, _b) in f2.calls)
