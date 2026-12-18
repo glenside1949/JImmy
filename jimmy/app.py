@@ -149,7 +149,7 @@ def jimmy_picture() -> Response:
 @app.get("/health")
 def health() -> dict:
     jimmy.db.ping()
-    ends = jimmy.db.events("run_end")
+    ends = jimmy.db.events("run_end", last=1)  # newest only: Render calls /health every few seconds
     last = ends[-1]["ts"] if ends else None
     stale = False
     now = utcnow()
