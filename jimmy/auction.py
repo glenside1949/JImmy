@@ -28,11 +28,12 @@ def sale_for(j: "Jimmy", today: date | None = None) -> date:
 
 def cars_for(snap: Snapshot, sale: date) -> list[Car]:
     return sorted([c for c in snap.cars if c.status in (IN_STOCK, PENDING) and c.target_sale == sale],
-                  key=lambda c: (bool(c.open_steps()), c.stock))
+                  key=lambda c: (not ready(c), c.stock))
 
 
 def ready(c: Car) -> bool:
-    return not c.open_steps()
+    """Every recon step done. A car with no steps at all isn't ready: nothing has been checked or planned."""
+    return bool(c.steps) and not c.open_steps()
 
 
 def _jobs_by_car(j: "Jimmy") -> dict[str, list[dict]]:
@@ -90,7 +91,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     rows = []
     for i, c in enumerate(cars, 1):
         left = "; ".join(f"{s.type}{' at ' + s.vendor if s.vendor else ''} ({s.status.lower()}"
-                         f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps())
+                         f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps()) or ("" if c.steps else "Waiting for check-in")
         there = c.location_type == LOC_AUCTION
         fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + walkaround video link
         rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"

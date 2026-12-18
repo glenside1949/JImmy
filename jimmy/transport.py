@@ -77,6 +77,8 @@ def last_stop(j: "Jimmy", car: Car) -> dict:
         state = "Driver move set up"
     elif car.open_steps():
         state = "After recon"
+    elif not car.steps:
+        state = "Waiting for check-in"
     else:
         state = "Recon done, waiting for the run"
     return {"to": j.cfg.auction_location, "by": run, "sale": car.target_sale, "state": state}
@@ -124,7 +126,7 @@ def plan(j: "Jimmy", snap: Snapshot) -> None:
         # (c) Friday auction run
         fri = this_friday(today)
         if (job is None and today.weekday() == j.cfg.auction_run_list_weekday and car.status == IN_STOCK
-                and car.target_sale == fri and not car.open_steps() and car.location_type != LOC_AUCTION):
+                and car.target_sale == fri and car.steps and not car.open_steps() and car.location_type != LOC_AUCTION):
             job = dict(kind="auction_run", step_id=None, from_loc=car.current_location or j.cfg.home_location,
                        to_loc=j.cfg.auction_location, due=(fri - timedelta(days=1)).isoformat())
         if job:

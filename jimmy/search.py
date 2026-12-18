@@ -348,7 +348,7 @@ def box(action: str, q: str = "", hint: str = "Find a car: stock, VIN, model…"
 def current_step(car: Car) -> str:
     open_ = car.open_steps()
     if not open_:
-        return "Recon done" if car.steps else "No recon steps yet"
+        return "Recon done" if car.steps else "Waiting for check-in"
     s = next((x for x in open_ if x.status == AT_VENDOR), open_[0])
     out = f"{s.type}{' at ' + s.vendor if s.vendor else ''} · {s.status}"
     if s.due:
