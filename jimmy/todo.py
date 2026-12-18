@@ -329,6 +329,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # cars flagged for arbitration, on the buyer's list until submitted (jimmy/arbitration.py)
     from . import arbitration
     out.extend(arbitration.tasks(j, snap, p))
+    # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
+    from . import crdrop
+    out.extend(crdrop.tasks(j, snap, p))
     # forwarded invoices with cars Jimmy couldn't match, and bills over the estimate (jimmy/bills.py)
     from . import bills
     out.extend(bills.tasks(j, snap, p))
@@ -451,6 +454,10 @@ def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
         from . import arbitration
         a = arbitration.get(j, int(ref)) if ref.isdigit() else None
         return snap.car(a["car_id"]) if a else None
+    if kind == "crd":
+        from . import crdrop
+        d = crdrop.get(j, int(ref)) if ref.isdigit() else None
+        return snap.car(d["car_id"]) if d else None
     if kind == "note":  # a held notice: the car it was about, if just one
         m = next((x for x in j.db.held() if str(x["id"]) == ref), None)
         ids = sorted(set(m["car_ids"] or [])) if m else []
