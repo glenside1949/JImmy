@@ -208,13 +208,18 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
     head = _kv([("Light", light_badge(light) if light else ""), ("Light notes", _t(car, "light_notes"))])
     if head:
         out.append(f"<h3>Red / Green Light</h3>{head}")
-    cr = _kv([("Incoming CR", f"<span class=cr>{_t(car, 'cr_score')}</span>" if p.get("cr_score") else ""),
-              ("CR date", escape(_date(p["cr_date"])) if p.get("cr_date") else ""),
+    old = set(p.get("from_old") or [])
+
+    def o(key: str) -> str:  # filled from the imported old Kintone record (checkinimport.USE_KEYS)
+        return " <span class=muted>(old Kintone)</span>" if key in old else ""
+    cr = _kv([("Incoming CR", f"<span class=cr>{_t(car, 'cr_score')}</span>{o('cr_score')}" if p.get("cr_score") else ""),
+              ("CR date", escape(_date(p["cr_date"])) + o("cr_date") if p.get("cr_date") else ""),
               ("CR report", files_html(car, "cr_report", base))])
     if cr:
         out.append(f"<h3>Condition report</h3>{cr}")
-    fax = _kv([("Carfax", files_html(car, "carfax", base)), ("Carfax notes", _t(car, "carfax_notes")),
-               ("Last service", escape(_date(p["last_service"])) if p.get("last_service") else ""),
+    fax = _kv([("Carfax", files_html(car, "carfax", base)),
+               ("Carfax notes", _t(car, "carfax_notes") + o("carfax_notes") if p.get("carfax_notes") else ""),
+               ("Last service", escape(_date(p["last_service"])) + o("last_service") if p.get("last_service") else ""),
                ("Factory warranty remaining", _t(car, "warranty"))])
     if fax:
         out.append(f"<h3>Carfax and service</h3>{fax}")

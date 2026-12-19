@@ -75,6 +75,9 @@ MAP = {
 }
 DATES = ("cr_date", "checkin_date", "last_service")
 ARB_KEYS = ("arb_requested", "arb_notes", "arb_adjust")
+# old CR and Carfax info used as the car's purchase info where Kintone's is blank (Marc, Dec 18: "There are
+# Carfax, CR and we want to use the old info if we can"), marked "old Kintone" where shown
+USE_KEYS = ("cr_score", "cr_date", "carfax_notes", "last_service")
 # columns that only identify the car
 IDS = {"new record flag", "record number", "status", "vin", "stock number", "stock", "miles", "color", "colour",
        "year", "make", "model", "model trim"}
@@ -244,6 +247,11 @@ def apply(db: Any, snap: Snapshot) -> Snapshot:
             val = (rec.get("fields") or {}).get(k)
             if val and not p.get(k):
                 p[k] = val
+        used = [k for k in USE_KEYS if (rec.get("fields") or {}).get(k) and not p.get(k)]
+        for k in used:
+            p[k] = rec["fields"][k]
+        if used:
+            p["from_old"] = used
         p["history"] = {"fields": {k: x for k, x in (rec.get("fields") or {}).items() if k not in ARB_KEYS},
                         "extra": rec.get("extra") or {}, "steps": rec.get("steps") or [],
                         "on": str(rec.get("on", ""))[:10]}
