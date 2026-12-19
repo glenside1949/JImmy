@@ -321,12 +321,16 @@ class DB:
         with self.engine.begin() as c:
             return c.execute(insert(messages).values(**vals)).inserted_primary_key[0]
 
-    def messages(self, direction: str | None = None, car_id: str | None = None, person: str | None = None) -> list[dict]:
+    def messages(self, direction: str | None = None, car_id: str | None = None, person: str | None = None, *,
+                 since: datetime | None = None) -> list[dict]:
         """car_id: only messages that may be about this car (the caller still checks car_ids),
-        so a car page doesn't read every text Jimmy ever sent. person: only this person's."""
+        so a car page doesn't read every text Jimmy ever sent. person: only this person's.
+        since: only messages from then on (the owner week numbers read one week, not every text)."""
         q = select(messages).order_by(messages.c.id)
         if direction:
             q = q.where(messages.c.direction == direction)
+        if since:
+            q = q.where(messages.c.ts >= since)
         if person:
             q = q.where(messages.c.person == person)
         if car_id:
