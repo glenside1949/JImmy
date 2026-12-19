@@ -245,6 +245,84 @@ FIND_SCHEMA = {
 }
 
 
+# Mail Desk (jimmy/inbox.py, Marc Dec 19): emails about our cars that aren't invoices
+EMAIL_SYSTEM = """You read emails sent or forwarded to Jimmy, the inventory and process manager at Glenside Auto Sales, a
+used-car dealer near Manheim, PA that buys cars at auctions, reconditions them with vendors and in-house staff, and sells
+them at Manheim Auto Auction on Fridays. These emails are NOT invoices: they come from the auction, transporters, other
+dealers, vendors and Glenside's own staff (often forwarded, so the real sender is in the quoted part). Examples: a car
+has to be picked up somewhere; after Friday's sale the auction says some cars never arrived; a title or gate pass is
+needed; arbitration news; a damage or problem report.
+
+Your job: say what the email is about, which of OUR cars it concerns, and what Glenside's team could do next.
+Rules:
+- summary: one or two short plain-English sentences a busy manager understands at a glance. Name the cars by stock number.
+- original_from: who really wrote it (the forwarded sender's name or company), or "" if it's the sender itself.
+- cars: only stock numbers from the car list you are given. Match by full or partial VIN, stock number, or a clear
+  year/make/model/color description. If a description could be more than one of our cars, list none of them and put
+  it in unmatched. why = a few words on how you matched it.
+- unmatched: cars the email mentions that you could not match to exactly one car on our list (as written).
+- urgent: true only when something is time-critical today (a car must be moved or picked up today, cars missing for a
+  sale, a deadline today or tomorrow). urgent_why: a few words, or "".
+- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Each is an ask that goes to the
+  top of people's to-do lists with one text: to_people = names from the team list, and/or to_roles = role names from
+  the team list (e.g. "Driver" for moving or picking up cars). text = what they should do, written to them, naming the
+  cars by stock number. due = "today", "tomorrow" or YYYY-MM-DD. label = the step in under 12 words. Leave it empty if
+  nothing needs doing (a newsletter, an ad, a plain FYI).
+- If you are shown how the team handled earlier emails from this sender, learn from it: when this email is the same
+  kind, suggest what they did (same people or roles, same kind of ask, same wording style), first.
+- Never invent cars, people or roles. Never suggest paying, approving or buying anything."""
+EMAIL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "original_from": {"type": "string"},
+        "about_our_cars": {"type": "boolean"},
+        "cars": {"type": "array", "items": {"type": "object", "properties": {
+            "stock": {"type": "string"}, "why": {"type": "string"}}, "required": ["stock", "why"],
+            "additionalProperties": False}},
+        "unmatched": {"type": "array", "items": {"type": "string"}},
+        "urgent": {"type": "boolean"},
+        "urgent_why": {"type": "string"},
+        "suggestions": {"type": "array", "items": {"type": "object", "properties": {
+            "label": {"type": "string"}, "to_people": {"type": "array", "items": {"type": "string"}},
+            "to_roles": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"},
+            "due": {"type": "string"}, "stocks": {"type": "array", "items": {"type": "string"}}},
+            "required": ["label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+    },
+    "required": ["summary", "original_from", "about_our_cars", "cars", "unmatched", "urgent", "urgent_why",
+                 "suggestions"],
+    "additionalProperties": False,
+}
+PLAN_SYSTEM = """A Glenside Auto Sales staff member checked an incoming email about some cars and typed what Jimmy should
+do about it. Turn their words into actions Jimmy can take. Jimmy can only do three things:
+- kind "ask": put a to-do at the TOP of people's lists, with one text to each. to_people = names from the team list
+  (first names are fine), to_roles = role names from the team list ("the drivers" = Driver). "Move it up on our to-do
+  list", "put it on my list" or "make it a priority" = an ask to the person typing (their own name) unless they name
+  others. text = what the person should do, written to them, naming the cars by stock number. due = "today" unless
+  they give a day.
+- kind "note": a note on the cars' pages (text = the note).
+- kind "assign": send the email itself to people to approve, decide, look into or give feedback ("send it to Rob to
+  approve", "get Ben's opinion", "have Diane check the title"). It stays on their list until they answer. to_people /
+  to_roles as above, text = what they need to do or answer.
+stocks = which of the given cars it's about (empty = all of them). Use only people, roles and stock numbers you are
+given. If they ask for something Jimmy can't do (pay, approve, email someone outside), do the parts Jimmy can and say
+what you left out in question. If it's unclear who to ask, return no actions and ask in question (one short sentence)."""
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "actions": {"type": "array", "items": {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["ask", "note", "assign"]},
+            "to_people": {"type": "array", "items": {"type": "string"}},
+            "to_roles": {"type": "array", "items": {"type": "string"}},
+            "text": {"type": "string"}, "due": {"type": "string"},
+            "stocks": {"type": "array", "items": {"type": "string"}}},
+            "required": ["kind", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+        "question": {"type": "string"},
+    },
+    "required": ["actions", "question"],
+    "additionalProperties": False,
+}
+
 def _date(v: Any) -> date | None:
     try:
         return date.fromisoformat(v) if v else None
@@ -334,6 +412,31 @@ class ClaudeBrain:
         valid = {str(c["stock"]) for c in cars}
         return [m for m in data.get("matches", []) if str(m.get("stock")) in valid][:5]
 
+    def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+        """An incoming email that isn't an invoice (jimmy/inbox.py). past = how the team handled this sender's
+        earlier emails: Jimmy learns from them."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
+                  f"Our cars (stock, VIN end, car, color, status, where it is):\n{json.dumps(cars, default=str)}\n\n"
+                  f"Team (name, roles):\n{json.dumps(team)}\n\n"
+                  + (f"How Glenside's team handled earlier emails from this sender (newest first). Suggest the same "
+                     f"steps when this email is the same kind:\n{json.dumps(past, default=str)[:6000]}\n\n" if past else "")
+                  + f"Email from {sender} ({sender_is}).\nAttachments: {', '.join(files) or 'none'}\n"
+                  f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
+        data = self._call([{"type": "text", "text": prompt}], EMAIL_SCHEMA, EMAIL_SYSTEM, effort="low")
+        valid = {str(c["stock"]).upper() for c in cars}
+        data["cars"] = [m for m in data.get("cars", []) if str(m.get("stock", "")).upper() in valid]
+        return data
+
+    def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
+                   team: list[dict], today: date) -> dict:
+        """What a staff member typed under an incoming email -> asks and notes (jimmy/inbox.py)."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nThe person typing: {by}\n"
+                  f"Team (name, roles):\n{json.dumps(team)}\n\nCars this email is about: {json.dumps(cars)}\n\n"
+                  f"Email subject: {subject[:300]}\nJimmy's summary: {summary[:600]}\n<email>\n{text[:6000]}\n</email>\n\n"
+                  f"<instruction>\n{instruction[:2000]}\n</instruction>")
+        return self._call([{"type": "text", "text": prompt}], PLAN_SCHEMA, PLAN_SYSTEM, effort="low")
+
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         block = self._media_block(image, media_type)
         prompt = ("Read this vendor estimate or invoice for a car repair or recon job. Give the vendor name, the "
@@ -377,6 +480,50 @@ _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
 
 class FakeBrain:
     """Good-enough reader for tests: YES, DONE, a date, a stock number."""
+
+    def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+        """No AI: stock numbers that appear as words, and "pick up" / "not here" means the drivers."""
+        t = f"{subject}\n{text}"
+        hits = [c for c in cars if re.search(rf"\b{re.escape(str(c['stock']))}\b", t)]
+        low = t.lower()
+        drive = bool(re.search(r"pick ?up|not here|didn.t arrive|never arrived|missing|not at the", low))
+        stocks = [c["stock"] for c in hits]
+        sugg = [{"label": "Ask the drivers to get these cars", "to_people": [], "to_roles": ["Driver"],
+                 "text": f"Please get {', '.join(stocks) or 'the cars in this email'}: {subject}", "due": "today",
+                 "stocks": stocks}] if drive else []
+        for p in past or []:  # learned: do what people did last time
+            for a in p.get("actions") or []:
+                if a.get("kind") == "ask" and not sugg:
+                    sugg.append({"label": "Same as last time: " + a["text"][:60], "to_people": a.get("to") or [],
+                                 "to_roles": [], "text": a["text"], "due": "today", "stocks": stocks})
+        m = re.search(r"^\s*from:\s*(.+)$", text, re.I | re.M)
+        return {"summary": subject or text[:120], "original_from": m.group(1).strip() if m else "",
+                "about_our_cars": bool(hits), "cars": [{"stock": s, "why": "stock number in the email"} for s in stocks],
+                "unmatched": [], "urgent": "urgent" in low or "today" in low, "urgent_why": "says today" if "today" in low else "",
+                "suggestions": sugg}
+
+    def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
+                   team: list[dict], today: date) -> dict:
+        low = instruction.lower()
+        acts = []
+        names = [p["name"] for p in team if p["name"].split()[0].lower() in re.findall(r"[a-z]+", low)]
+        roles = ["Driver"] if "driver" in low else []
+        if names or roles:
+            acts.append({"kind": "ask", "to_people": names, "to_roles": roles, "text": instruction, "due": "today",
+                         "stocks": []})
+        if re.search(r"to-?do|our list|my list|priority|move it up", low):
+            acts.append({"kind": "ask", "to_people": [by], "to_roles": [], "text": instruction, "due": "today",
+                         "stocks": []})
+        m = re.search(r"send (?:it|this) to (\w+)", low)
+        if m:
+            acts = [a for a in acts if not (a["kind"] == "ask" and a["to_people"] == [p["name"] for p in team
+                                                                                         if p["name"].split()[0].lower() == m.group(1)])]
+            acts.append({"kind": "assign", "to_people": [m.group(1)], "to_roles": [], "text": instruction, "due": "",
+                         "stocks": []})
+        if "note" in low:
+            acts.append({"kind": "note", "to_people": [], "to_roles": [], "text": instruction, "due": "", "stocks": []})
+        return {"actions": acts, "question": "" if acts else "Who should Jimmy ask?"}
 
     def find_cars(self, query: str, cars: list[dict], today: date) -> list[dict]:
         """No AI here: the closest cars by shared words."""

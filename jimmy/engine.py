@@ -62,6 +62,8 @@ class Jimmy:
         self.photo_store = photo_store or P.LocalPhotoStore(cfg)
         self.writes = 0
         self._in_reply_to: str | None = None
+        self._email: dict | None = None  # the email being handled, for Cars > Mail Desk (inbox.py)
+        self._bill_results: list[dict] = []
         outbox.clock = now
         db.clock = now
 
@@ -795,13 +797,35 @@ class Jimmy:
         return askjimmy.is_ask(body)
 
     def handle_inbound(self, channel: str, from_addr: str, body: str,
-                       media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None) -> list[str]:
+                       media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None,
+                       email: dict | None = None) -> list[str]:
         """Handle one text or email (or, with channel "web", a tap on someone's
-        to-do page). Returns the bodies of replies (for tests/logging)."""
+        to-do page). Returns the bodies of replies (for tests/logging). email: the whole
+        email (inbox.from_postmark) for Cars > Mail Desk, when it came from Postmark."""
+        self._email = email
+        self._bill_results = []
         try:
             return self._handle_inbound(channel, from_addr, body, media, as_person)
         finally:
             self._in_reply_to = None
+            self._email = None
+
+    def _inbox(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str, why: str,
+               status: str = "new", result: str = "") -> int | None:
+        """An email that isn't an invoice and that Jimmy didn't fully handle: Cars > Mail Desk
+        (jimmy/inbox.py, Marc Dec 19) for a person to check. Texts never go there."""
+        if channel != "email":
+            return None
+        from . import inbox
+        try:
+            return inbox.file(self, snap, email=getattr(self, "_email", None), from_addr=from_addr, body=body,
+                              sender=p, why=why, status=status, result=result)
+        except Exception as e:  # noqa: BLE001  never lose the reply path over the inbox
+            self.db.log("inbox_file_failed", from_addr=from_addr[:200], error=repr(e)[:300])
+            return None
+
+    def _not_bills(self) -> bool:
+        return any(r.get("status") == "not_a_bill" for r in getattr(self, "_bill_results", []))
 
     def _handle_inbound(self, channel: str, from_addr: str, body: str,
                         media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None) -> list[str]:
@@ -895,7 +919,10 @@ class Jimmy:
             # forwarded invoices, estimates and statements (jimmy/bills.py): kept and matched in Jimmy's own
             # database, so this works in read-only mode and from people not on the lists yet
             lines = self._bills_intake(snap, p, channel, from_addr, body, media)
-            if p is None:
+            if self._not_bills():  # a photo or paper that isn't a bill: a person looks (inbox.py)
+                self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice")
+            if p is None and not (channel == "email" and all(r.get("status") == "not_a_bill"
+                                                             for r in self._bill_results)):
                 self.alert(f"bill from unknown sender {from_addr}: " + " / ".join(lines)[:300])
             return self._reply_raw(channel, from_addr, p.name if p else from_addr, f"{T.SIGN}: " + " ".join(lines), p) \
                 if p is not None else []
@@ -914,6 +941,7 @@ class Jimmy:
                     return handled
             self.db.log("inbound_ignored", channel=channel, from_addr=from_addr[:200], body=body[:1600],
                         reason="read-only mode, and the sender isn't a team member with Prompt Permission")
+            self._inbox(snap, p, channel, from_addr, body, "read-only mode")  # a person still sees it (inbox.py)
             return []
         if p is None and not media:
             from . import askjimmy  # an owner from JIMMY_OWNER_PHONES / JIMMY_OWNER_EMAILS asking before the Team tab is filled
@@ -924,6 +952,9 @@ class Jimmy:
                     return handled
         if p is None:
             self.db.log("unknown_sender", from_addr=from_addr, body=body)
+            if channel == "email":  # the auction, a transporter, another dealer: Cars > Mail Desk
+                self._inbox(snap, p, channel, from_addr, body, "sender not on our lists")
+                return []
             self.alert(f"message from unknown sender {from_addr}: {body[:200]}")
             return []
 
@@ -950,11 +981,20 @@ class Jimmy:
             if decided is not None:
                 self.db.close_asks(p.name, None)
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + "\n".join(decided), p)
+            from . import inbox
+            em = getattr(self, "_email", None) or {}
+            if channel == "email" and inbox.looks_forwarded(em.get("subject", ""), em.get("text") or body):
+                # a teammate forwarding the auction's or a transporter's email: a person checks it (inbox.py)
+                if self._inbox(snap, p, channel, from_addr, body, f"forwarded by {p.name}") is not None:
+                    return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. It's on the Mail Desk "
+                                           "for the office to check and send to the right people.", p)
 
         car_photos: list[tuple[bytes, str]] = []
         est_docs: list[tuple[bytes, str]] = []
         if media and p.kind == "team":  # a team member forwarding paperwork (jimmy/bills.py)
             got = self._bills_intake(snap, p, channel, from_addr, body, media)
+            if self._not_bills() and self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice"):
+                got.append("It's on the Mail Desk for the office to check.")
             return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
         for blob, ctype in media:
             try:
@@ -1007,6 +1047,17 @@ class Jimmy:
                 needs_human.append(f'"{body[:300]}"')
 
         replies: list[str] = []
+        if self._not_bills():
+            needs_human.append("an attachment that isn't an invoice")
+        if needs_human and channel == "email" and \
+                self._inbox(snap, p, channel, from_addr, body, "Jimmy couldn't fully read it",
+                            result="; ".join(done_lines)) is not None:
+            needs_human = []  # on Cars > Mail Desk instead of a text to the manager (inbox.py)
+            if not done_lines:
+                replies += self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: thanks, Glenside's office will "
+                                           "look at this.", p)
+        elif done_lines and channel == "email":
+            self._inbox(snap, p, channel, from_addr, body, "Jimmy handled it", status="auto", result="; ".join(done_lines))
         if needs_human:
             first_owner = next((s.owner for c in snap.cars for s in c.steps
                                 if s.vendor == p.name and s.is_open and s.owner), None)
@@ -1188,6 +1239,9 @@ class Jimmy:
         for blob, ctype in media:
             res = bills.ingest(self, snap, source=channel, blob=blob, ctype=ctype, sender=p, from_addr=from_addr,
                                message=body)
+            if not hasattr(self, "_bill_results"):
+                self._bill_results = []
+            self._bill_results.append(res)
             if vendor_reply and res["status"] == "filed" and res["filed"] == 1:
                 ln = next(iter(bills.lines(self, doc_id=res["doc_id"], status="filed")), None)
                 found = snap.step(ln["step_id"]) if ln and ln["step_id"] else None

@@ -85,6 +85,11 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "Get cars the auction graded lower for the sale than the CR we bought them on (Cars > CR drops); dispute "
      "them and record the result. Can type a car's sale CR.",
      "Edit other cars or steps, or sign in to the dashboard (unless they also have Manager or Billing)."),
+    ("Mail Desk", False,
+     "Check emails about our cars that aren't invoices (the auction, transporters, forwards) from their daily list or "
+     "Cars > Mail Desk: confirm which cars, have Jimmy alert the drivers or put it at the top of someone's list, send it "
+     "to someone to approve or answer, and mark it resolved.",
+     "Edit cars or steps, approve estimates, or sign in to the dashboard (unless they also have Manager or Billing)."),
     ("Buyer", False,
      "Approve estimates on the cars Kintone lists them as Buyer for, up to their limit. (More coming.)",
      "Approve estimates on other buyers' cars, or edit cars."),
