@@ -439,7 +439,8 @@ def is_assigned(r: dict, name: str) -> bool:
     return any(a["name"] == name for a in r.get("assigned") or [])
 
 
-def send_to(j: "Jimmy", snap: Snapshot, p: Person, r: dict, people: list[Person], note: str) -> str:
+def send_to(j: "Jimmy", snap: Snapshot, p: Person, r: dict, people: list[Person], note: str,
+            say: bool = True) -> str:
     """Hand the email to people for a decision, approval or feedback. On their list until they answer;
     the email itself stays open until someone marks it resolved."""
     people = [x for x in people if x.name != p.name]
@@ -457,7 +458,8 @@ def send_to(j: "Jimmy", snap: Snapshot, p: Person, r: dict, people: list[Person]
                    + " It's on your list.", kind="inbox_sent",
                 cars=[c for c in (snap.car(i) for i in r.get("car_ids") or []) if c is not None][:1])
     _upd(j, r["id"], assigned=cur, status=NEW if r["status"] not in OPEN else r["status"])
-    _say(j, r["id"], p.name, f"Sent to {', '.join(names)}" + (f": {note}" if note else ""))
+    if say:
+        _say(j, r["id"], p.name, f"Sent to {', '.join(names)}" + (f": {note}" if note else ""))
     j.db.log("inbox_sent", email_id=r["id"], person=p.name, actor=p.name, to=names, note=note[:500])
     return f"Sent to {', '.join(n.split()[0] for n in names)}. It's on their list until they answer."
 
@@ -485,7 +487,7 @@ def comment(j: "Jimmy", snap: Snapshot, p: Person, r: dict, text: str) -> str:
             j._send(snap.person(a["by"]), f"{T.SIGN}: {p.name} answered on the email "
                     f"({_short(r['subject'] or 'no subject', 60)}): \"{_short(text, 200)}\"", kind="inbox_answer")
     if tagged:
-        return send_to(j, snap, p, get(j, r["id"]), tagged, text)
+        return send_to(j, snap, p, get(j, r["id"]), tagged, text, say=False)
     return "Comment added."
 
 
@@ -668,7 +670,7 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
                 ask_ids.append(teamasks._ins(j, teamasks.team_asks, comment_id=None,
                                              car_id=acars[0].id if len(acars) == 1 else None, from_person=p.name,
                                              to_person=p.name, text=a["text"], due=due.isoformat(), status="open"))
-                sent.append("you")
+                sent.append(p.name.split()[0])
                 continue
             ask_ids.append(_ask(j, snap, p, to, acars, a["text"], due))
             sent.append(to.name.split()[0])
@@ -1005,14 +1007,15 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:
     """Emails about this car on the car page (team only)."""
     if viewer is not None and getattr(viewer, "kind", "") == "vendor":
         return ""
-    rs = [r for r in rows(j, car_id=car.id) if r["status"] in (NEW, DONE, AUTO)][:10]
+    rs = [r for r in rows(j, car_id=car.id) if r["status"] in (NEW, WAITING, DONE, AUTO)][:10]
     if not rs:
         return ""
     link = "/dashboard/emails" if base.startswith("/dashboard") else ""
     items = []
     for r in rs:
         rd = r["reading"] or {}
-        st = "<span class='tag warn'>to check</span> " if r["status"] == NEW else ""
+        st = ("<span class='tag warn'>to check</span> " if r["status"] == NEW else
+              "<span class='tag warn'>in progress</span> " if r["status"] == WAITING else "")
         sub = escape(r["subject"] or "(no subject)")
         sub = f"<a href='{link}#e{r['id']}'>{sub}</a>" if link else sub
         items.append(f"<li>{st}{sub} <small class=muted>{escape(fmt_time(j.cfg, r['ts']))} · "

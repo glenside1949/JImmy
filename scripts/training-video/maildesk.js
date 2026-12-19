@@ -1,0 +1,42 @@
+// Mail Desk feature video: film html/*.html from maildesk.py -> shots/*.png + meta.json (boxes to ring, desk or phone)
+const { chromium } = require('playwright');
+const fs = require('fs');
+(async () => {
+  const plan = JSON.parse(fs.readFileSync('plan.json', 'utf8'));
+  const meta = fs.existsSync('meta.json') ? JSON.parse(fs.readFileSync('meta.json', 'utf8')) : {};
+  fs.mkdirSync('shots', { recursive: true });
+  const b = await chromium.launch();
+  for (const [name, how] of Object.entries(plan)) {
+    const desk = how.desk;
+    const ctx = await b.newContext(desk ? { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
+      : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const p = await ctx.newPage();
+    let html = fs.readFileSync(`html/${name}.html`, 'utf8').replace(/https:\/\/jimmy\.example\.com/g, '');
+    await p.setContent(html, { waitUntil: 'load' });
+    await p.evaluate(() => {  // no first-visit tour, no broken avatar
+      document.querySelectorAll('body *').forEach(e => {
+        const s = getComputedStyle(e);
+        if (s.position === 'fixed' && (e.textContent.includes('How Jimmy works') || s.backgroundColor.startsWith('rgba'))) e.remove();
+      });
+      document.querySelectorAll('img').forEach(i => { if (!i.complete || !i.naturalWidth) i.style.visibility = 'hidden'; });
+      document.querySelectorAll('details').forEach(d => { if (d.querySelector('.em')) d.open = true; });
+    });
+    for (const sel of how.tick || []) await p.check(sel);
+    for (const [sel, v] of Object.entries(how.select || {})) await p.selectOption(sel, v);
+    for (const [sel, v] of Object.entries(how.type || {})) await p.fill(sel, v);
+    if (how.at) await p.evaluate(sel => { const e = document.querySelector(sel); if (e) window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 90); }, how.at);
+    if (how.top) await p.evaluate(() => window.scrollTo(0, 0));
+    await p.waitForTimeout(150);
+    const boxes = await p.evaluate(([sels, full]) => sels.map(sel => {
+      const e = document.querySelector(sel); if (!e) return [0, 0, 0, 0];
+      const r = e.getBoundingClientRect();
+      return [r.left, r.top + (full ? window.scrollY : 0), r.width, r.height];
+    }), [how.hl || [], !desk]);
+    await p.screenshot({ path: `shots/${name}.png`, fullPage: !desk });
+    meta[name] = { desk: !!desk, boxes };
+    await ctx.close();
+    console.log(name, JSON.stringify(boxes));
+  }
+  fs.writeFileSync('meta.json', JSON.stringify(meta, null, 1));
+  await b.close();
+})();

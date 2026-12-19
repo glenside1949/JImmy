@@ -42,3 +42,12 @@ The billing video (Marc, Dec 17) is mostly dashboard screens. Since Dec 17 it al
 with a cookie, moves the sample clock to Fri 12/18 (the first day costs go in Jimmy), and marks a shot `desk: true` in
 meta.json; `compose.py` shows those in a monitor frame (still, with highlights) instead of the phone. Run it on a fresh
 sample server: it enters costs, so a second run on the same server finds them already there.
+
+## Mail Desk feature video (Dec 19)
+
+A short feature video for Cars > Mail Desk (`jimmy/inbox.py`), words in `scenes.py` MAILDESK. It doesn't use
+`serve.py`: `maildesk.py` builds its own sample Jimmy in memory (sample emails from Manheim, Ace Transport and a bank,
+a sample "Kim Office" with the Mail Desk role) and saves each page as HTML, and `maildesk.js` films them:
+
+    PYTHONPATH=$R python $S/maildesk.py && node $S/maildesk.js     # html/ -> shots/ + meta.json
+    python $S/voice.py maildesk && python $S/compose.py maildesk && python $S/vtt.py maildesk

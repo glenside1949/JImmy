@@ -96,7 +96,7 @@ def test_prompt_makes_a_plan_then_runs_only_after_do_it(make):
     assert not teamasks.asks(j, status="open")  # nothing done yet
     assert "Jimmy will:" in I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f")
     msg = I.act(j, snap, sam, {"id": str(r["id"]), "action": "confirm", "p0": "1", "p1": "1", "car_c3": "1"})
-    assert I.get(j, r["id"])["status"] == I.WAITING and "Asked Dan; asked you" in msg
+    assert I.get(j, r["id"])["status"] == I.WAITING and "Asked Dan; asked Sam" in msg
     assert teamasks.asks(j, to="Dan Driver", status="open") and teamasks.asks(j, to="Sam Manager", status="open")
     assert teamasks.asks(j, to="Dan Driver")[0]["car_id"] == "c3"
 

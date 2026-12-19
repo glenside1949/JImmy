@@ -1,7 +1,7 @@
 import os, sys, json, subprocess, numpy as np, soundfile as sf
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scenes import VENDOR, STAFF, PROCESS, BILLING
+from scenes import VENDOR, STAFF, PROCESS, BILLING, MAILDESK
 W, H, FPS = 1920, 1080, 24
 FB = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"; FR = "/usr/share/fonts/opentype/inter/Inter-Regular.otf"
 FS = "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
@@ -140,4 +140,4 @@ def build(name, V):
     print(name, round(total, 1), "s")
 
 for nm in sys.argv[1:]:
-    build(nm, {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING}[nm])
+    build(nm, {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING, "maildesk": MAILDESK}[nm])
