@@ -63,7 +63,8 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks")
-BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements")  # bills: match lines, upload
+BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
+                         "/dashboard/emails")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -78,7 +79,7 @@ MENU = [
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
               ("/crdrops", "CR drops", False),
-              ("/bills", "Invoices", False), ("/costs", "Costs", False),
+              ("/bills", "Invoices", False), ("/emails", "Incoming emails", False), ("/costs", "Costs", False),
               ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
@@ -1461,6 +1462,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbitration.register(app, j, need, go, edited)
     from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
+    from . import inbox  # Cars > Incoming emails: emails about our cars that aren't invoices (Dec 19)
+    inbox.register(app, j, need, go, edited)
     from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)
     costs.register(app, j, need, go, edited)
     from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)

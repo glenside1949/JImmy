@@ -117,23 +117,10 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
                      reason="read-only mode, and the sender isn't a team member with Prompt Permission")
         return Response(EMPTY_TWIML, media_type="application/xml")
     if path == "/email/inbound":
-        from . import askjimmy
-        try:
-            data = await req.json()
-        except Exception:  # noqa: BLE001
-            data = {}
-        if askjimmy.is_ask(str(data.get("StrippedTextReply") or data.get("TextBody") or "")) or \
-                re.match(r"\s*(re:\s*)*ask\b", str(data.get("Subject") or ""), re.I) or \
-                askjimmy.read_only_asker(jimmy, str((data.get("FromFull") or {}).get("Email") or data.get("From") or "")):
-            return await call_next(req)
-        from . import help as _h
-        if _h.question_in(str(data.get("StrippedTextReply") or data.get("TextBody") or "")) is not None:
-            return await call_next(req)
-        if any(str(a.get("ContentType", "")).startswith("image/") or a.get("ContentType") == "application/pdf"
-               for a in data.get("Attachments") or [] if isinstance(a, dict)):
-            return await call_next(req)  # a forwarded invoice: kept in Jimmy's DB
-        jimmy.db.log("inbound_ignored", channel="email", reason="read-only mode")
-        return Response('{"ok": true, "read_only": true}', media_type="application/json")
+        # Every email goes on to Jimmy in read-only mode too: Ask Jimmy and forwarded invoices are answered
+        # or kept in Jimmy's DB, and anything else lands on Cars > Incoming emails for a person (inbox.py,
+        # Marc Dec 19). The engine itself sends nothing and writes nothing to Kintone in read-only mode.
+        return await call_next(req)
     jimmy.db.log("edit_blocked", path=path[:200], reason="read-only mode")
     from html import escape as _e
     from urllib.parse import urlsplit
@@ -270,7 +257,12 @@ async def email_inbound(req: Request, token: str = "") -> dict:
         blob = base64.b64decode(a.get("Content", ""))
         if imagefix.accepted(blob, ctype, a.get("Name", "")):  # iPhone HEIC can come as application/octet-stream
             media.append(imagefix.fix(blob, ctype, a.get("Name", "")))
-    jimmy.handle_inbound("email", sender, body, media)
+    from . import inbox  # the whole email, for Cars > Incoming emails (non-invoice emails, Marc Dec 19)
+    em = inbox.from_postmark(data)
+    if inbox.by_message_id(jimmy, em["message_id"]) is not None:  # Postmark retried: already handled
+        jimmy.db.log("email_retry_ignored", message_id=em["message_id"], from_addr=sender[:200])
+        return {"ok": True}
+    jimmy.handle_inbound("email", sender, body, media, email=em)
     return {"ok": True}
 
 
@@ -541,6 +533,8 @@ def car_cost_receipt(c: str, vin: str, lid: int, me: str = "") -> Response:
 
 from . import bills as _bills  # noqa: E402
 _bills.register_staff(app, jimmy)
+from . import inbox as _inbox  # noqa: E402  /t/<code>/emails: incoming emails from the checker's own list
+_inbox.register_staff(app, jimmy)
 from . import costs as _costs  # noqa: E402
 _costs.register_staff(app, jimmy)
 from . import help as _help  # noqa: E402

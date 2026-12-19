@@ -335,6 +335,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # forwarded invoices with cars Jimmy couldn't match, and bills over the estimate (jimmy/bills.py)
     from . import bills
     out.extend(bills.tasks(j, snap, p))
+    # emails about our cars that aren't invoices, for whoever checks them (jimmy/inbox.py, Dec 19)
+    from . import inbox
+    out.extend(inbox.tasks(j, snap, p))
     # weekdays: upload today's Manheim and NextGear files (jimmy/statements.py, Marc Dec 17)
     from . import statements
     out.extend(statements.tasks(j, snap, p))

@@ -364,6 +364,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     from . import crdrop
     h.append(crdrop.car_section(j, car, viewer, base, me))
 
+    # ---- emails about this car that aren't invoices (Marc, Dec 19); team only
+    from . import inbox
+    h.append(inbox.car_section(j, car, viewer, base))
+
     # ---- where the days went (Marc, Dec 13)
     from . import daysplit
     h.append(daysplit.car_section(j, car, snap))

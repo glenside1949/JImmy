@@ -158,6 +158,12 @@ def _ref(j: "Jimmy", snap: Snapshot, t: "Task") -> tuple[Any, Any, float, bool, 
         if car is not None and car.target_sale:
             cut = j.cutoff_for(car.target_sale)
             need = max(cut - timedelta(days=CHECKIN_LEAD_DAYS), j.today()) if which == "checkin" else cut
+    elif kind == "inbox":  # an email to check (inbox.py): costs what its first car costs, needed today
+        from . import inbox
+        r = inbox.get(j, int(ref)) if ref.isdigit() else None
+        ids = (r or {}).get("car_ids") or []
+        car = snap.car(ids[0]) if ids else None
+        blocks, need = car is not None, j.today()
     elif kind == "job":
         jb = next((x for x in j.db.jobs(status=None) if str(x["id"]) == ref), None)
         if jb:
