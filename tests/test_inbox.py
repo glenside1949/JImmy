@@ -286,3 +286,36 @@ def test_staff_page_for_someone_it_was_sent_to(make):
     assert c.post(f"/t/{dan}/emails", data={"id": str(r["id"]), "action": "comment", "comment": "Yes, 3 PM"},
                   follow_redirects=False).status_code == 303
     assert "Yes, 3 PM" in str(I.get(j, r["id"])["thread"])
+
+
+def test_learns_from_past_and_can_handle_a_trusted_sender_alone(make):
+    j = make()
+    snap = j.k.snapshot()
+    sam, ben = snap.person("Sam Manager"), snap.person("Ben Catanese")
+    for n, stock in enumerate(("4821", "4790")):
+        _in(j, _email("Pickup ready", f"Stock {stock} is ready for pickup at Ace", sender="dispatch@ace.example",
+                      name="Ace", mid=f"a{n}"))
+        r = I.rows(j, status=I.NEW)[0]
+        assert r["sender_key"] == "dispatch@ace.example"
+        I.act(j, snap, sam, {"id": str(r["id"]), "action": "do", "s0": "1", **{f"car_{i}": "1" for i in r["car_ids"]}})
+    # third one: Jimmy saw how the team did it, and offers to handle these alone
+    _in(j, _email("Pickup ready", "Stock 4800 is ready for pickup at Ace", sender="dispatch@ace.example", name="Ace",
+                  mid="a2"))
+    r = I.rows(j, status=I.NEW)[0]
+    page = I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f", viewer=ben)
+    assert "learned from <b>2</b> earlier emails" in page and "Let Jimmy handle these on its own" in page
+    assert "Let Jimmy handle" not in I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f",
+                                            viewer=snap.person("Dan Driver"))
+    assert "on its own" in I.act(j, snap, ben, {"id": str(r["id"]), "action": "trust"})
+    # the next one from Ace runs by itself: listed under Jimmy handled, drivers asked
+    before = len(teamasks.asks(j, to="Dan Driver"))
+    _in(j, _email("Pickup ready", "Stock 4810 is ready for pickup at Ace", sender="dispatch@ace.example", name="Ace",
+                  mid="a3"))
+    last = I.rows(j)[0]
+    assert last["status"] == I.WAITING and last["handled_by"] == "Jimmy" and "on its own" in last["why"]
+    assert len(teamasks.asks(j, to="Dan Driver")) == before + 1
+    # not sure (no car found): still a person
+    _in(j, _email("Pickup ready", "A car is ready for pickup at Ace", sender="dispatch@ace.example", name="Ace", mid="a4"))
+    assert I.rows(j)[0]["status"] == I.NEW
+    assert I.auto_share(j) != "0%"
+    assert "a person again" in I.act(j, snap, ben, {"id": str(I.rows(j)[0]["id"]), "action": "untrust"})

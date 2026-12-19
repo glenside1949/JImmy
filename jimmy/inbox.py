@@ -34,6 +34,13 @@ What Jimmy does with it (nothing without a person, to start)
   their list until they answer (a comment), and the sender hears the answer. Every email stays open (To check, then
   In progress while anyone it was sent to or asked hasn't answered) until someone presses Resolved; the checker's
   item stays on their list the whole time.
+* Learning (Marc, Dec 19: "the system will learn what emails look like and the content coming in over time so it
+  needs less and less human[s] to process them"): every email is keyed by who really wrote it (sender_key). When a
+  new one comes in, Claude is shown how people handled that sender's last emails (what they typed, what ran) and
+  suggests the same. Once a sender's emails have been handled TRUST_AFTER times, an owner or manager can press "Let
+  Jimmy handle these on its own": from then on Jimmy runs its first suggestion itself when it's sure (every car
+  found, nothing unmatched) and lists it under Jimmy handled; anything else still comes to a person. The page shows
+  the share handled by Jimmy alone, which should grow.
 
 Everything is in Jimmy's own database (table inbox_emails, files in the photo store under inbox/), so it works
 in read-only mode; texts follow the normal rules (held in read-only). Every step is logged: inbox_filed,
@@ -42,6 +49,7 @@ inbox_read, inbox_planned, inbox_done, inbox_dismissed. Vendors never see this p
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from datetime import date, timedelta
 from html import escape
@@ -96,7 +104,13 @@ inbox_emails = Table(
     Column("assigned", JSON),  # [{"name", "by", "on", "note", "answered"}]: people it was sent to
     Column("thread", JSON),  # [{"on", "by", "text"}]: comments on the email
     Column("asks", JSON),  # team ask ids made from it (Do it): it stays open while any is open
+    # learning (Marc, Dec 19: "the system will learn what emails look like ... so it needs less and less human[s]
+    # to process them")
+    Column("sender_key", String(300), index=True),  # who really wrote it (a forward's original address)
+    Column("done_acts", JSON),  # the actions people ran on it: next time Jimmy suggests the same
 )
+AUTO_KEY = "inbox:auto:"  # + sender key -> {"by", "on"}: Jimmy handles this sender's emails on its own
+TRUST_AFTER = 2  # handled the same way this many times before "Let Jimmy handle these" is offered
 
 
 # ---- storage ---------------------------------------------------------------------------------------
@@ -215,6 +229,95 @@ def team_rows(j: "Jimmy", snap: Snapshot) -> list[dict]:
     return [{"name": p.name, "roles": sorted(roles.tags(j, p))} for p in snap.team if p.contact_status != "Inactive"]
 
 
+# ---- learning ---------------------------------------------------------------------------------------
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def sender_key(email: dict, sender: Person | None) -> str:
+    """Who really wrote it: for a teammate's forward, the first address in the quoted "From:" line;
+    otherwise the sender's address."""
+    text = email.get("text") or ""
+    if sender is not None and sender.kind == "team":
+        m = re.search(r"^\s*\**from:?\**\s*(.+)$", text, re.I | re.M)
+        a = EMAIL_RE.search(m.group(1)) if m else None
+        if a:
+            return a.group(0).lower()[:300]
+    return (email.get("from_addr") or "").strip().lower()[:300]
+
+
+def history(j: "Jimmy", key: str, skip: int = 0, n: int = 5) -> list[dict]:
+    """How people handled this sender's earlier emails, newest first."""
+    if not key:
+        return []
+    with j.db.engine.connect() as c:
+        rs = [_row(x) for x in c.execute(select(inbox_emails).where(inbox_emails.c.sender_key == key)
+                                         .where(inbox_emails.c.status.in_([DONE, WAITING, DISMISSED]))
+                                         .where(inbox_emails.c.id != skip).order_by(inbox_emails.c.id.desc()).limit(n))]
+    return rs
+
+
+def lessons(j: "Jimmy", rs: list[dict]) -> list[dict]:
+    """Past emails as examples for Claude: what it said, and what the person did."""
+    out = []
+    for r in rs:
+        out.append({"subject": r["subject"], "summary": (r["reading"] or {}).get("summary") or "",
+                    "what_people_did": "set aside: not about our cars" if r["status"] == DISMISSED else (r["result"] or ""),
+                    "their_instruction": r["prompt"] or "",
+                    "actions": [{k: a.get(k) for k in ("kind", "to", "roles", "text", "due")} for a in r["done_acts"] or []]})
+    return out
+
+
+def rule(j: "Jimmy", key: str) -> dict | None:
+    raw = j.db.get(AUTO_KEY + key) if key else None
+    try:
+        d = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) and d.get("on") else None
+
+
+def can_trust(j: "Jimmy", p: Person | None) -> bool:
+    """Owners and managers decide which senders Jimmy may handle on its own."""
+    from . import roles
+    return p is not None and p.kind == "team" and (p.role.lower() in ("owner", "manager", "admin")
+                                                   or roles.has(j, p, "Manager") or roles.has(j, p, "Owner"))
+
+
+def set_rule(j: "Jimmy", p: Person, key: str, on: bool) -> str:
+    if not can_trust(j, p):
+        return "Only owners and managers can let Jimmy handle emails on its own."
+    if not key:
+        return "Jimmy can't tell who this email is really from."
+    j.db.put(AUTO_KEY + key, json.dumps({"on": on, "by": p.name, "at": j.now().isoformat()}))
+    j.db.log("inbox_rule", person=p.name, actor=p.name, sender=key, on=on)
+    return (f"From now on Jimmy handles emails from {key} on its own, the way you did, and lists them under "
+            "Jimmy handled. Anything it isn't sure about still comes to a person." if on
+            else f"Emails from {key} come to a person again.")
+
+
+def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
+    """A sender an owner or manager trusted: Jimmy does what it suggests by itself, when it's sure (every car
+    found, nothing unmatched, a suggestion to run). Otherwise a person checks it as usual."""
+    r = get(j, eid)
+    if r is None or r["status"] != NEW:
+        return False
+    ru = rule(j, r["sender_key"] or "")
+    rd = r["reading"] or {}
+    if ru is None or not rd.get("suggestions") or not r["car_ids"] or rd.get("unmatched") or rd.get("error"):
+        return False
+    who = snap.person(ru.get("by", ""))
+    if who is None:
+        return False
+    cars = [c for c in (snap.car(i) for i in r["car_ids"]) if c is not None]
+    acts = clean_actions(j, snap, rd["suggestions"][:1], cars)
+    if not acts:
+        return False
+    run(j, snap, who, r, cars, acts, by_jimmy=True)
+    _upd(j, eid, why=f"handled by Jimmy on its own ({ru.get('by')} let it)")
+    j.db.log("inbox_auto", email_id=eid, sender=r["sender_key"], rule_by=ru.get("by"), actions=acts)
+    return True
+
+
 # ---- filing ----------------------------------------------------------------------------------------
 def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body: str, sender: Person | None,
          why: str, status: str = NEW, result: str = "") -> int | None:
@@ -248,12 +351,13 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
     eid = _ins(j, ts=now, message_id=email.get("message_id") or None, from_addr=(email.get("from_addr") or from_addr)[:300],
                from_name=email.get("from_name") or "", sender=sender.name if sender else None,
                sender_kind=sender.kind if sender else "unknown", subject=email.get("subject") or "", body=text,
-               files=files, why=why, status=status, result=result or None, car_ids=[], car_how={}, texted=0)
+               files=files, why=why, status=status, result=result or None, car_ids=[], car_how={}, texted=0,
+               sender_key=sender_key(email, sender))
     j.db.log("inbox_filed", email_id=eid, from_addr=(email.get("from_addr") or from_addr)[:200],
              person=sender.name if sender else None, subject=(email.get("subject") or "")[:300], why=why,
              status=status, files=len(files))
     read(j, snap, eid)
-    if status == NEW:
+    if status == NEW and not auto_handle(j, snap, eid):
         urgent_text(j, snap, eid)
     return eid
 
@@ -273,7 +377,8 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
                          sender_is=(f"{r['sender']} ({r['sender_kind']} on our lists)" if r["sender"] else
                                     "not on our lists"),
                          text=r["body"] or "", files=[f["name"] for f in r["files"] or []], cars=car_rows(snap),
-                         team=team_rows(j, snap), today=j.today()) or {}
+                         team=team_rows(j, snap), today=j.today(),
+                         past=lessons(j, history(j, r["sender_key"] or "", skip=eid))) or {}
         except Exception as e:  # noqa: BLE001  Claude down: a person reads it anyway
             j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
             reading = {"summary": "", "error": "Jimmy couldn't read this one. Read it below."}
@@ -528,7 +633,7 @@ def _ask(j: "Jimmy", snap: Snapshot, author: Person, to: Person, cars: list[Car]
     return aid
 
 
-def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: list[dict]) -> str:
+def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: list[dict], by_jimmy: bool = False) -> str:
     """File the email to its cars (a note on each) and do the actions. Done, or In progress (WAITING) while
     an ask from it or a person it was sent to hasn't answered: it stays until someone marks it resolved."""
     rd = r["reading"] or {}
@@ -573,9 +678,10 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
         (". " + "; ".join(done)[:1].upper() + "; ".join(done)[1:] if done else "") + "."
     now = get(j, r["id"])
     waiting = bool(ask_ids) or bool(assignees(now, open_only=True))
-    _upd(j, r["id"], status=WAITING if waiting else DONE, handled_by=p.name, handled_ts=j.now(), result=words,
-         plan=None, car_ids=[c.id for c in cars], asks=ask_ids)
-    _say(j, r["id"], p.name, words)
+    _upd(j, r["id"], status=(AUTO if by_jimmy and not waiting else WAITING if waiting else DONE),
+         handled_by="Jimmy" if by_jimmy else p.name, handled_ts=j.now(), result=words, plan=None,
+         car_ids=[c.id for c in cars], asks=ask_ids, done_acts=list(r.get("done_acts") or []) + acts)
+    _say(j, r["id"], "Jimmy" if by_jimmy else p.name, words)
     j.db.log("inbox_done", email_id=r["id"], person=p.name, actor=p.name, cars=[c.id for c in cars],
              actions=acts, result=words, waiting=waiting)
     return words + (" It stays open until everyone answers and someone marks it resolved." if waiting else "")
@@ -591,6 +697,8 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         _upd(j, eid, status=NEW, plan=None)
         j.db.log("inbox_reopened", email_id=eid, person=p.name, actor=p.name)
         return "Back on the list."
+    if what in ("trust", "untrust"):
+        return set_rule(j, p, r["sender_key"] or "", what == "trust")
     if r["status"] in (DONE, DISMISSED):
         return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
     if what == "comment":
@@ -708,7 +816,8 @@ CSS = (".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{b
        ".ib .wt{margin:4px 0;color:#8a4b00}.ib .hint{font-size:13px;color:#555;margin:6px 0;background:#f3f5f8;border-radius:6px;padding:6px 8px}"
        ".ib .talk{border-top:1px dashed #ddd;margin-top:10px;padding-top:8px}.ib .row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}"
        ".ib .row input[type=text]{flex:1;min-width:200px}.ib .row select{font:inherit;padding:7px;border:1px solid #ccc;border-radius:6px}"
-       ".ib button.ok{border-color:#2e7d32;color:#1b5e20}")
+       ".ib button.ok{border-color:#2e7d32;color:#1b5e20}.ib .learn{font-size:13px;background:#e8f5e9;border-radius:6px;"
+       "padding:6px 8px;margin:6px 0}")
 
 
 def _file_links(r: dict, file_url: Any) -> str:
@@ -739,6 +848,29 @@ def _thread_html(j: "Jimmy", r: dict) -> str:
     return f"<ul class=th>{''.join(items)}</ul>" if items else ""
 
 
+def learned_html(j: "Jimmy", r: dict, post_to: str, hidden: str, viewer: Person | None) -> str:
+    """What Jimmy learned from this sender's earlier emails, and the switch to let it handle them alone."""
+    key = r["sender_key"] or ""
+    past = history(j, key, skip=r["id"])
+    ru = rule(j, key)
+    if not past and ru is None:
+        return ""
+    last = past[0] if past else None
+    txt = (f"Jimmy has learned from <b>{len(past)}</b> earlier email{'s' if len(past) != 1 else ''} from "
+           f"{escape(key)}." + (f" Last time: {escape(_short(last['result'] or 'set aside', 160))}" if last else ""))
+    btn = ""
+    idf = f"{hidden}<input type=hidden name=id value={r['id']}>"
+    if ru is not None:
+        txt += f" <b>Jimmy handles these on its own</b> (turned on by {escape(ru.get('by', '?'))})."
+        if can_trust(j, viewer):
+            btn = (f"<form method=post action='{post_to}' style='display:inline'>{idf}"
+                   "<button class=sec name=action value=untrust>Send them to a person again</button></form>")
+    elif can_trust(j, viewer) and sum(1 for x in past if x["done_acts"]) >= TRUST_AFTER:
+        btn = (f"<form method=post action='{post_to}' style='display:inline'>{idf}"
+               "<button class=sec name=action value=trust>Let Jimmy handle these on its own</button></form>")
+    return f"<div class=learn>{txt} {btn}</div>"
+
+
 def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, file_url: Any, hidden: str = "",
               viewer: Person | None = None) -> str:
     rd = r["reading"] or {}
@@ -761,6 +893,8 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
         summ_html += f"<p class=muted style='margin:0'>Urgent because {escape(rd['urgent_why'])}</p>"
     if wait:
         summ_html += f"<p class=wt>Waiting on <b>{escape(', '.join(wait))}</b></p>"
+    if r["status"] in OPEN:
+        summ_html += learned_html(j, r, post_to, hidden, viewer)
     full = (f"<details><summary class=muted style='cursor:pointer'>Show the email</summary><pre>{escape(r['body'] or '')}</pre>"
             f"</details>{_file_links(r, file_url)}")
     th = _thread_html(j, r)
@@ -841,7 +975,8 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     by_role = any(roles.has(j, p, ROLE) for p in ch)
     top = (f"<div class=card><div class=tot><div><b>{len(new)}</b>to check</div>"
            f"<div><b style='color:#c62828'>{sum(1 for r in new if (r['reading'] or {}).get('urgent'))}</b>urgent</div>"
-           f"<div><b>{len(prog)}</b>in progress</div><div><b>{len(closed)}</b>done lately</div></div>"
+           f"<div><b>{len(prog)}</b>in progress</div><div><b>{len(closed)}</b>done lately</div>"
+           f"<div><b style='color:#2e7d32'>{auto_share(j)}</b>handled by Jimmy alone (30 days)</div></div>"
            "<p class=muted style='margin:8px 0 0'>Emails about our cars that aren't invoices: the auction, transporters, "
            "other dealers, anything forwarded to Jimmy. Jimmy reads each one and guesses the cars; you check it, then "
            "tick a suggestion, tell Jimmy what to do (alert the drivers, put it at the top of someone's list), or send it "
@@ -884,6 +1019,15 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:
                      f"{escape(rd.get('original_from') or r['from_name'] or r['from_addr'] or '')}</small><br>"
                      f"<small>{escape(_short(rd.get('summary') or '', 200))}</small></li>")
     return f"<h2 id=emails>Emails about this car <small class=muted>(Mail Desk)</small></h2><div class=card><ul style='margin:0;padding-left:18px'>{''.join(items)}</ul></div>"
+
+
+def auto_share(j: "Jimmy") -> str:
+    """Share of the last 30 days' emails Jimmy handled with no person: should grow as it learns."""
+    since = j.now() - timedelta(days=30)
+    rs = [r for r in rows(j, limit=2000) if r["ts"] >= since]
+    if not rs:
+        return "0%"
+    return f"{round(100 * sum(1 for r in rs if r['status'] == AUTO or r['handled_by'] == 'Jimmy') / len(rs))}%"
 
 
 def count_new(j: "Jimmy") -> int:

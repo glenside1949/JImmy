@@ -35,6 +35,14 @@ On the dashboard (Owners, Managers, Billing) or from the person's own list (`/t/
 - Just file it to the cars, or Not about our cars.
 The car page shows "Emails about this car".
 
+## Learning (less work for people over time)
+Every email is keyed by who really wrote it (for a teammate's forward, the original sender). When a new one comes
+in, Jimmy is shown how people handled that sender's earlier emails and suggests the same steps. Once a sender's
+emails were handled 2 times, an owner or manager can press "Let Jimmy handle these on its own": from then on Jimmy
+runs its suggestion by itself when it's sure (every car found, nothing unmatched) and lists it under Jimmy handled.
+Anything else still comes to a person. "Send them to a person again" turns it off. The top of the page shows the
+share of the last 30 days' emails Jimmy handled alone.
+
 ## Who checks them
 Anyone with the **Mail Desk** role on Settings > People (Marc: Kevin Haslup). Nobody with the role: the escalation
 owner (JIMMY_ESCALATION_OWNER).

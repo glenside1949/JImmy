@@ -268,6 +268,8 @@ Rules:
   the team list (e.g. "Driver" for moving or picking up cars). text = what they should do, written to them, naming the
   cars by stock number. due = "today", "tomorrow" or YYYY-MM-DD. label = the step in under 12 words. Leave it empty if
   nothing needs doing (a newsletter, an ad, a plain FYI).
+- If you are shown how the team handled earlier emails from this sender, learn from it: when this email is the same
+  kind, suggest what they did (same people or roles, same kind of ask, same wording style), first.
 - Never invent cars, people or roles. Never suggest paying, approving or buying anything."""
 EMAIL_SCHEMA = {
     "type": "object",
@@ -411,12 +413,15 @@ class ClaudeBrain:
         return [m for m in data.get("matches", []) if str(m.get("stock")) in valid][:5]
 
     def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
-                   cars: list[dict], team: list[dict], today: date) -> dict:
-        """An incoming email that isn't an invoice (jimmy/inbox.py)."""
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+        """An incoming email that isn't an invoice (jimmy/inbox.py). past = how the team handled this sender's
+        earlier emails: Jimmy learns from them."""
         prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
                   f"Our cars (stock, VIN end, car, color, status, where it is):\n{json.dumps(cars, default=str)}\n\n"
                   f"Team (name, roles):\n{json.dumps(team)}\n\n"
-                  f"Email from {sender} ({sender_is}).\nAttachments: {', '.join(files) or 'none'}\n"
+                  + (f"How Glenside's team handled earlier emails from this sender (newest first). Suggest the same "
+                     f"steps when this email is the same kind:\n{json.dumps(past, default=str)[:6000]}\n\n" if past else "")
+                  + f"Email from {sender} ({sender_is}).\nAttachments: {', '.join(files) or 'none'}\n"
                   f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
         data = self._call([{"type": "text", "text": prompt}], EMAIL_SCHEMA, EMAIL_SYSTEM, effort="low")
         valid = {str(c["stock"]).upper() for c in cars}
@@ -477,7 +482,7 @@ class FakeBrain:
     """Good-enough reader for tests: YES, DONE, a date, a stock number."""
 
     def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
-                   cars: list[dict], team: list[dict], today: date) -> dict:
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
         """No AI: stock numbers that appear as words, and "pick up" / "not here" means the drivers."""
         t = f"{subject}\n{text}"
         hits = [c for c in cars if re.search(rf"\b{re.escape(str(c['stock']))}\b", t)]
@@ -487,6 +492,11 @@ class FakeBrain:
         sugg = [{"label": "Ask the drivers to get these cars", "to_people": [], "to_roles": ["Driver"],
                  "text": f"Please get {', '.join(stocks) or 'the cars in this email'}: {subject}", "due": "today",
                  "stocks": stocks}] if drive else []
+        for p in past or []:  # learned: do what people did last time
+            for a in p.get("actions") or []:
+                if a.get("kind") == "ask" and not sugg:
+                    sugg.append({"label": "Same as last time: " + a["text"][:60], "to_people": a.get("to") or [],
+                                 "to_roles": [], "text": a["text"], "due": "today", "stocks": stocks})
         m = re.search(r"^\s*from:\s*(.+)$", text, re.I | re.M)
         return {"summary": subject or text[:120], "original_from": m.group(1).strip() if m else "",
                 "about_our_cars": bool(hits), "cars": [{"stock": s, "why": "stock number in the email"} for s in stocks],
