@@ -1,0 +1,3 @@
+-r requirements.txt
+# test-only (not installed on Render)
+pypdf>=4

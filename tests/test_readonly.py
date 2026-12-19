@@ -31,8 +31,9 @@ def test_messages_are_held_not_sent(make):
     assert ok is False and j.sms.sent == []
     m = j.db.messages()[-1]
     assert m["status"].startswith("held") and m["actual_to"] == ""
+    # health alerts to the alert contacts (Marc) still go out in read-only mode (Dec 18 outage)
     j.alert("something broke")
-    assert j.sms.sent == [] and j.email.sent == []
+    assert [to for to, _b in j.sms.sent] == [j.cfg.alert_phone]
 
 
 def test_store_drops_every_write_and_falls_back_without_the_sheet(tmp_path):
