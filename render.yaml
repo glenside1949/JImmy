@@ -1,4 +1,6 @@
 # Render blueprint: web service (texts/emails in), hourly run, nightly backup, Postgres.
+# Updates are NOT deployed on merge: the nightly "Deploy to Render" GitHub workflow tests, backs up,
+# deploys, checks and rolls back (docs/safe-deploys.md).
 # Secrets are marked sync: false; enter them in the Render dashboard, never in git.
 databases:
   - name: jimmy-db
@@ -88,6 +90,7 @@ services:
   - type: web
     name: jimmy-web
     runtime: python
+    autoDeployTrigger: "off"   # merges go live only at night via .github/workflows/deploy.yml (Marc, Dec 18)
     plan: starter
     buildCommand: pip install -r requirements.txt && python -m jimmy.cli init-db
     startCommand: uvicorn jimmy.app:app --host 0.0.0.0 --port $PORT
@@ -100,6 +103,7 @@ services:
   - type: cron
     name: jimmy-hourly
     runtime: python
+    autoDeployTrigger: "off"   # merges go live only at night via .github/workflows/deploy.yml (Marc, Dec 18)
     schedule: "5 * * * *"      # every hour; Jimmy only messages inside texting hours
     buildCommand: pip install -r requirements.txt
     startCommand: python -m jimmy.cli run
@@ -111,6 +115,7 @@ services:
   - type: cron
     name: jimmy-reports
     runtime: python
+    autoDeployTrigger: "off"   # merges go live only at night via .github/workflows/deploy.yml (Marc, Dec 18)
     schedule: "*/15 * * * *"   # Ask Jimmy scheduled reports (15-minute steps) + Thursday 8 PM auction sheet
     buildCommand: pip install -r requirements.txt
     startCommand: python -m jimmy.cli reports
@@ -122,6 +127,7 @@ services:
   - type: cron
     name: jimmy-nightly-backup
     runtime: python
+    autoDeployTrigger: "off"   # merges go live only at night via .github/workflows/deploy.yml (Marc, Dec 18)
     schedule: "30 7 * * *"     # 2:30 AM Eastern (7:30 UTC in winter)
     buildCommand: pip install -r requirements.txt
     startCommand: python -m jimmy.cli backup

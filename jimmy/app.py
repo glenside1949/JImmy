@@ -52,7 +52,20 @@ from .shell import home_for as _home, install_error_pages  # noqa: E402
 from . import icons as _icons  # noqa: E402
 
 _icons.install(app)  # G49 logo as browser tab / home-screen icon on every page (jimmy/icons.py)
-install_error_pages(app, jimmy.db.log)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
+
+
+def _page_error_alert(path: str, error: str) -> None:
+    """Dec 18: people saw 500s for a while before anyone knew. Now the first page error in any
+    15 minutes texts/emails the alert contacts (JIMMY_ALERT_PHONE / JIMMY_ALERT_EMAIL) right away."""
+    now = utcnow()
+    key = f"page_error_alert:{now:%Y-%m-%d %H}:{now.minute // 15}"
+    if jimmy.db.already_sent(key):
+        return
+    jimmy.db.mark_sent(key)
+    jimmy.alert(f"a page failed to open ({path}): {error}. Fix, or roll back the last update (docs/safe-deploys.md)."[:300])
+
+
+install_error_pages(app, jimmy.db.log, _page_error_alert)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
 
 
 @app.middleware("http")
@@ -144,6 +157,18 @@ def jimmy_picture() -> Response:
     import os
     with open(os.path.join(os.path.dirname(__file__), "static", "jimmy.jpg"), "rb") as f:
         return Response(f.read(), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/health/deep")
+def health_deep(req: Request) -> Response:
+    """For the nightly deploy check (scripts/render_deploy.py): every table exists, the database answers,
+    last backup, page errors in the last hour. 503 when something is wrong. Needs the x-admin-token header."""
+    _admin(req)
+    import json as _json
+    from . import safety
+    out = safety.deep(jimmy)
+    return Response(_json.dumps(out, default=str), status_code=200 if out["ok"] else 503,
+                    media_type="application/json")
 
 
 @app.get("/health")
@@ -784,6 +809,19 @@ async def admin_rotate_link(req: Request) -> dict:
         raise HTTPException(404)
     todo.rotate(jimmy.db, name)
     return {"name": name, "link": todo.page_link(jimmy.cfg, name, jimmy.db)}
+
+
+@app.post("/admin/deploy-report")
+async def deploy_report(req: Request) -> dict:
+    """The nightly deploy (scripts/render_deploy.py) reports here: kept in the History log, and a
+    text/email alert to the alert contacts when an update failed or was rolled back."""
+    _admin(req)
+    data = await req.json()
+    ok, text = bool(data.get("ok")), str(data.get("text") or "")[:600]
+    jimmy.db.log("deploy_report", ok=ok, text=text)
+    if not ok:
+        jimmy.alert(f"update problem: {text}"[:300])
+    return {"ok": True}
 
 
 @app.get("/admin/links")

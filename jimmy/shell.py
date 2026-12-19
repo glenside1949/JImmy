@@ -152,9 +152,10 @@ def _is_page(req) -> bool:  # noqa: ANN001
     return req.method == "GET" and req.url.path.startswith(("/dashboard", "/t/", "/car/"))
 
 
-def install_error_pages(app, log) -> None:  # noqa: ANN001
+def install_error_pages(app, log, on_error=None) -> None:  # noqa: ANN001
     """Pages people open get a plain-words error page with Try again and a way home;
-    everything else keeps FastAPI's usual JSON. Unexpected errors are logged (log(kind, **data))."""
+    everything else keeps FastAPI's usual JSON. Unexpected errors are logged (log(kind, **data))
+    and passed to on_error(path, error) (app.py: a text/email alert to Marc, at most every 15 minutes)."""
     from fastapi.exception_handlers import http_exception_handler
     from fastapi.responses import HTMLResponse, Response
     from starlette.exceptions import HTTPException
@@ -176,6 +177,11 @@ def install_error_pages(app, log) -> None:  # noqa: ANN001
     @app.exception_handler(Exception)
     async def server_problem(req, e):  # noqa: ANN001, ANN202
         log("page_error", where=req.url.path[:200], error=f"{type(e).__name__}: {e}"[:800])
+        if on_error is not None:
+            try:
+                on_error(req.url.path[:200], f"{type(e).__name__}: {e}"[:300])
+            except Exception:  # noqa: BLE001  (an alert problem never hides the error page)
+                pass
         if not _is_page(req):
             return Response("Internal Server Error", status_code=500)
         return HTMLResponse(error_page("Something went wrong", "Jimmy hit a problem opening this page. It's in "

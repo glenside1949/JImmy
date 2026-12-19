@@ -36,7 +36,7 @@ Jimmy runs on about a dozen outside services. The running cost is roughly **$100
 | **Grok sync** | Fills Purchase Price, Floored Date and Date We Paid in Kintone; weekly NextGear audit (V2) | Already in place at Glenside | Existing | None. Jimmy reads these fields and is blocked from writing them |
 | **Backblaze B2** | Nightly offsite backup and repair photos, locked 90 days so nothing can be deleted | A separate company from Render; very cheap | First 10 GB free, then $6.95 per TB a month. Expect under $1/mo | `BACKUP_BUCKET`, `BACKUP_S3_ENDPOINT` (with https://), `BACKUP_KEY_ID`, `BACKUP_APP_KEY` |
 | **Cloudflare Stream** | Walkaround videos: the phone uploads straight to it, it converts them to play on any device, and buyers watch on Jimmy's public /v/<stock> page | Resumable phone uploads, plays everywhere, no YouTube copy and paste | $5 per 1,000 minutes stored a month + $1 per 1,000 minutes watched. At ~80 two-minute videos a week kept a year: about $10/mo at first, about $50/mo after a year (\~$17/mo if kept 90 days) | `CF_ACCOUNT_ID`, `CF_STREAM_TOKEN`, `CF_STREAM_KEEP_DAYS` (default 365) |
-| **GitHub** (glenside1949/jimmy, private) | Holds the code; Render deploys each merged change | Version history and reviewable changes | Free | None |
+| **GitHub** (glenside1949/jimmy, private) | Holds the code; tests + page check run on every PR (GitHub Actions); merged changes go live only at night via the Deploy to Render workflow, with backup first and automatic rollback (docs/safe-deploys.md) | Version history and reviewable changes | Free | None |
 | **Leaflet + OpenStreetMap** | The inventory map and car-page map, loaded in the browser | Free and needs no account or key | Free | Coordinates on the Locations and Vendors tabs |
 | **jimmy.glensideauto.com** | Jimmy's web address (CNAME at Glenside's DNS to Render) | Links in texts look like Glenside, matching the Twilio samples | Existing domain | `JIMMY_PUBLIC_URL` |
 
@@ -222,6 +222,8 @@ Everything Jimmy sees or does is kept, as Marc asked, so later questions can be 
 - **Photos** are stored in Backblaze, not Kintone; Kintone gets counts and a private link.
 - **Nightly backup** of the Kintone records and the day's history to Backblaze, locked for 90 days. Render also snapshots the database.
 - **Read-only mode** keeps all of this running while sending nothing; held messages show in the log as "held (read-only)".
+
+Updates, rollbacks and downtime alerts (Dec 18): see `docs/safe-deploys.md`.
 
 ## Status and what's next
 
