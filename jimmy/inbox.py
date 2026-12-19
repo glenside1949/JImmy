@@ -1,4 +1,4 @@
-"""Incoming emails (Marc, Dec 19: "We get a lot of other emails about cars that are not invoices, like ... the
+"""Mail Desk: incoming emails (Marc, Dec 19: "We get a lot of other emails about cars that are not invoices, like ... the
 car has to be picked up somewhere or ... it's Friday after the auction and these five cars are not here. When an
 email comes in that's not an invoice, we need it to go to an incoming email dashboard and ideally it would apply it
 to the car. At first we want a human to check it and also have a prompt under it so that it could be checked off
@@ -20,14 +20,20 @@ What Jimmy does with it (nothing without a person, to start)
   VIN or description, only cars on our list; a VIN or stock number in the text is matched without Claude), cars
   it mentions that aren't ours, whether it's urgent, and suggested next steps ("Ask the drivers to pick up 4821
   and 4790 at Manheim, due today").
-* A person checks it on Cars > Incoming emails (owners, managers, Billing) or from their own list (whoever has
-  the Incoming Emails role on Settings > People; nobody -> the escalation owner). They untick wrong cars, add
+* A person checks it on Cars > Mail Desk (owners, managers, Billing) or from their own list (whoever has
+  the Mail Desk role on Settings > People; nobody -> the escalation owner). They untick wrong cars, add
   missed ones, tick suggestions, or type what they want in the prompt box. A typed instruction is turned into a
   plan first ("Jimmy will: ask Dan Driver, due today ...") and only runs after they press Do it.
 * What can run: an ask to people or to everyone with a role (Drivers, Parts ...) at the top of their list (a
   team ask, due today unless they say otherwise, with one text), and a note on each car's thread. Filing an
   email always puts a note on each ticked car ("apply it to the car"), with a link back to the email.
 * Urgent emails (Claude's call) also text whoever checks emails once.
+* Hand-offs (Marc, Dec 19: "Maybe he also can send it to someone as a to do to approve or assign or comment, or
+  get their feedback like tagging them ... it doesn't go away until it's totally resolved"): "Send it to" a person
+  with what's needed, or @name them in a comment (or type "send it to Rob to approve" in the prompt). It goes on
+  their list until they answer (a comment), and the sender hears the answer. Every email stays open (To check, then
+  In progress while anyone it was sent to or asked hasn't answered) until someone presses Resolved; the checker's
+  item stays on their list the whole time.
 
 Everything is in Jimmy's own database (table inbox_emails, files in the photo store under inbox/), so it works
 in read-only mode; texts follow the normal rules (held in read-only). Every step is logged: inbox_filed,
@@ -52,9 +58,11 @@ from .util import fmt_date, fmt_time
 if TYPE_CHECKING:  # pragma: no cover
     from .engine import Jimmy
 
-ROLE = "Incoming Emails"
-GROUP = "Incoming emails"
-NEW, DONE, DISMISSED, AUTO = "new", "done", "dismissed", "auto"
+NAME = "Mail Desk"  # the feature's name on the menu, lists and videos (Marc, Dec 19: "give it an appropriate name")
+ROLE = "Mail Desk"
+GROUP = "Mail Desk"
+NEW, WAITING, DONE, DISMISSED, AUTO = "new", "waiting", "done", "dismissed", "auto"
+OPEN = (NEW, WAITING)
 MAX_TEXT = 20000
 MAX_FILE = 15 * 1024 * 1024
 DUE_WORDS = {"today": 0, "tomorrow": 1}
@@ -83,6 +91,11 @@ inbox_emails = Table(
     Column("handled_ts", DateTime(timezone=True)),
     Column("result", Text),  # what was done, in words
     Column("texted", Integer),  # urgent text sent to the checkers
+    # hand-offs (Marc, Dec 19: "send it to someone as a to do to approve or assign or comment, or get their
+    # feedback like tagging them ... it doesn't go away until it's totally resolved")
+    Column("assigned", JSON),  # [{"name", "by", "on", "note", "answered"}]: people it was sent to
+    Column("thread", JSON),  # [{"on", "by", "text"}]: comments on the email
+    Column("asks", JSON),  # team ask ids made from it (Do it): it stays open while any is open
 )
 
 
@@ -278,7 +291,7 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
 
 
 def checkers(j: "Jimmy", snap: Snapshot) -> list[Person]:
-    """Whoever has the Incoming Emails role (Settings > People), else the escalation owner."""
+    """Whoever has the Mail Desk role (Settings > People), else the escalation owner."""
     from . import roles
     ps = [p for p in snap.team if p.contact_status != "Inactive" and roles.has(j, p, ROLE)]
     if ps:
@@ -304,6 +317,77 @@ def urgent_text(j: "Jimmy", snap: Snapshot, eid: int) -> None:
 def _short(s: str, n: int = 140) -> str:
     s = re.sub(r"\s+", " ", s or "").strip()
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def _say(j: "Jimmy", eid: int, by: str, text: str) -> None:
+    r = get(j, eid)
+    th = list((r or {}).get("thread") or [])
+    th.append({"on": j.now().isoformat(), "by": by, "text": text[:2000]})
+    _upd(j, eid, thread=th)
+
+
+def assignees(r: dict, open_only: bool = False) -> list[dict]:
+    return [a for a in (r.get("assigned") or []) if not open_only or not a.get("answered")]
+
+
+def is_assigned(r: dict, name: str) -> bool:
+    return any(a["name"] == name for a in r.get("assigned") or [])
+
+
+def send_to(j: "Jimmy", snap: Snapshot, p: Person, r: dict, people: list[Person], note: str) -> str:
+    """Hand the email to people for a decision, approval or feedback. On their list until they answer;
+    the email itself stays open until someone marks it resolved."""
+    people = [x for x in people if x.name != p.name]
+    if not people:
+        return "Pick who to send it to (or type @name)."
+    cur = list(r.get("assigned") or [])
+    names = []
+    for x in people:
+        cur = [a for a in cur if a["name"] != x.name]
+        cur.append({"name": x.name, "by": p.name, "on": j.now().isoformat(), "note": note[:1000], "answered": False})
+        names.append(x.name)
+        rd = r.get("reading") or {}
+        j._send(x, f"{T.SIGN}: {p.name} needs you on an email ({_short(r['subject'] or 'no subject', 60)}): "
+                   + (f"\"{_short(note, 160)}\" " if note else "") + _short(rd.get("summary") or "", 140)
+                   + " It's on your list.", kind="inbox_sent",
+                cars=[c for c in (snap.car(i) for i in r.get("car_ids") or []) if c is not None][:1])
+    _upd(j, r["id"], assigned=cur, status=NEW if r["status"] not in OPEN else r["status"])
+    _say(j, r["id"], p.name, f"Sent to {', '.join(names)}" + (f": {note}" if note else ""))
+    j.db.log("inbox_sent", email_id=r["id"], person=p.name, actor=p.name, to=names, note=note[:500])
+    return f"Sent to {', '.join(n.split()[0] for n in names)}. It's on their list until they answer."
+
+
+def comment(j: "Jimmy", snap: Snapshot, p: Person, r: dict, text: str) -> str:
+    """A comment on the email. @names in it send it to them too (tagging). The person it was sent to
+    answering clears it off their list."""
+    from . import teamasks
+    text = (text or "").strip()[:2000]
+    if not text:
+        return "Type a comment first."
+    tagged, problems = teamasks.mentions(snap, text)
+    if problems:
+        return "Not posted: " + "; ".join(problems) + "."
+    _say(j, r["id"], p.name, text)
+    cur = list(r.get("assigned") or [])
+    for a in cur:
+        if a["name"] == p.name:
+            a["answered"] = True
+    _upd(j, r["id"], assigned=cur)
+    j.db.log("inbox_comment", email_id=r["id"], person=p.name, actor=p.name, text=text[:500],
+             tagged=[x.name for x in tagged])
+    for a in cur:  # whoever sent it to this person hears the answer
+        if a["name"] == p.name and a.get("by") and a["by"] != p.name:
+            j._send(snap.person(a["by"]), f"{T.SIGN}: {p.name} answered on the email "
+                    f"({_short(r['subject'] or 'no subject', 60)}): \"{_short(text, 200)}\"", kind="inbox_answer")
+    if tagged:
+        return send_to(j, snap, p, get(j, r["id"]), tagged, text)
+    return "Comment added."
+
+
+def open_asks(j: "Jimmy", r: dict) -> list[dict]:
+    from . import teamasks
+    ids = [int(x) for x in r.get("asks") or []]
+    return teamasks.asks(j, ids=ids) if ids else []
 
 
 def can_check(j: "Jimmy", p: Person | None) -> bool:
@@ -383,6 +467,9 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car])
         ps = people_for(j, snap, a.get("to_people") or a.get("to") or [], a.get("to_roles") or [])
         if not ps:
             continue
+        if kind == "assign":  # hand the email itself to them: approve, decide, give feedback
+            out.append({"kind": "assign", "to": [p.name for p in ps], "text": text, "stocks": stocks})
+            continue
         out.append({"kind": "ask", "to": [p.name for p in ps], "text": text,
                     "due": _due(j, a.get("due") or "today").isoformat(), "stocks": stocks,
                     "roles": [str(x) for x in a.get("to_roles") or []]})
@@ -393,6 +480,8 @@ def describe(j: "Jimmy", a: dict) -> str:
     cars = f" ({', '.join(a['stocks'])})" if a.get("stocks") else ""
     if a["kind"] == "note":
         return f"Note on the car{'s' if len(a.get('stocks') or []) != 1 else ''}{cars}: \"{a['text']}\""
+    if a["kind"] == "assign":
+        return f"Send this email to {', '.join(a['to'])}: \"{a['text']}\" (on their list until they answer)"
     due = date.fromisoformat(a["due"])
     when = "today" if due == j.today() else fmt_date(due)
     return f"Ask {', '.join(a['to'])}, due {when}{cars}: \"{a['text']}\" (top of their list, one text)"
@@ -422,7 +511,7 @@ def _note(j: "Jimmy", author: Person, car: Car, text: str) -> None:
              mentions=[], source="inbox")
 
 
-def _ask(j: "Jimmy", snap: Snapshot, author: Person, to: Person, cars: list[Car], text: str, due: date) -> None:
+def _ask(j: "Jimmy", snap: Snapshot, author: Person, to: Person, cars: list[Car], text: str, due: date) -> int:
     """A team ask (teamasks.py): top of their list under "Someone needs you", one text."""
     from . import teamasks
     car = cars[0] if len(cars) == 1 else None
@@ -436,20 +525,28 @@ def _ask(j: "Jimmy", snap: Snapshot, author: Person, to: Person, cars: list[Car]
     when = "today" if due == j.today() else fmt_date(due)
     j._send(to, f"{T.SIGN}: {author.name} needs you{about}, due {when}: \"{_short(body)}\"", kind="team_ask",
             cars=cars[:1])
+    return aid
 
 
 def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: list[dict]) -> str:
-    """File the email to its cars (a note on each) and do the actions. Marks it done."""
+    """File the email to its cars (a note on each) and do the actions. Done, or In progress (WAITING) while
+    an ask from it or a person it was sent to hasn't answered: it stays until someone marks it resolved."""
     rd = r["reading"] or {}
     who = rd.get("original_from") or r["from_name"] or r["from_addr"] or "?"
     gist = _short(rd.get("summary") or r["subject"] or r["body"] or "", 220)
     for c in cars:
         _note(j, p, c, f"Email from {who.replace('@', ' at ')}" + (f" ({_short(r['subject'], 80)})" if r["subject"] else "")
-              + f": {gist.replace('@', ' at ')} [Incoming emails #{r['id']}]")
+              + f": {gist.replace('@', ' at ')} [{NAME} #{r['id']}]")
     done = []
+    ask_ids = list(r.get("asks") or [])
     ours = {c.stock.upper(): c for c in snap.cars if c.stock}
     for a in acts:
         acars = [ours[s] for s in a.get("stocks") or [] if s in ours]
+        if a["kind"] == "assign":
+            ps = [x for x in (snap.person(n) for n in a["to"]) if x is not None]
+            send_to(j, snap, p, get(j, r["id"]), ps, a["text"])
+            done.append(f"sent to {', '.join(x.name.split()[0] for x in ps if x.name != p.name)}")
+            continue
         if a["kind"] == "note":
             for c in acars:
                 _note(j, p, c, a["text"].replace("@", " at "))
@@ -463,37 +560,58 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
                 continue
             if to.name == p.name:  # "put it on our list": on your own list too
                 from . import teamasks
-                teamasks._ins(j, teamasks.team_asks, comment_id=None, car_id=acars[0].id if len(acars) == 1 else None,
-                              from_person=p.name, to_person=p.name, text=a["text"], due=due.isoformat(), status="open")
+                ask_ids.append(teamasks._ins(j, teamasks.team_asks, comment_id=None,
+                                             car_id=acars[0].id if len(acars) == 1 else None, from_person=p.name,
+                                             to_person=p.name, text=a["text"], due=due.isoformat(), status="open"))
                 sent.append("you")
                 continue
-            _ask(j, snap, p, to, acars, a["text"], due)
+            ask_ids.append(_ask(j, snap, p, to, acars, a["text"], due))
             sent.append(to.name.split()[0])
         if sent:
             done.append(f"asked {', '.join(sent)}")
     words = (f"Filed to {', '.join(c.stock for c in cars)}" if cars else "Checked (no car)") + \
         (". " + "; ".join(done)[:1].upper() + "; ".join(done)[1:] if done else "") + "."
-    _upd(j, r["id"], status=DONE, handled_by=p.name, handled_ts=j.now(), result=words, plan=None,
-         car_ids=[c.id for c in cars])
+    now = get(j, r["id"])
+    waiting = bool(ask_ids) or bool(assignees(now, open_only=True))
+    _upd(j, r["id"], status=WAITING if waiting else DONE, handled_by=p.name, handled_ts=j.now(), result=words,
+         plan=None, car_ids=[c.id for c in cars], asks=ask_ids)
+    _say(j, r["id"], p.name, words)
     j.db.log("inbox_done", email_id=r["id"], person=p.name, actor=p.name, cars=[c.id for c in cars],
-             actions=acts, result=words)
-    return words
+             actions=acts, result=words, waiting=waiting)
+    return words + (" It stays open until everyone answers and someone marks it resolved." if waiting else "")
 
 
 def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
-    if not can_check(j, p):
-        return "Only owners, managers, Billing and whoever has Incoming Emails can check emails."
     eid = int(form["id"]) if str(form.get("id", "")).isdigit() else 0
     r = get(j, eid)
-    if r is None:
-        return "That email isn't here."
+    if r is None or p is None or not (can_check(j, p) or is_assigned(r, p.name)):
+        return f"Only owners, managers, Billing, whoever has {ROLE} and people it was sent to can work on emails."
     what = form.get("action", "")
     if what == "reopen":
         _upd(j, eid, status=NEW, plan=None)
         j.db.log("inbox_reopened", email_id=eid, person=p.name, actor=p.name)
         return "Back on the list."
-    if r["status"] in (DONE, DISMISSED) and what != "reopen":
+    if r["status"] in (DONE, DISMISSED):
         return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
+    if what == "comment":
+        return comment(j, snap, p, r, form.get("comment", ""))
+    if what == "send":
+        who = snap.person(form.get("to", "")) if form.get("to") else None
+        from . import teamasks
+        tagged, problems = teamasks.mentions(snap, form.get("note", ""))
+        if problems:
+            return "Not sent: " + "; ".join(problems) + "."
+        return send_to(j, snap, p, r, ([who] if who is not None and who.kind == "team" else []) + tagged,
+                       (form.get("note") or "").strip())
+    if what == "resolve":
+        note = (form.get("note") or "").strip()
+        if note:
+            _say(j, eid, p.name, note)
+        _upd(j, eid, status=DONE, handled_by=p.name, handled_ts=j.now(),
+             result=((r["result"] or "") + " " if r["result"] and r["status"] == WAITING else "") + "Resolved."
+             + (f" {note}" if note else ""), plan=None)
+        j.db.log("inbox_resolved", email_id=eid, person=p.name, actor=p.name, note=note[:500])
+        return "Marked resolved."
     if what == "dismiss":
         _upd(j, eid, status=DISMISSED, handled_by=p.name, handled_ts=j.now(), result="Not about our cars.", plan=None)
         j.db.log("inbox_dismissed", email_id=eid, person=p.name, actor=p.name)
@@ -528,22 +646,50 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
 
 
 # ---- to-do items -----------------------------------------------------------------------------------
+def waiting_on(j: "Jimmy", r: dict) -> list[str]:
+    """Who still has to answer: people it was sent to, and open asks made from it."""
+    names = [a["name"] for a in assignees(r, open_only=True)]
+    names += [a["to_person"] for a in open_asks(j, r) if a["status"] == "open"]
+    return list(dict.fromkeys(names))
+
+
 def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
-    """One item per new email for whoever checks emails (not owners/managers who only read the dashboard)."""
+    """Whoever checks emails: one item per open email until it's resolved (urgent while new, or once everyone
+    has answered). Someone it was sent to: an item until they answer."""
     from . import todo
-    if p.kind != "team" or p.name not in {x.name for x in checkers(j, snap)}:
+    if p.kind != "team":
         return []
+    checker = p.name in {x.name for x in checkers(j, snap)}
     code = todo.code(j.cfg, p.name, j.db)
     out = []
-    for r in rows(j, status=NEW):
+    for r in rows(j, status=list(OPEN)):
         rd = r["reading"] or {}
         cars = [c for c in (snap.car(i) for i in r["car_ids"] or []) if c is not None]
         who = rd.get("original_from") or r["from_name"] or r["from_addr"] or "?"
-        detail = (f"From {who}, {fmt_time(j.cfg, r['ts'])}. " + (rd.get("summary") or r["subject"] or "")
-                  + (f" Cars: {', '.join(c.stock for c in cars)}." if cars else " Jimmy didn't find one of our cars in it."))
-        out.append(todo.Task(f"inbox:{r['id']}", GROUP, "Check email: " + _short(r["subject"] or "(no subject)", 80),
-                             detail, [("open", "Check it")], href=f"/t/{code}/emails#e{r['id']}",
-                             urgent=bool(rd.get("urgent"))))
+        about = (f" Cars: {', '.join(c.stock for c in cars)}." if cars else " Jimmy didn't find one of our cars in it.")
+        mine = next((a for a in assignees(r, open_only=True) if a["name"] == p.name), None)
+        href = f"/t/{code}/emails#e{r['id']}"
+        if mine is not None:  # sent to this person: approve, decide or give feedback
+            out.append(todo.Task(f"inbox:{r['id']}", GROUP, f"{mine['by']} needs you on an email: "
+                                 + _short(r["subject"] or "(no subject)", 60),
+                                 (f"\"{_short(mine['note'], 200)}\" " if mine.get("note") else "")
+                                 + (rd.get("summary") or "") + about, [("open", "Open it and answer")], href=href,
+                                 urgent=True))
+            continue
+        if not checker:
+            continue
+        wait = waiting_on(j, r)
+        if r["status"] == NEW and not wait:
+            title, urgent = "Check email: " + _short(r["subject"] or "(no subject)", 80), bool(rd.get("urgent"))
+            detail = f"From {who}, {fmt_time(j.cfg, r['ts'])}. " + (rd.get("summary") or r["subject"] or "") + about
+        elif wait:
+            title, urgent = "Waiting on " + ", ".join(n.split()[0] for n in wait) + ": " + _short(r["subject"] or "", 60), False
+            detail = (rd.get("summary") or r["subject"] or "") + about + " Mark it resolved once it's sorted."
+        else:
+            title, urgent = "Everyone answered: resolve email " + _short(r["subject"] or "", 60), True
+            detail = (r["result"] or "") + " Read the answers and mark it resolved (or send it on)."
+        out.append(todo.Task(f"inbox:{r['id']}", GROUP, title, detail, [("open", "Open it")], href=href,
+                             urgent=urgent))
     return out
 
 
@@ -558,7 +704,11 @@ CSS = (".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{b
        "max-height:420px;overflow:auto}.ib .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}"
        ".ib button.sec{background:#fff;color:#2b2f36;border:1px solid #c9cdd3}.ib .plan{background:#fff8e1;border:1px solid #f3d27a;"
        "border-radius:8px;padding:8px 10px;margin:8px 0}.ib .res{color:#1b5e20}.ib .tot{display:flex;gap:18px;flex-wrap:wrap}"
-       ".ib .tot b{font-size:22px;display:block}")
+       ".ib .tot b{font-size:22px;display:block}.ib .th{margin:6px 0;padding-left:18px;font-size:14px}"
+       ".ib .wt{margin:4px 0;color:#8a4b00}.ib .hint{font-size:13px;color:#555;margin:6px 0;background:#f3f5f8;border-radius:6px;padding:6px 8px}"
+       ".ib .talk{border-top:1px dashed #ddd;margin-top:10px;padding-top:8px}.ib .row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}"
+       ".ib .row input[type=text]{flex:1;min-width:200px}.ib .row select{font:inherit;padding:7px;border:1px solid #ccc;border-radius:6px}"
+       ".ib button.ok{border-color:#2e7d32;color:#1b5e20}")
 
 
 def _file_links(r: dict, file_url: Any) -> str:
@@ -573,14 +723,33 @@ def _file_links(r: dict, file_url: Any) -> str:
     return "<p style='margin:6px 0;font-size:14px'>Attached: " + " · ".join(out) + "</p>"
 
 
-def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, file_url: Any, hidden: str = "") -> str:
+def _thread_html(j: "Jimmy", r: dict) -> str:
+    items = []
+    for t in r.get("thread") or []:
+        try:
+            from datetime import datetime
+            on = fmt_time(j.cfg, datetime.fromisoformat(t["on"]))
+        except Exception:  # noqa: BLE001
+            on = ""
+        items.append(f"<li><span class=muted>{escape(on)} <b>{escape(t.get('by', ''))}</b>:</span> {escape(t.get('text', ''))}</li>")
+    for a in open_asks(j, r):
+        st = (f"<span class='tag ok'>answered</span> \"{escape(_short(a['answer'] or 'Done.', 200))}\"" if a["status"] != "open"
+              else f"<span class='tag warn'>waiting</span> due {escape(fmt_date(a['due_date']) if a.get('due_date') else '')}")
+        items.append(f"<li><b>{escape(a['to_person'])}</b> was asked: \"{escape(_short(a['text'], 160))}\" {st}</li>")
+    return f"<ul class=th>{''.join(items)}</ul>" if items else ""
+
+
+def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, file_url: Any, hidden: str = "",
+              viewer: Person | None = None) -> str:
     rd = r["reading"] or {}
     who = r["from_name"] or r["from_addr"] or "?"
     if r["sender"]:
         who = f"{r['sender']} ({'team' if r['sender_kind'] == 'team' else 'vendor'})"
     orig = rd.get("original_from")
+    wait = waiting_on(j, r) if r["status"] in OPEN else []
     head = (f"<div class=hd><div><span class=sub>{escape(r['subject'] or '(no subject)')}</span>"
             + (" <span class='tag late'>Urgent</span>" if rd.get("urgent") and r["status"] == NEW else "")
+            + (" <span class='tag warn'>In progress</span>" if r["status"] == WAITING else "")
             + f"<br><small class=muted>From {escape(who)}" + (f", forwarding {escape(orig)}" if orig and r["sender"] else "")
             + f" · {escape(fmt_time(j.cfg, r['ts']))} · {escape(r['why'] or '')}</small></div>"
             + (f"<div><small>{escape(r['result'] or '')}<br>{escape(r['handled_by'] or '')} "
@@ -588,19 +757,23 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
             + "</div>")
     summ = rd.get("summary") or rd.get("error") or ""
     summ_html = f"<p class=sum><b>Jimmy's read:</b> {escape(summ)}</p>" if summ else ""
-    if rd.get("urgent_why") and rd.get("urgent"):
+    if rd.get("urgent_why") and rd.get("urgent") and r["status"] == NEW:
         summ_html += f"<p class=muted style='margin:0'>Urgent because {escape(rd['urgent_why'])}</p>"
+    if wait:
+        summ_html += f"<p class=wt>Waiting on <b>{escape(', '.join(wait))}</b></p>"
     full = (f"<details><summary class=muted style='cursor:pointer'>Show the email</summary><pre>{escape(r['body'] or '')}</pre>"
             f"</details>{_file_links(r, file_url)}")
+    th = _thread_html(j, r)
     how = r["car_how"] or {}
     cars = [c for c in (snap.car(i) for i in r["car_ids"] or []) if c is not None]
-    if r["status"] != NEW:
+    idf = f"{hidden}<input type=hidden name=id value={r['id']}>"
+    if r["status"] not in OPEN:
         chips = " ".join(f"<a href='{escape(car_href(c), quote=True)}'><b>{escape(c.stock)}</b></a>" for c in cars)
         extra = f"<p style='margin:6px 0'>Cars: {chips}</p>" if chips else ""
         res = f"<p class=res style='margin:4px 0'>{escape(r['result'])}</p>" if r["status"] == AUTO and r["result"] else ""
-        reopen = (f"<form method=post action='{post_to}' style='display:inline'>{hidden}<input type=hidden name=id value={r['id']}>"
+        reopen = (f"<form method=post action='{post_to}' style='display:inline'>{idf}"
                   "<button class=sec name=action value=reopen>Put back on the list</button></form>")
-        return f"<div class=em id=e{r['id']}>{head}{summ_html}{res}{extra}{full}{reopen}</div>"
+        return f"<div class=em id=e{r['id']}>{head}{summ_html}{res}{extra}{th}{full}{reopen}</div>"
     chips = "".join(
         f"<label><input type=checkbox name=car_{escape(c.id, quote=True)} value=1 checked>"
         f"<a href='{escape(car_href(c), quote=True)}' target=_blank><b>{escape(c.stock)}</b></a> "
@@ -612,67 +785,85 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     cars_html = (f"<div class=cars><b>About:</b> {chips or '<span class=muted>no car found</span>'}</div>{um}"
                  "<p style='margin:6px 0'><input type=text name=add_car placeholder='Add a car: stock or VIN' "
                  "style='width:240px'></p>")
-    sugs = rd.get("suggestions") or []
+    sugs = rd.get("suggestions") or [] if r["status"] == NEW else []
     sug_html = ""
     if sugs:
         items = []
-        for i, s in enumerate(sugs):
-            ppl = [str(x) for x in (s.get("to_people") or [])] + [f"everyone with {x}" for x in (s.get("to_roles") or [])]
-            items.append(f"<label><input type=checkbox name=s{i} value=1> {escape(s.get('label') or s.get('text') or '')}"
-                         + (f" <small class=muted>({escape(', '.join(ppl))}, due {escape(str(s.get('due') or 'today'))})</small>"
+        for i, sg in enumerate(sugs):
+            ppl = [str(x) for x in (sg.get("to_people") or [])] + [f"everyone with {x}" for x in (sg.get("to_roles") or [])]
+            items.append(f"<label><input type=checkbox name=s{i} value=1> {escape(sg.get('label') or sg.get('text') or '')}"
+                         + (f" <small class=muted>({escape(', '.join(ppl))}, due {escape(str(sg.get('due') or 'today'))})</small>"
                             if ppl else "") + "</label>")
         sug_html = f"<div class=sug><b>Jimmy suggests</b> (tick to do it):{''.join(items)}</div>"
-    plan_html = ""
     if r["plan"]:
         lis = "".join(f"<label style='display:block;margin:4px 0'><input type=checkbox name=p{i} value=1 checked> "
                       f"{escape(describe(j, a))}</label>" for i, a in enumerate(r["plan"]))
-        plan_html = (f"<div class=plan><b>Jimmy will:</b> <small class=muted>(you typed: \"{escape(r['prompt'] or '')}\")</small>"
-                     f"{lis}<p class=muted style='margin:4px 0 0;font-size:13px'>Plus a note on each ticked car.</p>"
-                     "<div class=btns><button name=action value=confirm>Do it</button>"
-                     "<button class=sec name=action value=cancel>Cancel</button></div></div>")
-    prompt = ("<p style='margin:8px 0 4px'><b>Tell Jimmy what to do</b></p><textarea name=prompt rows=2 placeholder="
-              "\"These cars aren't at the auction. Send an alert to the drivers and move it to the top of our list.\">"
-              "</textarea>")
-    btns = ("<div class=btns><button name=action value=do>Do it</button>"
-            "<button class=sec name=action value=file>Just file it to the cars</button>"
-            "<button class=sec name=action value=dismiss>Not about our cars</button></div>")
-    form = (f"<form method=post action='{post_to}'>{hidden}<input type=hidden name=id value={r['id']}>"
-            f"{cars_html}{plan_html}{sug_html if not r['plan'] else ''}{prompt if not r['plan'] else ''}"
-            f"{btns if not r['plan'] else ''}</form>")
-    return f"<div class=em id=e{r['id']}>{head}{summ_html}{full}{form}</div>"
+        main = (f"<div class=plan><b>Jimmy will:</b> <small class=muted>(you typed: \"{escape(r['prompt'] or '')}\")</small>"
+                f"{lis}<p class=muted style='margin:4px 0 0;font-size:13px'>Plus a note on each ticked car.</p>"
+                "<div class=btns><button name=action value=confirm>Do it</button>"
+                "<button class=sec name=action value=cancel>Cancel</button></div></div>")
+    else:
+        main = (f"{sug_html}<p style='margin:8px 0 4px'><b>Tell Jimmy what to do</b></p><textarea name=prompt rows=2 "
+                "placeholder=\"These cars aren't at the auction. Send an alert to the drivers and move it to the top of "
+                "our list. Or: send it to Rob to approve.\"></textarea>"
+                "<div class=btns><button name=action value=do>Do it</button>"
+                + ("<button class=sec name=action value=file>Just file it to the cars</button>"
+                   "<button class=sec name=action value=dismiss>Not about our cars</button>" if r["status"] == NEW else "")
+                + "<button class='sec ok' name=action value=resolve>Resolved</button></div>")
+    hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
+            "or send it to someone who knows. It stays here until someone presses Resolved.</p>")
+    form = f"<form method=post action='{post_to}'>{idf}{cars_html}{hint}{main}</form>"
+    team = sorted((x for x in snap.team if x.contact_status != "Inactive"
+                   and (viewer is None or x.name != viewer.name)), key=lambda x: x.name)
+    opts = "<option value=''>Send it to...</option>" + "".join(
+        f"<option value='{escape(x.name, quote=True)}'>{escape(x.name)}</option>" for x in team)
+    talk = (f"<div class=talk><form method=post action='{post_to}' class=row>{idf}<select name=to>{opts}</select>"
+            "<input type=text name=note placeholder='What do you need? Approve, decide, your feedback ...'>"
+            "<button class=sec name=action value=send>Send</button></form>"
+            f"<form method=post action='{post_to}' class=row>{idf}<input type=text name=comment "
+            "placeholder='Comment. Type @name to tag someone.'><button class=sec name=action value=comment>Comment</button>"
+            "</form></div>")
+    return f"<div class=em id=e{r['id']}>{head}{summ_html}{th}{full}{form}{talk}</div>"
 
 
 def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any, flash: str = "",
-         hidden: str = "", show_all: bool = True) -> str:
-    new = sorted(rows(j, status=NEW), key=lambda r: (not (r["reading"] or {}).get("urgent"), r["id"]))
+         hidden: str = "", show_all: bool = True, viewer: Person | None = None) -> str:
+    from . import roles
+    only_mine = viewer is not None and not can_check(j, viewer)
+    def mine(rs: list[dict]) -> list[dict]:
+        return [r for r in rs if is_assigned(r, viewer.name)] if only_mine else rs
+    new = sorted(mine(rows(j, status=NEW)), key=lambda r: (not (r["reading"] or {}).get("urgent"), r["id"]))
+    prog = mine(rows(j, status=WAITING))
     auto = rows(j, status=AUTO, limit=30) if show_all else []
     closed = rows(j, status=[DONE, DISMISSED], limit=40) if show_all else []
-    from . import roles
     ch = checkers(j, snap)
     who = ", ".join(p.name for p in ch) or "nobody"
     by_role = any(roles.has(j, p, ROLE) for p in ch)
     top = (f"<div class=card><div class=tot><div><b>{len(new)}</b>to check</div>"
            f"<div><b style='color:#c62828'>{sum(1 for r in new if (r['reading'] or {}).get('urgent'))}</b>urgent</div>"
-           f"<div><b>{len(closed)}</b>done lately</div></div>"
+           f"<div><b>{len(prog)}</b>in progress</div><div><b>{len(closed)}</b>done lately</div></div>"
            "<p class=muted style='margin:8px 0 0'>Emails about our cars that aren't invoices: the auction, transporters, "
            "other dealers, anything forwarded to Jimmy. Jimmy reads each one and guesses the cars; you check it, then "
-           "tick a suggestion or tell Jimmy what to do (alert the drivers, put it at the top of someone's list). Filing "
-           "puts a note on each car. Invoices still go to Cars &gt; Invoices.</p>"
+           "tick a suggestion, tell Jimmy what to do (alert the drivers, put it at the top of someone's list), or send it "
+           "to someone to approve or answer. It stays here until someone presses Resolved. Filing puts a note on each "
+           "car. Invoices still go to Cars &gt; Invoices.</p>"
            f"<p style='margin:8px 0 0;font-size:14px'><b>Who checks them:</b> {escape(who)}"
-           + (" (nobody has the Incoming Emails role, so the escalation owner)" if ch and not by_role else "")
-           + ". Set it on Settings &gt; People (role Incoming Emails).</p></div>") if show_all else ""
+           + (f" (nobody has the {ROLE} role, so the escalation owner)" if ch and not by_role else "")
+           + f". Set it on Settings &gt; People (role {ROLE}).</p></div>") if show_all else ""
+    def items(rs: list[dict]) -> str:
+        return "".join(item_html(j, snap, r, post_to, car_href, file_url, hidden, viewer) for r in rs)
     sec = (f"<div class=card><h3 style='margin-top:0'>To check ({len(new)})</h3>"
-           + ("".join(item_html(j, snap, r, post_to, car_href, file_url, hidden) for r in new)
-              or "<p>Nothing to check.</p>") + "</div>")
+           + (items(new) or "<p>Nothing to check.</p>") + "</div>")
+    sec_prog = (f"<div class=card><h3 style='margin-top:0'>In progress ({len(prog)})</h3>"
+                "<p class=muted style='margin:0'>Waiting on someone's answer, or not marked resolved yet.</p>"
+                + items(prog) + "</div>") if prog else ""
     sec_auto = (f"<div class=card><details><summary style='cursor:pointer'><b>Jimmy handled ({len(auto)})</b> "
                 "<span class=muted>vendor and team emails Jimmy understood and acted on</span></summary>"
-                + "".join(item_html(j, snap, r, post_to, car_href, file_url, hidden) for r in auto)
-                + "</details></div>") if auto else ""
+                + items(auto) + "</details></div>") if auto else ""
     sec_closed = (f"<div class=card><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
-                  + "".join(item_html(j, snap, r, post_to, car_href, file_url, hidden) for r in closed)
-                  + "</details></div>") if closed else ""
+                  + items(closed) + "</details></div>") if closed else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    return f"<style>{CSS}</style><div class=ib>{fl}{top}{sec}{sec_auto}{sec_closed}</div>"
+    return f"<style>{CSS}</style><div class=ib>{fl}{top}{sec}{sec_prog}{sec_auto}{sec_closed}</div>"
 
 
 def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:
@@ -692,7 +883,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:
         items.append(f"<li>{st}{sub} <small class=muted>{escape(fmt_time(j.cfg, r['ts']))} · "
                      f"{escape(rd.get('original_from') or r['from_name'] or r['from_addr'] or '')}</small><br>"
                      f"<small>{escape(_short(rd.get('summary') or '', 200))}</small></li>")
-    return f"<h2 id=emails>Emails about this car</h2><div class=card><ul style='margin:0;padding-left:18px'>{''.join(items)}</ul></div>"
+    return f"<h2 id=emails>Emails about this car <small class=muted>(Mail Desk)</small></h2><div class=card><ul style='margin:0;padding-left:18px'>{''.join(items)}</ul></div>"
 
 
 def count_new(j: "Jimmy") -> int:
@@ -700,7 +891,7 @@ def count_new(j: "Jimmy") -> int:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Incoming emails."""
+    """Dashboard: Cars > Mail Desk."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage
@@ -712,8 +903,9 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/emails", response_class=HTMLResponse)
     def ib_get(req: Request, msg: str = "") -> str:
         snap, u = need(req)
-        b = body(j, snap, "/dashboard/emails", lambda c: "/dashboard" + carpage.path(j.cfg, c), furl, msg)
-        return adapt(j, page("Incoming emails", f"Glenside Auto Sales · emails about our cars · {count_new(j)} to check", b),
+        b = body(j, snap, "/dashboard/emails", lambda c: "/dashboard" + carpage.path(j.cfg, c), furl, msg,
+                 viewer=u.person if u.person.kind == "team" else None)
+        return adapt(j, page(NAME, f"Glenside Auto Sales · emails about our cars · {count_new(j)} to check", b),
                      u, "/emails")
 
     @app.post("/dashboard/emails")
@@ -747,7 +939,7 @@ def _file(j: "Jimmy", eid: int, i: int) -> Any:
 
 
 def register_staff(app: Any, j: "Jimmy") -> None:
-    """/t/<code>/emails: whoever has the Incoming Emails role checks them from their own list."""
+    """/t/<code>/emails: whoever has the Mail Desk role checks them from their own list."""
     from urllib.parse import quote
 
     from fastapi import HTTPException
@@ -761,7 +953,7 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         snap = j.k.snapshot()
         name = todo.lookup(j.cfg, c, j.db, [p.name for p in snap.team if p.contact_status != "Inactive"])
         p = snap.person(name) if name else None
-        if p is None or not can_check(j, p):
+        if p is None or not (can_check(j, p) or any(is_assigned(r, p.name) for r in rows(j, status=list(OPEN)))):
             raise HTTPException(404)
         return snap, p
 
@@ -770,8 +962,8 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         snap, p = viewer(c)
         j.db.log("page_opened", person=p.name, page="emails")
         b = body(j, snap, f"/t/{c}/emails", lambda car: carpage.path(j.cfg, car) + f"?me={c}",
-                 lambda r, i: f"/t/{c}/emails/{r['id']}/file/{i}", msg, show_all=False)
-        return page("Incoming emails", f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", b)
+                 lambda r, i: f"/t/{c}/emails/{r['id']}/file/{i}", msg, show_all=False, viewer=p)
+        return page(NAME, f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", b)
 
     @app.post("/t/{c}/emails")
     async def st_post(c: str, req: Request) -> Response:

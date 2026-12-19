@@ -1,4 +1,4 @@
-"""Incoming emails that aren't invoices go to Cars > Incoming emails for a person (Marc, Dec 19)."""
+"""Emails that aren't invoices go to Cars > Mail Desk for a person (Marc, Dec 19)."""
 import base64
 
 from jimmy import carpage, inbox as I, priority, teamasks, todo
@@ -56,7 +56,8 @@ def test_check_tick_suggestion_asks_drivers_and_notes_cars(make):
     msg = I.act(j, snap, sam, {"id": str(r["id"]), "action": "do", "s0": "1", "car_c1": "1", "car_c2": "1"})
     assert "Filed to 4821, 4790" in msg and "Asked Dan" in msg
     r = I.get(j, r["id"])
-    assert r["status"] == I.DONE and r["handled_by"] == "Sam Manager"
+    # stays open (In progress) until Dan answers and someone marks it resolved
+    assert r["status"] == I.WAITING and r["handled_by"] == "Sam Manager" and I.waiting_on(j, r) == ["Dan Driver"]
     asks = teamasks.asks(j, to="Dan Driver", status="open")
     assert len(asks) == 1 and asks[0]["due"] == j.today().isoformat() and "4821" in asks[0]["text"]
     # top of Dan's list, urgent (due today)
@@ -66,6 +67,16 @@ def test_check_tick_suggestion_asks_drivers_and_notes_cars(make):
     notes = teamasks.car_comments(j, "c1")
     assert any("Email from Manheim Ops" in n["body"] and "#" + str(r["id"]) in n["body"] for n in notes)
     assert teamasks.car_comments(j, "c2")
+    ben = snap.person("Ben Catanese")  # the checker (escalation owner): on his list until resolved
+    mine = [t for t in todo.tasks_for(j, snap, ben) if t.id == f"inbox:{r['id']}"]
+    assert mine and mine[0].title.startswith("Waiting on Dan") and not mine[0].urgent
+    teamasks.answer(j, snap, snap.person("Dan Driver"), asks[0]["id"], "On the truck now")
+    mine = [t for t in todo.tasks_for(j, snap, ben) if t.id == f"inbox:{r['id']}"]
+    assert mine and mine[0].title.startswith("Everyone answered") and mine[0].urgent
+    assert "On the truck now" in I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f")
+    assert I.act(j, snap, ben, {"id": str(r["id"]), "action": "resolve"}) == "Marked resolved."
+    assert I.get(j, r["id"])["status"] == I.DONE
+    assert not [t for t in todo.tasks_for(j, snap, ben) if t.id == f"inbox:{r['id']}"]
     assert I.act(j, snap, sam, {"id": str(r["id"]), "action": "do", "s0": "1"}).startswith("Already done")
 
 
@@ -85,7 +96,7 @@ def test_prompt_makes_a_plan_then_runs_only_after_do_it(make):
     assert not teamasks.asks(j, status="open")  # nothing done yet
     assert "Jimmy will:" in I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f")
     msg = I.act(j, snap, sam, {"id": str(r["id"]), "action": "confirm", "p0": "1", "p1": "1", "car_c3": "1"})
-    assert I.get(j, r["id"])["status"] == I.DONE and "Asked Dan; asked you" in msg
+    assert I.get(j, r["id"])["status"] == I.WAITING and "Asked Dan; asked you" in msg
     assert teamasks.asks(j, to="Dan Driver", status="open") and teamasks.asks(j, to="Sam Manager", status="open")
     assert teamasks.asks(j, to="Dan Driver")[0]["car_id"] == "c3"
 
@@ -113,7 +124,7 @@ def test_teammate_forward_goes_to_inbox_not_read_as_a_reply(make):
     fwd = ("FYI\n\n---------- Forwarded message ---------\nFrom: Ace Transport <dispatch@ace.example>\n"
            "Date: Fri\nSubject: pickup\n\nStock 4810 needs to be picked up at Jim's Body Shop.")
     out = _in(j, _email("Fwd: pickup", fwd, sender="sam@example.com", name="Sam Manager"))
-    assert out and "Incoming emails" in out[0]
+    assert out and "Mail Desk" in out[0]
     r = I.rows(j)[0]
     assert r["sender"] == "Sam Manager" and r["why"] == "forwarded by Sam Manager" and r["car_ids"] == ["c4"]
     assert "Stock 4810" in r["body"]  # the whole forward is kept, not just Sam's "FYI"
@@ -178,7 +189,7 @@ def test_dashboard_page_and_staff_page(site):
     sign_in(j, c, roles["manager"].email)
     r = c.get("/dashboard/emails")
     assert r.status_code == 200 and "Cars not here" in r.text and "Tell Jimmy what to do" in r.text
-    assert "Incoming emails" in c.get("/dashboard").text
+    assert "Mail Desk" in c.get("/dashboard").text
     eid = I.rows(j)[0]["id"]
     r = c.post("/dashboard/emails", data={"id": str(eid), "action": "file", "car_c1": "1"}, follow_redirects=False)
     assert r.status_code == 303 and I.get(j, eid)["status"] == I.DONE
@@ -211,3 +222,67 @@ def test_staff_page_for_role_holder(tmp_path, monkeypatch):
     other = next(p for p in snap.team if p.name not in {x.name for x in I.checkers(j, snap)}
                  and not I.can_check(j, p))
     assert c.get(f"/t/{todo.code(j.cfg, other.name, j.db)}/emails").status_code == 404
+
+
+def test_send_to_someone_and_tag_until_resolved(make):
+    j = make()
+    _in(j, _email("Title problem", "The title for stock 4821 is missing a lien release."))
+    r = I.rows(j)[0]
+    snap = j.k.snapshot()
+    sam, ben, marc = snap.person("Sam Manager"), snap.person("Ben Catanese"), snap.person("Marc Rubino")
+    msg = I.act(j, snap, sam, {"id": str(r["id"]), "action": "send", "to": "Marc Rubino", "note": "Can you approve paying the lien?"})
+    assert msg.startswith("Sent to Marc")
+    assert [b for to, b in j.sms.sent if to == "+17175550202" and "needs you on an email" in b]
+    t = [t for t in todo.tasks_for(j, snap, marc) if t.id == f"inbox:{r['id']}"]
+    assert t and t[0].urgent and "approve paying the lien" in t[0].detail
+    # Marc (not a checker role, but it was sent to him) answers with a comment and tags Joey
+    assert "Sent to Joey" in I.act(j, snap, marc, {"id": str(r["id"]), "action": "comment",
+                                                   "comment": "Yes, pay it. @Joey find the release"})
+    r2 = I.get(j, r["id"])
+    assert [a["name"] for a in I.assignees(r2, open_only=True)] == ["Joey Parts"]
+    assert not [t for t in todo.tasks_for(j, snap, marc) if t.id == f"inbox:{r['id']}"]
+    assert [b for to, b in j.sms.sent if to == "+17175550203" and "Marc Rubino answered" in b]  # Sam hears it
+    # Joey answers; still open until someone presses Resolved
+    I.act(j, snap, snap.person("Joey Parts"), {"id": str(r["id"]), "action": "comment", "comment": "Found it"})
+    assert I.get(j, r["id"])["status"] == I.NEW
+    assert [t for t in todo.tasks_for(j, snap, ben) if t.id == f"inbox:{r['id']}"]
+    page = I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f")
+    assert "Yes, pay it." in page and "Found it" in page and "Not right?" in page
+    # someone not a checker and not sent it can't act
+    assert I.act(j, snap, snap.person("Dan Driver"), {"id": str(r["id"]), "action": "resolve"}).startswith("Only")
+    assert I.act(j, snap, ben, {"id": str(r["id"]), "action": "resolve", "note": "Lien paid"}) == "Marked resolved."
+    assert "Lien paid" in I.get(j, r["id"])["result"]
+
+
+def test_prompt_can_send_it_to_someone(make):
+    j = make()
+    _in(j, _email("Damage claim", "Stock 4800 arrived with a dent"))
+    r = I.rows(j)[0]
+    snap = j.k.snapshot()
+    sam = snap.person("Sam Manager")
+    I.act(j, snap, sam, {"id": str(r["id"]), "action": "do", "car_c3": "1", "prompt": "send it to Ben to approve the repair"})
+    plan = I.get(j, r["id"])["plan"]
+    assert plan == [{"kind": "assign", "to": ["Ben Catanese"], "text": "send it to Ben to approve the repair",
+                     "stocks": ["4800"]}]
+    msg = I.act(j, snap, sam, {"id": str(r["id"]), "action": "confirm", "p0": "1", "car_c3": "1"})
+    assert "Sent to Ben" in msg and I.get(j, r["id"])["status"] == I.WAITING
+
+
+def test_staff_page_for_someone_it_was_sent_to(make):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    j = make()
+    _in(j, _email("Pickup", "Stock 4810 is ready at Ace"))
+    r = I.rows(j)[0]
+    snap = j.k.snapshot()
+    app = FastAPI()
+    I.register_staff(app, j)
+    c = TestClient(app)
+    dan = todo.code(j.cfg, "Dan Driver", j.db)
+    assert c.get(f"/t/{dan}/emails").status_code == 404
+    I.act(j, snap, snap.person("Sam Manager"), {"id": str(r["id"]), "action": "send", "to": "Dan Driver", "note": "Can you get it today?"})
+    page = c.get(f"/t/{dan}/emails")
+    assert page.status_code == 200 and "Pickup" in page.text
+    assert c.post(f"/t/{dan}/emails", data={"id": str(r["id"]), "action": "comment", "comment": "Yes, 3 PM"},
+                  follow_redirects=False).status_code == 303
+    assert "Yes, 3 PM" in str(I.get(j, r["id"])["thread"])

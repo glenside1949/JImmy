@@ -118,7 +118,7 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
         return Response(EMPTY_TWIML, media_type="application/xml")
     if path == "/email/inbound":
         # Every email goes on to Jimmy in read-only mode too: Ask Jimmy and forwarded invoices are answered
-        # or kept in Jimmy's DB, and anything else lands on Cars > Incoming emails for a person (inbox.py,
+        # or kept in Jimmy's DB, and anything else lands on Cars > Mail Desk for a person (inbox.py,
         # Marc Dec 19). The engine itself sends nothing and writes nothing to Kintone in read-only mode.
         return await call_next(req)
     jimmy.db.log("edit_blocked", path=path[:200], reason="read-only mode")
@@ -257,7 +257,7 @@ async def email_inbound(req: Request, token: str = "") -> dict:
         blob = base64.b64decode(a.get("Content", ""))
         if imagefix.accepted(blob, ctype, a.get("Name", "")):  # iPhone HEIC can come as application/octet-stream
             media.append(imagefix.fix(blob, ctype, a.get("Name", "")))
-    from . import inbox  # the whole email, for Cars > Incoming emails (non-invoice emails, Marc Dec 19)
+    from . import inbox  # the whole email, for Cars > Mail Desk (non-invoice emails, Marc Dec 19)
     em = inbox.from_postmark(data)
     if inbox.by_message_id(jimmy, em["message_id"]) is not None:  # Postmark retried: already handled
         jimmy.db.log("email_retry_ignored", message_id=em["message_id"], from_addr=sender[:200])

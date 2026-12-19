@@ -245,7 +245,7 @@ FIND_SCHEMA = {
 }
 
 
-# Incoming emails (jimmy/inbox.py, Marc Dec 19): emails about our cars that aren't invoices
+# Mail Desk (jimmy/inbox.py, Marc Dec 19): emails about our cars that aren't invoices
 EMAIL_SYSTEM = """You read emails sent or forwarded to Jimmy, the inventory and process manager at Glenside Auto Sales, a
 used-car dealer near Manheim, PA that buys cars at auctions, reconditions them with vendors and in-house staff, and sells
 them at Manheim Auto Auction on Fridays. These emails are NOT invoices: they come from the auction, transporters, other
@@ -292,13 +292,16 @@ EMAIL_SCHEMA = {
     "additionalProperties": False,
 }
 PLAN_SYSTEM = """A Glenside Auto Sales staff member checked an incoming email about some cars and typed what Jimmy should
-do about it. Turn their words into actions Jimmy can take. Jimmy can only do two things:
+do about it. Turn their words into actions Jimmy can take. Jimmy can only do three things:
 - kind "ask": put a to-do at the TOP of people's lists, with one text to each. to_people = names from the team list
   (first names are fine), to_roles = role names from the team list ("the drivers" = Driver). "Move it up on our to-do
   list", "put it on my list" or "make it a priority" = an ask to the person typing (their own name) unless they name
   others. text = what the person should do, written to them, naming the cars by stock number. due = "today" unless
   they give a day.
 - kind "note": a note on the cars' pages (text = the note).
+- kind "assign": send the email itself to people to approve, decide, look into or give feedback ("send it to Rob to
+  approve", "get Ben's opinion", "have Diane check the title"). It stays on their list until they answer. to_people /
+  to_roles as above, text = what they need to do or answer.
 stocks = which of the given cars it's about (empty = all of them). Use only people, roles and stock numbers you are
 given. If they ask for something Jimmy can't do (pay, approve, email someone outside), do the parts Jimmy can and say
 what you left out in question. If it's unclear who to ask, return no actions and ask in question (one short sentence)."""
@@ -306,7 +309,7 @@ PLAN_SCHEMA = {
     "type": "object",
     "properties": {
         "actions": {"type": "array", "items": {"type": "object", "properties": {
-            "kind": {"type": "string", "enum": ["ask", "note"]},
+            "kind": {"type": "string", "enum": ["ask", "note", "assign"]},
             "to_people": {"type": "array", "items": {"type": "string"}},
             "to_roles": {"type": "array", "items": {"type": "string"}},
             "text": {"type": "string"}, "due": {"type": "string"},
@@ -501,6 +504,12 @@ class FakeBrain:
                          "stocks": []})
         if re.search(r"to-?do|our list|my list|priority|move it up", low):
             acts.append({"kind": "ask", "to_people": [by], "to_roles": [], "text": instruction, "due": "today",
+                         "stocks": []})
+        m = re.search(r"send (?:it|this) to (\w+)", low)
+        if m:
+            acts = [a for a in acts if not (a["kind"] == "ask" and a["to_people"] == [p["name"] for p in team
+                                                                                         if p["name"].split()[0].lower() == m.group(1)])]
+            acts.append({"kind": "assign", "to_people": [m.group(1)], "to_roles": [], "text": instruction, "due": "",
                          "stocks": []})
         if "note" in low:
             acts.append({"kind": "note", "to_people": [], "to_roles": [], "text": instruction, "due": "", "stocks": []})

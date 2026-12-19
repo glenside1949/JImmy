@@ -62,7 +62,7 @@ class Jimmy:
         self.photo_store = photo_store or P.LocalPhotoStore(cfg)
         self.writes = 0
         self._in_reply_to: str | None = None
-        self._email: dict | None = None  # the email being handled, for Cars > Incoming emails (inbox.py)
+        self._email: dict | None = None  # the email being handled, for Cars > Mail Desk (inbox.py)
         self._bill_results: list[dict] = []
         outbox.clock = now
         db.clock = now
@@ -801,7 +801,7 @@ class Jimmy:
                        email: dict | None = None) -> list[str]:
         """Handle one text or email (or, with channel "web", a tap on someone's
         to-do page). Returns the bodies of replies (for tests/logging). email: the whole
-        email (inbox.from_postmark) for Cars > Incoming emails, when it came from Postmark."""
+        email (inbox.from_postmark) for Cars > Mail Desk, when it came from Postmark."""
         self._email = email
         self._bill_results = []
         try:
@@ -812,7 +812,7 @@ class Jimmy:
 
     def _inbox(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str, why: str,
                status: str = "new", result: str = "") -> int | None:
-        """An email that isn't an invoice and that Jimmy didn't fully handle: Cars > Incoming emails
+        """An email that isn't an invoice and that Jimmy didn't fully handle: Cars > Mail Desk
         (jimmy/inbox.py, Marc Dec 19) for a person to check. Texts never go there."""
         if channel != "email":
             return None
@@ -952,7 +952,7 @@ class Jimmy:
                     return handled
         if p is None:
             self.db.log("unknown_sender", from_addr=from_addr, body=body)
-            if channel == "email":  # the auction, a transporter, another dealer: Cars > Incoming emails
+            if channel == "email":  # the auction, a transporter, another dealer: Cars > Mail Desk
                 self._inbox(snap, p, channel, from_addr, body, "sender not on our lists")
                 return []
             self.alert(f"message from unknown sender {from_addr}: {body[:200]}")
@@ -986,7 +986,7 @@ class Jimmy:
             if channel == "email" and inbox.looks_forwarded(em.get("subject", ""), em.get("text") or body):
                 # a teammate forwarding the auction's or a transporter's email: a person checks it (inbox.py)
                 if self._inbox(snap, p, channel, from_addr, body, f"forwarded by {p.name}") is not None:
-                    return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. It's on Incoming emails "
+                    return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. It's on the Mail Desk "
                                            "for the office to check and send to the right people.", p)
 
         car_photos: list[tuple[bytes, str]] = []
@@ -994,7 +994,7 @@ class Jimmy:
         if media and p.kind == "team":  # a team member forwarding paperwork (jimmy/bills.py)
             got = self._bills_intake(snap, p, channel, from_addr, body, media)
             if self._not_bills() and self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice"):
-                got.append("It's on Incoming emails for the office to check.")
+                got.append("It's on the Mail Desk for the office to check.")
             return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
         for blob, ctype in media:
             try:
@@ -1052,7 +1052,7 @@ class Jimmy:
         if needs_human and channel == "email" and \
                 self._inbox(snap, p, channel, from_addr, body, "Jimmy couldn't fully read it",
                             result="; ".join(done_lines)) is not None:
-            needs_human = []  # on Cars > Incoming emails instead of a text to the manager (inbox.py)
+            needs_human = []  # on Cars > Mail Desk instead of a text to the manager (inbox.py)
             if not done_lines:
                 replies += self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: thanks, Glenside's office will "
                                            "look at this.", p)
