@@ -44,7 +44,7 @@ Anything else still comes to a person. "Send them to a person again" turns it of
 share of the last 30 days' emails Jimmy handled alone.
 
 ## Who checks them
-Anyone with the **Mail Desk** role on Settings > People (Marc: Kevin Haslup). Nobody with the role: the escalation
+Anyone with the **Mail Desk** role on Settings > People (Marc, Dec 20: Connor). Nobody with the role: the escalation
 owner (JIMMY_ESCALATION_OWNER).
 
 Code: `jimmy/inbox.py`, table `inbox_emails`, files under `inbox/` in the photo store. Prompts: `EMAIL_SYSTEM` and
