@@ -43,6 +43,10 @@ runs its suggestion by itself when it's sure (every car found, nothing unmatched
 Anything else still comes to a person. "Send them to a person again" turns it off. The top of the page shows the
 share of the last 30 days' emails Jimmy handled alone.
 
+## How-to video
+Public page /training/maildesk: the 3-minute Mail Desk video with the step-by-step guide under it. Linked at the
+top of the Mail Desk page and in Help (Training videos) for anyone who can check the Mail Desk.
+
 ## Who checks them
 Anyone with the **Mail Desk** role on Settings > People (Marc, Dec 20: Connor). Nobody with the role: the escalation
 owner (JIMMY_ESCALATION_OWNER).

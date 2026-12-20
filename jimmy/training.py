@@ -54,6 +54,12 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                 "covers": "Entering costs and receipts from Fri Dec 18, one receipt for several cars, Kintone boxes, duplicates and voids, "
                           "texting or emailing receipts, vendor invoices, bills with no stock number, paid vs unpaid invoices and Bill.com, the credit card CSV, and what the Billing role can change."},
+    # Marc, Dec 19-20: the Mail Desk (inbox.py) feature video and how-to, for whoever checks it (Connor)
+    "maildesk": {"label": "Mail Desk", "for": "For whoever checks the Mail Desk", "title": "Mail Desk: emails about our cars",
+                 "short": "Mail Desk", "length": "3 min", "who": "Glenside's Mail Desk", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                 "covers": "Emails about our cars that aren't invoices: Jimmy's read and the cars it found, fixing what's wrong, suggestions and "
+                           "telling Jimmy what to do, sending an email to someone or tagging them, keeping it open until it's resolved, "
+                           "and how Jimmy learns to handle a sender's emails on its own."},
 }
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
@@ -144,6 +150,22 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('What Billing can change', 'Billing adds costs and notes. Everything else, like steps, estimates, vendors and settings, is view only. Need a change? Ask a manager.'),
         ('On your phone, too', 'Your own to-do page has a Costs link at the bottom, for adding a receipt on the go.'),
     ],
+    'maildesk': [
+        ('One place for car emails', 'The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Cars > Invoices.'),
+        ('Jimmy reads it and finds the cars', "A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Mail Desk."),
+        ('Not right? Fix it', "Untick a wrong car, add the right one by stock number or VIN, or tell Jimmy what to do instead. A car Jimmy couldn't match is listed, so nothing is missed."),
+        ('Tick a suggestion, press Do it', 'Jimmy suggests the next step, like asking the drivers to take the cars to Manheim today. Tick it and press Do it.'),
+        ('Or tell Jimmy in your own words', 'Type what you want: alert the drivers, move it up our to-do list, send it to someone to approve.'),
+        ('Check the plan, then Do it', 'Jimmy shows exactly what it will do. Nothing happens until you press Do it. Each car also gets a note with the email.'),
+        ('Straight to the top of their list', 'Each person asked gets it at the top of their list, with one text. They answer or tap Done, and the answer comes back.'),
+        ('Send it to someone', "Need an approval, a decision or someone's opinion? Pick the person, say what you need, and press Send. Or type @name in a comment to tag them."),
+        ('It stays on their list until they answer', 'It goes to the top of their list, with a text, and stays there until they answer.'),
+        ("It stays open until it's resolved", "Every answer and comment stays on the email. It doesn't go away until someone presses Resolved."),
+        ('Jimmy learns from your team', "Jimmy remembers how your team handled each sender's emails, and suggests the same next time."),
+        ('Then it handles them on its own', "An owner or manager can press Let Jimmy handle these on its own. Jimmy then does it by itself when it's sure, and anything it isn't sure about still comes to a person."),
+        ('Less and less work for people', 'The top of the Mail Desk shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
+        ("On every car's page", 'Each car shows the emails about it, and a note in Team notes.'),
+    ],
 }
 
 
@@ -202,11 +224,13 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = ["team", "process", "billing", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
+    kinds = ["team", "process", "billing", "maildesk", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
     if not both and j is not None and kind_for(p) == "team":
-        from . import costs
+        from . import costs, inbox
         if costs.can_edit_costs(j, p):
             kinds.append("billing")
+        if inbox.can_check(j, p):
+            kinds.append("maildesk")
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
@@ -274,7 +298,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, the Mail Desk, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
