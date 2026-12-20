@@ -1000,6 +1000,8 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     sec_closed = (f"<div class=card><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
                   + items(closed) + "</details></div>") if closed else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+    fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Mail Desk? <a href='/training/maildesk' target=_blank "
+           "rel=noopener>&#9654; Watch the 3-minute how-to</a> (step-by-step guide under the video).</p>")
     return f"<style>{CSS}</style><div class=ib>{fl}{top}{sec}{sec_prog}{sec_auto}{sec_closed}</div>"
 
 

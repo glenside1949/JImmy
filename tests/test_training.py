@@ -19,7 +19,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "vendors"):
+    for kind in ("team", "process", "billing", "maildesk", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and training.VIDEOS[kind]["title"] in r.text
         assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
@@ -34,7 +34,7 @@ def test_pages_and_files_are_public(site):
     both = c.get("/training")
     assert both.status_code == 200 and "Team training" in both.text and "Vendor training" in both.text
     assert "/training/team.mp4" in both.text and "/training/vendors.mp4" in both.text
-    assert both.text.count("Step-by-step guide") == 4
+    assert both.text.count("Step-by-step guide") == 5
     assert "Billing training" in both.text and "/training/billing.mp4" in both.text
     assert "Car process" in both.text and "/training/process.mp4" in both.text
     # vendors' page doesn't point them at the team-only car process video
@@ -53,6 +53,8 @@ def test_voice_says_vin_as_a_word():
         assert not any("VIN" in s["vo"] for s in v["scenes"])
     assert [t for t, _ in training.GUIDE["process"]] == [s["t"] for s in sc.PROCESS["scenes"] if not s.get("card")]
     assert training.GUIDE["billing"] == [(s["t"], s["c"]) for s in sc.BILLING["scenes"] if not s.get("card")]
+    assert training.GUIDE["maildesk"] == [(s["t"], s["c"]) for s in sc.MAILDESK["scenes"] if not s.get("card")]
+    assert not any("VIN" in s["vo"] for s in sc.MAILDESK["scenes"])
     # no phone numbers in the billing video's words (Marc, Dec 15)
     import re
     for s in sc.BILLING["scenes"]:
