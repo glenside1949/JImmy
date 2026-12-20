@@ -729,7 +729,7 @@ class Jimmy:
                 continue
             if not st.get("other_channel_ts"):
                 if business_hours_between(self.cfg, first, now) >= self.cfg.no_response_business_hours:
-                    last = [m for m in self.db.messages("out") if m["person"] == p.name]
+                    last = self.db.messages("out", person=p.name)
                     original = last[-1]["body"] if last else ""
                     other = "email" if (p.email and p.mobile) else None
                     if other:

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html import escape
 from typing import TYPE_CHECKING, Any
 
@@ -246,11 +246,12 @@ def week_numbers(j: "Jimmy", snap: Snapshot, gone: list[Gone], start: date) -> W
             due = s.original_due or s.due
             if due is None or s.completed <= due:
                 w.on_time += 1
-    for m in j.db.messages("out"):
+    from_start = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)  # the UTC day _d() reads from ts
+    for m in j.db.messages("out", since=from_start):
         d = _d(m.get("ts"))
         if d and start <= d <= end:
             w.texts += 1
-    w.slips = sum(1 for e in j.db.events("missed_run") if (d := _d(e["ts"])) and start <= d <= end)
+    w.slips = sum(1 for e in j.db.events("missed_run", since=from_start) if (d := _d(e["ts"])) and start <= d <= end)
     return w
 
 
