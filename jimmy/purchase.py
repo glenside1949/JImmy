@@ -65,7 +65,21 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     ("sale_arb_status", "ARB status", False, ("arb status", "arbitration status", "sale arb status"), ("purchase",)),
     ("sale_arb_deduction", "Arbitration deduction", False, ("arbitration deduction", "arb deduction"), ("purchase",)),
     ("sale_arb_location", "ARB location notes", False, ("arb location notes", "arbitration location notes"), ("purchase",)),
+    # Purchase and floor plan card (carmoney.py, Marc Dec 21): Owners and Billing only, never on the Purchase info card
+    ("date_we_paid", "Date we paid", False, ("date we paid", "date paid", "paid date"), ("sold", "sale", "vendor")),
+    ("floored_date", "Floored date", False, ("floored date", "date floored", "floor date", "flooring date",
+                                             "floorplan date", "floor plan date"), ("due", "paid", "payoff")),
+    ("purchase_kind", "Cash or floorplan", False, ("cash or floorplan", "cash or floor plan", "payment type",
+                                                   "payment method", "purchase method", "funding", "purchase type"),
+     ("date", "fee", "interest", "principal", "balance", "status", "note")),
+    ("int_fees", "Int & Fees", False, ("int fees", "interest fees", "interest and fees", "int and fees",
+                                       "floor plan fees", "floorplan fees"), ("rate", "date")),
+    ("buyers_order", "Buyer's order", True, ("buyers order", "buyer s order", "buyer order", "bill of sale",
+                                             "purchase invoice", "purchase receipt"), ()),
+    ("title_copy", "Title", True, ("title copy", "copy of title", "title scan", "title photo", "title"),
+     ("status", "clerk", "app")),
 ]
+MONEY_KEYS = ("date_we_paid", "floored_date", "purchase_kind", "int_fees", "buyers_order", "title_copy")
 KEYS = [k for k, *_ in ITEMS]
 LABEL = {k: lbl for k, lbl, *_ in ITEMS}
 IS_FILE = {k: f for k, _, f, *_ in ITEMS}

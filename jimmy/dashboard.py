@@ -1217,6 +1217,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(404)
         return costs._file_response(j, x)
 
+    from . import carmoney  # purchase and floor plan card: price, dates, principal, buyer's order, title (Dec 21)
+    carmoney.register(app, j, need, car_of, edited)
+
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:
         from . import inspections
@@ -1255,8 +1258,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     @app.get("/dashboard/car/{c}/{vin}/kfile/{item}/{idx}")
     def car_kfile(req: Request, c: str, vin: str, item: str, idx: int) -> Response:
-        from . import purchase
-        snap, _ = need(req)
+        from . import carmoney, purchase
+        snap, u = need(req)
+        if item in purchase.MONEY_KEYS and not carmoney.can_see(j, u.person):
+            raise HTTPException(404)
         return purchase.response(purchase.file_for(j, car_of(snap, c, vin), item, idx))
 
     @app.get("/dashboard/car/{c}/{vin}/est/{est_id}")

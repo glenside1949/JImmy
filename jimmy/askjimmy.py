@@ -110,7 +110,7 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17)
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units", "car_money"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17)
 NOTES = {
     "cars_current": "one row per car Jimmy has seen (in_open_list false once it sold or left). purchase_date, sold_date, "
                     "target_sale = Target Run Date (the Friday Manheim sale it's planned for), off_track Yes/No, "
@@ -139,6 +139,10 @@ NOTES = {
                 "(report_run). current = on the newest report (filter current for today's floor). vin, stock, car_id, "
                 "principal, interest, fee, total, due_date, flooring_date, days_on_floor, last_paid, vehicle_status, "
                 "title_status. A current row whose car is SOLD or not in Kintone = needs payoff",
+    "car_money": "purchase and floor plan values TYPED in Jimmy on the car page (jimmy/carmoney.py), one row per change: "
+                 "car_id, field (purchase_price, purchase_type Cash/Floorplan, date_paid, date_floored, principal, "
+                 "int_fees), value ('' = cleared), by, ts. The newest row per car+field wins. Cars without a row use "
+                 "Kintone (cars_current) or the NextGear report (ng_units)",
     "stmt_files": "each uploaded Manheim/NextGear file: source, filename, report_date, rows, added, changed, uploaded_by, ts",
     "car_locations": "each car's processing location: the Glenside location that checked it in (Manheim, Wyandotte "
                      "Road, Salem...), kept even while it's at a vendor. car_id, location, set_by, how (checked in / "
