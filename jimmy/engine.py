@@ -903,7 +903,12 @@ class Jimmy:
             hint = help_.HELP_HINT if help_.can_use(p) else ""  # team members can ask a how-to question (help.py)
             return self._reply_raw(channel, from_addr, p.name if p else from_addr,
                                    T.help_text(self.cfg.support_line) + hint)
-        if not media and p is not None and p.kind == "team":  # "Move stock B96936 to C&H Quality Car Care" (fixloc.py)
+        from . import inbox as _inbox
+        _em = getattr(self, "_email", None) or {}
+        forwarded = channel == "email" and _inbox.looks_forwarded(_em.get("subject", ""), _em.get("text") or body)
+        if not media and p is not None and p.kind == "team" and not forwarded:
+            # "Move stock B96936 to C&H Quality Car Care" (fixloc.py). Not a forwarded email: an arbitration or
+            # transport email saying a car "is located at ..." is for the Mail Desk (Marc, Dec 21)
             from . import fixloc
             moved = fixloc.text_move(self, snap, p, body)
             if moved is not None:
@@ -937,9 +942,6 @@ class Jimmy:
             from . import askjimmy
             asker = askjimmy.read_only_asker(self, from_addr) or \
                 (p if (p is not None and p.kind == "team") else askjimmy.bootstrap_owner(self, from_addr))
-            from . import inbox
-            em = getattr(self, "_email", None) or {}
-            forwarded = channel == "email" and inbox.looks_forwarded(em.get("subject", ""), em.get("text") or body)
             # a forwarded email is for the Mail Desk, not an Ask Jimmy question, unless it starts with "Ask"
             # (Marc, Dec 21: his forward to jimmy@ was answered as a question and never reached the Mail Desk)
             if asker is not None and not media and (askjimmy.is_ask(body) or

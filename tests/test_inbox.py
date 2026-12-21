@@ -346,3 +346,18 @@ def test_owner_ask_by_email_in_read_only_is_still_an_ask(make):
     j = make(read_only=True)
     _in(j, _email("question", "Ask how many cars are in recon?", sender="marc@example.com", name="Marc Rubino"))
     assert I.rows(j) == []
+
+
+def test_forwarded_arbitration_saying_located_goes_to_mail_desk_not_a_move(make):
+    # Marc, Dec 21: a forwarded arbitration email ("the vehicle is located at ...") was read as a location text
+    for ro in (True, False):
+        j = make(read_only=ro)
+        fwd = ("---------- Forwarded message ---------\nFrom: Manheim Arbitration <arb@manheim.example>\n"
+               "Date: Mon\nSubject: Arbitration claim\n\nA buyer filed arbitration on stock 4810. The vehicle is "
+               "located at Manheim PA. Please respond within 24 hours.")
+        data = {**_email("Fwd: Arbitration claim", fwd, sender="marc@example.com", name="Marc Rubino"),
+                "StrippedTextReply": ""}
+        out = _in(j, data)
+        assert not any("Moved" in o for o in out)
+        rs = I.rows(j)
+        assert len(rs) == 1 and rs[0]["why"] == "forwarded by Marc Rubino" and rs[0]["car_ids"] == ["c4"]
