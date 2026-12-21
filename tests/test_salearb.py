@@ -135,3 +135,32 @@ def test_car_page_card_team_only(make):
     page = carpage.render(j, snap, car, "/dashboard/car/x/y", viewer=snap.person("Ben Catanese"))
     assert "id=salearb" in page and "Arbitrated <b>2</b> times" in page
     assert "id=salearb" not in carpage.render(j, snap, car, "/car/x/y", viewer=snap.person("Sample Mechanic"))
+
+
+def test_sale_arb_role_signs_in_to_its_page_only(site):  # noqa: F811
+    from jimmy import roles
+    from jimmy.models import Person
+    j, c, roles_ = site
+    _car(j)
+    kev = Person(id="t30", name="Kevin Parts", kind="team", mobile="717-555-0230", role="Parts",
+                 email="kevin@example.com")
+    _fake(j).team.append(kev)
+    assert c.post("/dashboard/login", data={"email": "kevin@example.com"}).status_code == 200
+    assert not S.handles(j, kev)
+    kev.tags = {"Parts": ["Salem"], "Sale ARB": [roles.ALL]}
+    assert S.handles(j, kev) and roles.main_role(kev.tags) == "Parts"
+    sign_in(j, c, "kevin@example.com")
+    r = c.get("/dashboard/salearb")
+    assert r.status_code == 200 and "Sales ARB" in r.text and "Kevin Parts" in r.text
+    assert "/dashboard/costs" not in r.text and "Recon board" not in r.text  # menu: their page and Help
+    for path in ("/dashboard", "/dashboard/costs", "/dashboard/arbitration", "/dashboard/people"):
+        got = c.get(path, follow_redirects=False)
+        assert got.status_code == 303 and got.headers["location"] == "/dashboard/salearb", path
+    r = c.post("/dashboard/salearb", data={"action": "add", "car": "5001", "sale_on": "2026-12-18"})
+    assert "is on the list" in r.text and S.rows(j, VIN)[0]["assigned_to"] == "Kevin Parts"
+    got = c.post("/dashboard/salearb/import", files={"file": ("a.csv", CSV.encode(), "text/csv")})
+    assert len(S.rows(j)) == 1  # import is for owners and managers
+    assert c.post("/dashboard/costs", data={}, follow_redirects=False).status_code == 303
+    # Purchase ARB too: both pages
+    kev.tags["Arbitration"] = [roles.ALL]
+    assert c.get("/dashboard/arbitration").status_code == 200

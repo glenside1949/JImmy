@@ -81,6 +81,10 @@ ROLES4: list[tuple[str, bool, str, str]] = [
     ("Arbitration", False,
      "Get cars flagged for arbitration at check-in; submit them and follow up on the Arbitration list.",
      "Edit other cars or steps, or sign in to the dashboard."),
+    ("Sale ARB", False,
+     "Handle cars a buyer arbitrated after we sold them: see and edit Cars > Sales ARB (claims, outcomes, costs) and get "
+     "pending claims on their daily list. Can sign in to the dashboard for that page only.",
+     "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner, Manager or Billing)."),
     ("CR Disputes", False,
      "Get cars the auction graded lower for the sale than the CR we bought them on (Cars > CR drops); dispute "
      "them and record the result. Can type a car's sale CR.",
@@ -128,9 +132,13 @@ LEGACY = {"owner": "Owner", "manager": "Manager", "buyer": "Buyer", "driver": "D
 _MAIN = [("Admin", "Owner"), ("Owner", "Owner"), ("Manager", "Manager"), ("Billing", "Billing"), ("Buyer", "Buyer"),
          ("Check In / Final Check", "Inspector"), ("Driver", "Driver"), ("Parts", "Parts"),
          ("Internal Detail", "Detail"), ("Internal Wash", "Wash"), ("Internal Mechanic", "Mechanic"),
-         ("Internal Wheel", "Wheel"), ("Internal Misc", "Misc"), ("Arbitration", "Arbitration")]
+         ("Internal Wheel", "Wheel"), ("Internal Misc", "Misc"), ("Arbitration", "Arbitration"),
+         ("Sale ARB", "Sale ARB")]
 
 SIGN_IN = ("Owner", "Admin", "Manager", "Billing")  # may sign in to the dashboard
+# may sign in to their arbitration page only (Marc, Dec 21: "Purchase ARB and Sale ARB with permissions for each");
+# "Arbitration" is the Purchase ARB tag's stored name. Role -> the dashboard page it opens.
+ARB_PAGES = {"Arbitration": "/arbitration", "Sale ARB": "/salearb"}
 
 
 # ---- our locations ---------------------------------------------------------------------------

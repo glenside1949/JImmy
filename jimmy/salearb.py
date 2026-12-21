@@ -29,8 +29,8 @@ Financial impact, per claim (the car's total is the sum):
   daily cost per car (config: $20 overhead + $7 interest).
 
 Page: Cars > Sales ARB (Marc, Dec 21: "labelled Purchase ARB & Sales ARB") (/dashboard/salearb), owners and managers (Billing can look). Owners, managers
-and the Arbitration duty edit. Car page: a "Sales ARB" card for the team, never vendors. A Pending claim
-sits on the assignee's list ("Sale arbitration"); nobody gets a text. Everything is in Jimmy's own database
+and the Sale ARB role (People) edit; Sale ARB people can sign in to this page only. Car page: a "Sales ARB" card for the team, never vendors. A Pending claim
+sits on the assignee's list (Sale ARB role, else the escalation owner) ("Sale arbitration"); nobody gets a text. Everything is in Jimmy's own database
 (table sale_arbitrations, events sarb_*), so it works in read-only mode and is in the nightly backup. Nothing is
 written to Kintone.
 """
@@ -135,9 +135,19 @@ def _vin(s: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(s or "").upper())
 
 
+def handles(j: "Jimmy", p: Any) -> bool:
+    """Has the Sale ARB role on Settings > People."""
+    from . import roles
+    return roles.has(j, p, "Sale ARB")
+
+
+def handlers(j: "Jimmy", snap: Snapshot) -> list[Person]:
+    return [p for p in snap.team if handles(j, p)]
+
+
 def can_edit(j: "Jimmy", p: Any) -> bool:
     from . import arbitration
-    return arbitration.can_edit(p) or arbitration.handles(j, p)
+    return arbitration.can_edit(p) or handles(j, p)
 
 
 def can_import(p: Any) -> bool:
@@ -559,13 +569,12 @@ def update(j: "Jimmy", sid: int, by: str, form: dict[str, str]) -> str:
 
 
 def assignee(j: "Jimmy", snap: Snapshot, r: dict) -> Person | None:
-    """The row's Assigned to, else whoever has the Arbitration duty, else the escalation owner."""
-    from . import arbitration
+    """The row's Assigned to, else whoever has the Sale ARB role, else the escalation owner."""
     if r.get("assigned_to"):
         p = snap.person(r["assigned_to"])
         if p is not None and p.kind == "team" and p.contact_status != "Inactive":
             return p
-    hs = arbitration.handlers(j, snap)
+    hs = handlers(j, snap)
     return hs[0] if hs else snap.person(j.cfg.escalation_owner)
 
 
@@ -599,7 +608,7 @@ def log_claim(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str]) -> str:
 
 def act(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str]) -> str:
     if not can_edit(j, p):
-        return "Only owners, managers and whoever has the Arbitration duty can change sale arbitrations."
+        return "Only owners, managers and whoever has the Sale ARB role can change Sales ARB."
     what = form.get("action", "")
     if what == "add":
         return log_claim(j, snap, p, form)
@@ -704,8 +713,8 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
         f"{escape(_impact_line(im))}</small></td></tr>" for r, im in ims)
     total = sum(im["total"] for _, im in ims)
     link = ("<p style='margin:8px 0 0'><a href='/dashboard/salearb#v" + escape(_vin(car.vin)) + "'>Open Sales ARB</a></p>"
-            if viewer is not None and getattr(viewer, "kind", "") == "team" and (viewer.role or "").lower() in
-            ("owner", "manager", "billing") else "")
+            if viewer is not None and getattr(viewer, "kind", "") == "team" and ((viewer.role or "").lower() in
+            ("owner", "manager", "billing") or handles(j, viewer)) else "")
     return (f"<h2 id=salearb>Sales ARB</h2><div class='card sarb' style='border-left:4px solid #c62828'>"
             f"<style>{CSS}</style><p style='margin-top:0'>Arbitrated <b>{len(rs)}</b> time{'s' if len(rs) != 1 else ''} "
             f"after we sold it. Cost so far: <b>{_m(total)}</b>.</p><div class=scroll><table><tr><th>Sale</th>"
@@ -747,7 +756,12 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
            "<p class=muted style='margin:8px 0 0'>Cars a buyer arbitrated after we sold them. Cost = undone sale charges + "
            "any price adjustment + repairs after it came back + a lower resale price + holding cost while it's back "
            f"(${daily_cost(j):g} a day per car). Read from Kintone's Arbitration fields, the Kintone export below, or "
-           "typed here; anything typed here wins.</p></div>")
+           "typed here; anything typed here wins.</p>"
+           "<p style='margin:8px 0 0;font-size:14px'><b>Sale ARB role:</b> "
+           + (escape(", ".join(x.name for x in handlers(j, snap))) or
+              "<b style='color:#c62828'>nobody yet</b>, so pending claims go to the escalation owner")
+           + ". <a href='/dashboard/people'>Set it on Settings &gt; People</a> (tick Sale ARB). They can sign in to this "
+           "page only.</p></div>")
 
     # by month, last 12
     months = []
