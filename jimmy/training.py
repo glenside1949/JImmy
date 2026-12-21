@@ -20,8 +20,8 @@ Short videos with a voiceover and captions, made from Jimmy's real pages with ma
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, job statuses, replying to texts, the first-time tour). About 3.5 minutes.
 * /training/purchasearb, /training/salesarb, /training/carmoney, /training/dealjacket  One per money page (Marc,
-                     Dec 21: "make videos for each of the pages", "all pages should have a video"): Cars > Purchase ARB,
-                     Cars > Sales ARB, the car page's Purchase and floor plan card, Cars > Deal Jacket Closing. Each page
+                     Dec 21: "make videos for each of the pages", "all pages should have a video"): Office > Purchase ARB,
+                     Office > Sales ARB, the car page's Purchase and floor plan card, Office > Deal Jacket Closing. Each page
                      shows its own video at the top (page_link). Filmed by scripts/training-video/moneypages.py.
 
 The pages are public (no names, no data) so a link can be texted or emailed to anyone. Files live in
@@ -289,7 +289,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'billing': [
         ('Sign in with an email code', 'Billing signs in to the dashboard with a code sent to your email. You see every car: the recon board, car pages, Invoices and Costs.'),
-        ('Costs from Friday on go in Jimmy', "Open Cars > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
+        ('Costs from Friday on go in Jimmy', "Open Office > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
         ('One row per receipt', 'The car (stock number, always the last 6 of the VIN: start typing and Jimmy suggests it), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
         ('Credit card? Attach the receipt', "A credit card line without its receipt isn't saved. Attach a photo or the PDF. Small costs need no approval."),
         ('One receipt, several cars', 'One row per car. Attach the receipt on the first row, and tick Same receipt as the row above on the rest.'),
@@ -324,7 +324,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('The old line stays, crossed out', 'Import voids the old amount and adds the new one. Nothing is deleted: the old line stays listed, crossed out, with who changed it and why.'),
     ],
     'maildesk': [
-        ('One place for car emails', 'The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Cars > Invoices.'),
+        ('One place for car emails', 'The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Office > Invoices.'),
         ('Jimmy reads it and finds the cars', "A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Mail Desk."),
         ('Not right? Fix it', "Untick a wrong car, add the right one by stock number or VIN, or tell Jimmy what to do instead. A car Jimmy couldn't match is listed, so nothing is missed."),
         ('Tick a suggestion, press Do it', 'Jimmy suggests the next step, like asking the drivers to take the cars to Manheim today. Tick it and press Do it.'),
@@ -374,7 +374,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Wrong file? Remove it with a reason', "Removing a file needs a reason, and it stays in the car's history."),
     ],
     'dealjacket': [
-        ("Start from Kintone's Owed list", "Owners and Billing open Cars > Deal Jacket Closing. Upload Kintone's sold-cars list (CSV) once. Cars at $0 come in closed. Upload it again any time: nothing comes in twice."),
+        ("Start from Kintone's Owed list", "Owners and Billing open Office > Deal Jacket Closing. Upload Kintone's sold-cars list (CSV) once. Cars at $0 come in closed. Upload it again any time: nothing comes in twice."),
         ("What we're owed, at a glance", 'Owed to us, cars waiting, cars sold over 7 days ago, and NextGear unapplied funds, shown on their own and not counted in owed.'),
         ('Every sold car that still owes', "Sold for, the auction's fees, received, owed, unapplied funds, title turned in, and whether the buyer paid Manheim or the car is still on NextGear."),
         ('Upload the Manheim payment receipts', "Drop in Manheim's Seller Payment Remittance report, NextGear statements, PDFs or photos. Several at once is fine."),
@@ -427,7 +427,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Managers: Cars > Fix locations', 'Owners and managers have the same page on the dashboard.'),
     ],
     'auction': [
-        ('Cars, then Auction list', 'The sale day and the cutoff are at the top. Download the walkaround video links for the auction listing.'),
+        ('Office, then Auction list', 'The sale day and the cutoff are at the top. Download the walkaround video links for the auction listing.'),
         ('One row per car', 'Stock, vin, the car, and where it is now.'),
         ('Ready, and on the move', 'Ready means recon is done. Move to auction shows the driver and the pickup.'),
         ("Not ready? See what's left", 'Still to do lists the steps left and where the car is. These are the cars to chase.'),
@@ -446,7 +446,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Locations and in-house work', 'Owners keep the list of locations, and who does each kind of in-house work.'),
     ],
     'costspage': [
-        ('Costs from Friday on go in Jimmy', "Open Cars > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
+        ('Costs from Friday on go in Jimmy', "Open Office > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
         ('One row per receipt', 'The car (stock number, always the last 6 of the VIN: start typing and Jimmy suggests it), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
         ('Credit card? Attach the receipt', "A credit card line without its receipt isn't saved. Attach a photo or the PDF. Small costs need no approval."),
         ('One receipt, several cars', 'One row per car. Attach the receipt on the first row, and tick Same receipt as the row above on the rest.'),
@@ -484,21 +484,21 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('No map position?', "Cars Jimmy can't place are listed under the map. Fix them on Fix car locations."),
     ],
     'underwater': [
-        ('Cars, then Underwater', 'Cost so far = purchase price + recon + $27 a day. Underwater = cost so far is more than the MMR at purchase.'),
+        ('Office, then Underwater', 'Cost so far = purchase price + recon + $27 a day. Underwater = cost so far is more than the MMR at purchase.'),
         ('Underwater, worst first', 'Days in stock, purchase, recon, holding, cost so far, the MMR, and how far under.'),
         ('Above water, closest first', 'Cushion = how much room is left. Underwater in = days until holding cost eats the cushion, with no more recon.'),
         ("Can't tell yet", 'Jimmy needs both a purchase price and an MMR at purchase. It never guesses either one.'),
         ('Enter MMRs at purchase', 'One car per line: stock number or vin, then the MMR. Pasting from a spreadsheet works. A 0 clears it.'),
     ],
     'crdrops': [
-        ('Cars, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),
+        ('Office, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),
         ('Each drop, biggest first', "Incoming CR, sale CR, how far it dropped and what it costs, and who's fighting it."),
         ('Fight it, and keep notes', 'Set Disputed and the date, add a note, and save. Type the CR after the dispute: it closes as Raised or Lost.'),
         ('Type a sale CR', 'Stock number or vin and the sale CR. Lower than the incoming CR? It goes on the list.'),
         ('On the car page too', "The car's Condition report card shows both CRs, the drop and the fight."),
     ],
     'statements': [
-        ('Cars, then Auction & NextGear', 'Jimmy shows the latest Manheim sale date it has. Export Sales from that date on: overlap is fine.'),
+        ('Office, then Auction & NextGear', 'Jimmy shows the latest Manheim sale date it has. Export Sales from that date on: overlap is fine.'),
         ('Upload both files', 'Manheim: the Sales export (CSV). NextGear: the Exportable Inventory (Excel). Several at once is fine.'),
         ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
         ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
