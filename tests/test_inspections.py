@@ -240,3 +240,99 @@ def test_skip_checkin_and_do_final_check(make):
     assert cid not in [c.id for c in I.waiting(j, snap, I.CHECKIN)]
     assert cid not in [c.id for c in I.waiting(j, snap, I.FINAL)]
     assert "Skip the check-in" not in carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=fran)
+
+
+def test_final_check_offered_even_with_open_steps(make):
+    """Marc, Dec 21: a final check is always there for final-check people, with what's still open."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+           {"p_pdr": [PIC]})
+    snap = j.k.snapshot()
+    car = snap.car(cid)
+    assert car.open_steps() and not I.needs_final(j, car, I.latest(j).get(cid, {}))
+    page = carpage.render(j, snap, car, "/car/x/y", viewer=fran)
+    assert "Do a new final check" in page and "Recon steps still open: PDR" in page
+    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(video="https://youtu.be/dQw4w9WgXcQ"), {})
+    assert ok and "Still open: PDR" in msg
+    # a car with open steps and no inspections at all (e.g. started before Jimmy)
+    assert "Do a final check" in carpage.render(j, snap, snap.car("c1"), "/car/x/y", viewer=fran)
+
+
+def test_final_fail_when_kintone_has_no_steps_table(make, monkeypatch):  # noqa: D103
+    """Dec 21: KeyError 'recon_steps' crashed final checks. Jimmy keeps the step itself."""
+    from jimmy.kintone import NoStepsTable
+    from jimmy.lean import is_local
+    j = make(lean=True)
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    inner = _fake(j)
+
+    def no_table(car_id, values):
+        raise NoStepsTable("the Inventory record has no 'recon_steps' table")
+    monkeypatch.setattr(inner, "add_step", no_table)
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(["pdr"], v_pdr="__manager__", video="https://youtu.be/dQw4w9WgXcQ"), {"p_pdr": [PIC]})
+    assert ok, msg
+    car = j.k.snapshot().car(cid)
+    st = car.open_steps()
+    assert len(st) == 1 and is_local(st[0].id) and st[0].type == "PDR" and st[0].notes.startswith("Final check")
+    j.k.update_step(st[0].id, {"status": DONE, "completed": date(2026, 12, 21)})
+    car = j.k.snapshot().car(cid)
+    assert not car.open_steps() and I.needs_final(j, car, I.latest(j).get(cid, {}))
+    j.run()
+
+
+def test_crash_while_saving_leaves_nothing_half_saved(make, monkeypatch):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+
+    def boom(*a, **k):
+        raise KeyError("recon_steps")
+    monkeypatch.setattr(_fake(j), "add_step", boom)
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(["pdr"], v_pdr="__manager__", video="https://youtu.be/dQw4w9WgXcQ"), {"p_pdr": [PIC]})
+    assert not ok and msg.startswith("Not saved") and "KeyError" in msg
+    assert not [r for r in I.all_rows(j, cid)]
+    assert cid in [c.id for c in I.waiting(j, j.k.snapshot(), I.CHECKIN)]  # still waiting, nothing recorded
+
+
+def test_turned_back_final_keeps_the_uploaded_video(make):
+    """Marc, Dec 21: a final check turned back (missing photo) keeps the walkaround already uploaded."""
+    from jimmy import walkaround as W
+    j = make(cf_account_id="acct", cf_stream_token="tok")
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    car = snap.car(cid)
+    W._insert(j, car_id=cid, stock=car.stock, source="cloudflare", ref="abc123uid", state="uploading", by="Fran Final")
+    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(["pdr"], v_pdr="__manager__", video_uid="abc123uid"), {})
+    assert not ok and "PDR: add a photo" in msg
+    html = I.form_html(j, snap, car, I.FINAL, "/car/x/y/inspect", "me")
+    assert "value='abc123uid'" in html and "Video already uploaded" in html
+
+
+def test_undo_half_saved_removes_only_crashed_checks(make):
+    import json as _json
+    from sqlalchemy import insert as _ins
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ok, _ = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+                   {"p_pdr": [PIC]})
+    assert ok
+    res = {k: {"result": "pass", "details": "", "vendor": "", "photos": 0, "step_id": ""} for k, _ in I.CATEGORIES}
+    res["pdr"]["result"] = "fail"
+    with j.db.engine.begin() as c:
+        c.execute(_ins(I.inspections).values(ts=j.now(), car_id=cid, kind="final", inspector="Ben", outcome="fail",
+                                             car_present=1, results=_json.dumps(res), parts="No", notes="",
+                                             video_url="", major_mech=0))
+    assert len(I.all_rows(j, cid)) == 2
+    gone = I.undo_half_saved(j)
+    assert len(gone) == 1 and [r["kind"] for r in I.all_rows(j, cid)] == ["checkin"]
+    assert I.undo_half_saved(j) == []  # once only

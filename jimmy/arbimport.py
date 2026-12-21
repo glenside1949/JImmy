@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -44,7 +45,51 @@ COLS = {
     "reason": ("purchase arb notes", "arb notes", "arbitration notes"),
     "adjust": ("requested adjustment", "arb adjustment"),
     "done": ("purchase arb completion date", "arb completion date", "arb completed", "arb complete date"),
+    # describe a sold car that isn't in Kintone's open cars any more
+    "year": ("year",), "make": ("make",), "model": ("model trim", "model"), "buyer": ("buyer",),
+    "source": ("source", "seller", "auction"),
 }
+FACTS = ("year", "make", "model", "buyer", "source")
+
+# Reading a completed claim's outcome from its notes (Kintone has no outcome field). Money first: "GOT $650
+# ADJUSTMENT", "$1000 ADJUSTMENT GIVEN", "GAVE US $1500", "$600 GOODWILL", "GOT $1750 BACK".
+_MONEY = (re.compile(r"\b(?:GOT|GIVEN|GAVE US|GOT US|RECEIVED|GETTING|PAID|PAID US)\b[^$\d.]{0,12}\$?\s?(\d[\d,]*(?:\.\d\d)?)"
+                     r"(?!\s*(?:MI|MILES|K\b|THRESHOLD))"),
+          re.compile(r"\$\s?(\d[\d,]*(?:\.\d\d)?)\s*(?:IN\s+)?(?:ADJUSTMENT|GOODWILL|BACK|CREDIT)\b"),
+          re.compile(r"\b(\d[\d,]*)\s+(?:ADJUSTMENT|GOODWILL)\b"))
+_DENIED = ("DENIED", "WOULD NOT GIVE", "WITHOUT MONEY", "NO ISSUE", "NOTHING WRONG", "NOT FIND", "UNDER THE MONEY",
+           "UNDER $800", "UNDER 800", "UNDER THE 800", "NOT ARBITRAB", "TOO LATE", "NOTHING TO ARB", "NOT CONSIDER",
+           "NOT VALID", "NOT ELIGIBLE", "NOT COVERED", "ISSUES NOT FOUND", "NO ENGINE NOISE", "SAYS ITS FINE")
+_NO_CLAIM = ("HOLD UP OPENING", "HOLD OFF OPENING", "NOT OPENING", "DID NOT OPEN", "DIDN'T OPEN")
+_COVERED = ("REIMBURSED", "WILL COVER", "GOING TO COVER", "GET THIS REIMBURSED")
+
+
+def outcome(texts: list[str], requested: float | None) -> tuple[str, float | None, str]:
+    """(status, amount received, why) for a claim Kintone marks completed. Money named in the notes wins
+    (Received, that amount); then a claim that was never opened (Withdrawn); then words that mean no money (Denied); then words that say someone else will pay
+    (Received, amount unknown); then, with a Requested Adjustment, Received that amount; else Withdrawn
+    (closed out without a claim, which isn't counted as a loss)."""
+    from . import arbitration as A
+    up = [t.upper() for t in texts if t]
+    for t in up:
+        if "WOULD NOT GIVE" in t:
+            continue
+        for rx in _MONEY:
+            m = rx.search(t)
+            if m:
+                amt = float(m.group(1).replace(",", ""))
+                if amt >= 25:
+                    return A.RECEIVED, amt, "amount from the notes"
+    if any(w in t for t in up for w in _NO_CLAIM):
+        return A.WITHDRAWN, None, "notes say no claim was opened"
+    if any(w in t for t in up for w in _DENIED):
+        return A.DENIED, None, "notes say no money"
+    if any(w in t for t in up for w in _COVERED):
+        return A.RECEIVED, None, "notes say it will be reimbursed; amount not given"
+    if requested:
+        return A.RECEIVED, requested, "no amount in the notes; used Requested Adjustment"
+    return A.WITHDRAWN, None, "closed out with no claim result in the notes"
+
 
 
 def _norm(s: str) -> str:
@@ -85,6 +130,7 @@ def parse(blob: bytes) -> list[dict]:
         r = r + [""] * (len(head) - len(r))
         get = lambda k: r[at[k]].strip() if k in at else ""  # noqa: E731
         car = {k: get(k) for k in COLS}
+        car["facts"] = {k: car.pop(k) for k in FACTS}
         car["vin"] = re.sub(r"[^A-Za-z0-9]", "", car["vin"]).upper()
         if not (car["vin"] or car["stock"]):
             continue
@@ -133,14 +179,23 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
     got = {"added": [], "updated": [], "same": []}
     missing: list[str] = []
     skipped: list[str] = []
+    sold: list[str] = []
     for r in rows:
         car = find(snap, r["vin"], r["stock"])
-        label = r["stock"] or r["vin"]
+        label = (car.stock if car is not None and car.stock else "") or r["stock"] or r["vin"]
+        cid = car.id if car is not None else ""
         if car is None:
-            missing.append(label)
-            continue
-        if car.id in ign:
-            skipped.append(car.stock or label)
+            if not r["stock"]:
+                missing.append(label)
+                continue
+            # sold: kept by stock number, described from the report (Marc, Dec 21: "the purchase ARBs we have tracked")
+            cid = "stock:" + r["stock"].strip().upper()
+            j.db.put(A.OLD + cid, json.dumps({"stock": r["stock"].strip(), "vin": r["vin"],
+                                              **{k: v.title() if k in ("make", "model", "source") else v
+                                                 for k, v in r["facts"].items() if v}}))
+            sold.append(label)
+        if cid in ign:
+            skipped.append(label)
             continue
         try:
             on = A._date(r["on"])
@@ -159,14 +214,18 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
             notes.insert(0, ("Purchase ARB Requested", r["on"]))
         if r["adjust"] and adj is None:
             notes.insert(0, ("Requested Adjustment", r["adjust"]))
-        what = A.merge_kintone(j, snap, car, by, {"on": on, "adjust": adj, "reason": r["reason"], "done": done,
-                                                  "notes": notes}, SOURCE)
-        got[what].append(car.stock or label)
-    j.db.log("arb_import", person=by, actor=by, filename=name, rows=len(rows), added=got["added"],
+        k = {"on": on, "adjust": adj, "reason": r["reason"], "done": done, "notes": notes}
+        if done:
+            k["outcome"], k["received"], k["why"] = outcome([t for _, t in r["notes"][::-1]] + [r["reason"]], adj)
+        what = A.merge_kintone(j, snap, car, by, k, SOURCE, car_id=cid)
+        got[what].append(label)
+    j.db.log("arb_import", person=by, actor=by, filename=name, rows=len(rows), added=got["added"], sold=sold,
              updated=got["updated"], unchanged=len(got["same"]), not_found=missing, ignored=skipped)
     msg = (f"{name}: {len(rows)} cars. {len(got['added'])} added to the list"
            + (f" ({', '.join(got['added'][:20])})" if got["added"] else "")
            + f", {len(got['updated'])} already on it got new info, {len(got['same'])} unchanged.")
+    if sold:
+        msg += f" {len(sold)} of them are sold (not in Kintone's open cars) and are kept by stock number for the stats."
     if skipped:
         msg += f" Skipped {len(skipped)} you ignored ({', '.join(skipped[:10])})."
     if missing:

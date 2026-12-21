@@ -308,7 +308,56 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     errs = validate(j, kind, form, files, car)
     if errs:
         j.db.log("inspection_rejected", car_id=car.id, person=p.name, kind=kind, problems=errs)
+        if kind == FINAL and form.get("video_uid"):
+            from . import walkaround as W
+            if W.ok_uid(j, car, form["video_uid"].strip()):
+                W.mark_uploaded(j, form["video_uid"].strip())  # kept on the form for the next try
         return False, "Not saved yet. " + "; ".join(errs)
+    with j.db.engine.begin() as c:
+        before = c.execute(select(inspections.c.id).order_by(inspections.c.id.desc()).limit(1)).scalar() or 0
+    try:
+        return _save(j, snap, car, p, kind, form, files)
+    except Exception as e:  # noqa: BLE001
+        # never leave half a check behind (Marc, Dec 21): undo it, keep the video, say so plainly
+        with j.db.engine.begin() as c:
+            ids = [r[0] for r in c.execute(select(inspections.c.id).where(inspections.c.id > before)
+                                           .where(inspections.c.car_id == car.id))]
+            if ids:
+                c.execute(inspections.delete().where(inspections.c.id.in_(ids)))
+        from . import walkaround as W
+        for i in ids:
+            W.detach(j, i)
+        j.db.log("page_error", where=f"inspection save {car.stock}", error=f"{type(e).__name__}: {e}"[:800],
+                 car_id=car.id, person=p.name, kind=kind, undone=ids)
+        return False, (f"Not saved: Jimmy hit a problem ({type(e).__name__}). Nothing was kept, and your video is "
+                       "still uploaded. Please try Save again; if it happens again, tell Marc.")
+
+
+def undo_half_saved(j: "Jimmy") -> list[int]:
+    """Once (Dec 21): checks saved before the KeyError 'recon_steps' crash have Fails with no step and
+    no inspection_saved record. Remove them so the car shows as plainly waiting again; video kept."""
+    flag = "fix:half_saved_inspections_dec21"
+    if j.db.get(flag):
+        return []
+    done_ids = {(e.get("data") or {}).get("inspection") for e in j.db.events("inspection_saved")}
+    gone = []
+    for r in all_rows(j):
+        fails = [v for v in r["results"].values() if v.get("result") == "fail"]
+        if r["outcome"] == "fail" and fails and all(not v.get("step_id") for v in fails) and r["id"] not in done_ids:
+            gone.append(r["id"])
+    if gone:
+        with j.db.engine.begin() as c:
+            c.execute(inspections.delete().where(inspections.c.id.in_(gone)))
+        from . import walkaround as W
+        for i in gone:
+            W.detach(j, i)
+    j.db.log("half_saved_inspections_removed", ids=gone)
+    j.db.put(flag, "1")
+    return gone
+
+
+def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[str, str],
+          files: dict[str, list[tuple[bytes, str]]]) -> tuple[bool, str]:
     absent = form.get("car_absent") == "1"
     fails = [k for k, _ in CATEGORIES if form.get(f"r_{k}") == "fail"]
     major = "mechanical" in fails and form.get("major_mech") == "1"
@@ -455,7 +504,9 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
             who = roles.dept_doer(j, snap, "Parts", car)
             msg += f" Parts is on {who.split()[0]}'s list." if who else " Parts is on the list."
     else:
-        msg = ("Final check passed. Ready for the Manheim run." if not fails else
+        still = car2.open_steps()
+        msg = ((f"Final check passed. Still open: {', '.join(x.type for x in still)}." if still else
+                "Final check passed. Ready for the Manheim run.") if not fails else
                f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
     if major:
@@ -542,7 +593,7 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                  + procloc.select(j, "checkin_loc", cur).replace("<select ", "<select required ", 1)
                  + "<div class=note>This car's processing location from now on. Location stats count it here.</div>")
     if kind == FINAL and W.enabled(j.cfg):
-        h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start"))
+        h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start", car))
     elif kind == FINAL:
         h.append("<label class=lb>Walkaround video (YouTube link, required)</label>"
                  "<input type=url name=video inputmode=url placeholder='https://youtu.be/...' required>"
@@ -654,13 +705,10 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                  f"{NAMES[need].lower()}{since}</div><div class=note>{escape(ROLE_NAMES[need])}: {escape(who)}</div>")
         if can_inspect(j, viewer, need):
             h.append(form_html(j, snap, car, need, f"{base}/inspect", me))
-        if need == CHECKIN and viewer is not None and can_inspect(j, viewer, FINAL) and not car.open_steps():
+        if need == CHECKIN and viewer is not None and can_inspect(j, viewer, FINAL):
             # car going straight to the sale: skip the check-in, just do the final check (Marc, Dec 21).
             # A saved final check stops it waiting for a check-in (needs_checkin).
-            h.append("<details style='margin-top:10px'><summary><b>Skip the check-in and do the final check</b>"
-                     "</summary><div class=note>For a car going straight to the sale. Once the final check is "
-                     "saved, the car stops waiting for a check-in.</div>"
-                     f"{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</details>")
+            h.append(_final_anyway(j, snap, car, base, me, "Skip the check-in and do the final check"))
         elif viewer is None:
             h.append("<div class=note style='margin-top:6px'>Inspectors: open this car from your Jimmy list to do it.</div>")
         h.append("</div>")
@@ -684,12 +732,29 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
     elif not rows and not need:
         h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
                                                                   if car.checkin_inspection else "") + "</div>")
-    if not need and rows and viewer is not None:
-        for kind in (CHECKIN, FINAL):
-            if can_inspect(j, viewer, kind) and (kind == CHECKIN or not car.open_steps()):
-                h.append(f"<details><summary>Do a new {NAMES[kind].lower()}</summary>"
-                         f"<div class=card>{form_html(j, snap, car, kind, f'{base}/inspect', me)}</div></details>")
+    if not need and viewer is not None:
+        if rows and can_inspect(j, viewer, CHECKIN):
+            h.append(f"<details><summary>Do a new {NAMES[CHECKIN].lower()}</summary>"
+                     f"<div class=card>{form_html(j, snap, car, CHECKIN, f'{base}/inspect', me)}</div></details>")
+        if can_inspect(j, viewer, FINAL) and car.status in (IN_STOCK, PENDING):
+            # a final check is always there for whoever does them, open steps or not (Marc, Dec 21)
+            h.append(_final_anyway(j, snap, car, base, me, f"Do a {'new ' if rows else ''}final check"))
     return "".join(h)
+
+
+def _final_anyway(j: "Jimmy", snap: Snapshot, car: Car, base: str, me: str, label: str) -> str:
+    """A final check form that's there even when the car isn't waiting for one, with why."""
+    why = []
+    if car.open_steps():
+        why.append("Recon steps still open: " + ", ".join(
+            f"{s.type}{' (' + s.vendor + ')' if s.vendor else ''}" for s in car.open_steps())
+            + ". Saving the final check doesn't close them.")
+    if car.location_type == LOC_AUCTION:
+        why.append("The car shows as at the auction.")
+    note = "".join(f"<div class=note style='color:#a15c00'>{escape(w)}</div>" for w in why)
+    return (f"<details style='margin-top:10px'><summary><b>{escape(label)}</b></summary>{note}"
+            "<div class=note>Once a final check is saved, the car stops waiting for a check-in.</div>"
+            f"<div class=card>{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</div></details>")
 
 
 # ---- lists, board, auction ------------------------------------------------------------

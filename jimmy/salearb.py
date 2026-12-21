@@ -53,11 +53,11 @@ from .models import Car, Person, Snapshot
 if TYPE_CHECKING:  # pragma: no cover
     from .engine import Jimmy
 
-PENDING, WITHDREW, ADJUSTED, DENIED, DROPPED = ("Pending", "Buyer withdrew (car back)",
-                                                "Price adjustment (sale stands)", "Denied (sale stands)",
-                                                "Buyer dropped the claim")
-OUTCOMES = (PENDING, WITHDREW, ADJUSTED, DENIED, DROPPED)
-TAG = {PENDING: "late", WITHDREW: "bad", ADJUSTED: "warn", DENIED: "ok", DROPPED: "ok"}
+PENDING, WITHDREW, ADJUSTED, DENIED, DROPPED, UNKNOWN = ("Pending", "Buyer withdrew (car back)",
+                                                         "Price adjustment (sale stands)", "Denied (sale stands)",
+                                                         "Buyer dropped the claim", "Outcome not recorded")
+OUTCOMES = (PENDING, WITHDREW, ADJUSTED, DENIED, DROPPED, UNKNOWN)
+TAG = {PENDING: "late", WITHDREW: "bad", ADJUSTED: "warn", DENIED: "ok", DROPPED: "ok", UNKNOWN: ""}
 REASONS = ("Mechanical", "Structural", "CR", "Title", "Condition", "Dealer Goodwill", "Problem", "In Transit", "Other")
 
 sale_arbs = Table(
@@ -81,6 +81,7 @@ sale_arbs = Table(
     Column("reason", Text),
     Column("outcome", String(40)),
     Column("returned_on", String(10)),  # buyback date
+    Column("arb_on", String(10)),  # when the buyer arbitrated it (claim log), for claims with no sale date
     Column("charges", Float),
     Column("adjustment", Float),
     Column("repairs", Float),  # typed; blank = Jimmy cost lines after the return
@@ -97,10 +98,12 @@ sale_arbs = Table(
 
 FIELDS = ("stock", "car_label", "bought_from", "purchase_price", "sale_on", "sale_where", "sale_price", "buyer",
           "claim_no", "reason_type", "reason", "outcome", "returned_on", "charges", "adjustment", "resale_on",
-          "resale_price")
+          "resale_price", "arb_on")
+# from Kintone or a file, these follow the newest source (unless typed in Jimmy); the rest only fill blanks
+FOLLOW = ("outcome", "returned_on", "charges", "adjustment", "resale_on", "resale_price", "purchase_price")
 MONEY = ("purchase_price", "sale_price", "charges", "adjustment", "repairs", "resale_price")
-DATES = ("sale_on", "returned_on", "resale_on")
-EDITABLE = ("sale_on", "sale_where", "sale_price", "buyer", "claim_no", "reason_type", "reason", "outcome",
+DATES = ("sale_on", "returned_on", "resale_on", "arb_on")
+EDITABLE = ("sale_on", "arb_on", "sale_where", "sale_price", "buyer", "claim_no", "reason_type", "reason", "outcome",
             "returned_on", "charges", "adjustment", "repairs", "resale_on", "resale_price", "assigned_to")
 
 
@@ -350,44 +353,79 @@ def _kintone_view(rec: dict) -> dict:
                                     "deduction") if rec.get(k) not in (None, "", [])}
 
 
+def _when(r: dict) -> str:
+    """The claim's date for counting: the sale it came from, else when it was arbitrated."""
+    return r.get("sale_on") or r.get("arb_on") or ""
+
+
+def _match(have: list[dict], c: dict) -> dict | None:
+    """The row this claim already is: same sale date; or, for a claim with only an arbitration date (claim log),
+    the row whose sale was up to 45 days before it (or whose arbitration date is the same)."""
+    if c.get("sale_on"):
+        hit = next((r for r in have if r["sale_on"] == c["sale_on"]), None)
+        if hit is not None:
+            return hit
+        undated = [r for r in have if not r["sale_on"] and r["arb_on"]
+                   and 0 <= (date.fromisoformat(r["arb_on"]) - date.fromisoformat(c["sale_on"])).days <= 45]
+        return undated[0] if undated else next((r for r in have if not r["sale_on"] and not r["arb_on"]), None)
+    if c.get("arb_on"):
+        a = date.fromisoformat(c["arb_on"])
+        for r in have:
+            if r["arb_on"] == c["arb_on"]:
+                return r
+        near = [r for r in have if r["sale_on"] and 0 <= (a - date.fromisoformat(r["sale_on"])).days <= 45]
+        if near:
+            return max(near, key=lambda r: r["sale_on"])
+    return next((r for r in have if not r["sale_on"] and not r["arb_on"]), None)
+
+
+def put(j: "Jimmy", vin: str, c: dict, origin: str, by: str = "Jimmy", car_id: str = "",
+        kintone: str | None = None) -> tuple[int, int]:
+    """One claim from Kintone or a file into the table: a new row, or the row it already is. Returns (added, changed).
+    Fields typed in Jimmy stay; FOLLOW fields take the newest source; the rest only fill blanks."""
+    have = rows(j, vin)
+    cur = _match(have, c)
+    vals = {k: c.get(k) for k in FIELDS if c.get(k) not in (None, "")}
+    now = j.now()
+    if cur is None:
+        key = f"{vin}:{c.get('sale_on') or ('arb ' + c['arb_on'] if c.get('arb_on') else '?')}"
+        with j.db.engine.begin() as cx:
+            sid = cx.execute(insert(sale_arbs).values(
+                ts=now, key=key, vin=vin, car_id=car_id, origin=origin, notes="[]", typed="[]",
+                kintone=kintone or "{}", updated=now, updated_by=by, **vals)).inserted_primary_key[0]
+        j.db.log("sarb_added", car_id=car_id or None, person=by, actor=by, sale_arbitration=sid, origin=origin,
+                 vin=vin, sale_on=vals.get("sale_on", ""), outcome=vals.get("outcome", ""))
+        return 1, 0
+    new = {k: v for k, v in vals.items() if k not in cur["typed"] and cur.get(k) != v
+           and (k in FOLLOW or cur.get(k) in (None, ""))}
+    if new.get("outcome") in (PENDING, UNKNOWN) and cur.get("outcome") not in (None, "", PENDING, UNKNOWN):
+        del new["outcome"]  # an undecided source never undoes a decided outcome
+    if car_id and cur.get("car_id") != car_id:
+        new["car_id"] = car_id
+    if c.get("sale_on") and not cur["sale_on"]:
+        new["key"] = f"{vin}:{c['sale_on']}"
+    if kintone is not None and json.loads(kintone) != cur["kintone"]:
+        new["kintone"] = kintone
+    if origin not in (cur["origin"] or "") and origin != "Kintone":
+        new["origin"] = f"{cur['origin']} + {origin}"[:30]
+    if not new:
+        return 0, 0
+    with j.db.engine.begin() as cx:
+        cx.execute(sql_update(sale_arbs).where(sale_arbs.c.id == cur["id"]).values(updated=now, **new))
+    return 0, 1
+
+
 def upsert(j: "Jimmy", rec: dict, origin: str, by: str = "Jimmy", car_id: str = "") -> tuple[int, int]:
     """Kintone's claims for one car into the table. Returns (added, changed). Fields typed in Jimmy stay."""
     vin = _vin(rec.get("vin"))
     if not vin:
         return 0, 0
     claims = claims_for(rec, j.today())
-    if not claims:
-        return 0, 0
-    have = {r["key"]: r for r in rows(j, vin)}
     added = changed = 0
-    now = j.now()
     kin = json.dumps(_kintone_view(rec))
     for i, c in enumerate(claims):
-        key = f"{vin}:{c.get('sale_on') or '?'}"
-        cur = have.get(key)
-        if cur is None and c.get("sale_on") and f"{vin}:?" in have:
-            cur = have.pop(f"{vin}:?")  # the undated claim now has a date
-        vals = {k: c.get(k) for k in FIELDS if c.get(k) not in (None, "")}
-        if cur is None:
-            with j.db.engine.begin() as cx:
-                sid = cx.execute(insert(sale_arbs).values(
-                    ts=now, key=key, vin=vin, car_id=car_id, origin=origin, notes="[]", typed="[]",
-                    kintone=kin if i == len(claims) - 1 else "{}", updated=now, updated_by=by, **vals)).inserted_primary_key[0]
-            added += 1
-            j.db.log("sarb_added", car_id=car_id or None, person=by, actor=by, sale_arbitration=sid, origin=origin,
-                     vin=vin, sale_on=vals.get("sale_on", ""), outcome=vals.get("outcome", ""))
-            continue
-        new = {k: v for k, v in vals.items() if k not in cur["typed"] and cur.get(k) != v}
-        if car_id and cur.get("car_id") != car_id:
-            new["car_id"] = car_id
-        if cur["key"] != key:
-            new["key"] = key
-        if i == len(claims) - 1 and json.loads(kin) != cur["kintone"]:
-            new["kintone"] = kin
-        if new:
-            with j.db.engine.begin() as cx:
-                cx.execute(sql_update(sale_arbs).where(sale_arbs.c.id == cur["id"]).values(updated=now, **new))
-            changed += 1
+        a, ch = put(j, vin, c, origin, by, car_id, kin if i == len(claims) - 1 else None)
+        added, changed = added + a, changed + ch
     return added, changed
 
 
@@ -454,6 +492,115 @@ def parse_csv(blob: bytes) -> list[dict]:
     return list(out.values())
 
 
+def _maa_outcome(notes: str, arb_on: str, today: date) -> tuple[str, float | None]:
+    """The auction's latest note (before "(EARLIER: ...") -> outcome, and the adjustment if one is named."""
+    t = (notes or "").upper().split("(EARLIER")[0]
+    amt = re.search(r"(?:ADJUSTMENT|GOODWILL)[^$]{0,40}\$\s*([\d,]+(?:\.\d+)?)", t)
+    kept = "BUYER BOUGHT" in t or "CLOSED OUT" in t or "CLOSING" in t
+    if amt and kept:
+        return ADJUSTED, _money(amt.group(1))
+    if re.search(r"NOT FALL (?:BACK )?ON YOU|DOES NOT FALL ON|FALLS ON THE AUCTION|ON THE AUCTION", t):
+        return DENIED, None
+    if re.search(r"WITHDR|UNWIND|UNWOUND|BUYBACK|BUY BACK|BACK IN YOUR DEALER|STOCKED (?:IN |BACK )?(?:UNDER |TO )?YOU"
+                 r"|RESTOCKED|STAYS WITH GLENSIDE|BACK TO YOU|STOCKED IN (?:UNDER|AT)|AGREED TO TAKE BACK|MAKING THIS A BW"
+                 r"|(?:VEHICLE|TITLE)(?: AND TITLE)? (?:IS )?BACK AT|VEHICLE AT MANHEIM", t):
+        return WITHDREW, None
+    if "INVALID" in t or "BUYER BOUGHT" in t or "DENIED" in t:
+        return DENIED, None
+    if "DROPP" in t or "CANCEL" in t:
+        return DROPPED, None
+    recent = arb_on and (today - date.fromisoformat(arb_on)).days <= 21
+    return (PENDING if recent else UNKNOWN), None
+
+
+def parse_claim_log(blob: bytes, today: date) -> list[dict]:
+    """Manheim's arbitration claim log (xlsx, one sheet per rep, one row per claim): Email Sent, Year, Make, Model,
+    VIN, [Stock, Sale Date, Arbitration Date, Buyer Name,] B/W Reason, MAA Notes, Fee Date/Note/Amount 1 and 2."""
+    import openpyxl
+    from datetime import datetime
+    from .purchase import norm
+    wb = openpyxl.load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
+    out = []
+
+    def iso(v: Any) -> str:
+        if isinstance(v, datetime):
+            return v.date().isoformat()
+        if isinstance(v, date):
+            return v.isoformat()
+        return _iso(v)
+
+    for ws in wb.worksheets:
+        it = ws.iter_rows(values_only=True)
+        head = [norm(str(h or "")) for h in next(it, [])]
+        if "vin" not in head or "maa notes" not in head:
+            continue
+        for row in it:
+            d = {h: v for h, v in zip(head, row) if h}
+            vin = _vin(d.get("vin"))
+            if len(vin) < 11:
+                continue
+            arb_on = iso(d.get("arbitration date")) or iso(d.get("email sent et")) or iso(d.get("email sent"))
+            notes = str(d.get("maa notes") or "").strip()
+            outcome, adj = _maa_outcome(notes, arb_on, today)
+            fees, fee_txt = [], []
+            for n in ("1", "2", "3"):
+                a = d.get(f"fee amount {n}")
+                if isinstance(a, (int, float)):
+                    fees.append(float(a))
+                    fee_txt.append(f"{str(d.get(f'fee note {n}') or 'Fee').strip()} ${a:,.2f}")
+            if outcome in (UNKNOWN, PENDING) and any("TRANSPORT" in x.upper() for x in fee_txt):
+                outcome = WITHDREW  # we paid to bring it back
+            stock = d.get("stock")
+            stock = (str(int(stock)) if isinstance(stock, float) else str(stock or "")).strip()
+            label = " ".join(str(int(x) if isinstance(x, float) else x).title() for x in
+                             (d.get("year"), d.get("make"), d.get("model")) if x)
+            why = str(d.get("b w reason") or d.get("bw reason") or "").strip()
+            out.append({"vin": vin, "stock": stock, "car_label": label, "sale_on": iso(d.get("sale date")),
+                        "arb_on": arb_on, "buyer": str(d.get("buyer name") or "").strip()[:200],
+                        "reason": (why + ("\n\nManheim: " + notes if notes else "")
+                                   + ("\n\nFees: " + "; ".join(fee_txt) if fee_txt else ""))[:2000],
+                        "reason_type": reason_type(why) if reason_type(why) != "Other" else _guess_type(why + " " + notes),
+                        "outcome": outcome, "adjustment": adj,
+                        "charges": round(sum(fees), 2) if fees else None, "sale_where": "Manheim"})
+    return out
+
+
+def _guess_type(text: str) -> str:
+    t = text.upper()
+    for words, r in ((("FRAME", "STRUCTURAL", "RAIL", "UNIBODY", "ROCKER", "CROSSMEMBER"), "Structural"),
+                     (("TITLE",), "Title"), (("CR ", "CONDITION REPORT", "NOT AS CR", "NOT ANNOUNCED"), "CR"),
+                     (("TRANS", "ENGINE", "MOTOR", "CODE", "NOISE", "LEAK", "DIFFERENTIAL", "STEERING", "ABS", "BRAKE",
+                       "TURBO", "TIMING", "SHUDDER", "CEL", "OIL", "COOLANT", "SUSPENSION", "4WD", "AWD", "TRANSFER"),
+                      "Mechanical"),
+                     (("PAINT", "DENT", "SCRATCH", "SEAT", "INTERIOR", "STAIN", "TIRE", "GLASS", "WINDSHIELD"),
+                      "Condition")):
+        if any(w in t for w in words):
+            return r
+    return "Other"
+
+
+def import_claim_log(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> str:
+    try:
+        claims = parse_claim_log(blob, j.today())
+    except Exception as e:  # noqa: BLE001  (a bad workbook must not take the page down)
+        return f"Couldn't read that workbook: {str(e)[:200]}"
+    if not claims:
+        return "No claims with a VIN and MAA Notes in that workbook."
+    cars = {_vin(c.vin): c for c in snap.cars}
+    added = changed = 0
+    for c in claims:
+        car = cars.get(c["vin"])
+        if car is not None:
+            c.update({k: v for k, v in (("stock", car.stock), ("bought_from", car.source),
+                                         ("purchase_price", car.purchase_price)) if v})
+        a, ch = put(j, c.pop("vin"), c, "Claim log", by, car.id if car else "")
+        added, changed = added + a, changed + ch
+    j.db.put(LAST, json.dumps({"file": filename[:120], "by": by, "on": j.now().isoformat(), "cars": len(claims),
+                               "added": added, "changed": changed}))
+    j.db.log("sarb_import", person=by, actor=by, file=filename[:120], claims=len(claims), added=added, changed=changed)
+    return f"Read {len(claims)} claims from the claim log: {added} new, {changed} matched to claims already here."
+
+
 LAST = "salearb_import:last"
 
 
@@ -492,7 +639,7 @@ def _d(s: str | None) -> date | None:
 def impact(j: "Jimmy", r: dict, car: Car | None, cost_lines: list[dict] | None = None) -> dict[str, Any]:
     """What one claim cost: charges, adjustment, repairs, lower resale, holding days x daily cost."""
     back = r["outcome"] == WITHDREW
-    ret, resold = _d(r["returned_on"] or r["sale_on"]), _d(r["resale_on"])
+    ret, resold = _d(r["returned_on"] or r["sale_on"] or r["arb_on"]), _d(r["resale_on"])
     repairs, repairs_from = r["repairs"], "typed"
     if repairs is None and back and ret and car is not None:
         from . import costs
@@ -708,7 +855,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
         return ""
     ims = [(r, impact(j, r, car)) for r in rs]
     trs = "".join(
-        f"<tr><td>{escape(_date_txt(r['sale_on']) or '?')}</td><td>{_badge(r['outcome'])}</td>"
+        f"<tr><td>{escape(_date_txt(r['sale_on']) or ('ARB ' + _date_txt(r['arb_on']) if r['arb_on'] else '?'))}</td><td>{_badge(r['outcome'])}</td>"
         f"<td>{escape(r['reason_type'] or '')}</td><td class=num><b>{_m(im['total'])}</b><br><small>"
         f"{escape(_impact_line(im))}</small></td></tr>" for r, im in ims)
     total = sum(im["total"] for _, im in ims)
@@ -725,7 +872,7 @@ def _month_key(s: str) -> str:
     return s[:7] if s else ""
 
 
-def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
+def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str = "", q: str = "") -> str:
     from . import carpage
     from .dashboard import page
     try:
@@ -736,8 +883,8 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
     today = j.today()
     edit = p is None or can_edit(j, p)
     year_ago = (today - timedelta(days=365)).isoformat()
-    last12 = [(r, c, im) for r, c, im in claims if (r["sale_on"] or "") >= year_ago]
-    this_month = [x for x in claims if _month_key(x[0]["sale_on"]) == today.isoformat()[:7]]
+    last12 = [(r, c, im) for r, c, im in claims if _when(r) >= year_ago]
+    this_month = [x for x in claims if _month_key(_when(x[0])) == today.isoformat()[:7]]
     pending = [x for x in claims if x[0]["outcome"] == PENDING]
     back_now = {}
     for r, c, im in claims:
@@ -772,7 +919,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
     months.reverse()
     by_m = {m: [0, 0.0] for m in months}
     for r, _c, im in claims:
-        k = _month_key(r["sale_on"])
+        k = _month_key(_when(r))
         if k in by_m:
             by_m[k][0] += 1
             by_m[k][1] += im["total"]
@@ -781,7 +928,21 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
         f"<tr><td>{date.fromisoformat(m + '-01').strftime('%b %Y')}</td><td class=num>{v[0]}</td>"
         f"<td style='width:50%'><div class=bar><i style='width:{100 * v[1] / peak:.1f}%'></i></div></td>"
         f"<td class=num>{_m0(v[1])}</td></tr>" for m, v in by_m.items())
-    month_card = (f"<div class=card><h3 style='margin-top:0'>By month of the sale</h3><table><tr><th>Month</th>"
+    by_y: dict[str, list] = {}
+    for r, _c, im in claims:
+        y = _when(r)[:4] or "No date"
+        by_y.setdefault(y, [0, 0.0, 0])
+        by_y[y][0] += 1
+        by_y[y][1] += im["total"]
+        by_y[y][2] += r["outcome"] == WITHDREW
+    yrows = "".join(f"<tr><td>{escape(y)}</td><td class=num>{v[0]}</td><td class=num>{v[2]}</td><td class=num>{_m0(v[1])}</td>"
+                    f"<td class=num>{_m0(v[1] / v[0]) if v[0] else ''}</td></tr>"
+                    for y, v in sorted(by_y.items(), reverse=True))
+    year_card = (f"<div class=card><h3 style='margin-top:0'>By year (all {len(claims)} claims, "
+                 f"{_m0(sum(im['total'] for _, _, im in claims))})</h3><table><tr><th>Year</th><th class=num>Claims</th>"
+                 f"<th class=num>Cars back</th><th class=num>Cost</th><th class=num>Per claim</th></tr>{yrows}</table></div>"
+                 ) if by_y else ""
+    month_card = year_card + (f"<div class=card><h3 style='margin-top:0'>By month, last 12 (month of the sale, else of the claim)</h3><table><tr><th>Month</th>"
                   f"<th class=num>Claims</th><th>Cost</th><th></th></tr>{mrows}</table></div>")
 
     def group(title: str, keyf: Any) -> str:
@@ -796,7 +957,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
         return (f"<div class=card><h3 style='margin-top:0'>{title}</h3><table><tr><th></th><th class=num>Claims</th>"
                 f"<th class=num>Cost</th></tr>{trs or '<tr><td colspan=3>None yet</td></tr>'}</table></div>")
     why = group("Why", lambda r, c: [s.strip() for s in (r["reason_type"] or "").split(",")] or [""])
-    src = group("Where we bought it", lambda r, c: [((c.source if c else "") or r["bought_from"] or "").strip().title()])
+    src = group("Where we bought it", lambda r, c: [((c.source if c else "") or r["bought_from"] or "Not known (older claims)").strip().title()])
     outc = group("Outcome", lambda r, c: [r["outcome"] or ""])
     breakdown = f"<div class=two>{why}{src}{outc}</div>"
 
@@ -834,7 +995,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
                 f"<textarea name=reason rows=2 style='width:100%'>{escape(r['reason'] or '')}</textarea>"
                 "<label style='font-size:12px;color:#555;font-weight:600'>Add a note</label>"
                 "<textarea name=note rows=2 style='width:100%'></textarea><button>Save</button></form>") if edit else ""
-        head = (f"<summary><b>{escape(_date_txt(r['sale_on']) or 'No date')}</b> {escape(r['sale_where'] or '')}"
+        head = (f"<summary><b>{escape(_date_txt(r['sale_on']) or ('ARB ' + _date_txt(r['arb_on']) if r['arb_on'] else 'No date'))}</b> {escape(r['sale_where'] or '')}"
                 f"{' ' + _m(r['sale_price']) if r['sale_price'] is not None else ''} {_badge(r['outcome'])} "
                 f"{escape(r['reason_type'] or '')} · <b>{_m(im['total'])}</b> <small class=muted>{escape(_impact_line(im))}"
                 f"</small>{' · ' + escape(r['assigned_to']) if r['outcome'] == PENDING and r['assigned_to'] else ''}</summary>")
@@ -875,7 +1036,25 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
 
     order = sorted(by_car.items(), key=lambda kv: (not any(x[0]["outcome"] == PENDING for x in kv[1]),
                                                    -sum(x[2]["total"] for x in kv[1])))
-    cars_sec = (f"<h3>Cars ({len(by_car)}), costliest first</h3>" + "".join(car_html(v, xs) for v, xs in order)
+    TOP = 40  # the page stays quick with years of claims: pending, cars back in stock, then the costliest
+    ql = (q or "").strip().upper()
+    if ql:
+        pick = [(v, xs) for v, xs in order if ql in v or any(
+            ql in " ".join(str(x[0].get(k) or "") for k in ("stock", "car_label", "buyer", "reason")).upper() for x in xs)]
+        what = f"matching \"{escape(q)}\" ({len(pick)})"
+    elif show == "all":
+        pick, what = order, f"all {len(order)}"
+    else:
+        pick = [kv for i, kv in enumerate(order) if i < TOP or any(x[0]["outcome"] == PENDING or x[2]["still_back"]
+                                                                  for x in kv[1])]
+        what = f"{len(pick)} of {len(order)}: pending, back in stock, then costliest"
+    finder = ("<form method=get action='/dashboard/salearb' style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'>"
+              f"<input name=q value='{escape(q or '', quote=True)}' placeholder='Stock, VIN, model or buyer' style='flex:1;min-width:200px'>"
+              "<button>Find</button>"
+              + ("<a href='/dashboard/salearb' style='align-self:center'>Back to the top cars</a>" if ql or show == "all" else
+                 f"<a href='/dashboard/salearb?show=all#cars' style='align-self:center'>Show all {len(order)}</a>")
+              + "</form>")
+    cars_sec = (f"<h3 id=cars>Cars, costliest first ({what})</h3>{finder}" + "".join(car_html(v, xs) for v, xs in pick)
                 if by_car else "<div class=card><p>No sale arbitrations yet. Upload Kintone's export below, or log one.</p></div>")
     dl = "<datalist id=sarbreasons>" + "".join(f"<option>{r}</option>" for r in REASONS) + "</datalist>"
     add = ("<div class=card><h3 style='margin-top:0'>Log a sale arbitration</h3><p class=muted>A buyer arbitrated a car "
@@ -890,11 +1069,12 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
            "<textarea name=reason rows=2 style='width:100%' placeholder='What the buyer says is wrong'></textarea>"
            "<button>Put it on the list</button></form></div>") if edit else ""
     last = json.loads(j.db.get(LAST) or "{}")
-    imp = ("<div class=card><h3 style='margin-top:0'>Import from Kintone</h3><p class=muted>Upload an Inventory export "
-           "(CSV) with Arbitration, Arbitration Notes, ARB Status and the car columns. Cars that have sold since stay on "
+    imp = ("<div class=card><h3 style='margin-top:0'>Import from Kintone or the claim log</h3><p class=muted>Upload an "
+           "Inventory export (CSV) with Arbitration, Arbitration Notes, ARB Status and the car columns, or the auction's "
+           "ARB claim log (.xlsx: VIN, B/W Reason, MAA Notes, fees). A claim already here is matched, not added twice. Cars that have sold since stay on "
            "this page. Uploading again updates those cars; nothing typed here is overwritten and nothing is written to "
            "Kintone.</p><form method=post action='/dashboard/salearb/import' enctype='multipart/form-data'>"
-           "<input type=file name=file accept='.csv,text/csv' required> <button>Import</button></form>"
+           "<input type=file name=file accept='.csv,text/csv,.xlsx' required> <button>Import</button></form>"
            + (f"<p class=muted>Last upload: {escape(last.get('file', ''))} by {escape(last.get('by', ''))} on "
               f"{escape(str(last.get('on', ''))[:10])}: {last.get('cars', 0)} cars, {last.get('added', 0)} new claims, "
               f"{last.get('changed', 0)} updated.</p>" if last else "") + "</div>") if p is None or can_import(p) else ""
@@ -910,9 +1090,9 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     from .dashboard import adapt
 
     @app.get("/dashboard/salearb", response_class=HTMLResponse)
-    def sarb_get(req: Request, msg: str = "") -> str:
+    def sarb_get(req: Request, msg: str = "", show: str = "", q: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, render(j, snap, msg, u.person), u, "/salearb")
+        return adapt(j, render(j, snap, msg, u.person, show, q), u, "/salearb")
 
     @app.post("/dashboard/salearb")
     async def sarb_post(req: Request) -> Response:
@@ -935,5 +1115,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         blob = await f.read()
         if len(blob) > 20 * 1024 * 1024:
             return go("/dashboard/salearb", "That file is over 20 MB.")
-        edited(u, "salearb", {"action": "import", "file": getattr(f, "filename", "")}, req)
-        return go("/dashboard/salearb", import_csv(j, snap, u.name, getattr(f, "filename", "") or "export.csv", blob))
+        name = getattr(f, "filename", "") or "export.csv"
+        edited(u, "salearb", {"action": "import", "file": name}, req)
+        if blob[:2] == b"PK":  # an .xlsx workbook: the auction's arbitration claim log
+            return go("/dashboard/salearb", import_claim_log(j, snap, u.name, name, blob))
+        return go("/dashboard/salearb", import_csv(j, snap, u.name, name, blob))

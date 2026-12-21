@@ -20,7 +20,18 @@ from datetime import date, datetime
 from typing import Any
 
 from .kintone import _guard
-from .models import Person, Snapshot
+from .models import Person, Snapshot, Step
+
+LOCAL = "localsteps:"  # car id -> {n: {"type": ...}}: steps Kintone has no table for (Dec 21)
+
+
+def _local_id(car_id: str, n: str) -> str:
+    return f"jimmy-{car_id}-{n}"
+
+
+def is_local(step_id: str) -> bool:
+    return str(step_id).startswith("jimmy-")
+
 
 def _enc(v: Any) -> Any:
     if isinstance(v, datetime):
@@ -72,7 +83,11 @@ class LeanStore:
     def snapshot(self) -> Snapshot:
         snap = self.inner.snapshot()
         all_saved = self.db.get_prefix("shadow:")  # one query for every car and step
+        local = self.db.get_prefix(LOCAL)
         for car in snap.cars:
+            for n, base in sorted(json.loads(local.get(f"{LOCAL}{car.id}") or "{}").items(), key=lambda kv: int(kv[0])):
+                car.steps.append(Step(id=_local_id(car.id, n), car_id=car.id, type=base.get("type", ""),
+                                      order=1000 + int(n)))
             self._overlay("car", car.id, car, all_saved)
             for s in car.steps:
                 self._overlay("step", s.id, s, all_saved)
@@ -87,7 +102,7 @@ class LeanStore:
         for k, v in saved.items():
             if not hasattr(obj, k):
                 continue
-            if self.in_kintone(record, k):
+            if self.in_kintone(record, k) and not (record == "step" and is_local(rid)):
                 moved[k] = v  # switched on since it was saved: Kintone owns it now
                 if getattr(obj, k) in (None, "", 0):
                     setattr(obj, k, v)
@@ -120,6 +135,9 @@ class LeanStore:
 
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None:
         _guard(changes)
+        if is_local(step_id):  # kept in Jimmy: Kintone has no table for it
+            self._save("step", step_id, changes)
+            return
         to_k, keep = self._split("step", changes)
         self._save("step", step_id, keep)
         if to_k:
@@ -129,7 +147,7 @@ class LeanStore:
         self.inner.update_person(person, changes)
 
     def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
-        self.inner.reorder_steps(car_id, step_ids)
+        self.inner.reorder_steps(car_id, [s for s in step_ids if not is_local(s)])
 
     # a new step's own columns: these already exist in Marc's Recon Steps table
     STEP_CORE = ("type", "owner", "vendor", "notes", "status", "due", "drop_off")
@@ -137,7 +155,20 @@ class LeanStore:
     def add_step(self, car_id: str, values: dict[str, Any]) -> str:
         _guard(values)
         to_k = {k: v for k, v in values.items() if k in self.STEP_CORE or self.in_kintone("step", k)}
-        sid = self.inner.add_step(car_id, to_k)
+        from .kintone import NoStepsTable
+        try:
+            sid = self.inner.add_step(car_id, to_k)
+        except NoStepsTable as e:
+            # no Recon Steps table on this car in Kintone: Jimmy keeps the step (Marc, Dec 21)
+            key = f"{LOCAL}{car_id}"
+            have = json.loads(self.db.get(key) or "{}")
+            n = str(max((int(x) for x in have), default=0) + 1)
+            have[n] = {"type": values.get("type", "")}
+            self.db.put(key, json.dumps(have))
+            sid = _local_id(car_id, n)
+            self._save("step", sid, values)
+            self.db.log("step_kept_in_jimmy", car_id=car_id, step_id=sid, type=values.get("type", ""), why=str(e))
+            return sid
         self._save("step", sid, {k: v for k, v in values.items() if k not in to_k})
         return sid
 
@@ -148,7 +179,7 @@ class LeanStore:
         self.inner.add_date_change(row)
 
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
-        if self.in_kintone("step", "invoice_file"):
+        if self.in_kintone("step", "invoice_file") and not is_local(step_id):
             self.inner.attach_invoice(step_id, filename, content, content_type)
             return
         key = f"invoices/{step_id.replace(':', '_')}/{filename}"

@@ -18,6 +18,8 @@ Many locations came over from Kintone's Vehicle Location (checkinimport.py) and 
 """
 from __future__ import annotations
 
+import re
+
 from html import escape
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -361,3 +363,85 @@ def register(app: Any, j: "Jimmy", need: Any, edited: Any) -> None:
         msg, _ = post(j, snap, u.person, form, ticked)
         show = "&show=all" if form.get("show") == "all" else ""
         return RedirectResponse(f"/dashboard/locations/fix?msg={quote(msg[:400])}{show}", status_code=303)
+
+
+# ---- by text: "Update the location of stock B96936 to C&H Quality Car Care" ----------------
+# (Connor, Dec 21: his text got "Help can't change cars", then "couldn't tell which car". Any team member
+# can move a car on the page, so they can by text too. Vendors never.)
+_INTENT = re.compile(r"\b(locat\w*|move|moved|moving|put|park(ed)?|relocate\w*)\b", re.I)
+_TO = re.compile(r"\b(?:to|at|is in|is now at|now at)\b\s*[:\-]?\s*", re.I)
+_LEAD = re.compile(r"^[\s\"'“”*>]*((hey|hi)[\s,]+)?(jimmy[\s,:.!-]+)?(help(\s+me)?[\s:,.!-]+)?", re.I)
+_TAIL = re.compile(r"\s*(\b(for|please|pls|thanks|thank you|thx|asap|now|today)\b.*)?[\s.!?,;:]*$", re.I | re.S)
+_TOKEN = re.compile(r"(?:\bstock\s*(?:no\.?|number|num|#)?\s*|#\s*|\bvin\s*(?:#|ending(?: in)?)?\s*)?\b([A-Z0-9]{4,17})\b", re.I)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower().replace("&", "and"))
+
+
+def _known_place(j: "Jimmy", snap: "Snapshot", text: str) -> tuple[str, str] | None:
+    """A place we know (our lots, the auction, a vendor, a Jimmy Lists location), or None.
+    By text Jimmy never saves a place it doesn't know: a typo would become a new 'place'."""
+    from . import roles
+    t = text.strip()
+    if not t:
+        return None
+    if roles.match_location(j, t) or "auction" in t.lower() or t.lower() in ("lot", "our lot", "the lot"):
+        if t.lower() in ("lot", "our lot", "the lot"):
+            t = own_lots(j)[0] if own_lots(j) else t
+        return resolve(j, "other", t)
+    n = _norm(t)
+    if len(n) < 3:
+        return None
+    vendors = [v for v in snap.vendors if v.contact_status != "Inactive"]
+    places = [x for x in carmap.locations(j) if (x.get("name") or "").strip()]
+    for v in vendors:
+        if _norm(v.name) == n:
+            return v.name, LOC_VENDOR
+    for x in places:
+        if _norm(x["name"]) == n:
+            return resolve(j, "other", x["name"])
+    # "C&H" for "C&H Quality Car Care", or "C&H Quality Car Care Inc" for "C&H Quality Car Care": only when one fits
+    near = [(v.name, LOC_VENDOR) for v in vendors if len(n) >= 4 and (n in _norm(v.name) or _norm(v.name) in n)]
+    near += [r for x in places if len(n) >= 4 and (n in _norm(x["name"]) or _norm(x["name"]) in n)
+             for r in [resolve(j, "other", x["name"])] if r]
+    near = list(dict.fromkeys(near))
+    return near[0] if len(near) == 1 else None
+
+
+def text_move(j: "Jimmy", snap: "Snapshot", p: "Person | None", body: str) -> str | None:
+    """A team member texting where a car is. Returns the reply, or None when the text isn't one."""
+    if not can_move(p) or not body:
+        return None
+    text = _LEAD.sub("", body.strip(), count=1)
+    if not _INTENT.search(text):
+        return None
+    from .costs import find_car
+    car, tok_span = None, None
+    for m in _TOKEN.finditer(text):
+        if not re.search(r"\d", m.group(1)):
+            continue
+        hit = find_car(snap, m.group(1))
+        if hit is not None:
+            car, tok_span = hit, m.span()
+            break
+    rest = text if tok_span is None else text[:tok_span[0]] + " " + text[tok_span[1]:]
+    intent = _INTENT.search(rest)
+    to = _TO.search(rest, intent.end()) if intent else None
+    if to is None:
+        return None  # "the location is wrong on 1234": not a move; let the normal reading handle it
+    dest = rest[to.end():].strip().splitlines()[0] if rest[to.end():].strip() else ""
+    dest = _TAIL.sub("", dest).strip(" \"'.,")
+    dest = re.sub(r"^(the|a)\s+", "", dest, flags=re.I)
+    if car is None:
+        return ("I couldn't find that car. Text the stock number or last 6 of the VIN and where it is, like "
+                "\"Move stock B96936 to Manheim lot\".")
+    got = _known_place(j, snap, dest)
+    if got is None:
+        lots = ", ".join(lot_label(x) for x in own_lots(j)[:3])
+        return (f"I don't know a place called \"{dest[:60]}\". Text the vendor's name as it is on Jimmy's list, "
+                f"one of our lots ({lots}) or {j.cfg.auction_location}. Or use Fix car locations on your Jimmy list.")
+    loc, ltype = got
+    msg = move(j, snap, p, [car.id], "other", loc, "by text")
+    j.db.log("location_text_move", person=p.name, car_id=car.id, to=loc, body=body[:300])
+    return msg

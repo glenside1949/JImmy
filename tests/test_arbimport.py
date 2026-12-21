@@ -23,7 +23,10 @@ def test_report_adds_cars_once_with_notes_and_no_text(make):
     cid = _new_car(j)
     snap = j.k.snapshot()
     msg = X.upload(j, snap, "Marc", "Purchase ARb.csv", _csv(ROW, GONE))
-    assert "1 added to the list (4999)" in msg and "Not found in Kintone's cars: NOPE1" in msg and "Nobody was texted" in msg
+    assert "2 added to the list (4999, NOPE1)" in msg and "1 of them are sold" in msg and "Nobody was texted" in msg
+    sold = A.for_car(j, "stock:NOPE1")
+    assert sold["status"] == A.SUBMITTED and A.car_facts(j, snap, "stock:NOPE1")["make"] == "Nissan"
+    assert "sold (not in Kintone's open cars)" in A.render(j, snap)
     r = A.for_car(j, cid)
     assert r["status"] == A.SUBMITTED and r["submitted_on"] == "2026-12-17" and r["requested"] == 750
     assert r["reason"] == "harsh 2-3 shift" and r["source"] == X.SOURCE
@@ -33,7 +36,7 @@ def test_report_adds_cars_once_with_notes_and_no_text(make):
     assert not [m for m in j.db.messages() if m["direction"] == "out"]
     # same file again: nothing changes
     assert "0 added" in X.upload(j, snap, "Marc", "again.csv", _csv(ROW)) and "1 unchanged" in X.upload(j, snap, "Marc", "a.csv", _csv(ROW))
-    assert len(A.rows(j)) == 1 and len(A.for_car(j, cid)["notes"]) == 1
+    assert len(A.rows(j)) == 2 and len(A.for_car(j, cid)["notes"]) == 1
     # a newer report: new Kevin note + completion date come in; Jimmy's own edits stay
     A.update(j, r["id"], "Ben Catanese", {**{k: str(r[k] or "") for k in ("submitted_on", "received", "received_on")},
                                           "requested": "900", "status": r["status"], "assigned_to": r["assigned_to"]})
@@ -43,7 +46,8 @@ def test_report_adds_cars_once_with_notes_and_no_text(make):
     assert r["requested"] == 900 and r["status"] == A.RECEIVED and r["received_on"] == "2026-12-21"
     texts = [n["text"] for n in r["notes"]]
     assert "Kevin ARB Notes (Kintone): 12.21- auction paid $400" in texts
-    assert any(t.startswith("Purchase ARB completed in Kintone on") for t in texts)
+    assert any(t.startswith("Purchase ARB completed in Kintone on") and "Received $400" in t for t in texts)
+    assert r["received"] == 400
     assert any(e["kind"] == "arb_import" for e in j.db.events())
 
 
@@ -118,3 +122,15 @@ def test_purchase_arb_role_can_work_the_list(make):
     assert "is on the list" in A.act(j, snap, dan, {"action": "flag", "car": "4999", "reason": "Frame"})
     assert A.for_car(j, cid)["reason"] == "Frame"
     assert "Purchase ARB" in people.role_table()
+
+
+def test_completed_claims_get_an_outcome_from_the_notes():
+    assert X.outcome(["10.9- GOT $500 ADJUSTMENT PER DT"], 500) == (A.RECEIVED, 500, "amount from the notes")
+    assert X.outcome(["12.10- GOT 650 ADJUSTMENT, WAS NOT COVERED UNDER WARRANTY"], None)[:2] == (A.RECEIVED, 650)
+    assert X.outcome(["9.30- MANHEIM SAYS ... UNDER THE MONEY BUT I WAS ABLE TO GET $600 GOODWILL"], 1350)[:2] == (A.RECEIVED, 600)
+    assert X.outcome(["9.10- SELLER WOULD NOT GIVE REQUESTED ADJUSTMENT"], 3000)[0] == A.DENIED
+    assert X.outcome(["8.28 CLAIM DENIED, BOUGHT IN LANE"], None)[0] == A.DENIED
+    assert X.outcome(["11.16- well under the money. KH decided to hold up opening claim"], None)[0] == A.WITHDRAWN
+    assert X.outcome(["9.10- closing out this claim as dt says americas going to get this reimbursed"], None)[:2] == (A.RECEIVED, None)
+    assert X.outcome(["DT SENDING IN RO"], 750)[:2] == (A.RECEIVED, 750)
+    assert X.outcome(["10.19- CHRIS, WAS JUST WHEEL BEARING"], None)[0] == A.WITHDRAWN

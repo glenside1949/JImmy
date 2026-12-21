@@ -135,6 +135,43 @@ TAP_CSS = """
 """
 
 
+# ---- "Back to my list" bar (Marc's inspector, Dec 21) ---------------------------------
+# Every staff page opened from someone's own Jimmy list (car page, inspection form, search,
+# auction list, Fix locations, Help, ...) gets a bar pinned to the top of the screen that goes
+# back to their list. If they came straight from the list, it goes Back (same spot on the list);
+# otherwise it opens the list. Pages the car page or app.py add it to: see add_back_bar().
+BACK_CLASS = "jbackbar"
+BACK_CSS = (".jbackbar{position:sticky;top:0;z-index:2000;background:#fff;border-bottom:1px solid #d5d9e0;"
+            "box-shadow:0 1px 4px rgba(0,0,0,.06)}.jbackbar a{display:flex;align-items:center;gap:6px;"
+            "max-width:760px;margin:0 auto;padding:12px 16px;min-height:24px;font-size:16px;font-weight:600;"
+            "color:#14365d !important;text-decoration:none !important}.jbackbar a:active{background:#eef1f5}"
+            "@media print{.jbackbar{display:none}}")
+
+
+def back_bar(href: str, label: str = "Back to my list") -> str:
+    """The pinned bar. href is the person's list (/t/<code>)."""
+    from html import escape as _esc
+    h = _esc(href, quote=True)
+    js = ("var r=document.referrer;try{var u=new URL(r);if(u.origin===location.origin&amp;&amp;"
+          f"u.pathname===&quot;{h}&quot;&amp;&amp;history.length&gt;1){{history.back();return false}}}}catch(e){{}}")
+    return (f"<style>{BACK_CSS}</style><nav class={BACK_CLASS} aria-label='Back to list'>"
+            f"<a href='{h}' onclick='{js}'>&lsaquo; {_esc(label)}</a></nav>")
+
+
+def add_back_bar(html: str, href: str, label: str = "Back to my list") -> str:
+    """Put the bar right after <body ...>. Pages that already have it are left alone."""
+    if BACK_CLASS in html:
+        return html
+    low = html[:20000].lower()
+    i = low.find("<body")
+    if i == -1:
+        return html
+    j = low.find(">", i)
+    if j == -1:
+        return html
+    return html[:j + 1] + back_bar(href, label) + html[j + 1:]
+
+
 def staff_extras() -> str:
     """For the staff and vendor to-do pages and car pages: skeleton, tap targets, empty states."""
     return f"<style>{SKELETON_CSS}{TAP_CSS}{EMPTY_CSS}</style>{SKELETON}{SKELETON_JS}"

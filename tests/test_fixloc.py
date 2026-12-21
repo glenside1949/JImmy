@@ -97,3 +97,55 @@ def test_dashboard_fix_locations(site):  # noqa: F811
     r = c.post("/dashboard/locations/fix", data={"cars": [car.id], "where": "lot:Manheim"}, follow_redirects=False)
     assert r.status_code == 303 and "Moved" in r.headers["location"]
     assert j.k.snapshot().car(car.id).current_location == "Manheim lot"
+
+
+# ---- by text (Connor, Dec 21) --------------------------------------------------------------
+def _texts_to(j, phone):
+    return [m["body"] for m in j.db.messages() if m.get("direction") == "out" and m.get("to_addr") == phone]
+
+
+def test_team_member_moves_a_car_by_text(make):
+    j = make(lean=True)
+    j.run()
+    snap = _snap(j)
+    dan = snap.person("Dan Driver")
+    car = next(c for c in snap.cars if not any(s.status == "At Vendor" or s.vendor == "Sample Body Shop" for s in c.steps))
+    tail = car.vin[-6:]
+    for body in (f"Help, Can you update the vehicle location of stock {car.stock} to Sample Body Shop",
+                 f"Update the vehicle location for the car below to sample body shop\n\nStock #{car.stock}",
+                 f"move {tail} to Sample Body Shop please"):
+        fixloc.move(j, _snap(j), dan, [car.id], "lot:Manheim", "", "reset")
+        assert "Moved" in fixloc.text_move(j, _snap(j), dan, body), body
+        c2 = _snap(j).car(car.id)
+        assert c2.current_location == "Sample Body Shop" and c2.location_type == "At vendor"
+        assert "Dan Driver" in c2.location_source and "by text" in c2.location_source
+    msg = fixloc.text_move(j, _snap(j), dan, f"Put {car.stock} on the Manheim lot")
+    assert msg is None or "Manheim" in msg
+    msg = fixloc.text_move(j, _snap(j), dan, f"Please move stock {car.stock} to the auction")
+    assert "Moved" in msg and _snap(j).car(car.id).location_type == "Auction"
+
+
+def test_text_move_vendors_never_and_unknown_places(make):
+    j = make(lean=True)
+    j.run()
+    snap = _snap(j)
+    dan, vendor = snap.person("Dan Driver"), snap.person("Sample Body Shop")
+    car = snap.cars[0]
+    before = car.current_location
+    assert fixloc.text_move(j, snap, vendor, f"move stock {car.stock} to Manheim lot") is None
+    msg = fixloc.text_move(j, snap, dan, f"move stock {car.stock} to Bob's Garage Downtown")
+    assert "don't know a place" in msg and _snap(j).car(car.id).current_location == before
+    assert "couldn't find that car" in fixloc.text_move(j, snap, dan, "move stock ZZ9999 to Manheim lot")
+    assert fixloc.text_move(j, snap, dan, f"{car.stock} done") is None  # not a move: normal reading
+    assert fixloc.text_move(j, snap, dan, f"the location is wrong on {car.stock}") is None
+
+
+def test_text_move_through_handle_inbound(make):
+    j = make(lean=True)
+    j.run()
+    snap = _snap(j)
+    car = snap.cars[0]
+    phone = snap.person("Dan Driver").mobile
+    j.handle_inbound("sms", phone, f"Help, can you update the vehicle location of stock {car.stock} to Sample Body Shop")
+    assert _snap(j).car(car.id).current_location == "Sample Body Shop"
+    assert j.db.events("location_text_move")

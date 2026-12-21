@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import imagefix
 from . import photos as P
-from . import board, carmap, carpage, todo
+from . import board, carmap, carpage, shell, todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -67,6 +67,12 @@ def _page_error_alert(path: str, error: str) -> None:
 
 install_error_pages(app, jimmy.db.log, _page_error_alert)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
 
+try:  # once: remove the final checks half saved by the Dec 21 'recon_steps' crash
+    from . import inspections as _insp
+    _insp.undo_half_saved(jimmy)
+except Exception as _e:  # noqa: BLE001
+    jimmy.db.log("half_saved_cleanup_failed", error=repr(_e)[:300])
+
 
 @app.middleware("http")
 async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
@@ -82,6 +88,35 @@ async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
     fixed = Response(data, status_code=resp.status_code, background=resp.background)
     fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
         (b"content-length", str(len(data)).encode())]  # (raw headers keep every Set-Cookie)
+    return fixed
+
+
+_SUBPAGE = re.compile(r"^/t/([^/]+)/(?!car/)[^.]+$")  # /t/<code>/<page>, not files or the one-car view
+
+
+@app.middleware("http")
+async def back_to_my_list(req: Request, call_next):  # noqa: ANN001, ANN201
+    """Dec 21 (Marc's inspector): every page opened from someone's Jimmy list (search, board,
+    auction list, Fix locations, Help, Costs, ...) gets a bar pinned at the top back to that list.
+    The car page adds its own (jimmy/carpage.py); the one-car view already has its button."""
+    resp = await call_next(req)
+    m = _SUBPAGE.match(req.url.path)
+    if (not m or req.method != "GET" or resp.status_code != 200
+            or not resp.headers.get("content-type", "").startswith("text/html")):
+        return resp
+    body = b"".join([chunk async for chunk in resp.body_iterator])
+    html = body.decode("utf-8", "replace")
+    label = "Back to my list"
+    try:
+        if _who(m.group(1))[1] == board.BOARD:
+            label = "Back to the board"
+    except Exception:  # noqa: BLE001  (the page itself already decided who may see it)
+        pass
+    out = shell.add_back_bar(html, f"/t/{m.group(1)}", label)
+    data = out.encode("utf-8") if out is not html else body
+    fixed = Response(data, status_code=resp.status_code, background=resp.background)
+    fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
+        (b"content-length", str(len(data)).encode())]
     return fixed
 
 
