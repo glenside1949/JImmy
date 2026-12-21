@@ -357,8 +357,15 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
              person=sender.name if sender else None, subject=(email.get("subject") or "")[:300], why=why,
              status=status, files=len(files))
     read(j, snap, eid)
-    if status == NEW and not auto_handle(j, snap, eid):
-        urgent_text(j, snap, eid)
+    if status == NEW:
+        from . import arbmail  # an arbitration email Jimmy is sure about goes on Sales ARB / Purchase ARB itself
+        try:
+            done = arbmail.handle(j, snap, eid)
+        except Exception as e:  # noqa: BLE001  never lose the email over it: a person still sees it
+            j.db.log("arbmail_failed", email_id=eid, error=repr(e)[:300])
+            done = False
+        if not done and not auto_handle(j, snap, eid):
+            urgent_text(j, snap, eid)
     return eid
 
 
@@ -701,6 +708,16 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         return "Back on the list."
     if what in ("trust", "untrust"):
         return set_rule(j, p, r["sender_key"] or "", what == "trust")
+    if what in ("arb_ok", "arb_undo"):  # Jimmy put it on Sales ARB / Purchase ARB: a person checks it (arbmail.py)
+        if r["status"] in (DONE, DISMISSED):
+            return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
+        from . import arbmail
+        return arbmail.check(j, p, r) if what == "arb_ok" else arbmail.undo(j, p, r)
+    if what in ("arb_sale", "arb_purchase"):  # "Put it on Sales ARB / Purchase ARB" (arbmail.py)
+        if r["status"] in (DONE, DISMISSED):
+            return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
+        from . import arbmail
+        return arbmail.by_hand(j, snap, p, r, "sale" if what == "arb_sale" else "purchase", form.get("arb_car", ""))
     if r["status"] in (DONE, DISMISSED):
         return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
     if what == "comment":
@@ -804,7 +821,9 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
 
 
 # ---- pages -----------------------------------------------------------------------------------------
-CSS = (".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{border-top:0}"
+CSS = (".ib .arbq{background:#fff7e6;border:1px solid #f0d9a8;border-radius:6px;padding:8px 10px;margin:6px 0;"
+       "font-size:14px}.ib .arbq.done{background:#eef7ee;border-color:#bfdcbf}"
+       ".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{border-top:0}"
        ".ib .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ib .sub{font-weight:700;font-size:16px}"
        ".ib .sum{margin:6px 0;font-size:15px}.ib .cars label{display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;"
        "background:#f3f5f8;border-radius:14px;padding:3px 10px;font-size:14px}.ib .cars small{color:#666}"
@@ -946,6 +965,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                 + ("<button class=sec name=action value=file>Just file it to the cars</button>"
                    "<button class=sec name=action value=dismiss>Not about our cars</button>" if r["status"] == NEW else "")
                 + "<button class='sec ok' name=action value=resolve>Resolved</button></div>")
+    arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN else ""
     hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
             "or send it to someone who knows. It stays here until someone presses Resolved.</p>")
     form = f"<form method=post action='{post_to}'>{idf}{cars_html}{hint}{main}</form>"
@@ -959,7 +979,36 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
             f"<form method=post action='{post_to}' class=row>{idf}<input type=text name=comment "
             "placeholder='Comment. Type @name to tag someone.'><button class=sec name=action value=comment>Comment</button>"
             "</form></div>")
-    return f"<div class=em id=e{r['id']}>{head}{summ_html}{th}{full}{form}{talk}</div>"
+    return f"<div class=em id=e{r['id']}>{head}{summ_html}{arb_html}{th}{full}{form}{talk}</div>"
+
+
+NOT_SURE = "it wasn't sure"
+
+
+def arb_box(rd: dict, post_to: str, idf: str) -> str:
+    """An arbitration email Jimmy wasn't sure about (arbmail.py): one tap puts it on the right page."""
+    d = rd.get("arb") or {}
+    if not d:
+        return ""
+    done = rd.get("arb_done") or {}
+    if done:
+        from . import arbmail
+        href = arbmail.page_href(done["side"], done["id"]) if done.get("id") else ""
+        return (f"<form method=post action='{post_to}' class='arbq done'>{idf}<b>Jimmy did this. Check it:</b> "
+                f"{escape(done.get('text') or '')}"
+                + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "")
+                + "<div class=btns><button class='sec ok' name=action value=arb_ok>Checked: it's right</button>"
+                + ("<button class=sec name=action value=arb_undo>Wrong: remove it</button>" if done.get("new") else "")
+                + "</div></form>")
+    car = d.get("vin") or d.get("stock") or ""
+    side = {"sale": "a buyer's claim on a car we sold", "purchase": "our claim on a car we bought"}.get(d.get("side"), "")
+    return (f"<form method=post action='{post_to}' class=arbq>{idf}<b>Arbitration?</b> "
+            + (f"Jimmy thinks it's {escape(side)}, but " if side else "")
+            + f"Jimmy didn't put it on a page by itself: {escape(rd.get('arb_why') or NOT_SURE)}. "
+            f"<span style='white-space:nowrap'>Car: <input type=text name=arb_car value='{escape(car, quote=True)}' "
+            "placeholder='VIN or stock' style='width:190px'></span>"
+            "<div class=btns><button class=sec name=action value=arb_sale>Put it on Sales ARB</button>"
+            "<button class=sec name=action value=arb_purchase>Put it on Purchase ARB</button></div></form>")
 
 
 def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any, flash: str = "",
