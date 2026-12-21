@@ -248,7 +248,7 @@ def board_():
     save("b_loc", get("/dashboard", MARC), desk=True, top=True, hl=["a.tag[href*='loc=Manheim']", ".k"])
     save("b_cols", get("/dashboard", MARC), desk=True, at=".cols-h", hl=[".col-h", ".col-m.att"])
     save("b_card", get("/dashboard", MARC), desk=True, at=".cols-h", hl=["a.ccard", "a.ccard .tags"])
-    save("b_pulled", get("/dashboard", MARC), desk=True, at="#pulled", off=160, hl=[".pr-tile", "#pulled"])
+    save("b_pulled", get("/dashboard", MARC), desk=True, at="#pulled", off=160, hl=[".pr-tile", "#pulled", ".pr-flags"])
     save("b_more", get("/dashboard", MARC), desk=True, at="#waiting", hl=["#waiting"])
     joey = code("Joey")
     save("b_phone", get(f"/t/{joey}/board"), top=True, off=0, hl=[".k", "a.ccard"])
@@ -585,8 +585,12 @@ def seed_pulls():
                      "Sam Manager", "sample")
     PR.pull(j, snap(), snap().car(b.id), sale, "Title or paperwork", "Title not in from the seller", "Ben Darrah",
             "by hand", manheim=PR.TOLD_YES, new_run=nxt, tell=False)
-    PR.pull(j, snap(), snap().car(c3.id), sale, PR.AUTO_MOVED, f"Target Run Date moved to {nxt:%-m/%-d}",
-            "Sam Manager", "run date moved", manheim=PR.TOLD_NA, tell=False)
+    # Jimmy only flags (Marc, Dec 21: "I dont want them pulled automatically. I want them flagged ... Rob can decide")
+    PR.flag(j, snap(), snap().car(c3.id), sale, PR.AUTO_MOVED, f"Target Run Date moved to {nxt:%-m/%-d}",
+            "Sam Manager", "run date moved")
+    if len(run) > 3:
+        PR.flag(j, snap(), snap().car(run[3].id), sale, PR.AUTO_NOT_READY, "Not done at the cutoff: BodyShop, Detail",
+                "Jimmy", "not ready at the cutoff")
     for k, (stk, why, who) in enumerate([("254902", "Recon not done by cutoff", "Jimmy"),
                                          ("254903", "Mechanical problem", "Sam Manager")]):  # last week, for the report
         old = sale - timedelta(days=7)
@@ -604,14 +608,17 @@ def pulled_():
     from jimmy import pulled as PR
     a = seed_pulls()
     B = "/dashboard"
-    save("pr_tile", get(B, MARC), desk=True, top=True, hl=[".pr-tile"])
-    save("pr_card", get(B, MARC), desk=True, at="#pulled", off=60, hl=["#pulled .pr-row .why", "#pulled .pr-told.no"])
-    save("pr_told", get(B, MARC), desk=True, at="#pulled", off=60, hl=["#pulled .pr-row button.go"])
+    save("pr_tile", get(B, MARC), desk=True, top=True, hl=[".pr-tile", ".pr-ftile"])
+    save("pr_card", get(B, MARC), desk=True, at="#pulled .pr-row:not(.pr-flag)", off=200,
+         hl=["#pulled .pr-row .why", "#pulled .pr-told.no"])
+    save("pr_told", get(B, MARC), desk=True, at="#pulled .pr-row:not(.pr-flag)", off=200,
+         hl=["#pulled .pr-row:not(.pr-flag) button.go"])
+    save("pr_flag", get(B, MARC), desk=True, at="#pulled", off=60, hl=[".pr-flags", ".pr-flags button.go"])
     save("pr_add", get(B, MARC).replace("<details class=pr-add>", "<details class=pr-add open>"), desk=True,
          at=".pr-add", off=260, type={".pr-add input[name=stock]": a.stock[-6:],
                                       ".pr-add input[name=note]": "Blowing white smoke at Manheim"},
          select={".pr-add select[name=reason]": "Mechanical problem"}, hl=[".pr-add form"])
-    save("pr_tag", get(B, MARC), desk=True, at=".cols-h", hl=["a.ccard .pulltag"])
+    save("pr_tag", get(B, MARC), desk=True, at=".cols-h", hl=["a.ccard .tg.red.pulltag", "a.ccard .tg.yel.pulltag"])
     save("pr_auction", get(B + "/auction", MARC), desk=True, top=True, hl=["td.no", "h3"])
     save("pr_report", get(B + "/pulled", MARC), desk=True, top=True, hl=["main .card:first-of-type", "main .card:nth-of-type(2)"])
     save("pr_phone", get(f"/t/{code('Joey')}/board"), at="#pulled", off=80, hl=["#pulled"])
