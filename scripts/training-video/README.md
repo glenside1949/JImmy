@@ -97,3 +97,9 @@ fresh sample server, then `compose.py costspage invoices` in that folder.
 After a new video's poster is in `jimmy/static/training`, film its page again so the page shows its own video card.
 
 `python $S/pages.py dump` saves every page of the sample, full length, to look at before writing a new video.
+
+## YouTube (Dec 21)
+
+Nothing to do by hand: once a remade `<kind>.mp4` is merged and deployed, the nightly job uploads it to Glenside's
+YouTube channel as Unlisted and retires the old copy (`jimmy/youtube.py`, docs/youtube.md). A brand-new video kind
+in `training.VIDEOS` goes up the same way. Keep the title in `training.VIDEOS` stable: it's the YouTube title too.

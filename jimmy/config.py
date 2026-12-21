@@ -262,6 +262,11 @@ class Config:
     cf_account_id: str = field(default_factory=lambda: _env("CF_ACCOUNT_ID"))
     cf_stream_token: str = field(default_factory=lambda: _env("CF_STREAM_TOKEN"))
     cf_stream_keep_days: int = field(default_factory=lambda: int(_env("CF_STREAM_KEEP_DAYS", "365") or 365))
+    # Training videos on Glenside's YouTube channel (jimmy/youtube.py, Dec 21): a Google Cloud OAuth client.
+    # The refresh token comes from Settings > Videos > Connect YouTube (kept in the database); this env wins if set.
+    youtube_client_id: str = field(default_factory=lambda: _env("YOUTUBE_CLIENT_ID"))
+    youtube_client_secret: str = field(default_factory=lambda: _env("YOUTUBE_CLIENT_SECRET"))
+    youtube_refresh_token: str = field(default_factory=lambda: _env("YOUTUBE_REFRESH_TOKEN"))
 
     support_line: str = field(
         default_factory=lambda: _env(
