@@ -932,13 +932,21 @@ class Jimmy:
             from . import askjimmy
             asker = askjimmy.read_only_asker(self, from_addr) or \
                 (p if (p is not None and p.kind == "team") else askjimmy.bootstrap_owner(self, from_addr))
-            if asker is not None and not media and (askjimmy.is_ask(body) or askjimmy.has_permission(self, asker)):
+            from . import inbox
+            em = getattr(self, "_email", None) or {}
+            forwarded = channel == "email" and inbox.looks_forwarded(em.get("subject", ""), em.get("text") or body)
+            # a forwarded email is for the Mail Desk, not an Ask Jimmy question, unless it starts with "Ask"
+            # (Marc, Dec 21: his forward to jimmy@ was answered as a question and never reached the Mail Desk)
+            if asker is not None and not media and (askjimmy.is_ask(body) or
+                                                    (askjimmy.has_permission(self, asker) and not forwarded)):
                 handled = askjimmy.handle_message(self, asker, channel, from_addr, body)
                 if handled is not None:
                     return handled
             self.db.log("inbound_ignored", channel=channel, from_addr=from_addr[:200], body=body[:1600],
-                        reason="read-only mode, and the sender isn't a team member with Prompt Permission")
-            self._inbox(snap, p, channel, from_addr, body, "read-only mode")  # a person still sees it (inbox.py)
+                        reason="read-only mode: a forward, for the Mail Desk" if forwarded else
+                        "read-only mode, and the sender isn't a team member with Prompt Permission")
+            why = f"forwarded by {p.name}" if forwarded and p is not None else "read-only mode"
+            self._inbox(snap, p, channel, from_addr, body, why)  # a person still sees it (inbox.py)
             return []
         if p is None and not media:
             from . import askjimmy  # an owner from JIMMY_OWNER_PHONES / JIMMY_OWNER_EMAILS asking before the Team tab is filled
