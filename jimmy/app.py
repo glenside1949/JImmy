@@ -70,6 +70,8 @@ install_error_pages(app, jimmy.db.log, _page_error_alert)  # friendly 404 / 403 
 try:  # once: remove the final checks half saved by the Dec 21 'recon_steps' crash
     from . import inspections as _insp
     _insp.undo_half_saved(jimmy)
+    from . import walkaround as _wk
+    _wk.fix_failed_clips(jimmy)
 except Exception as _e:  # noqa: BLE001
     jimmy.db.log("half_saved_cleanup_failed", error=repr(_e)[:300])
 
