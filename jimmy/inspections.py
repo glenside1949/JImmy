@@ -654,6 +654,13 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                  f"{NAMES[need].lower()}{since}</div><div class=note>{escape(ROLE_NAMES[need])}: {escape(who)}</div>")
         if can_inspect(j, viewer, need):
             h.append(form_html(j, snap, car, need, f"{base}/inspect", me))
+        if need == CHECKIN and viewer is not None and can_inspect(j, viewer, FINAL) and not car.open_steps():
+            # car going straight to the sale: skip the check-in, just do the final check (Marc, Dec 21).
+            # A saved final check stops it waiting for a check-in (needs_checkin).
+            h.append("<details style='margin-top:10px'><summary><b>Skip the check-in and do the final check</b>"
+                     "</summary><div class=note>For a car going straight to the sale. Once the final check is "
+                     "saved, the car stops waiting for a check-in.</div>"
+                     f"{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</details>")
         elif viewer is None:
             h.append("<div class=note style='margin-top:6px'>Inspectors: open this car from your Jimmy list to do it.</div>")
         h.append("</div>")
