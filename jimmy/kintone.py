@@ -409,13 +409,14 @@ class RealKintone:
     def _get_all(self, app: str, query: str = "") -> list[dict]:
         return self.recent.get((self.cfg.kintone_domain, app, query), lambda: self._read_all(app, query))
 
-    def _read_all(self, app: str, query: str = "") -> list[dict]:
+    def _read_all(self, app: str, query: str = "", fields: list[str] | None = None) -> list[dict]:
+        only = {f"fields[{i}]": c for i, c in enumerate(fields or [])}
         out: list[dict] = []
         offset = 0
         while True:
             q = f"{query} order by $id asc limit 500 offset {offset}".strip()
             try:
-                r = self.http.get("/k/v1/records.json", params={"app": app, "query": q})
+                r = self.http.get("/k/v1/records.json", params={"app": app, "query": q, **only})
             except httpx.HTTPError as e:
                 raise KintoneError(f"couldn't reach Kintone at {self.cfg.kintone_domain or '(KINTONE_DOMAIN is blank)'}: "
                                    f"{e.__class__.__name__}") from e
@@ -616,6 +617,25 @@ class RealKintone:
         team = [self._person(r, "team") for r in self._get_all(self.cfg.kintone_team_app)] \
             if self.cfg.kintone_team_app else []
         return Snapshot(cars=list(cars.values()), vendors=vendors, team=team)
+
+    def sold_records(self, since: date) -> list[dict]:
+        """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never
+        has them. Read only. Only the few fields Titles shows are asked for."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        items = dict(self.purchase_codes)
+        if not items:  # no open car has been read yet: work the fields out from the form
+            names = self.labels()
+            items = purchase.find_codes(self.form_types, names, getattr(self.cfg, "purchase_picks", {}))
+        sold = items.get("sold_on") or cf["sold_date"]
+        ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
+                 for k in ("stock", "vin", "year", "make", "model", "source")}
+        keep = {k: c for k, c in items.items() if k in purchase.TITLE_KEYS}
+        fields = sorted({"$id", sold, *ident.values(), *keep.values()})
+        query = f'{sold} >= "{since.isoformat()}" and status not in ("IN STOCK", "PENDING")'
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query, tuple(fields)),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query, fields))
+        return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()},
+                 "sold_date": str(self._v(r, sold))[:10], "purchase": purchase.extract(r, keep)} for r in recs]
 
     def _step_from(self, rec: dict, sid: str, cid: str, order: int) -> Step:
         sf = self.fm["step"]

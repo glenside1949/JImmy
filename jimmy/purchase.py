@@ -78,8 +78,23 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
                                              "purchase invoice", "purchase receipt"), ()),
     ("title_copy", "Title", True, ("title copy", "copy of title", "title scan", "title photo", "title"),
      ("status", "clerk", "app")),
+    # Titles page (titles.py, Marc Dec 21): shown only there
+    ("title_status", "Title status", False, ("title status",), ("date",)),
+    ("title_turned_in", "Title turned in", False, ("title turned in",), ("by",)),
+    ("title_follow_up", "Title follow up", False, ("title follow up", "title followup"), ("note",)),
+    ("pa_title_number", "PA title number", False, ("pa title number", "title number"), ("date",)),
+    ("title_notes_bobbi", "Title notes (Bobbi)", False, ("title notes bobbi", "title notes"), ("sold", "diane")),
+    ("title_notes_diane", "Sold/title notes (Diane)", False, ("sold title notes diane", "sold title notes"), ("bobbi",)),
+    ("sold_on", "Sold date", False, ("sold date", "date sold"), ()),
+    ("net_sold", "Net sold for", False, ("net sold for",), ("date",)),
+    ("etf_check", "ETF or check", False, ("etf or check",), ("date",)),
+    ("floor_payoff", "Floorplan payoff", False, ("floorplan payoff", "floor plan payoff"), ("date",)),
+    ("unapplied", "Unapplied funds", False, ("unapplied funds",), ("date",)),
 ]
 MONEY_KEYS = ("date_we_paid", "floored_date", "purchase_kind", "int_fees", "buyers_order", "title_copy")
+TITLE_KEYS = ("title_status", "title_turned_in", "title_follow_up", "pa_title_number", "title_notes_bobbi",
+              "title_notes_diane", "sold_on", "net_sold", "etf_check", "floor_payoff", "unapplied", "date_we_paid",
+              "floored_date", "purchase_kind")  # what the Titles page reads for a car that has sold
 KEYS = [k for k, *_ in ITEMS]
 LABEL = {k: lbl for k, lbl, *_ in ITEMS}
 IS_FILE = {k: f for k, _, f, *_ in ITEMS}

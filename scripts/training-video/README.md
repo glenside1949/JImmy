@@ -116,6 +116,13 @@ sample plays (named and not known) and saves the page:
 - Moving a car by text (PR 160) is in the team video (`s_movetext`, `phones.js`) and Fix car locations (`fl_text`, the
   real reply from `fixloc.text_move`).
 
+## Titles (Dec 21)
+
+Office > Titles (`jimmy/titles.py`), words in `scenes.py` TITLES. `pages.py titles` adds made-up title data to the sample:
+
+    PYTHONPATH=$R python $S/pages.py titles && node $S/maildesk.js
+    python $S/voice.py titles && python $S/compose.py titles && python $S/vtt.py titles
+
 ## YouTube (Dec 21)
 
 Nothing to do by hand: once a remade `<kind>.mp4` is merged and deployed, the nightly job uploads it to Glenside's
