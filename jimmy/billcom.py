@@ -23,7 +23,7 @@ Rules
     read-only or in test mode: the address was picked by an owner, like the auction sheet.
     While off, invoices wait; the settings card can send everything waiting in one press.
   * Each send is logged (billcom_sent / billcom_failed / billcom_held / billcom_skipped) and shown
-    on the paper's page, in Cars > Invoices and on the car page ("Sent to Bill.com" + time).
+    on the paper's page, in Office > Invoices and on the car page ("Sent to Bill.com" + time).
 """
 from __future__ import annotations
 
@@ -335,9 +335,9 @@ def settings_card(j: "Jimmy") -> str:
             "same invoice twice (same file, or same vendor and invoice number). When it's on it sends even while "
             "Jimmy is read-only.</p><p class=muted><b>Paid or not:</b> Jimmy reads it off the paper. A PAID stamp, a "
             "$0 balance or a card, check or cash payment means already paid: it isn't sent, and it's added as a cost "
-            "on the car (Cars &gt; Costs). If Jimmy can't tell, the Billing team gets a <i>Paid or not?</i> item and "
+            "on the car (Office &gt; Costs). If Jimmy can't tell, the Billing team gets a <i>Paid or not?</i> item and "
             "it waits. Billing, managers and owners can change it on the invoice's page. <b>No stock number or VIN "
-            "on a car:</b> the bill goes to the Billing team's lists and the top of Cars &gt; Costs.</p>"
+            "on a car:</b> the bill goes to the Billing team's lists and the top of Office &gt; Costs.</p>"
             "<form method=post action='/dashboard/billcom'><input type=hidden name=action value=save>"
             f"<label><b>Bill.com address</b> <input name=address value='{escape(addr, quote=True)}' "
             f"placeholder='{DEFAULT_ADDRESS}' style='width:260px'></label><br>"
@@ -345,7 +345,7 @@ def settings_card(j: "Jimmy") -> str:
             "Bill.com</label><p><button>Save</button></p></form>"
             f"<p>{n_sent} sent · {n_wait} waiting" + (f" · <span style='color:#c62828'>{n_fail} failed</span>" if n_fail else "")
             + f" {send_btn}</p><p class=muted style='margin-bottom:0'>Each one shows \"Sent to Bill.com\" with the time "
-            "on the invoice's page, in <a href='/dashboard/bills'>Cars &gt; Invoices</a> and on the car page, and in "
+            "on the invoice's page, in <a href='/dashboard/bills'>Office &gt; Invoices</a> and on the car page, and in "
             "the History log.</p></div>")
 
 

@@ -12,7 +12,7 @@ How it works
   note and the receipt (photo or PDF; required when paid by credit card).
 * Three ways in:
     - the car page: "Add a cost" (team with the Costs duty, managers and owners);
-    - Costs page (dashboard Cars > Costs, or /t/<code>/costs from the person's own list):
+    - Costs page (dashboard Office > Costs, or /t/<code>/costs from the person's own list):
       a quick-entry grid for a stack of receipts, one row per receipt and car; a receipt
       for several cars is attached once and "same receipt as the row above" on the rest;
     - receipts forwarded to Jimmy (text or email, bills.py) since the cutoff show on the
@@ -788,7 +788,7 @@ def _file_response(j: "Jimmy", x: dict | None) -> Any:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Costs (owners and managers)."""
+    """Dashboard: Office > Costs (owners and managers)."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage

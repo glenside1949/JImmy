@@ -1,4 +1,4 @@
-# Mail Desk (Cars > Mail Desk)
+# Mail Desk (Office > Mail Desk)
 
 Marc, Dec 19: emails about our cars that are not invoices (a car has to be picked up, cars missing at the auction
 after Friday's sale, anything else) go to one place, are applied to the car, and a person checks each one, with a
@@ -13,7 +13,7 @@ to someone to approve, decide or give feedback (tagging), and it doesn't go away
 - Attachments that aren't an invoice, estimate or statement (gate pass, release form, photos).
 - Every email while Jimmy is in read-only mode (before: dropped).
 - Emails Jimmy handled itself are listed under "Jimmy handled".
-- Invoices, estimates and statements still go to Cars > Invoices as before. Texts never go here.
+- Invoices, estimates and statements still go to Office > Invoices as before. Texts never go here.
 - A Postmark retry of the same Message-ID is not filed twice.
 
 ## What Jimmy does

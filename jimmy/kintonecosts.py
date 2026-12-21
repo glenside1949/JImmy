@@ -338,7 +338,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Cars > Costs > Bring over Kintone costs (owners)."""
+    """Office > Costs > Bring over Kintone costs (owners)."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage

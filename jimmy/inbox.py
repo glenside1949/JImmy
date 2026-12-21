@@ -10,7 +10,7 @@ What lands here
 * Every email to Jimmy that Jimmy doesn't fully handle by itself and that isn't a bill: from senders not on our
   lists (the auction, a transporter, another dealer), anything forwarded by the team (Fwd:), a vendor email Jimmy
   couldn't read, attachments that aren't an invoice, estimate or statement, and every email while Jimmy is in
-  read-only mode. Invoices, estimates and statements keep going to Cars > Invoices (bills.py) as before.
+  read-only mode. Invoices, estimates and statements keep going to Office > Invoices (bills.py) as before.
 * Emails Jimmy did handle itself (a vendor's "4821 done Thursday") are listed too, under "Jimmy handled", so
   nothing that came in is invisible.
 * Postmark can send the same email twice (a retry): one row per Message-ID.
@@ -20,7 +20,7 @@ What Jimmy does with it (nothing without a person, to start)
   VIN or description, only cars on our list; a VIN or stock number in the text is matched without Claude), cars
   it mentions that aren't ours, whether it's urgent, and suggested next steps ("Ask the drivers to pick up 4821
   and 4790 at Manheim, due today").
-* A person checks it on Cars > Mail Desk (owners, managers, Billing) or from their own list (whoever has
+* A person checks it on Office > Mail Desk (owners, managers, Billing) or from their own list (whoever has
   the Mail Desk role on Settings > People; nobody -> the escalation owner). They untick wrong cars, add
   missed ones, tick suggestions, or type what they want in the prompt box. A typed instruction is turned into a
   plan first ("Jimmy will: ask Dan Driver, due today ...") and only runs after they press Do it.
@@ -1032,7 +1032,7 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
            "other dealers, anything forwarded to Jimmy. Jimmy reads each one and guesses the cars; you check it, then "
            "tick a suggestion, tell Jimmy what to do (alert the drivers, put it at the top of someone's list), or send it "
            "to someone to approve or answer. It stays here until someone presses Resolved. Filing puts a note on each "
-           "car. Invoices still go to Cars &gt; Invoices.</p>"
+           "car. Invoices still go to Office &gt; Invoices.</p>"
            f"<p style='margin:8px 0 0;font-size:14px'><b>Who checks them:</b> {escape(who)}"
            + (f" (nobody has the {ROLE} role, so the escalation owner)" if ch and not by_role else "")
            + f". Set it on Settings &gt; People (role {ROLE}).</p></div>") if show_all else ""
@@ -1089,7 +1089,7 @@ def count_new(j: "Jimmy") -> int:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Mail Desk."""
+    """Dashboard: Office > Mail Desk."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage

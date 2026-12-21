@@ -160,7 +160,7 @@ def test_phone_layout_cards_and_menu(site):
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard/auction").text
     # computer: sidebar with icons and the open page marked; phone: bottom tab bar + chips for the section's pages
-    assert "class=dnav " in page and "<a class='s on' href='/dashboard'" in page
+    assert "class=dnav " in page and "<a class='s on' href='/dashboard/auction'" in page  # Auction list is under Office
     tabs = page.split("class=dtabs")[1].split("</nav>")[0]  # phone: most-used pages by role, then More
     assert [t for t in ("Home", "Board", "My list", "Asks", "Map", "More") if f"<span>{t}</span>" in tabs] == \
         ["Home", "Board", "Asks", "Map", "More"] and "<a class='on' href='#more'>" in tabs  # owner with no list
@@ -263,14 +263,16 @@ def test_auction_sheet_page_pdf_and_settings_owner_only(site):
 def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     from types import SimpleNamespace as N
     from jimmy.dashboard import MENU, NAV, User, nav, visible
-    assert [name for name, _ in MENU] == ["Home", "Cars", "Reports", "Team", "Settings", "Help"]
+    assert [name for name, _ in MENU] == ["Home", "Cars", "Office", "Reports", "Team", "Settings", "Help"]
+    assert [lbl for _, lbl, _ in dict(MENU)["Cars"]] == ["Recon board", "Map", "Fix locations"]  # Marc, Dec 21
+    assert ("/auction", "Auction list", False) in dict(MENU)["Office"]
     reports = dict(MENU)["Reports"]
     assert ("/auction-sheet", "Auction sheet", True) in reports  # Marc, Dec 13: auction sheet under Reports
     assert len({p for p, _, _ in NAV}) == len(NAV)  # every page once
     owner = User("o@x.com", N(name="Olive"), "Owner", True, prompt=True)
     mgr = User("m@x.com", N(name="Max"), "Manager", True, prompt=False)
-    assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Reports", "Team", "Settings", "Help"]
-    assert [s[0] for s in visible(mgr)] == ["Cars", "Reports", "Team", "Settings", "Help"]  # no Home, Help for everyone
+    assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Office", "Reports", "Team", "Settings", "Help"]
+    assert [s[0] for s in visible(mgr)] == ["Cars", "Office", "Reports", "Team", "Settings", "Help"]  # no Home, Help for everyone
     assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["Settings home", "People", "Text consent", "Vendor agreement"]
     assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["Settings home", "People", "Text consent", "Vendor agreement", "History log"]
     assert "/search" not in {p for p, _, _ in NAV}  # Find a car is the search box in the blue bar

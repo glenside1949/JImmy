@@ -5,7 +5,7 @@ To-do for ROB as we have to fight these").
 How it works
 * Incoming CR: the CR we bought the car on (Kintone "Incoming CR", purchase.py; for older cars the imported
   Kintone export's CR).
-* Sale CR: the CR the car is being sold with. Typed on the car page or on Cars > CR drops (owners, managers
+* Sale CR: the CR the car is being sold with. Typed on the car page or on Office > CR drops (owners, managers
   and whoever has the CR Disputes role), or read from a Kintone Inventory field named like "Sale CR"
   (purchase.py item "cr_sale", re-pickable on Settings > Inventory fields > Purchase info). A typed CR wins.
 * When the sale CR is lower than the incoming CR (by at least the minimum, 0.1 to start), the car goes on the
@@ -572,7 +572,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
 
 def settings_card(j: "Jimmy") -> str:
     return ("<div class=card id=crdrops><h3 style='margin-top:0'>CR drops</h3>"
-            "<p>A car whose sale CR is lower than the CR we bought it on goes on Cars &gt; CR drops for whoever has the "
+            "<p>A car whose sale CR is lower than the CR we bought it on goes on Office &gt; CR drops for whoever has the "
             "CR Disputes role (Settings &gt; People). The dollars put it in order on their list.</p>"
             "<form method=post action='/dashboard/crdrops/settings'><div style='display:flex;gap:12px;flex-wrap:wrap'>"
             f"<label>Dollars per 0.1 lower<br><input name=per_tenth inputmode=decimal value='{per_tenth(j):g}' "
@@ -597,7 +597,7 @@ def save_settings(j: "Jimmy", by: str, form: dict[str, str]) -> str:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > CR drops, its settings, and the car page's Sale CR box."""
+    """Dashboard: Office > CR drops, its settings, and the car page's Sale CR box."""
     from urllib.parse import quote
 
     from fastapi import HTTPException

@@ -11,7 +11,7 @@ How it works
 * Missed it at check-in? Owners and managers can flag a car from the list itself
   (stock number or VIN + why), and a car whose Kintone "Purchase ARB requested"
   field says yes, with nothing on the list yet, is shown there with one button to add it.
-* The list (dashboard, Cars > Purchase ARB, owners and managers): each car with its
+* The list (dashboard, Office > Purchase ARB, owners and managers): each car with its
   reason, status, date submitted, amount requested, amount received, date received
   and dated notes. Typing a submitted date moves it to Submitted; a received date
   moves it to Received. Denied and Withdrawn close it by hand.
@@ -1130,7 +1130,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Purchase ARB (owners and managers), and the car page's arbitration
+    """Dashboard: Office > Purchase ARB (owners and managers), and the car page's arbitration
     photos, video and forms under /dashboard/car/..."""
     from urllib.parse import quote
 

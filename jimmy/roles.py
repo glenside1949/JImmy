@@ -80,19 +80,19 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "Edit other cars or steps, or sign in to the dashboard."),
     ("Arbitration", False,  # shown as "Purchase ARB" (LABEL); the saved key stays "Arbitration"
      "Get cars flagged for arbitration at check-in or brought in from Kintone; submit them, follow up and record "
-     "the result on Cars > Purchase ARB. Can sign in to the dashboard for that page only.",
+     "the result on Office > Purchase ARB. Can sign in to the dashboard for that page only.",
      "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner, Manager or Billing)."),
     ("Sale ARB", False,
-     "Handle cars a buyer arbitrated after we sold them: see and edit Cars > Sales ARB (claims, outcomes, costs) and get "
+     "Handle cars a buyer arbitrated after we sold them: see and edit Office > Sales ARB (claims, outcomes, costs) and get "
      "pending claims on their daily list. Can sign in to the dashboard for that page only.",
      "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner, Manager or Billing)."),
     ("CR Disputes", False,
-     "Get cars the auction graded lower for the sale than the CR we bought them on (Cars > CR drops); dispute "
+     "Get cars the auction graded lower for the sale than the CR we bought them on (Office > CR drops); dispute "
      "them and record the result. Can type a car's sale CR.",
      "Edit other cars or steps, or sign in to the dashboard (unless they also have Manager or Billing)."),
     ("Mail Desk", False,
      "Check emails about our cars that aren't invoices (the auction, transporters, forwards) from their daily list or "
-     "Cars > Mail Desk: confirm which cars, have Jimmy alert the drivers or put it at the top of someone's list, send it "
+     "Office > Mail Desk: confirm which cars, have Jimmy alert the drivers or put it at the top of someone's list, send it "
      "to someone to approve or answer, and mark it resolved.",
      "Edit cars or steps, approve estimates, or sign in to the dashboard (unless they also have Manager or Billing)."),
     ("Buyer", False,
