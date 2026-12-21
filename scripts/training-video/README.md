@@ -51,3 +51,14 @@ a sample "Kim Office" with the Mail Desk role) and saves each page as HTML, and 
 
     PYTHONPATH=$R python $S/maildesk.py && node $S/maildesk.js     # html/ -> shots/ + meta.json
     python $S/voice.py maildesk && python $S/compose.py maildesk && python $S/vtt.py maildesk
+
+## Billing update: costs now that Kintone's are in Jimmy (Dec 21)
+
+A short billing video for /training/costs (Marc, Dec 21), after Bring over Kintone costs (`jimmy/kintonecosts.py`).
+Words in `scenes.py` KINTONECOSTS. Like the Mail Desk video it builds its own sample Jimmy in memory (Bea Billing,
+owner Ben, Kintone boxes with vendor fields on three cars) and films it with `maildesk.js`:
+
+    PYTHONPATH=$R python $S/kintonecosts.py && node $S/maildesk.js                    # html/ -> shots/ + meta.json
+    python $S/voice.py kintonecosts && python $S/compose.py kintonecosts && python $S/vtt.py kintonecosts
+
+Copy `kintonecosts.*` into `jimmy/static/training/` as `costs.*` (poster: `ffmpeg -ss 2 -i kintonecosts.mp4 ...`).

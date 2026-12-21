@@ -1,9 +1,9 @@
 import hashlib, os, sys, json, numpy as np, soundfile as sf
 KD = os.environ.get("KOKORO_DIR", "kokoro")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scenes import VENDOR, STAFF, PROCESS, BILLING, MAILDESK
+from scenes import VENDOR, STAFF, PROCESS, BILLING, MAILDESK, KINTONECOSTS
 VOICE, SPEED = "am_michael", 1.02
-ALL = {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING, "maildesk": MAILDESK}
+ALL = {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING, "maildesk": MAILDESK, "kintonecosts": KINTONECOSTS}
 CACHE = os.path.join("audio", "cache")  # one wav per voiceover text: only new or changed scenes get voiced
 
 

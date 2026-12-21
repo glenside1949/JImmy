@@ -12,6 +12,10 @@ Short videos with a voiceover and captions, made from Jimmy's real pages with ma
                      Jimmy from Fri Dec 18 (Costs page rows, receipts, one receipt for several cars, Kintone boxes, the car
                      page, duplicates and voids), receipts texted or emailed in, vendor invoices filed to cars, the month's
                      credit card CSV, and what the Billing role can and can't change. bills with no stock number, paid vs unpaid invoices and Bill.com. Mostly dashboard screens. About 6 minutes.
+* /training/costs    Costs now that Kintone's are in Jimmy (Marc, Dec 21): the Kintone Vehicle Costing boxes brought
+                     over (kintonecosts.py) as one line per box, new costs, late bills from before the cutoff without
+                     counting them twice, the card statement, and a wrong Kintone amount (owner fixes Kintone, Import
+                     again; never void a Kintone line). For Billing. About 3.5 minutes.
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, job statuses, replying to texts, the first-time tour). About 3.5 minutes.
@@ -54,6 +58,13 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                 "covers": "Entering costs and receipts from Fri Dec 18, one receipt for several cars, Kintone boxes, duplicates and voids, "
                           "texting or emailing receipts, vendor invoices, bills with no stock number, paid vs unpaid invoices and Bill.com, the credit card CSV, and what the Billing role can change."},
+    # Marc, Dec 21: "a new billing video on how to enter the costs now that we brought the old ones in from Kintone"
+    "costs": {"label": "Billing: Kintone costs", "for": "For the billing office", "title": "Costs now that Kintone's are in Jimmy",
+              "short": "Costs after the Kintone move", "length": "3½ min", "who": "Glenside's billing office",
+              "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+              "covers": "The old Kintone Vehicle Costing boxes on every car (one line per box, dated 12/17, paid to Kintone's vendor), "
+                        "entering new costs, late bills from before 12/18 without counting them twice, the card statement, "
+                        "and what to do when a Kintone amount is wrong."},
     # Marc, Dec 19-20: the Mail Desk (inbox.py) feature video and how-to, for whoever checks it (Connor)
     "maildesk": {"label": "Mail Desk", "for": "For whoever checks the Mail Desk", "title": "Mail Desk: emails about our cars",
                  "short": "Mail Desk", "length": "3 min", "who": "Glenside's Mail Desk", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -150,6 +161,19 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('What Billing can change', 'Billing adds costs and notes. Everything else, like steps, estimates, vendors and settings, is view only. Need a change? Ask a manager.'),
         ('On your phone, too', 'Your own to-do page has a Costs link at the bottom, for adding a receipt on the go.'),
     ],
+    'costs': [
+        ('The Kintone boxes came over', 'An owner pressed Bring over Kintone costs. Every car in stock or pending got its Vehicle Costing boxes from Kintone, as they stood at the cutoff, Thu 12/17.'),
+        ('One line per Kintone box', "Each box with money in it is one line on the car, dated 12/17, in the same box, marked Kintone ... box, before Jimmy. The box totals now show the car's whole cost."),
+        ('Paid to the vendor Kintone named', "Paid to is the vendor from the box's vendor field in Kintone, or Kintone (before Jimmy) when there was none. No receipt: it's a total, and the paper stays where it was filed."),
+        ('Already counted: leave them be', "They're on the Costs page too. Don't enter them again, and don't void them. Matching the card statement? Skip the Kintone Credit Card box lines: they're old totals."),
+        ('New costs: same as always', "Everything from Fri 12/18 on goes in Jimmy, one row per receipt, with the date on the receipt. Never type a cost in Kintone's Vehicle Costing boxes again."),
+        ('Old and new add up on the car', 'The new receipt sits with the Kintone lines, and the box totals add them together. Credit card buys count in the Credit Card box, as always.'),
+        ('A late bill from before 12/18?', "Work done before the cutoff that was never typed in Kintone: enter it in Jimmy, with the real date from the bill. Don't go back to Kintone for it."),
+        ("First, check Kintone's line on the car", "If Kintone's amount for that box already included the bill, don't enter it. Jimmy can't spot this double: the Kintone line is a total. Not sure? Ask before you enter it."),
+        ('Saved with its real date', "It shows its real date and counts in its box, along with Kintone's amount."),
+        ('A Kintone amount is wrong? Tell an owner', "Don't void a Kintone line or add a correction: a voided one comes back on the next Import. An owner fixes the box in Kintone and presses Import again."),
+        ('The old line stays, crossed out', 'Import voids the old amount and adds the new one. Nothing is deleted: the old line stays listed, crossed out, with who changed it and why.'),
+    ],
     'maildesk': [
         ('One place for car emails', 'The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Cars > Invoices.'),
         ('Jimmy reads it and finds the cars', "A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Mail Desk."),
@@ -224,11 +248,11 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = ["team", "process", "billing", "maildesk", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
+    kinds = ["team", "process", "billing", "costs", "maildesk", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
     if not both and j is not None and kind_for(p) == "team":
         from . import costs, inbox
         if costs.can_edit_costs(j, p):
-            kinds.append("billing")
+            kinds += ["billing", "costs"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
     cards = "".join(
@@ -298,7 +322,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, the Mail Desk, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Mail Desk, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
