@@ -62,10 +62,10 @@ CODES_PER_HOUR = 5
 ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_IN)
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
-                 "/dashboard/act", "/dashboard/asks")
+                 "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
                          "/dashboard/emails", "/dashboard/dealjacket")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
-BILLING_CAR_ACTIONS = ("comment", "answer_ask")  # notes on the car page
+BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
 # The menu, in sections (Marc, Dec 13: "shorten the menu ... clean this up for growth"; then
@@ -76,7 +76,7 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
+    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
               ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
               ("/crdrops", "CR drops", False),
@@ -1514,6 +1514,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     inbox.register(app, j, need, go, edited)
     from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)
     costs.register(app, j, need, go, edited)
+    from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
+    fixloc.register(app, j, need, edited)
     from . import kintonecosts  # Cars > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
     kintonecosts.register(app, j, need, go, edited)
     from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)

@@ -547,6 +547,8 @@ from . import costs as _costs  # noqa: E402
 _costs.register_staff(app, jimmy)
 from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card (Owners and Billing)
 _carmoney.register_staff(app, jimmy, _car, _viewer)
+from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
+_fixloc.register_staff(app, lambda: jimmy)
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)

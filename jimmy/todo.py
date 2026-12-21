@@ -1036,6 +1036,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
                     f"{f': {nout} out today' if nout else ''}</a> (sick day, vacation, new role)</p>")
     from . import costs  # small recon costs and receipts (Dec 17): Costs duty, managers, owners
     html.append(costs.link_line(j, p, base))
+    from . import fixloc  # move a car whose location is wrong (Dec 21): the whole team
+    html.append(fixloc.link_line(p, base))
     if p.kind in ("team", "vendor"):  # "how do I ...?" (help.py; vendors too since Dec 17)
         from . import help as help_
         html.append(help_.staff_box(base, p))
