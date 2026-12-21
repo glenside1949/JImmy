@@ -1,4 +1,4 @@
-"""Emails that aren't invoices go to Office > Mail Desk for a person (Marc, Dec 19)."""
+"""Emails that aren't invoices go to Office > Inbox for a person (Marc, Dec 19)."""
 import base64
 
 from jimmy import carpage, inbox as I, priority, teamasks, todo
@@ -124,7 +124,7 @@ def test_teammate_forward_goes_to_inbox_not_read_as_a_reply(make):
     fwd = ("FYI\n\n---------- Forwarded message ---------\nFrom: Ace Transport <dispatch@ace.example>\n"
            "Date: Fri\nSubject: pickup\n\nStock 4810 needs to be picked up at Jim's Body Shop.")
     out = _in(j, _email("Fwd: pickup", fwd, sender="sam@example.com", name="Sam Manager"))
-    assert out and "Mail Desk" in out[0]
+    assert out and "Inbox" in out[0]
     r = I.rows(j)[0]
     assert r["sender"] == "Sam Manager" and r["why"] == "forwarded by Sam Manager" and r["car_ids"] == ["c4"]
     assert "Stock 4810" in r["body"]  # the whole forward is kept, not just Sam's "FYI"
@@ -189,7 +189,7 @@ def test_dashboard_page_and_staff_page(site):
     sign_in(j, c, roles["manager"].email)
     r = c.get("/dashboard/emails")
     assert r.status_code == 200 and "Cars not here" in r.text and "Tell Jimmy what to do" in r.text
-    assert "Mail Desk" in c.get("/dashboard").text
+    assert "Inbox" in c.get("/dashboard").text
     eid = I.rows(j)[0]["id"]
     r = c.post("/dashboard/emails", data={"id": str(eid), "action": "file", "car_c1": "1"}, follow_redirects=False)
     assert r.status_code == 303 and I.get(j, eid)["status"] == I.DONE
@@ -323,7 +323,7 @@ def test_learns_from_past_and_can_handle_a_trusted_sender_alone(make):
 
 def test_owner_forward_goes_to_mail_desk_in_read_only_mode(make):
     # Marc, Dec 21: an owner (Prompt Permission) forwarded an email to jimmy@ and it never reached the
-    # Mail Desk: read-only mode answered it as an Ask Jimmy question instead
+    # Inbox: read-only mode answered it as an Ask Jimmy question instead
     j = make(read_only=True)
     fwd = ("Please handle\n\n---------- Forwarded message ---------\nFrom: Ace Transport <dispatch@ace.example>\n"
            "Date: Mon\nSubject: pickup\n\nStock 4810 needs to be picked up at Jim's Body Shop.")
@@ -338,7 +338,7 @@ def test_owner_forward_goes_to_mail_desk_when_live(make):
     fwd = ("FW: see below\n\nFrom: Ace Transport <dispatch@ace.example>\nSent: Monday\nSubject: pickup\n\n"
            "Stock 4810 needs to be picked up at Jim's Body Shop.")
     out = _in(j, _email("FW: pickup", fwd, sender="marc@example.com", name="Marc Rubino"))
-    assert out and "Mail Desk" in out[0]
+    assert out and "Inbox" in out[0]
     assert I.rows(j)[0]["why"] == "forwarded by Marc Rubino"
 
 

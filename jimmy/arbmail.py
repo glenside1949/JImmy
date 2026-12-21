@@ -2,7 +2,7 @@
 adjustments", and "We might receive them direct as well (not forwarded)").
 
 The auction's arbitration department (Manheim / Cox Automotive "Arbitration Services") emails Glenside, or a teammate
-forwards their email to jimmy@. Every such email reaches the Mail Desk first (inbox.file); this module looks at the
+forwards their email to jimmy@. Every such email reaches the Inbox first (inbox.file); this module looks at the
 ones that mention an arbitration and, when Jimmy is sure, puts them on the right page itself:
 
 * Which way it goes (side): Claude reads the email (brain.read_arbitration): a buyer arbitrating a car WE SOLD (Sales
@@ -11,7 +11,7 @@ ones that mention an arbitration and, when Jimmy is sure, puts them on the right
   - an open claim already on one page and not the other decides it;
   - otherwise sale needs the car to be gone from Kintone's open cars, or Pending/Sold there;
     purchase needs the car in Kintone's open cars (or already on Purchase ARB).
-  Claude not sure, no VIN or stock, or the two disagree: it stays on the Mail Desk for a person, with "Put it on Sales
+  Claude not sure, no VIN or stock, or the two disagree: it stays in the Inbox for a person, with "Put it on Sales
   ARB" / "Put it on Purchase ARB" buttons (and the reason Jimmy didn't do it alone).
 * New or update: an open claim for the car (Sales ARB: Pending; Purchase ARB: To submit / Submitted) is updated;
   otherwise a new claim is made. A closed claim is never reopened or changed, it only gets a note.
@@ -21,10 +21,10 @@ ones that mention an arbitration and, when Jimmy is sure, puts them on the right
     isn't our cost: noted, not counted). Sale undone -> Buyer withdrew (car back). Denied / dropped likewise.
   - Purchase ARB: a new claim is Submitted (the auction already has it), no text. Money agreed to us -> Received with
     the amount and date. Denied -> Denied, withdrawn -> Withdrawn.
-  - Every email adds a dated note ("Email from Stephen Hish, Manheim: ...") with a link back to the Mail Desk.
+  - Every email adds a dated note ("Email from Stephen Hish, Manheim: ...") with a link back to the Inbox.
   Values typed in Jimmy are never overwritten (salearb's typed list; arbitration's closed rows).
 * A person checks it off (Marc, Dec 21: "I think a human should have to check off that it was created"): the email
-  stays on the Mail Desk (To check, on the checker's list) showing what Jimmy did, with "Checked: it's right" and, for a
+  stays in the Inbox (To check, on the checker's list) showing what Jimmy did, with "Checked: it's right" and, for a
   claim Jimmy made, "Wrong: remove it". Until then the claim carries a "From an email: not checked yet" tag on its page.
 * The same email twice (sent to us and forwarded by Marc): applied once (kv arbmail:<sha>).
 
@@ -76,7 +76,7 @@ def read(j: "Jimmy", subject: str, sender: str, text: str, images: list[tuple[by
         return None
     try:
         d = fn(subject=subject or "", sender=sender or "", text=text or "", today=j.today(), images=images or []) or {}
-    except Exception as e:  # noqa: BLE001  Claude down: a person reads it on the Mail Desk
+    except Exception as e:  # noqa: BLE001  Claude down: a person reads it in the Inbox
         j.db.log("arbmail_read_failed", error=repr(e)[:300])
         return None
     if not d.get("is_arbitration") or d.get("event") == "not_arbitration":
@@ -120,7 +120,7 @@ def _sale_rows(j: "Jimmy", vin: str) -> list[dict]:
 
 
 def decide(j: "Jimmy", snap: Snapshot, d: dict) -> tuple[str, str]:
-    """("sale" | "purchase" | "", why not). "" = a person decides on the Mail Desk."""
+    """("sale" | "purchase" | "", why not). "" = a person decides in the Inbox."""
     from . import arbitration, salearb
     car = _car(snap, d)
     vin = d.get("vin") or (car.vin.strip().upper() if car is not None and car.vin else "")
@@ -162,7 +162,7 @@ def _m(x: Any) -> str:
 def _note(d: dict, eid: int | None) -> str:
     who = d.get("original_from") or "the auction"
     when = f" ({d['original_date']})" if d.get("original_date") else ""
-    tail = f" [Mail Desk #{eid}]" if eid else ""
+    tail = f" [Inbox #{eid}]" if eid else ""
     return f"Email from {who}{when}: {(d.get('summary') or '').strip()}{tail}"[:2000]
 
 
@@ -311,7 +311,7 @@ def apply(j: "Jimmy", snap: Snapshot, d: dict, side: str, by: str = BY, eid: int
 
 
 # ---- a person checks it off (Marc, Dec 21: "I think a human should have to check off that it was created") -------
-UNCHECKED = "arbmail:unchecked:"  # + side + ":" + claim id -> Mail Desk email id, until a person checks it
+UNCHECKED = "arbmail:unchecked:"  # + side + ":" + claim id -> Inbox email id, until a person checks it
 
 
 def unchecked(j: "Jimmy", side: str, rid: int) -> bool:
@@ -321,7 +321,7 @@ def unchecked(j: "Jimmy", side: str, rid: int) -> bool:
 def tag(j: "Jimmy", side: str, rid: int) -> str:
     """The "From an email, not checked yet" tag on Sales ARB / Purchase ARB."""
     eid = j.db.get(f"{UNCHECKED}{side}:{rid}")
-    return (f" <a href='/dashboard/emails#e{eid}' title='Check it on the Mail Desk' style='font-size:12px;"
+    return (f" <a href='/dashboard/emails#e{eid}' title='Check it in the Inbox' style='font-size:12px;"
             "background:#fff3d6;color:#7a5200;border-radius:10px;padding:1px 8px;text-decoration:none'>From an email: "
             "not checked yet</a>") if eid else ""
 
@@ -362,7 +362,7 @@ def check(j: "Jimmy", p: Person, r: dict) -> str:
 
 def undo(j: "Jimmy", p: Person, r: dict) -> str:
     """ "Wrong: remove it": only a claim Jimmy made from this email (not an update) is taken off the page; the email
-    stays on the Mail Desk to put on the right page."""
+    stays in the Inbox to put on the right page."""
     from sqlalchemy import delete
     from . import arbitration, inbox, salearb
     rd = dict(r["reading"] or {})
@@ -382,9 +382,9 @@ def undo(j: "Jimmy", p: Person, r: dict) -> str:
     return "Removed the claim Jimmy made. Put the email on the right page, or set it aside."
 
 
-# ---- the Mail Desk hook ------------------------------------------------------------------------------
+# ---- the Inbox hook ------------------------------------------------------------------------------
 def handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
-    """An email just filed on the Mail Desk: if it's an arbitration Jimmy is sure about, put it on the right page
+    """An email just filed in the Inbox: if it's an arbitration Jimmy is sure about, put it on the right page
     and list the email under Jimmy handled. True when done. Otherwise the person checking sees why, with buttons."""
     from . import inbox
     r = inbox.get(j, eid)
@@ -410,7 +410,7 @@ def handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     car = _car(snap, d)
     reading["arb_done"] = got
     page = "Sales" if side == "sale" else "Purchase"
-    if got["id"]:  # a person checks it off on the Mail Desk (Marc, Dec 21)
+    if got["id"]:  # a person checks it off in the Inbox (Marc, Dec 21)
         j.db.put(f"{UNCHECKED}{side}:{got['id']}", str(eid))
         inbox._upd(j, eid, reading=reading, result=got["text"], why=f"arbitration: on {page} ARB, check it",
                    car_ids=[car.id] if car is not None else r["car_ids"])
@@ -421,7 +421,7 @@ def handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
 
 
 def by_hand(j: "Jimmy", snap: Snapshot, p: Person, r: dict, side: str, key: str = "") -> str:
-    """The Mail Desk buttons: a person says which page an arbitration email goes on (and which car)."""
+    """The Inbox buttons: a person says which page an arbitration email goes on (and which car)."""
     from . import arbitration, inbox
     if not _can(j, p, side):
         return (f"Only owners, managers and the {'Sale' if side == 'sale' else 'Purchase'} ARB role can put claims on "

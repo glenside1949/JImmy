@@ -91,8 +91,8 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "them and record the result. Can type a car's sale CR.",
      "Edit other cars or steps, or sign in to the dashboard (unless they also have Manager or Billing)."),
     ("Mail Desk", False,
-     "Check emails about our cars that aren't invoices (the auction, transporters, forwards) from their daily list or "
-     "Office > Mail Desk: confirm which cars, have Jimmy alert the drivers or put it at the top of someone's list, send it "
+     "Check emails and team texts about our cars that aren't invoices (the auction, transporters, forwards) from their daily list or "
+     "Office > Inbox: confirm which cars, have Jimmy alert the drivers or put it at the top of someone's list, send it "
      "to someone to approve or answer, and mark it resolved.",
      "Edit cars or steps, approve estimates, or sign in to the dashboard (unless they also have Manager or Billing)."),
     ("Buyer", False,
@@ -101,7 +101,7 @@ ROLES4: list[tuple[str, bool, str, str]] = [
 ]
 # How a role is shown (Marc, Dec 21: "seperate Purchase ARb and Sale Arb with permissions for each").
 # The saved tag keeps its old name so nobody's roles change.
-LABEL = {"Arbitration": "Purchase ARB"}
+LABEL = {"Arbitration": "Purchase ARB", "Mail Desk": "Inbox"}  # stored key -> name shown (Marc, Dec 21: Mail Desk is now Inbox)
 
 
 def role_label(r: str) -> str:

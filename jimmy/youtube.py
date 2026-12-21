@@ -73,7 +73,7 @@ PER_VIDEO = COST["insert"] + COST["captions"] + COST["thumb"] + COST["update"] +
 ORDER = ("team", "vendors", "process", "billing", "costs", "mylist", "carpage", "board", "fixloc", "maildesk")
 # Other names a hand upload may carry (the project's file names for the first videos)
 ALIASES = {"team": ("Jimmy for the Glenside team",), "vendors": ("Jimmy for vendors",),
-           "costs": ("Billing - costs now that Kintone's are in Jimmy",), "maildesk": ("Mail Desk",)}
+           "costs": ("Billing - costs now that Kintone's are in Jimmy",), "maildesk": ("Mail Desk", "Inbox")}
 RETIRE = {"private": "Make the old copy Private (its link stops playing; watch stats are kept)",
           "delete": "Delete the old copy from YouTube",
           "keep": "Leave the old copy Unlisted (both links keep playing)"}

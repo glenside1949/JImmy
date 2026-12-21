@@ -69,9 +69,9 @@ VIDEOS: dict[str, dict[str, str]] = {
               "covers": "The old Kintone Vehicle Costing boxes on every car (one line per box, dated 12/17, paid to Kintone's vendor), "
                         "entering new costs, late bills from before 12/18 without counting them twice, the card statement, "
                         "and what to do when a Kintone amount is wrong."},
-    # Marc, Dec 19-20: the Mail Desk (inbox.py) feature video and how-to, for whoever checks it (Connor)
-    "maildesk": {"label": "Mail Desk", "for": "For whoever checks the Mail Desk", "title": "Mail Desk: emails about our cars",
-                 "short": "Mail Desk", "length": "3 min", "who": "Glenside's Mail Desk", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+    # Marc, Dec 19-20: the Inbox (inbox.py) feature video and how-to, for whoever checks it (Connor)
+    "maildesk": {"label": "Inbox", "for": "For whoever checks the Inbox", "title": "Inbox: emails and texts about our cars",
+                 "short": "Inbox", "length": "3 min", "who": "Glenside's Inbox", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                  "covers": "Emails about our cars that aren't invoices: Jimmy's read and the cars it found, fixing what's wrong, suggestions and "
                            "telling Jimmy what to do, sending an email to someone or tagging them, keeping it open until it's resolved, "
                            "and how Jimmy learns to handle a sender's emails on its own."},
@@ -336,7 +336,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'maildesk': [
         ('One place for car emails', 'The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Office > Invoices.'),
-        ('Jimmy reads it and finds the cars', "A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Mail Desk."),
+        ('Jimmy reads it and finds the cars', "A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Inbox."),
         ('Not right? Fix it', "Untick a wrong car, add the right one by stock number or VIN, or tell Jimmy what to do instead. A car Jimmy couldn't match is listed, so nothing is missed."),
         ('Tick a suggestion, press Do it', 'Jimmy suggests the next step, like asking the drivers to take the cars to Manheim today. Tick it and press Do it.'),
         ('Or tell Jimmy in your own words', 'Type what you want: alert the drivers, move it up our to-do list, send it to someone to approve.'),
@@ -347,7 +347,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ("It stays open until it's resolved", "Every answer and comment stays on the email. It doesn't go away until someone presses Resolved."),
         ('Jimmy learns from your team', "Jimmy remembers how your team handled each sender's emails, and suggests the same next time."),
         ('Then it handles them on its own', "An owner or manager can press Let Jimmy handle these on its own. Jimmy then does it by itself when it's sure, and anything it isn't sure about still comes to a person."),
-        ('Less and less work for people', 'The top of the Mail Desk shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
+        ('Less and less work for people', 'The top of the Inbox shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
         ('Arbitration emails: check what Jimmy did', "Jimmy puts arbitration emails on Sales ARB or Purchase ARB by itself, then waits for a person. Open it, then press Checked: it's right, or Wrong: remove it."),
         ('Not sure? You pick the page', "When Jimmy isn't sure which car or which way it goes, it says why. Check the car and tap Put it on Sales ARB or Put it on Purchase ARB."),
         ('Texts with a screenshot and several asks', 'A teammate texts jimmy a screenshot and two or three asks. Jimmy puts the arbitration on its page for you to check, and each other ask gets its own tick-box.'),
@@ -374,8 +374,8 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Costliest cars first', 'Each car shows its total and every claim: undone sale charges, repairs after it came back, a lower resale price, and holding cost at $27 a day.'),
         ("Fill in what Kintone doesn't know", "Bought back on, repairs after, resold on and resale price. Leave Repairs blank and Jimmy adds the car's cost lines from the return to the resale."),
         ('A new claim? Log it', 'Stock number or VIN, the sale, the buyer, the claim number and why. It goes on the list as Pending.'),
-        ("The auction's emails add claims by themselves", 'Arbitration emails sent or forwarded to jimmy@ go on Sales ARB as Pending, with the reason and a note from the email, tagged Not checked yet until someone checks it off on the Mail Desk.'),
-        ('And update them', 'An adjustment to keep it sold, an unwound sale or a denial updates the open claim. Amounts only when the email gives one. Not sure? It waits on the Mail Desk.'),
+        ("The auction's emails add claims by themselves", 'Arbitration emails sent or forwarded to jimmy@ go on Sales ARB as Pending, with the reason and a note from the email, tagged Not checked yet until someone checks it off in the Inbox.'),
+        ('And update them', 'An adjustment to keep it sold, an unwound sale or a denial updates the open claim. Amounts only when the email gives one. Not sure? It waits in the Inbox.'),
         ('Pending claims sit on top', "Open and ready to work, with who it's assigned to."),
         ('Pick the outcome', 'Buyer withdrew (car back), price adjustment (sale stands), denied, or the buyer dropped the claim. Type the adjustment or charges, add a note, and Save.'),
         ("On the car's page too", 'The Sales ARB card shows every claim on the car and what it cost. Team only, never vendors.'),
@@ -638,8 +638,13 @@ def kind_for(p: "Person") -> str:
     return "vendors" if getattr(p, "kind", "") == "vendor" else "team"
 
 
+# Public link names that differ from the kind (Marc, Dec 21: the Mail Desk is now the Inbox; /training/maildesk keeps working)
+URL_NAME = {"maildesk": "inbox"}
+KIND_OF = {v: k for k, v in URL_NAME.items()}
+
+
 def path(kind: str) -> str:
-    return f"/training/{kind}"
+    return f"/training/{URL_NAME.get(kind, kind)}"
 
 
 def url(j: "Jimmy", kind: str) -> str:
@@ -797,7 +802,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Mail Desk, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
@@ -815,6 +820,7 @@ def register(app: Any, j: "Jimmy") -> None:
     @app.get("/training/{name}")
     def training(name: str):
         kind, _, ext = name.partition(".")
+        kind = KIND_OF.get(kind, kind)
         if kind not in VIDEOS:
             raise HTTPException(404)
         if not ext:
