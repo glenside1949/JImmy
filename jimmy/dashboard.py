@@ -89,7 +89,8 @@ MENU = [
                  ("/locations", "Locations", False),
                  ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
-                 ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
+                 ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False),
+                 ("/videos", "Training video views", True)]),  # who watched the training videos (watchstats.py)
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
     ("Settings", [("/settings", "Settings home", False), ("/people", "People", False), ("/consent", "Text consent", False),
                   ("/agreement", "Vendor agreement", False),
@@ -645,7 +646,7 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
 PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
-               "/pulled": "pulled"}
+               "/pulled": "pulled", "/videos": "videostats"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1169,6 +1170,13 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         return adapt(j, page("Locations", "Glenside Auto Sales · each car counts at the location that checked it in",
                              procloc.page(j, snap, days)), u, "/locations")
+
+    @app.get("/dashboard/videos", response_class=H)
+    def video_stats_page(req: Request, days: int = 30, who: str = "", v: str = "") -> str:
+        from . import watchstats  # Reports > Training video views (Marc, Dec 21), owners only
+        snap, u = need(req, owner=True)
+        return adapt(j, page("Training video views", "Glenside Auto Sales · who watched the training videos",
+                             watchstats.page(j, snap, days, who, v)), u, "/videos")
 
     @app.get("/dashboard/home", response_class=H)
     def owner_home(req: Request) -> str:
