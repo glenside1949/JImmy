@@ -292,7 +292,10 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
         if uid:
             if car is None or not W.ok_uid(j, car, uid):
                 errs.append("Walkaround video: that upload wasn't found. Pick the video again")
-        elif not youtube_id(form.get("video", "")):
+        elif not youtube_id(form.get("video", "")) and (form.get("video", "").strip() or not any(
+                form.get(f"r_{k}") == "fail" for k, _ in CATEGORIES)):
+            # a failed final check can be saved without the walkaround (car smoking, can't film it;
+            # Marc, Dec 21); a passing one always needs it
             errs.append("Walkaround video: record or pick the video" if W.enabled(j.cfg) else
                         "Walkaround video: paste the YouTube link (youtube.com or youtu.be)")
     return errs
@@ -561,7 +564,7 @@ if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
 if(!abs&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
 if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
 var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('textarea[name=arb_reason]').value.trim())bad.push('Arbitration: say why we are arbitrating it');
-var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');if(vu&&!vu.value&&!vid.value.trim())bad.push('Walkaround video: record or pick the video');
+var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');var anyF=!!f.querySelector('.ic input[type=radio][value=fail]:checked:not([name=parts])');if(vu&&!vu.value&&!vid.value.trim()){if(!anyF)bad.push('Walkaround video: record or pick the video (not needed if something fails)')}
 else if(vid&&!(vu&&vu.value)&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
 bad.push('Walkaround video: paste the YouTube link');
 var box=f.querySelector('.ierr');if(bad.length){e.preventDefault();box.innerHTML=bad.join('<br>');box.style.display='block';
@@ -595,8 +598,8 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
     if kind == FINAL and W.enabled(j.cfg):
         h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start", car))
     elif kind == FINAL:
-        h.append("<label class=lb>Walkaround video (YouTube link, required)</label>"
-                 "<input type=url name=video inputmode=url placeholder='https://youtu.be/...' required>"
+        h.append("<label class=lb>Walkaround video (YouTube link, required to pass)</label>"
+                 "<input type=url name=video inputmode=url placeholder='https://youtu.be/...'>"
                  "<div class=note>Upload the walkaround to YouTube (Unlisted is fine), then paste its link here. "
                  "It goes on the car page and the auction list.</div>")
     for key, label in CATEGORIES:
