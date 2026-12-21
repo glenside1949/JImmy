@@ -122,6 +122,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                    "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
                              "(not owed), matching a payment, recording one by hand, and closing at $0."},
+    "costreview": {"label": "Cost review", "for": "For owners and billing", "title": "The cost review before each sale",
+                   "short": "Cost review", "length": "2½ min", "who": "Glenside's owners and billing office",
+                   "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                   "covers": "Every car running the next sale: costs by type, a missing purchase price, adding estimates, the Floor, "
+                             "the Reviewed tick, when the real bill comes in, and the auction sheet."},
     "auction": {"label": "Auction list", "for": "For the Glenside team", "title": "The auction list",
                 "short": "Auction list", "length": "2 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -230,7 +235,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
-         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats")  # one video per page (Dec 21)
+         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -533,6 +538,19 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
         ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
     ],
+    'costreview': [
+        ("It's on your list the day before", 'Billing gets a Cost review item on their Jimmy list the day before each sale. It clears when every car is reviewed.'),
+        ('Office, then Cost review', 'Every car running the next sale, the same cars as the auction list. The top shows how many are reviewed and the totals.'),
+        ('One row per car', 'Purchase price, then costs by type: Transport, Parts, Service, Body, PDR, Detail, Other and Card. Then estimates, the Floor and the title status.'),
+        ("See what's behind a number", 'Tap cost lines under a car to see each cost and who was paid.'),
+        ('No purchase price, no Floor', 'A car with no purchase price is marked No price. Type the price right there and Save.'),
+        ("Add an estimate for what isn't billed yet", "Type the amount, pick the type, say what it's for, then Add estimate. A number typed in Kintone's Estimates counts too."),
+        ('The Floor adds itself up', 'Floor = purchase price, less any ARB credit, plus costs, plus estimates.'),
+        ('Mark reviewed', 'When a car looks right, tap Mark reviewed. The row turns green, with your name and the time.'),
+        ('When the real bill comes in', "Jimmy asks if a new cost is the bill for your estimate. Tap Yes, drop the estimate, so it isn't counted twice. Then review the car again."),
+        ('Go straight to what needs a look', 'The buttons show only some cars: still to review, no purchase price, no estimate, or title not in.'),
+        ('Your Floors go on the auction sheet', 'The auction sheet uses these numbers. Jimmy emails it at 8 PM the night before the sale, so finish before then.'),
+    ],
     'auctionsheet': [
         ('Reports, then Auction sheet', 'The same cars as the auction list: every car whose Target Run Date is this sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale.'),
         ('Every car, every number', 'Run #, days in stock, CR, the car, source and buyer, paid, ARB, recon, estimates, principal, Floor and title status.'),
@@ -733,7 +751,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if salearb.handles(j, p):
             kinds.append("salesarb")
         if carmoney.can_see(j, p):
-            kinds.append("carmoney")
+            kinds += ["carmoney", "costreview"]
         if dealjacket.can_see(j, p):
             kinds.append("dealjacket")
     cards = "".join(
@@ -803,7 +821,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, the cost review, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
