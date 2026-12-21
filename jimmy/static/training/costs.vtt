@@ -33,104 +33,98 @@ These lines are totals, not receipts, so no receipt is attached.
 00:01:02.300 --> 00:01:04.983
 The paper stays wherever it was filed.
 
-00:01:06.083 --> 00:01:09.761
+00:01:06.083 --> 00:01:09.632
 You'll see them on the Costs page too, under latest costs.
 
-00:01:09.761 --> 00:01:14.327
+00:01:09.632 --> 00:01:14.037
 They're already counted, so don't enter them again, and don't void them.
 
-00:01:14.327 --> 00:01:19.274
-And when you match the card statement, skip the Kintone credit card box lines.
+00:01:14.037 --> 00:01:25.049
+And the month's credit card total, and its spreadsheet for the card statement, leave out the Kintone credit card box totals, because those are old totals, not this month's charges.
 
-00:01:19.274 --> 00:01:22.254
-Those are old totals, not this month's charges.
-
-00:01:23.354 --> 00:01:25.560
+00:01:26.149 --> 00:01:28.354
 New costs work just like before.
 
-00:01:25.560 --> 00:01:33.280
+00:01:28.354 --> 00:01:36.075
 Everything from Friday, December eighteenth on goes in Jimmy, one row per receipt, with the date on the receipt.
 
-00:01:33.280 --> 00:01:37.485
+00:01:36.075 --> 00:01:40.279
 Never type a cost into Kintone's vehicle costing boxes again.
 
-00:01:37.485 --> 00:01:38.863
+00:01:40.279 --> 00:01:41.658
 They're history now.
 
-00:01:39.963 --> 00:01:40.367
+00:01:42.758 --> 00:01:43.162
 Saved.
 
-00:01:40.367 --> 00:01:46.764
+00:01:43.162 --> 00:01:49.559
 The new receipt sits right with the Kintone lines, and the totals at the top add them together.
 
-00:01:46.764 --> 00:01:50.737
+00:01:49.559 --> 00:01:53.531
 A credit card buy counts in the Credit Card box, as always.
 
-00:01:51.837 --> 00:01:58.470
+00:01:54.631 --> 00:02:01.264
 What about a bill that shows up late, for work done before the cutoff, that nobody typed into Kintone?
 
-00:01:58.470 --> 00:02:03.217
+00:02:01.264 --> 00:02:06.012
 Enter it in Jimmy, like any other cost, with the real date from the bill.
 
-00:02:03.217 --> 00:02:05.298
+00:02:06.012 --> 00:02:08.093
 Don't go back to Kintone for it.
 
-00:02:06.398 --> 00:02:10.827
+00:02:09.193 --> 00:02:13.622
 But first, open the car, and look at its Kintone line for that box.
 
-00:02:10.827 --> 00:02:15.388
+00:02:13.622 --> 00:02:18.183
 If Kintone's amount already included this bill, don't enter it again.
 
-00:02:15.388 --> 00:02:22.329
+00:02:18.183 --> 00:02:25.123
 Jimmy catches doubles between receipts, but it can't catch this one, because the Kintone line is a total.
 
-00:02:22.329 --> 00:02:22.924
+00:02:25.123 --> 00:02:25.718
 Not sure?
 
-00:02:22.924 --> 00:02:24.510
+00:02:25.718 --> 00:02:27.305
 Ask before you enter it.
 
-00:02:25.610 --> 00:02:32.031
+00:02:28.405 --> 00:02:34.826
 Here it is, saved with its real date, and counted in the Service box, along with Kintone's amount.
 
-00:02:33.131 --> 00:02:35.363
+00:02:35.926 --> 00:02:38.175
 What if a Kintone line is wrong?
 
-00:02:35.363 --> 00:02:38.641
+00:02:38.175 --> 00:02:41.477
 Don't void it, and don't add a correcting line.
 
-00:02:38.641 --> 00:02:44.012
-A voided Kintone line comes right back the next time an owner presses Import.
-
-00:02:44.012 --> 00:02:45.546
+00:02:41.477 --> 00:02:43.023
 Tell an owner instead.
 
-00:02:45.546 --> 00:02:49.801
+00:02:43.023 --> 00:02:47.309
 The owner fixes the box in Kintone, and presses Import again.
 
-00:02:49.801 --> 00:02:52.033
+00:02:47.309 --> 00:02:49.558
 Jimmy shows that box as changed.
 
-00:02:53.133 --> 00:02:56.603
+00:02:50.658 --> 00:02:54.128
 Import voids the old amount, and adds the new one.
 
-00:02:56.603 --> 00:02:57.922
+00:02:54.128 --> 00:02:55.447
 Nothing is deleted.
 
-00:02:57.922 --> 00:03:02.989
+00:02:55.447 --> 00:03:00.514
 The old line stays on the car, crossed out, with who changed it, and why.
 
-00:03:04.089 --> 00:03:04.788
+00:03:01.614 --> 00:03:02.313
 That's it.
 
-00:03:04.788 --> 00:03:11.153
+00:03:02.313 --> 00:03:08.678
 The old costs are already on every car, and everything new goes in Jimmy, never in Kintone.
 
-00:03:11.153 --> 00:03:11.853
+00:03:08.678 --> 00:03:09.378
 Questions?
 
-00:03:11.853 --> 00:03:16.399
+00:03:09.378 --> 00:03:13.924
 Ask your manager, or text Jimmy the word help, and your question.
 
-00:03:16.399 --> 00:03:16.889
+00:03:13.924 --> 00:03:14.414
 Thanks!

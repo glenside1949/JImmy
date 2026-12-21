@@ -85,3 +85,22 @@ def test_vendor_fills_paid_to(make):
     assert x["paid_to"] == "Dan Driver" and x["status"] == "active" and len(C.lines(j, car.id)) == 2
     assert K.pick(j, snap, {"v_Transport": K.NONE}) == "Saved 1 field pick(s)."
     assert K.vendor_codes(j, j.k.snapshot())["Transport"] == ""
+
+
+def test_voided_line_stays_voided_and_card_statement_skips_kintone(make):
+    """Marc, Dec 21: a Kintone line someone voids doesn't come back on Import (unless Kintone's amount changes),
+    and the Kintone Credit Card box totals aren't counted when matching the card statement."""
+    j = make()
+    _boxes(j, "4821", PARTS="300", Credit_Card="64.10")
+    K.run(j, j.k.snapshot(), "Marc")
+    car = next(c for c in j.k.snapshot().cars if c.stock == "4821")
+    parts = next(x for x in C.lines(j, car.id) if x["kind"] == "Parts")
+    C.void(j, parts["id"], "Bea", "In Joey's parts bill already")
+    assert K.run(j, j.k.snapshot(), "Marc").startswith("Nothing new")
+    assert C.box_totals(j, car.id) == {"Credit Card": 64.1}
+    _boxes(j, "4821", PARTS="350")  # Kintone's amount changed: the new amount comes in
+    assert "Brought over 1" in K.run(j, j.k.snapshot(), "Marc")
+    assert C.box_totals(j, car.id) == {"Parts": 350.0, "Credit Card": 64.1}
+    assert C.month_lines(j, "2026-12", C.CREDIT_CARD) == []
+    assert "64.10" not in C.csv_text(j, j.k.snapshot(), "2026-12", C.CREDIT_CARD)
+    assert "64.10" in C.csv_text(j, j.k.snapshot(), "2026-12")

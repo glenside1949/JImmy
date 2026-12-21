@@ -29,7 +29,7 @@ They have a voiceover and captions, so they work with the sound off too.
 - **Costs now that Kintone's are in Jimmy** (about 3.5 minutes): jimmy.glensideauto.com/training/costs.
   A short billing update (Marc, Dec 21) after Cars > Costs > Bring over Kintone costs (PR 139): each Kintone Vehicle Costing
   box is one line on the car, dated 12/17, paid to the vendor Kintone named, no receipt; don't enter or void those lines;
-  skip the Kintone Credit Card box lines when matching the card statement; new costs as always, never in Kintone; a late
+  the month's credit card total and CSV leave out the Kintone Credit Card box totals; new costs as always, never in Kintone; a late
   bill from before 12/18 goes in Jimmy with its real date, after checking Kintone's line didn't already include it; a wrong
   Kintone amount goes to an owner, who fixes the box in Kintone and presses Import again (the old line stays, crossed out).
   Shown on the Help page next to the billing video.

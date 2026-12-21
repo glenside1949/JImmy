@@ -131,6 +131,19 @@ def _imported(j: "Jimmy") -> dict[tuple[str, str], dict]:
     return out
 
 
+def _voided(j: "Jimmy") -> dict[tuple[str, str], dict]:
+    """(car id, box) -> the latest Kintone line a person voided (not Import's own swap). Marc, Dec 21: a voided
+    Kintone line must not come back on the next Import; it only comes back if Kintone's amount changes."""
+    out: dict[tuple[str, str], dict] = {}
+    for x in C.lines(j):
+        if x["status"] == "void" and x["source"] == SOURCE and x["car_id"] \
+                and not (x["void_why"] or "").startswith("Kintone box"):
+            for b in FIELDS:
+                if (x["note"] or "").startswith(_note(b)):
+                    out[(x["car_id"], b)] = x
+    return out
+
+
 def active(snap: Snapshot) -> list:
     return [c for c in snap.cars if (c.status or "").upper() in (IN_STOCK, PENDING)]
 
@@ -140,6 +153,7 @@ def plan(j: "Jimmy", snap: Snapshot) -> list[dict]:
     codes, _names = field_codes(j, snap)
     vcodes = vendor_codes(j, snap)
     have = _imported(j)
+    voided = _voided(j)
     rows = []
     for c in sorted(active(snap), key=lambda c: (c.stock or "")):
         boxes = []
@@ -150,7 +164,11 @@ def plan(j: "Jimmy", snap: Snapshot) -> list[dict]:
             old = have.get((c.id, b))
             if amt is None and old is None:
                 continue
-            if old is None:
+            if old is None and (vx := voided.get((c.id, b))) and amt is not None and round(vx["amount"] or 0, 2) == amt:
+                what = "voided"  # a person voided it in Jimmy: Import leaves it voided
+            elif old is None and amt is None:
+                continue
+            elif old is None:
                 what = "new"
             elif amt is None:
                 what = "gone"
@@ -187,7 +205,7 @@ def run(j: "Jimmy", snap: Snapshot, by: str) -> str:
     for r in plan(j, snap):
         car = r["car"]
         for x in r["boxes"]:
-            if x["what"] == "same":
+            if x["what"] in ("same", "voided"):
                 same += 1
                 continue
             if x["what"] == "vendor":  # same money, Kintone now names another vendor: fix Paid to in place
@@ -266,7 +284,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
              f"{C.start(j):%m/%d/%Y} on they're entered in Jimmy. Each box with money in it becomes one cost line on the "
              f"car, dated {cutoff:%m/%d/%Y}, in the same box, paid to the vendor Kintone names for that box "
              f"(or \"{PAID_TO}\" when it names none).</p>"
-             "<p class=muted>Safe to press again: a box already brought over is skipped. If Kintone's amount changed, "
+             "<p class=muted>Safe to press again: a box already brought over is skipped, and a Kintone line someone voided in Jimmy stays voided. If Kintone's amount changed, "
              "the old line is voided (it stays listed) and the new amount added. Undone Sale Charges isn't recon and is "
              "left out. Nothing is written to Kintone.</p></div>")
     # which field is which box
@@ -284,9 +302,9 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
              "<form method=post action='/dashboard/costs/kintone/fields'><table><tr><th>Box</th><th>Amount field</th>"
              "<th>Vendor field (Paid to)</th></tr>" + fr
              + "</table><button>Save fields</button></form></details>")
-    todo = [(r, x) for r in rows for x in r["boxes"] if x["what"] != "same"]
+    todo = [(r, x) for r in rows for x in r["boxes"] if x["what"] not in ("same", "voided")]
     total_new = sum(x["amount"] or 0 for _r, x in todo if x["what"] != "gone")
-    in_all = sum(x["amount"] or 0 for r in rows for x in r["boxes"] if x["what"] != "gone")
+    in_all = sum(x["amount"] or 0 for r in rows for x in r["boxes"] if x["what"] not in ("gone", "voided"))
     last = json.loads(j.db.get(LAST) or "{}")
     lastp = (f"<p class=muted>Last import by {escape(last.get('by', ''))} on {escape(str(last.get('on', ''))[:10])}: "
              f"{last.get('added', 0)} added, {last.get('changed', 0)} updated, {last.get('gone', 0)} voided.</p>") if last else ""
@@ -295,20 +313,20 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
     h.append(f"<div class=card><h3 style='margin-top:0'>{len(rows)} active car(s) with Kintone costs, "
              f"{C._m(in_all)} in all</h3>{lastp}{btn}</div>")
     tag = {"new": ("new", "to add"), "changed": ("chg", "changed"), "gone": ("gone", "now empty"), "same": ("same", "in Jimmy"),
-           "vendor": ("chg", "vendor changed")}
+           "vendor": ("chg", "vendor changed"), "voided": ("gone", "voided in Jimmy")}
     trs = []
     for r in rows:
         c = r["car"]
         cells = "".join(
             f"<td class=num>" + (f"<b>{C._m(x['amount'])}</b>" if x["amount"] is not None else "")
             + (f"<br><small>was {C._m(x['old']['amount'])}</small>" if x["what"] in ("changed", "gone") else "")
-            + (f"<br><small>{escape(x['vendor'])}</small>" if x["vendor"] != PAID_TO and x["what"] != "gone" else "")
+            + (f"<br><small>{escape(x['vendor'])}</small>" if x["vendor"] != PAID_TO and x["what"] not in ("gone", "voided") else "")
             + f"<br><small class={tag[x['what']][0]}>{tag[x['what']][1]}</small></td>"
             if x else "<td></td>"
             for x in (next((y for y in r["boxes"] if y["box"] == b), None) for b in FIELDS))
         trs.append(f"<tr><td><a href='{escape(carlink(c))}#costs'><b>{escape(c.stock or c.vin[-6:])}</b></a><br>"
                    f"<small>{escape(' '.join(x for x in (c.year, c.make, c.model) if x))}</small></td>{cells}"
-                   f"<td class=num><b>{C._m(sum(x['amount'] or 0 for x in r['boxes']))}</b></td></tr>")
+                   f"<td class=num><b>{C._m(sum(x['amount'] or 0 for x in r['boxes'] if x['what'] != 'voided'))}</b></td></tr>")
     if trs:
         h.append("<div class=card style='overflow-x:auto'><table><tr><th>Car</th>"
                  + "".join(f"<th class=num>{escape(b)}</th>" for b in FIELDS) + "<th class=num>Total</th></tr>"
