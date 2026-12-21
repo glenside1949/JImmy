@@ -84,7 +84,7 @@ def load(cfg: Any, db: Any) -> bool:
     from . import search
     search.HIDDEN = cfg.hidden_fields
     from . import walkaround
-    walkaround.load(cfg, db)  # the walkaround video's Kintone field (Settings > Walkaround videos)
+    walkaround.load(cfg, db)  # the walkaround video's Kintone field (Settings > Videos)
     from . import pilot
     pilot.load(cfg, db)  # test mode, test email/phone and pilot list set in Jimmy win over Render
     return cfg.read_only

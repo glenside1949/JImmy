@@ -3,7 +3,7 @@
   python -m jimmy.cli run       hourly loop
   python -m jimmy.cli reports   Ask Jimmy scheduled reports that are due, and the Thursday 8 PM
                                 auction sheet email (every 15 minutes)
-  python -m jimmy.cli backup    nightly backup
+  python -m jimmy.cli backup    nightly backup, walkaround clean-up, training videos to YouTube
   python -m jimmy.cli init-db   create tables
   python -m jimmy.cli demo      a simulated week on fake data, prints every message
 """
@@ -75,6 +75,11 @@ def main(argv: list[str]) -> int:
             print(f"unsaved arbitration videos deleted={arb_cleanup(j)}")
         except Exception as e:  # noqa: BLE001
             j.db.log("arb_cleanup_failed", error=repr(e)[:300])
+        try:  # new or remade training videos up to Glenside's YouTube channel (jimmy/youtube.py)
+            from .youtube import nightly
+            print(nightly(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("youtube_nightly_failed", error=repr(e)[:300])
         return 0
     if cmd == "demo":
         from .demo import main as demo_main

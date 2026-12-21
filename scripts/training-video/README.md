@@ -107,3 +107,9 @@ After a new video's poster is in `jimmy/static/training`, film its page again so
   ringed box to the last (`compose.py`), so a longer page doesn't film empty space.
 - Moving a car by text (PR 160) is in the team video (`s_movetext`, `phones.js`) and Fix car locations (`fl_text`, the
   real reply from `fixloc.text_move`).
+
+## YouTube (Dec 21)
+
+Nothing to do by hand: once a remade `<kind>.mp4` is merged and deployed, the nightly job uploads it to Glenside's
+YouTube channel as Unlisted and retires the old copy (`jimmy/youtube.py`, docs/youtube.md). A brand-new video kind
+in `training.VIDEOS` goes up the same way. Keep the title in `training.VIDEOS` stable: it's the YouTube title too.
