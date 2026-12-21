@@ -1016,12 +1016,14 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -
                 f"<small>{escape(f'{c.year} {c.make} {c.model}')}<br>{escape(c.source or '')}"
                 f"{' · bought by ' + escape(c.buyer) if c.buyer else ''}</small>")
 
+    from . import arbmail
+
     def item(r: dict) -> str:
         flagged = local(j.cfg, r["ts"]).date() if r["ts"] else None
         opts = "".join(f"<option{' selected' if s == r['status'] else ''}>{s}</option>" for s in STATUSES)
         summary = (f"<summary><div style='display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap'>"
                    f"<div>{carcell(r)}<div style='margin-top:4px'>{escape(r['reason'] or '')}</div></div>"
-                   f"<div style='text-align:right'>{_badge(r['status'])}<br><small>Flagged "
+                   f"<div style='text-align:right'>{_badge(r['status'])}{arbmail.tag(j, 'purchase', r['id'])}<br><small>Flagged "
                    f"{fmt_date(flagged) if flagged else ''} by {escape(r['flagged_by'] or '?')}</small>"
                    + (f"<br><small>Assigned to <b>{escape(r['assigned_to'])}</b></small>" if r["assigned_to"] else "")
                    + (f"<br><small>📷 {_say(len(photos_of(j, r)), bool(videos_of(j, r)))}</small>"

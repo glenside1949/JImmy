@@ -995,10 +995,12 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str
                 f"<textarea name=reason rows=2 style='width:100%'>{escape(r['reason'] or '')}</textarea>"
                 "<label style='font-size:12px;color:#555;font-weight:600'>Add a note</label>"
                 "<textarea name=note rows=2 style='width:100%'></textarea><button>Save</button></form>") if edit else ""
+        from . import arbmail
         head = (f"<summary><b>{escape(_date_txt(r['sale_on']) or ('ARB ' + _date_txt(r['arb_on']) if r['arb_on'] else 'No date'))}</b> {escape(r['sale_where'] or '')}"
                 f"{' ' + _m(r['sale_price']) if r['sale_price'] is not None else ''} {_badge(r['outcome'])} "
                 f"{escape(r['reason_type'] or '')} · <b>{_m(im['total'])}</b> <small class=muted>{escape(_impact_line(im))}"
-                f"</small>{' · ' + escape(r['assigned_to']) if r['outcome'] == PENDING and r['assigned_to'] else ''}</summary>")
+                f"</small>{' · ' + escape(r['assigned_to']) if r['outcome'] == PENDING and r['assigned_to'] else ''}"
+                f"{arbmail.tag(j, 'sale', r['id'])}</summary>")
         extra = ""
         if r["buyer"] or r["claim_no"]:
             extra += f"<p class=muted style='margin:4px 0'>Buyer {escape(r['buyer'] or '?')} · claim {escape(r['claim_no'] or '?')}</p>"

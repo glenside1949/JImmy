@@ -201,6 +201,19 @@ arrive("Unit ready for pickup", "Stock 4821 is ready for pickup at our yard.", "
 m5 = I.rows(j)[0]["id"]
 save("m_alone", dash(sam), at=f"#e{m5}", hl=[f"#e{m5} .hd", f"#e{m5} .learn"])
 save("m_stats", dash(sam), top=True, hl=[".ib .tot div:last-child"])
+# Dec 21: an arbitration email on a car we sold: Jimmy puts it on Sales ARB and a person checks it off
+arrive("S--2017 Chevrolet Silverado, VIN# 3GCUKREC5HG251990", "Good morning,\nI have a 2017 Chevrolet Silverado, VIN# "
+       "3GCUKREC5HG251990 being arbitrated for transmission slipping. The vehicle is going to Manheim PA for inspection."
+       "\nSample Claims, Arbitration Services", "arbitration@manheim.example", "Manheim Arbitration Services", "m7",
+       minutes=3)
+m7 = eid("S--2017 Chevrolet Silverado, VIN# 3GCUKREC5HG251990")
+save("m_arbok", dash(kim), at=f"#e{m7}", hl=[f"#e{m7} .arbq", f"#e{m7} .arbq .btns"])
+# Dec 21: an arbitration email Jimmy isn't sure about (the car is still in stock): one tap puts it on the right page
+arrive("Arbitration - 2019 Honda Accord", "Good morning,\nThe 2019 Honda Accord VIN 1HGCV1F30KA004821 is being "
+       "arbitrated for a check engine light. Results to follow.\nSample Claims, Arbitration Services",
+       "arbitration@manheim.example", "Manheim Arbitration Services", "m6", minutes=5)
+m6 = eid("Arbitration - 2019 Honda Accord")
+save("m_arb", dash(kim), at=f"#e{m6}", hl=[f"#e{m6} .arbq", f"#e{m6} .arbq .btns"])
 car = snap.car("c1")
 save("m_car", dash(sam, "/dashboard" + carpage.path(cfg, car)), at="#emails", hl=["#emails", "#emails + .card"])
 json.dump(plan, open("plan.json", "w"), indent=1)

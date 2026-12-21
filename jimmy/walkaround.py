@@ -434,7 +434,7 @@ def form_html(j: "Jimmy", start_url: str, car: Car | None = None) -> str:
         top = ("<div class=wv><label class='go wvb'>🎥 Record or pick walkaround video"
                "<input type=file accept='video/*' class=wvf style='display:none'></label>"
                "<input type=hidden name=video_uid class=wvu>")
-    return ("<label class=lb>Walkaround video (required)</label>" + top +
+    return ("<label class=lb>Walkaround video (required to pass; skip it if the car fails)</label>" + top +
             "<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div>"
             "<div class='note wvq' style='display:none;color:#a15c00;font-weight:600'></div></div>"
             "<div class=note>Film the walk around the car, then tap the button and pick the video. It uploads "
