@@ -82,7 +82,7 @@ MENU = [
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
                 ("/crdrops", "CR drops", False),
-                ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
+                ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
                 ("/statements", "Auction & NextGear", False),
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
@@ -1547,7 +1547,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
     salearb.register(app, j, need, go, edited)
-    from . import inbox  # Office > Mail Desk: emails about our cars that aren't invoices (Dec 19)
+    from . import inbox  # Office > Inbox: emails about our cars that aren't invoices (Dec 19)
     inbox.register(app, j, need, go, edited)
     from . import costs  # Office > Costs: small recon costs and receipts (Dec 17)
     costs.register(app, j, need, go, edited)

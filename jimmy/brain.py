@@ -245,7 +245,7 @@ FIND_SCHEMA = {
 }
 
 
-# Mail Desk (jimmy/inbox.py, Marc Dec 19): emails about our cars that aren't invoices
+# Inbox (jimmy/inbox.py, Marc Dec 19): emails about our cars that aren't invoices
 EMAIL_SYSTEM = """You read emails sent or forwarded to Jimmy, the inventory and process manager at Glenside Auto Sales, a
 used-car dealer near Manheim, PA that buys cars at auctions, reconditions them with vendors and in-house staff, and sells
 them at Manheim Auto Auction on Fridays. These emails are NOT invoices: they come from the auction, transporters, other

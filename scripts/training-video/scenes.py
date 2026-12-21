@@ -277,18 +277,18 @@ BILLING = dict(
       vo="That's it. Every cost, on the right car, with its receipt, from Friday on. Questions? Ask your manager, or text Jimmy the word help, and your question. Thanks!"),
 ])
 
-# Mail Desk feature video (Marc, Dec 19): film with maildesk.py + maildesk.js (sample data only)
+# Inbox feature video (Marc, Dec 19): film with maildesk.py + maildesk.js (sample data only)
 MAILDESK = dict(
- title="Mail Desk", tag="Mail Desk",
+ title="Inbox", tag="Inbox",
  scenes=[
- dict(card=True, t="Mail Desk", s="Every email about our cars that isn't an invoice, in one place",
-      vo="Meet the Mail Desk. Every email about our cars that isn't an invoice now lands in one place, gets matched to the right cars, and stays there until it's handled. Here's how it works, in about three minutes."),
+ dict(card=True, t="Inbox", s="Every email and text about our cars that isn't an invoice, in one place",
+      vo="Meet the Inbox. Every email about our cars that isn't an invoice, and every team text Jimmy can't handle by itself, now lands in one place, gets matched to the right cars, and stays there until it's handled. Here's how it works, in about three minutes."),
  dict(shot="m_top", hl=[0, 1], t="One place for car emails",
       c="The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Office > Invoices.",
-      vo="Open Office, then Mail Desk. Emails from the auction, transporters, banks and other dealers land here, along with anything your team forwards to jimmy at glenside auto dot com. Invoices still go to Office, then Invoices, just like before."),
+      vo="Open Office, then Inbox. Emails from the auction, transporters, banks and other dealers land here, along with anything your team forwards to jimmy at glenside auto dot com. Invoices still go to Office, then Invoices, just like before."),
  dict(shot="m_urgent", hl=[0, 1], t="Jimmy reads it and finds the cars",
-      c="A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Mail Desk.",
-      vo="Jimmy reads every email. You get a one-line summary, who it's really from, and which of our cars it's about, found by stock number, vin, or a description like the white Camry. Urgent emails go to the top, and whoever runs the Mail Desk gets a text."),
+      c="A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Inbox.",
+      vo="Jimmy reads every email. You get a one-line summary, who it's really from, and which of our cars it's about, found by stock number, vin, or a description like the white Camry. Urgent emails go to the top, and whoever runs the Inbox gets a text."),
  dict(shot="m_fix", hl=[0, 1], t="Not right? Fix it",
       c="Untick a wrong car, add the right one by stock number or VIN, or tell Jimmy what to do instead. A car Jimmy couldn't match is listed, so nothing is missed.",
       vo="A person always checks it first. Not right? Untick the wrong car, and add the right one by stock number or vin. Cars Jimmy couldn't match are listed too, so nothing slips through."),
@@ -312,7 +312,7 @@ MAILDESK = dict(
       vo="It goes to the top of their list, with a text, and it stays there until they answer."),
  dict(shot="m_thread", hl=[0, 1], t="It stays open until it's resolved",
       c="Every answer and comment stays on the email. It doesn't go away until someone presses Resolved.",
-      vo="Every answer and comment is kept on the email, so anyone can see where it stands. And it doesn't go away until someone presses Resolved. Until then, it stays on the Mail Desk, and on the checker's list."),
+      vo="Every answer and comment is kept on the email, so anyone can see where it stands. And it doesn't go away until someone presses Resolved. Until then, it stays in the Inbox, and on the checker's list."),
  dict(shot="m_learn", hl=[0, 1], t="Jimmy learns from your team",
       c="Jimmy remembers how your team handled each sender's emails, and suggests the same next time.",
       vo="Over time, Jimmy learns. It remembers how your team handled each sender's emails, and suggests the same thing next time. Here, Ace Transport's pickups always go to the drivers."),
@@ -320,8 +320,8 @@ MAILDESK = dict(
       c="An owner or manager can press Let Jimmy handle these on its own. Jimmy then does it by itself when it's sure, and anything it isn't sure about still comes to a person.",
       vo="Once you trust it, an owner or manager presses Let Jimmy handle these on its own. From then on, Jimmy does it by itself, when it's sure. Anything it isn't sure about still comes to a person, and one tap sends them back to a person again."),
  dict(shot="m_stats", hl=[0], t="Less and less work for people",
-      c="The top of the Mail Desk shows how much Jimmy handled alone in the last 30 days. It should keep growing.",
-      vo="The top of the Mail Desk shows how much Jimmy handled alone in the last thirty days. That number should keep growing, so your team spends less and less time on email."),
+      c="The top of the Inbox shows how much Jimmy handled alone in the last 30 days. It should keep growing.",
+      vo="The top of the Inbox shows how much Jimmy handled alone in the last thirty days. That number should keep growing, so your team spends less and less time on email."),
  dict(shot="m_arbok", hl=[0, 1], t="Arbitration emails: check what Jimmy did",
       c="Jimmy puts arbitration emails on Sales ARB or Purchase ARB by itself, then waits for a person. Open it, then press Checked: it's right, or Wrong: remove it.",
       vo="Arbitration emails are special. Jimmy puts the claim on Sales ARB or Purchase ARB by itself, then waits for a person to check it. Open it to look, then press Checked, it's right. Or, if Jimmy got it wrong, Wrong, remove it."),
@@ -334,8 +334,8 @@ MAILDESK = dict(
  dict(shot="m_car", hl=[0, 1], t="On every car's page",
       c="Each car shows the emails about it, and a note in Team notes.",
       vo="And every car's page shows the emails about it, with a note in team notes, so the whole story of the car is in one place."),
- dict(card=True, t="Mail Desk", s="Forward car emails to jimmy@glensideauto.com",
-      vo="That's the Mail Desk. Forward any email about a car to jimmy at glenside auto dot com, and Jimmy takes it from there. Thanks!"),
+ dict(card=True, t="Inbox", s="Forward car emails to jimmy@glensideauto.com",
+      vo="That's the Inbox. Forward any email about a car to jimmy at glenside auto dot com, and Jimmy takes it from there. Thanks!"),
 ])
 
 # Billing: entering costs now that Kintone's boxes are in Jimmy (Marc, Dec 21). Film with kintonecosts.py + maildesk.js
@@ -451,11 +451,11 @@ SALESARB = dict(
       c="Stock number or VIN, the sale, the buyer, the claim number and why. It goes on the list as Pending.",
       vo="A new claim comes in? Log it here: stock number or vin, the sale, the buyer, the claim number, and why. It goes on the list as Pending."),
  dict(shot="sa_email", hl=[0, 1], t="The auction's emails add claims by themselves",
-      c="Arbitration emails sent or forwarded to jimmy@ go on Sales ARB as Pending, with the reason and a note from the email, tagged Not checked yet until someone checks it off on the Mail Desk.",
-      vo="Most claims don't need typing at all. When the auction's arbitration department emails us, or someone forwards their email to jimmy at, Jimmy reads it and puts the claim on Sales ARB as Pending, with the reason and a note from the email. It says not checked yet, until someone checks it off on the Mail Desk."),
+      c="Arbitration emails sent or forwarded to jimmy@ go on Sales ARB as Pending, with the reason and a note from the email, tagged Not checked yet until someone checks it off in the Inbox.",
+      vo="Most claims don't need typing at all. When the auction's arbitration department emails us, or someone forwards their email to jimmy at, Jimmy reads it and puts the claim on Sales ARB as Pending, with the reason and a note from the email. It says not checked yet, until someone checks it off in the Inbox."),
  dict(shot="sa_email_adj", hl=[0, 1], t="And update them",
-      c="An adjustment to keep it sold, an unwound sale or a denial updates the open claim. Amounts only when the email gives one. Not sure? It waits on the Mail Desk.",
-      vo="Later emails update the same claim: an adjustment to keep it sold, an unwound sale, or a denial. Jimmy fills in an amount only when the email gives one. If Jimmy isn't sure which car or which way it goes, the email waits on the Mail Desk for a person."),
+      c="An adjustment to keep it sold, an unwound sale or a denial updates the open claim. Amounts only when the email gives one. Not sure? It waits in the Inbox.",
+      vo="Later emails update the same claim: an adjustment to keep it sold, an unwound sale, or a denial. Jimmy fills in an amount only when the email gives one. If Jimmy isn't sure which car or which way it goes, the email waits in the Inbox for a person."),
  dict(shot="sa_pending", hl=[0, 1], t="Pending claims sit on top",
       c="Open and ready to work, with who it's assigned to.",
       vo="Pending claims sit at the top, open and ready to work, with who it's assigned to."),

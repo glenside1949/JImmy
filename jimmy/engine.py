@@ -62,7 +62,7 @@ class Jimmy:
         self.photo_store = photo_store or P.LocalPhotoStore(cfg)
         self.writes = 0
         self._in_reply_to: str | None = None
-        self._email: dict | None = None  # the email being handled, for Office > Mail Desk (inbox.py)
+        self._email: dict | None = None  # the email being handled, for Office > Inbox (inbox.py)
         self._bill_results: list[dict] = []
         outbox.clock = now
         db.clock = now
@@ -803,7 +803,7 @@ class Jimmy:
                        email: dict | None = None) -> list[str]:
         """Handle one text or email (or, with channel "web", a tap on someone's
         to-do page). Returns the bodies of replies (for tests/logging). email: the whole
-        email (inbox.from_postmark) for Office > Mail Desk, when it came from Postmark."""
+        email (inbox.from_postmark) for Office > Inbox, when it came from Postmark."""
         self._email = email
         self._bill_results = []
         try:
@@ -815,7 +815,7 @@ class Jimmy:
     def _inbox(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str, why: str,
                status: str = "new", result: str = "", media: list[tuple[bytes, str]] | None = None,
                text_ok: bool = False) -> int | None:
-        """An email that isn't an invoice and that Jimmy didn't fully handle: Office > Mail Desk
+        """An email that isn't an invoice and that Jimmy didn't fully handle: Office > Inbox
         (jimmy/inbox.py, Marc Dec 19) for a person to check. Texts only with text_ok: a teammate's text Jimmy
         can't act on, or a picture that isn't a bill (Marc, Dec 21: Danny's arbitration screenshot with two tasks)."""
         email = getattr(self, "_email", None)
@@ -923,7 +923,7 @@ class Jimmy:
         forwarded = channel == "email" and _inbox.looks_forwarded(_em.get("subject", ""), _em.get("text") or body)
         if not media and p is not None and p.kind == "team" and not forwarded:
             # "Move stock B96936 to C&H Quality Car Care" (fixloc.py). Not a forwarded email: an arbitration or
-            # transport email saying a car "is located at ..." is for the Mail Desk (Marc, Dec 21)
+            # transport email saying a car "is located at ..." is for the Inbox (Marc, Dec 21)
             from . import fixloc
             moved = fixloc.text_move(self, snap, p, body)
             if moved is not None:
@@ -957,15 +957,15 @@ class Jimmy:
             from . import askjimmy
             asker = askjimmy.read_only_asker(self, from_addr) or \
                 (p if (p is not None and p.kind == "team") else askjimmy.bootstrap_owner(self, from_addr))
-            # a forwarded email is for the Mail Desk, not an Ask Jimmy question, unless it starts with "Ask"
-            # (Marc, Dec 21: his forward to jimmy@ was answered as a question and never reached the Mail Desk)
+            # a forwarded email is for the Inbox, not an Ask Jimmy question, unless it starts with "Ask"
+            # (Marc, Dec 21: his forward to jimmy@ was answered as a question and never reached the Inbox)
             if asker is not None and not media and (askjimmy.is_ask(body) or
                                                     (askjimmy.has_permission(self, asker) and not forwarded)):
                 handled = askjimmy.handle_message(self, asker, channel, from_addr, body)
                 if handled is not None:
                     return handled
             self.db.log("inbound_ignored", channel=channel, from_addr=from_addr[:200], body=body[:1600],
-                        reason="read-only mode: a forward, for the Mail Desk" if forwarded else
+                        reason="read-only mode: a forward, for the Inbox" if forwarded else
                         "read-only mode, and the sender isn't a team member with Prompt Permission")
             why = f"forwarded by {p.name}" if forwarded and p is not None else "read-only mode"
             self._inbox(snap, p, channel, from_addr, body, why)  # a person still sees it (inbox.py)
@@ -979,7 +979,7 @@ class Jimmy:
                     return handled
         if p is None:
             self.db.log("unknown_sender", from_addr=from_addr, body=body)
-            if channel == "email":  # the auction, a transporter, another dealer: Office > Mail Desk
+            if channel == "email":  # the auction, a transporter, another dealer: Office > Inbox
                 self._inbox(snap, p, channel, from_addr, body, "sender not on our lists")
                 return []
             self.alert(f"message from unknown sender {from_addr}: {body[:200]}")
@@ -1018,8 +1018,8 @@ class Jimmy:
                     if (row.get("reading") or {}).get("arb_done") and row.get("result"):  # put on its page (arbmail.py)
                         return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. {row['result']}"
                                                + ("" if row.get("status") == inbox.AUTO else
-                                                  " It's on the Mail Desk for someone to check off."), p)
-                    return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. It's on the Mail Desk "
+                                                  " It's in the Inbox for someone to check off."), p)
+                    return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. It's in the Inbox "
                                            "for the office to check and send to the right people.", p)
 
         car_photos: list[tuple[bytes, str]] = []
@@ -1035,9 +1035,9 @@ class Jimmy:
                     row = inbox.get(self, eid) or {}
                     got = [x for x in got if "doesn't look like an invoice" not in x]
                     if (row.get("reading") or {}).get("arb_done"):
-                        got.append(row["result"] + " It's on the Mail Desk for someone to check off.")
+                        got.append(row["result"] + " It's in the Inbox for someone to check off.")
                     else:
-                        got.append("It's on the Mail Desk for the office to check.")
+                        got.append("It's in the Inbox for the office to check.")
             return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
         for blob, ctype in media:
             try:
@@ -1095,7 +1095,7 @@ class Jimmy:
         if needs_human and (channel == "email" or (channel == "sms" and p.kind == "team")) and \
                 self._inbox(snap, p, channel, from_addr, body, "Jimmy couldn't fully read it",
                             result="; ".join(done_lines), media=media, text_ok=True) is not None:
-            needs_human = []  # on Office > Mail Desk instead of a text to the manager (inbox.py)
+            needs_human = []  # on Office > Inbox instead of a text to the manager (inbox.py)
             if not done_lines:
                 replies += self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: thanks, Glenside's office will "
                                            "look at this.", p)

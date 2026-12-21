@@ -41,9 +41,9 @@ def test_marcs_forward_makes_a_new_sales_arb_claim(make, ro):
         assert r["outcome"] == S.PENDING and r["reason_type"] == "Structural" and "structural damage" in r["reason"]
         assert r["origin"] == "Email" and r["sale_where"] == "Manheim" and r["arb_on"] == j.today().isoformat()
         assert r["assigned_to"]  # on someone's list (Sale ARB role, else the escalation owner)
-        assert any("Email from" in n["text"] and "Mail Desk #" in n["text"] for n in r["notes"])
+        assert any("Email from" in n["text"] and "Inbox #" in n["text"] for n in r["notes"])
         em = I.rows(j)[0]
-        # a person checks it off (Marc, Dec 21): it stays on the Mail Desk until then, tagged on the page
+        # a person checks it off (Marc, Dec 21): it stays in the Inbox until then, tagged on the page
         assert em["status"] == I.NEW and em["result"].startswith("Sales ARB new claim")
         assert em["why"] == "arbitration: on Sales ARB, check it"
         assert arbmail.unchecked(j, "sale", r["id"]) and "not checked yet" in arbmail.tag(j, "sale", r["id"])
@@ -178,7 +178,7 @@ def test_teammate_text_with_screenshot_and_two_tasks(make):
     ben = snap.person("Ben Catanese")
     shot = (b"MANHEIM PAST PURCHASES screenshot", "image/png")
     out = j.handle_inbound("sms", ben.mobile, DANNY, media=[shot])
-    # 1. the screenshot isn't filed as a bill, and the text lands on the Mail Desk with the picture
+    # 1. the screenshot isn't filed as a bill, and the text lands in the Inbox with the picture
     em = I.rows(j)[0]
     assert em["sender"] == "Ben Catanese" and em["subject"].startswith("Text from Ben Catanese")
     assert em["files"] and em["files"][0]["key"]
