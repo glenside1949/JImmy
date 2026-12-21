@@ -222,3 +222,21 @@ def test_inspect_route_with_photos(tmp_path, monkeypatch):
     assert any(s.type == "Glass" for s in car.open_steps()) and not I.needs_checkin(j, car)
     data["me"] = ""
     assert c.post(f"{path}/inspect", data=data).status_code == 403  # no list code: not allowed
+
+
+def test_skip_checkin_and_do_final_check(make):
+    """A car going straight to the sale: final check without a check-in (Marc, Dec 21)."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran, ivy = snap.person("Fran Final"), snap.person("Ivy Inspector")
+    page = carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=fran)
+    assert "Skip the check-in and do the final check" in page
+    # a check-in-only inspector doesn't get the skip
+    assert "Skip the check-in" not in carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=ivy)
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video="https://youtu.be/dQw4w9WgXcQ"), {})
+    assert ok, msg
+    snap = j.k.snapshot()
+    assert cid not in [c.id for c in I.waiting(j, snap, I.CHECKIN)]
+    assert cid not in [c.id for c in I.waiting(j, snap, I.FINAL)]
+    assert "Skip the check-in" not in carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=fran)
