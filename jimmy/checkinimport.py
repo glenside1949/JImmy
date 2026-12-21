@@ -280,10 +280,17 @@ def kintone_location(car: Any) -> str:
 
 
 def live_locations(db: Any, snap: Snapshot) -> None:
-    if not locations_on(db):
-        return
+    """Every car, every read: Kintone's Vehicle Location where Jimmy has none (if on), and a car checked in
+    in Kintone (Check In Date, Check In Notes or Check In Photos filled there now) counts as checked in, so
+    it never shows as needing a check-in in Jimmy (Marc, Dec 20)."""
+    loc = locations_on(db)
     for car in snap.cars:
-        _location(snap, car, kintone_location(car))
+        if loc:
+            _location(snap, car, kintone_location(car))
+        p = car.purchase or {}
+        if not car.checkin_inspection and (p.get("checkin_date") or p.get("checkin_notes") or p.get("checkin_photos")):
+            when = _fmt(str(p.get("checkin_date") or ""))
+            car.checkin_inspection = f"{IMPORTED} (Kintone{', ' + when if when else ''})"
 
 
 def location_preview(snap: Snapshot) -> list[tuple[Any, str, tuple[str, str] | None]]:
@@ -368,7 +375,7 @@ TAG = "<span class='tg blu' title='Check-in imported from the old Kintone record
 
 def old_checkin(car: Any) -> bool:
     f = ((car.purchase or {}).get("history") or {}).get("fields") or {}
-    return bool(f.get("checkin_date") or f.get("checkin_notes"))
+    return bool(f.get("checkin_date") or f.get("checkin_notes")) or is_imported(car)
 
 
 # ---- showing the old steps and extra fields (used by purchase.section) ----------------------------

@@ -673,7 +673,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                  f"<span style='background:#e8f0fe;color:#1a4fb5;border-radius:999px;padding:2px 9px;font-size:13px'>"
                  f"Imported</span></div><div class=note>Imported from the old Kintone records, not done in Jimmy. "
                  f"Check it as you work the car; a check-in done in Jimmy replaces it.</div>"
-                 f"{checkinimport.history_html(car, open_=True)}{redo}</div>")
+                 f"{checkinimport.history_html(car, open_=True) or purchase.form_box(car, base)}{redo}</div>")
     elif not rows and not need:
         h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
                                                                   if car.checkin_inspection else "") + "</div>")

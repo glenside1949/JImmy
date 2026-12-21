@@ -196,3 +196,17 @@ def test_locations_switch_page(site):  # noqa: F811
     assert "Car locations from Kintone" in c.get("/dashboard/checkin-import").text
     r = c.post("/dashboard/checkin-import/locations", data={"on": "0"}, follow_redirects=False)
     assert r.status_code == 303 and j.db.get(K.KEY_LOC) == "0"
+
+
+def test_checked_in_in_kintone_live_never_needs_checkin(make):
+    j = make()
+    cid = _new_car(j)
+    car0 = next(c for c in j.k.cars if c.id == cid)
+    assert I.needs_checkin(j, K.apply(j.db, j.k.snapshot()).car(cid))
+    car0.purchase = {"checkin_notes": "CEL, tail light out"}  # Kintone's Check In Notes, not in any export
+    snap = K.apply(j.db, j.k.snapshot())
+    car = snap.car(cid)
+    assert not I.needs_checkin(j, car) and K.is_imported(car)
+    assert car not in I.waiting(j, snap, I.CHECKIN)
+    car0.purchase = {"checkin_date": "2026-12-01"}
+    assert not I.needs_checkin(j, K.apply(j.db, j.k.snapshot()).car(cid))

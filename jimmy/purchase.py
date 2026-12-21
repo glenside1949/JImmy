@@ -48,6 +48,8 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ()),
     # Kintone's own Vehicle Location (Marc, Dec 20: "import the locations ... might as well use the api"):
     # used as the car's location where Jimmy has none, once an owner turns it on (checkinimport.live_locations)
+    # Kintone's Check In Date (Marc, Dec 20: a car checked in in Kintone must not need a check-in in Jimmy)
+    ("checkin_date", "Check-in date", False, ("checkin date", "date checked in"), ()),
     ("kintone_location", "Vehicle location", False, ("vehicle location", "car location"), ("type", "note")),
 ]
 KEYS = [k for k, *_ in ITEMS]
