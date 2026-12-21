@@ -308,7 +308,56 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     errs = validate(j, kind, form, files, car)
     if errs:
         j.db.log("inspection_rejected", car_id=car.id, person=p.name, kind=kind, problems=errs)
+        if kind == FINAL and form.get("video_uid"):
+            from . import walkaround as W
+            if W.ok_uid(j, car, form["video_uid"].strip()):
+                W.mark_uploaded(j, form["video_uid"].strip())  # kept on the form for the next try
         return False, "Not saved yet. " + "; ".join(errs)
+    with j.db.engine.begin() as c:
+        before = c.execute(select(inspections.c.id).order_by(inspections.c.id.desc()).limit(1)).scalar() or 0
+    try:
+        return _save(j, snap, car, p, kind, form, files)
+    except Exception as e:  # noqa: BLE001
+        # never leave half a check behind (Marc, Dec 21): undo it, keep the video, say so plainly
+        with j.db.engine.begin() as c:
+            ids = [r[0] for r in c.execute(select(inspections.c.id).where(inspections.c.id > before)
+                                           .where(inspections.c.car_id == car.id))]
+            if ids:
+                c.execute(inspections.delete().where(inspections.c.id.in_(ids)))
+        from . import walkaround as W
+        for i in ids:
+            W.detach(j, i)
+        j.db.log("page_error", where=f"inspection save {car.stock}", error=f"{type(e).__name__}: {e}"[:800],
+                 car_id=car.id, person=p.name, kind=kind, undone=ids)
+        return False, (f"Not saved: Jimmy hit a problem ({type(e).__name__}). Nothing was kept, and your video is "
+                       "still uploaded. Please try Save again; if it happens again, tell Marc.")
+
+
+def undo_half_saved(j: "Jimmy") -> list[int]:
+    """Once (Dec 21): checks saved before the KeyError 'recon_steps' crash have Fails with no step and
+    no inspection_saved record. Remove them so the car shows as plainly waiting again; video kept."""
+    flag = "fix:half_saved_inspections_dec21"
+    if j.db.get(flag):
+        return []
+    done_ids = {(e.get("data") or {}).get("inspection") for e in j.db.events("inspection_saved")}
+    gone = []
+    for r in all_rows(j):
+        fails = [v for v in r["results"].values() if v.get("result") == "fail"]
+        if r["outcome"] == "fail" and fails and all(not v.get("step_id") for v in fails) and r["id"] not in done_ids:
+            gone.append(r["id"])
+    if gone:
+        with j.db.engine.begin() as c:
+            c.execute(inspections.delete().where(inspections.c.id.in_(gone)))
+        from . import walkaround as W
+        for i in gone:
+            W.detach(j, i)
+    j.db.log("half_saved_inspections_removed", ids=gone)
+    j.db.put(flag, "1")
+    return gone
+
+
+def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[str, str],
+          files: dict[str, list[tuple[bytes, str]]]) -> tuple[bool, str]:
     absent = form.get("car_absent") == "1"
     fails = [k for k, _ in CATEGORIES if form.get(f"r_{k}") == "fail"]
     major = "mechanical" in fails and form.get("major_mech") == "1"
@@ -544,7 +593,7 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                  + procloc.select(j, "checkin_loc", cur).replace("<select ", "<select required ", 1)
                  + "<div class=note>This car's processing location from now on. Location stats count it here.</div>")
     if kind == FINAL and W.enabled(j.cfg):
-        h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start"))
+        h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start", car))
     elif kind == FINAL:
         h.append("<label class=lb>Walkaround video (YouTube link, required)</label>"
                  "<input type=url name=video inputmode=url placeholder='https://youtu.be/...' required>"

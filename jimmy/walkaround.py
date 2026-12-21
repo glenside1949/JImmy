@@ -57,7 +57,7 @@ videos = Table(
     Column("name", String(300)),  # "Glenside Auto Sales - VIN - Year - Make - Model" (Marc, Dec 16)
     Column("source", String(16)),  # cloudflare / youtube
     Column("ref", String(64)),  # Cloudflare video uid or YouTube id
-    Column("state", String(16)),  # uploading / attached / deleted
+    Column("state", String(16)),  # uploading / uploaded (in a form not saved yet) / attached / deleted
     Column("by", String(200)),
     Column("inspection_id", Integer),
     Column("thumb", String(400)),
@@ -317,7 +317,7 @@ def cleanup(j: "Jimmy") -> int:
     for r in rows(j, source="cloudflare"):
         ts = r["ts"] if r["ts"].tzinfo else r["ts"].replace(tzinfo=now.tzinfo)
         old = (r["state"] == "attached" and keep > 0 and ts < now - timedelta(days=keep)) or \
-              (r["state"] == "uploading" and ts < now - timedelta(days=2))
+              (r["state"] in ("uploading", "uploaded") and ts < now - timedelta(days=2))
         if not old:
             continue
         try:
@@ -395,14 +395,46 @@ def link_for(j: "Jimmy", car: Car) -> str:
 
 
 # ---- the button on the final inspection form -------------------------------------------
-def form_html(j: "Jimmy", start_url: str) -> str:
+def waiting_upload(j: "Jimmy", car: Car) -> dict | None:
+    """A video uploaded for this car in the last 2 days that no saved final check uses yet (the save
+    was turned back, or it crashed): the form keeps it so nobody films again (Marc, Dec 21)."""
+    now = j.now()
+    for r in reversed(rows(j, car_id=car.id, source="cloudflare", state="uploaded")):
+        ts = r["ts"] if r["ts"].tzinfo else r["ts"].replace(tzinfo=now.tzinfo)
+        if ts > now - timedelta(days=2):
+            return r
+    return None
+
+
+def mark_uploaded(j: "Jimmy", uid: str) -> None:
+    """The phone sent this video with a final check that was turned back: keep it for the next try."""
+    with j.db.engine.begin() as c:
+        c.execute(videos.update().where(videos.c.ref == uid).where(videos.c.state == "uploading").values(state="uploaded"))
+
+
+def detach(j: "Jimmy", inspection_id: int) -> None:
+    """A final check save was undone: its video goes back to waiting for a save."""
+    with j.db.engine.begin() as c:
+        c.execute(videos.update().where(videos.c.inspection_id == inspection_id)
+                  .values(state="uploaded", inspection_id=None))
+
+
+def form_html(j: "Jimmy", start_url: str, car: Car | None = None) -> str:
     """Record/pick a video (sent straight to Cloudflare), with a YouTube link as the backup."""
     if not enabled(j.cfg):
         return ""
-    return ("<label class=lb>Walkaround video (required)</label>"
-            "<div class=wv><label class='go wvb'>🎥 Record or pick walkaround video"
-            "<input type=file accept='video/*' class=wvf style='display:none'></label>"
-            "<input type=hidden name=video_uid class=wvu>"
+    keep = waiting_upload(j, car) if car is not None else None
+    if keep:
+        top = (f"<div class='wv done'><label class='go wvb'>✓ Video already uploaded (tap to replace) "
+               "<input type=file accept='video/*' class=wvf style='display:none'></label>"
+               f"<input type=hidden name=video_uid class=wvu value='{escape(keep['ref'])}'>"
+               "<div class=note style='color:#2e7d32;font-weight:600'>Your walkaround from before is kept. "
+               "No need to film it again.</div>")
+    else:
+        top = ("<div class=wv><label class='go wvb'>🎥 Record or pick walkaround video"
+               "<input type=file accept='video/*' class=wvf style='display:none'></label>"
+               "<input type=hidden name=video_uid class=wvu>")
+    return ("<label class=lb>Walkaround video (required)</label>" + top +
             "<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div>"
             "<div class='note wvq' style='display:none;color:#a15c00;font-weight:600'></div></div>"
             "<div class=note>Film the walk around the car, then tap the button and pick the video. It uploads "
