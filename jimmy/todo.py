@@ -329,6 +329,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # cars flagged for arbitration, on the buyer's list until submitted (jimmy/arbitration.py)
     from . import arbitration
     out.extend(arbitration.tasks(j, snap, p))
+    # a buyer arbitrated a car we sold: Pending claims on the assignee's list (jimmy/salearb.py, Dec 21)
+    from . import salearb
+    out.extend(salearb.tasks(j, snap, p))
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))
@@ -457,6 +460,10 @@ def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
         from . import arbitration
         a = arbitration.get(j, int(ref)) if ref.isdigit() else None
         return snap.car(a["car_id"]) if a else None
+    if kind == "sarb":
+        from . import salearb
+        a = salearb.get(j, int(ref)) if ref.isdigit() else None
+        return (snap.car(a["car_id"]) if a["car_id"] else None) if a else None
     if kind == "crd":
         from . import crdrop
         d = crdrop.get(j, int(ref)) if ref.isdigit() else None
