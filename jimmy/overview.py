@@ -99,8 +99,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Picking vendors", "For a step with no vendor, Jimmy ranks the best vendors by speed, workload and on-time record. "
          "A person confirms with one tap.", "The car's page", ""),
         ("Drivers move the cars", "Pickups, drop-offs and the Thursday auction run go on the drivers' lists. Vendors who "
-         "work on site need no move. Only a driver's tap, at the car, moves it: the phone's location goes with the "
-         "tap.", "Drivers' lists", ""),
+         "work on site need no move. A driver's tap at the car moves it (the phone's location goes with the tap). Anyone "
+         "on the team can also fix where a car is: Fix car locations on their list, or a text like \"Move stock "
+         "B96936 to C&H Quality Car Care\".", "Drivers' lists", ""),
         ("Estimate and before photos first", "When a car reaches a vendor, Jimmy asks for an estimate and a few before "
          "photos. No work until it's approved. No before photos, no approval. Detail, Parts and Transport skip the "
          "estimate.", "Vendor pages and texts", ""),

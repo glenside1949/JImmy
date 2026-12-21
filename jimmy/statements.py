@@ -617,9 +617,11 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
 
     @app.get("/dashboard/statements", response_class=HTMLResponse)
     def st_get(req: Request, msg: str = "") -> str:
+        from . import training
         snap, u = who(req)
         return adapt(j, page("Auction & NextGear", "Glenside Auto Sales · daily Manheim sales and NextGear files",
-                             render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c))), u, "/statements")
+                             training.page_link("statements")
+                             + render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c))), u, "/statements")
 
     @app.post("/dashboard/statements/upload")
     async def st_upload(req: Request) -> Response:
