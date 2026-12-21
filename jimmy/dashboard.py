@@ -78,6 +78,7 @@ MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
+              ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
               ("/crdrops", "CR drops", False),
               ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
               ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
@@ -94,6 +95,21 @@ MENU = [
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
 OFF_MENU = {"/search": ("Cars", "Find a car"), "/owner": ("Settings", "All owner settings")}
 NAV = [item for _, items in MENU for item in items]  # flat list, same shape as before
+
+
+# Purchase ARB / Sale ARB people (no Owner, Manager or Billing role) may open only these (Marc, Dec 21)
+ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
+ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
+             "/salearb": r"/dashboard/salearb"}
+
+
+def arb_may(u: "User", method: str, path: str) -> bool:
+    if path.startswith(ARB_ALWAYS):
+        return True
+    if method in ("GET", "HEAD"):
+        return re.fullmatch(r"/dashboard/car/.+", path) is not None or any(
+            path == "/dashboard" + pg or path.startswith(f"/dashboard{pg}/") for pg in u.arb_pages)
+    return any(re.fullmatch(ARB_POSTS[pg], path) for pg in u.arb_pages)
 
 
 # ---- who may sign in -----------------------------------------------------------------
@@ -118,6 +134,13 @@ class User:
     def billing(self) -> bool:
         """Billing only (no Manager or Owner role): view everything, edit costs and notes."""
         return self.role == "Billing"
+
+    arb_pages: tuple = ()  # Purchase ARB / Sale ARB only: the arbitration pages they may open (roles.ARB_PAGES)
+
+    @property
+    def arb_only(self) -> bool:
+        """Purchase ARB and/or Sale ARB, nothing that signs in otherwise (Marc, Dec 21): their page(s) only."""
+        return self.role == "ARB"
 
 
 def _norm(email: str) -> str:
@@ -150,6 +173,13 @@ def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     row = next((p for p in rows if p.contact_status != "Inactive"), None)
     if row is not None and row.role.lower() in ROLES:
         return User(e, row, row.role.strip().title(), True, admin=teamedits.is_admin(j.db, row))
+    if row is not None:  # Purchase ARB / Sale ARB: their arbitration page(s) only (Marc, Dec 21)
+        from . import roles
+        pages = tuple(pg for r, pg in roles.ARB_PAGES.items() if roles.has(j, row, r))
+        if pages:
+            u = User(e, row, "ARB", True)
+            u.arb_pages = pages
+            return u
     if env and (not rows or not teamedits.owners(snap)):
         if row is not None:
             from dataclasses import replace
@@ -504,6 +534,12 @@ header{position:relative}header.has-ds{padding-right:200px !important}
 def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
     """The menu sections and pages this person may open (owner-only pages stay owner-only)."""
     out = []
+    if u.arb_only:  # Purchase ARB / Sale ARB: their page(s) and Help
+        for name, items in MENU:
+            keep = [x for x in items if x[0] in u.arb_pages or name == "Help"]
+            if keep:
+                out.append((name, keep, len(items) == 1))
+        return out
     for name, items in MENU:
         if u.billing and name == "Settings":  # Billing: no People, consent or settings pages
             continue
@@ -615,7 +651,7 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
         html = html.replace(old, new)
     from . import onboarding  # the dashboard's first-time walkthrough replaces a to-do page's (Dec 16)
     html = onboarding.strip(html)
-    tour = onboarding.html(j, "dashboard", u.name, "/dashboard/tour")
+    tour = "" if u.arb_only else onboarding.html(j, "dashboard", u.name, "/dashboard/tour")  # ARB-only: one page, no tour
     html = html.replace("</body>", tour + "</body>", 1) if "</body>" in html else html + tour
     bar = nav(u, active)
     if j.cfg.read_only:
@@ -1016,6 +1052,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                 or re.fullmatch(r"/dashboard/car/[^/]+/[^/]+/(act|cost)", req.url.path)):
             m = re.match(r"/dashboard/car/[^/]+/[^/]+", req.url.path)
             raise HTTPException(303, headers={"Location": f"{m.group(0) if m else '/dashboard/search'}?msg={quote(BILLING_NO)}"})
+        if u.arb_only and not arb_may(u, req.method, req.url.path):
+            raise HTTPException(303, headers={"Location": "/dashboard" + u.arb_pages[0]})
         if req.method == "GET":
             j.db.log("dash_view", person=u.name, actor=u.name, path=req.url.path, email=u.email)
         return snap, u
@@ -1464,6 +1502,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbimport.register(app, j, need, go, edited)
     from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
+    from . import salearb  # Cars > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
+    salearb.register(app, j, need, go, edited)
     from . import inbox  # Cars > Mail Desk: emails about our cars that aren't invoices (Dec 19)
     inbox.register(app, j, need, go, edited)
     from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)

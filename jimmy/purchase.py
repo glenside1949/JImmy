@@ -57,6 +57,14 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     # Kintone's Check In Date (Marc, Dec 20: a car checked in in Kintone must not need a check-in in Jimmy)
     ("checkin_date", "Check-in date", False, ("checkin date", "date checked in"), ()),
     ("kintone_location", "Vehicle location", False, ("vehicle location", "car location"), ("type", "note")),
+    # sale arbitrations: a buyer arbitrated a car we sold (salearb.py, Marc Dec 21). Shown only there.
+    ("sale_arb", "Sale arbitration", False, ("arbitration", "sale arbitration", "sale arb"),
+     ("note", "status", "deduction", "location", "purchase", "requested", "adjust", "date")),
+    ("sale_arb_notes", "Arbitration notes", False, ("arbitration notes", "sale arbitration notes", "sale arb notes"),
+     ("purchase",)),
+    ("sale_arb_status", "ARB status", False, ("arb status", "arbitration status", "sale arb status"), ("purchase",)),
+    ("sale_arb_deduction", "Arbitration deduction", False, ("arbitration deduction", "arb deduction"), ("purchase",)),
+    ("sale_arb_location", "ARB location notes", False, ("arb location notes", "arbitration location notes"), ("purchase",)),
 ]
 KEYS = [k for k, *_ in ITEMS]
 LABEL = {k: lbl for k, lbl, *_ in ITEMS}
