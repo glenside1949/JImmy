@@ -90,4 +90,10 @@ sticky bars stay put). Every section heading gets an id like `#h-where-it-is` fo
     PYTHONPATH=$R python $S/pages.py carpage && node $S/maildesk.js
     python $S/voice.py carpage && python $S/compose.py carpage && python $S/vtt.py carpage
 
+`pages.py auction` and `pages.py people` film the Auction list and People pages the same way. The Costs and
+Invoices page videos (COSTSPAGE, INVOICES) reuse the billing video's scenes and shots: run `capture_billing.js` on a
+fresh sample server, then `compose.py costspage invoices` in that folder.
+
+After a new video's poster is in `jimmy/static/training`, film its page again so the page shows its own video card.
+
 `python $S/pages.py dump` saves every page of the sample, full length, to look at before writing a new video.

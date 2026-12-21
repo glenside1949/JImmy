@@ -1279,9 +1279,10 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/bills", response_class=HTMLResponse)
     def inbox(req: Request, msg: str = "") -> str:
         snap, u = need(req)
+        from . import training
         n = len(docs(j, status=["review", "need_vendor"]))
         return adapt(j, page("Invoices", f"Glenside Auto Sales · forwarded bills · {n} need a person",
-                             inbox_body(j, snap, msg)), u, "/bills")
+                             training.page_link("invoices") + inbox_body(j, snap, msg)), u, "/bills")
 
     @app.post("/dashboard/bills")
     async def upload(req: Request) -> Response:

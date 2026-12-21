@@ -467,3 +467,13 @@ def test_car_card_status_and_days_sitting(make):
     html, _ = B._card(j, c, "")
     assert "STK" in html and "mk off" in html and "3d in step" in html and "21d in stock" in html
     assert "need" in B.html(j, snap) and "attention" in B.html(j, snap)
+
+
+def test_auction_people_costs_invoices_show_their_video(site):
+    """Marc, Dec 21: every page gets its own training video, shown on the page."""
+    j, c, _ = site
+    sign_in(j, c, "boss@example.com")
+    for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/people", "people"),
+                       ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices")):
+        r = c.get(path)
+        assert r.status_code == 200 and f"/training/{kind}" in r.text, path

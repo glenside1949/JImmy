@@ -203,6 +203,36 @@ def mylist_():
     save("m_links", get(base), at="a[href$='/locations']", off=300, hl=["a[href$='/locations']", "a[href*='/auction']"])
 
 
-print(WHICH, {"dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
+def auction_():
+    A_ = "/dashboard/auction"
+    save("a_top", get(A_, MARC), desk=True, top=True, hl=["a[href*='videos.csv']"])
+    save("a_cols", get(A_, MARC), desk=True, top=True, hl=["table tr:first-child", "table tr:nth-child(2)"])
+    save("a_ready", get(A_, MARC), desk=True, top=True, hl=["table tr:nth-child(2) td:nth-child(9)", "table tr:nth-child(2) td:nth-child(12)"])
+    save("a_notready", get(A_, MARC), desk=True, at="table tr:nth-child(4)", hl=["table tr:nth-child(4) td:nth-child(9)", "table tr:nth-child(4) td:nth-child(10)"])
+    save("a_print", get(A_, MARC), desk=True, top=True, hl=["button.print"])
+    dan = code("Dan Driver")
+    save("a_link", get(f"/t/{dan}"), at="a[href*='/auction']", off=300, hl=["a[href*='/auction']"])
+    save("a_phone", get(f"/t/{dan}/auction"), top=True, off=0, hl=["table tr:nth-child(2), .acar"])
+
+
+def people_():
+    P = "/dashboard/people"
+
+    def page(path=P):
+        h = get(path, MARC)
+        return re.sub(r"<div class=n>([A-Za-z]+)", lambda m: f"<div class=n id=p-{m.group(1).lower()}>{m.group(1)}", h)
+    save("pe_top", page(), desk=True, top=True, hl=["details[open] summary, details:first-of-type summary", "table.sm tr:nth-child(3)"])
+    save("pe_roles", page(), desk=True, at="table.sm", hl=["table.sm tr:nth-child(4)", "table.sm tr:nth-child(4) td:nth-child(3)"])
+    save("pe_filter", page(), desk=True, at="#filter", off=120, hl=["#filter", ".goal"])
+    save("pe_card", page(), desk=True, at="#p-joey", off=60, hl=["div:has(> #p-joey)", "div:has(> #p-joey) .chips"])
+    save("pe_edit", page(), desk=True, at="#p-joey", off=60, open=["div:has(> #p-joey) details"],
+         hl=["div:has(> #p-joey) form.ctf .cg", "div:has(> #p-joey) table.rt"])
+    save("pe_consent", page(), desk=True, at="#p-dan", off=60, hl=["div:has(> #p-dan) .ct:nth-of-type(2), div:has(> #p-dan) .cbadge",
+                                                                   "div:has(> #p-dan) button"])
+    save("pe_add", page(), desk=True, at="details.addp", off=60, open=["details.addp"], hl=["details.addp"])
+    save("pe_locs", page(), desk=True, at="h3", off=60, open=["details"], hl=["form:has(input[value=roles_locations])", "form:has(input[value=roles_dept_types])"])
+
+
+print(WHICH, {"auction": auction_, "people": people_, "dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

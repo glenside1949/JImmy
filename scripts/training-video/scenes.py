@@ -655,3 +655,86 @@ MYLIST = dict(
  dict(card=True, t="Your list, top first", s="Open your morning link",
       vo="That's your Jimmy list. Open your morning link, and work it top first. Thanks!"),
 ])
+
+AUCTION = dict(
+ title="The auction list", tag="Auction list", autopan=True,
+ scenes=[
+ dict(card=True, t="The auction list", s="Every car going to the next Manheim sale, ready or not",
+      vo="Here's the auction list. It shows every car going to the next sale at Manheim, and whether each one is ready. It takes about two minutes."),
+ dict(shot="a_top", hl=[0], t="Cars, then Auction list",
+      c="The sale day and the cutoff are at the top. Download the walkaround video links for the auction listing.",
+      vo="Open Cars, then Auction list. At the top is the sale day, and when cars are due at the auction: six PM the day before. The count shows how many are ready, and how many are at the auction already. Download walkaround video links gives you a spreadsheet, with each car's stock, vin, and public video link, for the auction listing."),
+ dict(shot="a_cols", hl=[0, 1], t="One row per car",
+      c="Stock, vin, the car, and where it is now.",
+      vo="Each car gets one row: its stock number, vin, year, make and model, color, and where it is right now."),
+ dict(shot="a_ready", hl=[0, 1], t="Ready, and on the move",
+      c="Ready means recon is done. Move to auction shows the driver and the pickup.",
+      vo="Ready means all its recon is done. Next to it are the final check and walkaround video, and the move to the auction: who's driving it, and when it was picked up."),
+ dict(shot="a_notready", hl=[0, 1], t="Not ready? See what's left",
+      c="Still to do lists the steps left and where the car is. These are the cars to chase.",
+      vo="Not ready? Still to do lists the steps that are left, and where the car is, like the body shop. The move is set up once recon is done. These are the cars to chase."),
+ dict(shot="a_print", hl=[0], t="Print it",
+      c="Print gives a paper copy, with a column for drivers and notes.",
+      vo="Tap Print for a paper copy, with a column for drivers and notes."),
+ dict(shot="a_link", hl=[0], t="The team opens it from their list",
+      c="Drivers and the team open it from their own Jimmy list. No sign-in.",
+      vo="The team doesn't sign in to the dashboard. Drivers, and everyone else, open the auction list from the bottom of their own Jimmy list, the link Jimmy texts each morning."),
+ dict(shot="a_phone", hl=[0], t="Same list on the phone",
+      c="Drivers tap Picked up and Delivered on their own list, at the car, like every other move.",
+      vo="It's the same list on the phone. Drivers tap Picked up, and Delivered, on their own list at the car, the same as every other move."),
+ dict(card=True, t="Ready the night before", s="Every car at Manheim by 6 PM the day before the sale",
+      vo="That's the auction list. Every car ready, and at Manheim, by six PM the day before the sale. Check the not ready ones, and chase what's left. Thanks!"),
+])
+
+PEOPLE = dict(
+ title="People and roles", tag="People and roles", autopan=True,
+ scenes=[
+ dict(card=True, t="People and roles", s="Who's on the team, what they do, and what Jimmy sends them",
+      vo="Here's the People page. It's where you see who's on the team, their roles, and what Jimmy puts on each person's list. It takes about two minutes."),
+ dict(shot="pe_top", hl=[0, 1], t="Settings, then People",
+      c="Roles and permissions shows what each role can and can't do. Owners see this part.",
+      vo="Open Settings, then People. At the top, roles and permissions shows what each role can do, and what it can't. Owners can do everything."),
+ dict(shot="pe_roles", hl=[0, 1], t="A role can be for one location",
+      c="Each role has its own line. Most roles can be for all locations, or just one.",
+      vo="Each role has its own line. A manager, for example, signs in to the dashboard, and edits the recon board, cars and steps. Most roles can be for all locations, or for just one."),
+ dict(shot="pe_filter", hl=[0, 1], t="Find people by role or location",
+      c="Tap a role or a location to see just those people.",
+      vo="To find someone, tap a role or a location, and the list shows just those people. Under it is everyone's job: get every car to the sale as fast, and as cheaply, as we can."),
+ dict(shot="pe_card", hl=[0, 1], t="One card per person",
+      c="Their roles, and what Jimmy watches for them and puts on their list.",
+      vo="Each person gets a card. It shows their roles, and what Jimmy watches for them and puts on their daily list, like parts orders, and cars about to miss their sale."),
+ dict(shot="pe_edit", hl=[0, 1], t="Edit phone, email and roles",
+      c="Owners change a phone, an email or roles. Tick a role for all locations or just one.",
+      vo="An owner opens Edit, to change a phone, an email, or roles. Tick a role for all locations, or for just one, and save."),
+ dict(shot="pe_consent", hl=[0, 1], t="Text consent and Ask Jimmy",
+      c="Send the text consent link and the welcome email from the card. Prompt Permission turns Ask Jimmy on or off.",
+      vo="Each card also shows text consent. Not sent yet? Tap send, and Jimmy sends the link to sign. The welcome email can be sent again here, too. And Prompt Permission turns Ask Jimmy on, or off, for that person."),
+ dict(shot="pe_add", hl=[0], t="Add a person",
+      c="Name, mobile, email, and their roles, then tap Add.",
+      vo="To add someone, open Add a person. Type their name, mobile and email, tick their roles, and tap Add."),
+ dict(shot="pe_locs", hl=[0, 1], t="Locations and in-house work",
+      c="Owners keep the list of locations, and who does each kind of in-house work.",
+      vo="Further down, owners keep the list of locations, and who does each kind of in-house work, like detail, or parts."),
+ dict(card=True, t="The right person, every time", s="Right roles send the right work to the right people",
+      vo="That's the People page. The right roles and locations send the right work to the right person, every time. Thanks!"),
+])
+
+COSTSPAGE = dict(
+ title="The Costs page", tag="Costs",
+ scenes=[
+ dict(card=True, t="The Costs page", s="Every small cost on a car, with its receipt",
+      vo="Here's the Costs page. It's where every small cost on a car goes, with its receipt. It takes about three minutes."),
+ *[BILLING["scenes"][i] for i in (2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 18)],
+ dict(card=True, t="Every cost, on the right car", s="Cars > Costs",
+      vo="That's the Costs page. Every cost, on the right car, with its receipt. Thanks!"),
+])
+
+INVOICES = dict(
+ title="The Invoices page", tag="Invoices",
+ scenes=[
+ dict(card=True, t="The Invoices page", s="Vendor invoices, read and filed to each car",
+      vo="Here's the Invoices page. Vendor invoices come to Jimmy, and Jimmy files them to each car. It takes about a minute and a half."),
+ *[BILLING["scenes"][i] for i in (14, 15, 16, 17)],
+ dict(card=True, t="Every invoice, filed once", s="Cars > Invoices",
+      vo="That's the Invoices page. Every invoice read, filed to its car once, and paid once. Thanks!"),
+])

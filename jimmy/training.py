@@ -117,10 +117,29 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                    "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
                              "(not owed), matching a payment, recording one by hand, and closing at $0."},
+    "auction": {"label": "Auction list", "for": "For the Glenside team", "title": "The auction list",
+                "short": "Auction list", "length": "2 min", "who": "Glenside employees",
+                "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "The sale day and cutoff, walkaround video links, each car's row, ready and not ready, what's still to do, "
+                          "printing it, and the drivers' list on a phone."},
+    "people": {"label": "People and roles", "for": "For owners and managers", "title": "People and roles",
+               "short": "People and roles", "length": "2 min", "who": "Glenside's owners and managers",
+               "ask": "Questions? Text Jimmy HELP and your question.",
+               "covers": "What each role can do, roles by location, finding people, each person's card, editing roles, text consent, "
+                         "who can use Ask Jimmy, adding a person, and locations."},
+    "costspage": {"label": "Costs", "for": "For billing", "title": "The Costs page",
+                  "short": "Costs", "length": "3 min", "who": "Glenside's billing office",
+                  "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                  "covers": "One row per receipt, credit card receipts, one receipt for several cars, Kintone's boxes, No match yet, "
+                            "doubles and voids, texted and forwarded receipts, and the card statement."},
+    "invoices": {"label": "Invoices", "for": "For billing", "title": "The Invoices page",
+                 "short": "Invoices", "length": "1½ min", "who": "Glenside's billing office",
+                 "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                 "covers": "Vendor invoices filed to each car once, bills with no stock number, paid vs unpaid, and Bill.com."},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
-PAGES = ("mylist", "carpage", "board", "fixloc")  # page videos for the whole team (Dec 21)
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people")  # page videos for the whole team (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -326,6 +345,44 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ("From any car's page too", 'Open a car from your list. Under Where it is, tap where it really is.'),
         ('Managers: Cars > Fix locations', 'Owners and managers have the same page on the dashboard.'),
     ],
+    'auction': [
+        ('Cars, then Auction list', 'The sale day and the cutoff are at the top. Download the walkaround video links for the auction listing.'),
+        ('One row per car', 'Stock, vin, the car, and where it is now.'),
+        ('Ready, and on the move', 'Ready means recon is done. Move to auction shows the driver and the pickup.'),
+        ("Not ready? See what's left", 'Still to do lists the steps left and where the car is. These are the cars to chase.'),
+        ('Print it', 'Print gives a paper copy, with a column for drivers and notes.'),
+        ('The team opens it from their list', 'Drivers and the team open it from their own Jimmy list. No sign-in.'),
+        ('Same list on the phone', 'Drivers tap Picked up and Delivered on their own list, at the car, like every other move.'),
+    ],
+    'people': [
+        ('Settings, then People', "Roles and permissions shows what each role can and can't do. Owners see this part."),
+        ('A role can be for one location', 'Each role has its own line. Most roles can be for all locations, or just one.'),
+        ('Find people by role or location', 'Tap a role or a location to see just those people.'),
+        ('One card per person', 'Their roles, and what Jimmy watches for them and puts on their list.'),
+        ('Edit phone, email and roles', 'Owners change a phone, an email or roles. Tick a role for all locations or just one.'),
+        ('Text consent and Ask Jimmy', 'Send the text consent link and the welcome email from the card. Prompt Permission turns Ask Jimmy on or off.'),
+        ('Add a person', 'Name, mobile, email, and their roles, then tap Add.'),
+        ('Locations and in-house work', 'Owners keep the list of locations, and who does each kind of in-house work.'),
+    ],
+    'costspage': [
+        ('Costs from Friday on go in Jimmy', "Open Cars > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
+        ('One row per receipt', 'The car (stock number, always the last 6 of the VIN: start typing and Jimmy suggests it), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
+        ('Credit card? Attach the receipt', "A credit card line without its receipt isn't saved. Attach a photo or the PDF. Small costs need no approval."),
+        ('One receipt, several cars', 'One row per car. Attach the receipt on the first row, and tick Same receipt as the row above on the rest.'),
+        ('Filed in the right Kintone box', "Credit card buys count in the Credit Card box. Everything else counts in its type's box: Transport, Parts, Service, Body, PDR, Detail or Other."),
+        ('Stock number not found? It waits', "A cost for a stock number Kintone doesn't have yet is still saved, on the No match yet list. Jimmy checks again every hour and files it when the car shows up. A typo? File it. Not our car? Not ours."),
+        ('Jimmy catches doubles', "Same car, amount, date and store as another line? It's saved, but marked Possible duplicate until one is voided."),
+        ('Void it, never delete it', 'Open Void, say why, and tap Void it. The line stays listed, crossed out, with who and why.'),
+        ('Text or email a receipt', "Text a photo of the receipt to Jimmy with the stock number, or email it to jimmy@glensideauto.com. Jimmy always asks who it's from."),
+        ('Forwarded receipts wait for you', 'They show on the Costs page, read and matched to the car. Pick the type and how it was paid, then tap Add as a cost.'),
+        ('Match the card statement', "At the bottom of Costs: the month's credit card total, and a CSV of the credit card lines to check against the card statement."),
+    ],
+    'invoices': [
+        ('Vendor invoices file themselves', "Final invoices that vendors send are read and filed to each car. A stock number that doesn't match goes to whoever sent it. Statements are kept, never counted."),
+        ('No stock number or VIN? It comes to you', "A bill with a car that has no stock number or VIN goes on every Billing person's list, and at the top of Costs. Open it, type the stock number, or leave the line off if it isn't ours. The first of you to sort it clears it for all."),
+        ('Only unpaid invoices go to Bill.com', 'Jimmy reads whether an invoice is paid. Not paid: emailed to Bill.com for payment, once. Already paid, like a PAID stamp, a zero balance or a card payment: not sent, and added as a cost on the car.'),
+        ('Paid or not? You decide', "When Jimmy can't tell, you get a Paid or not? item: tap Not paid to send it to Bill.com, or Already paid. You can change it any time on the invoice's page."),
+    ],
 }
 
 
@@ -403,16 +460,16 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = (["team", "process", *PAGES, "billing", "costs", "maildesk", *MONEY, "vendors"] if both else
-             [kind_for(p)] + (["process", "mylist", "carpage", "fixloc"] if kind_for(p) == "team" else []))
+    kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "maildesk", *MONEY, "vendors"] if both else
+             [kind_for(p)] + (["process", "mylist", "carpage", "fixloc", "auction"] if kind_for(p) == "team" else []))
     if not both and j is not None and kind_for(p) == "team":
         from . import arbitration, carmoney, costs, dealjacket, inbox, salearb
         if costs.can_edit_costs(j, p):
-            kinds += ["billing", "costs"]
+            kinds += ["billing", "costs", "costspage", "invoices"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds.append("board")
+            kinds += ["board", "people"]
         if arbitration.handles(j, p):
             kinds.append("purchasearb")
         if salearb.handles(j, p):

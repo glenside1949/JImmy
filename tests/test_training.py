@@ -21,7 +21,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "vendors"):
+    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
         assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
@@ -61,7 +61,8 @@ def test_voice_says_vin_as_a_word():
     # the money pages (Marc, Dec 21: "all pages should have a video")
     for kind, v in (("purchasearb", sc.PURCHASEARB), ("salesarb", sc.SALESARB), ("carmoney", sc.CARMONEY),
                     ("dealjacket", sc.DEALJACKET), ("mylist", sc.MYLIST), ("carpage", sc.CARPAGE), ("board", sc.BOARD),
-                    ("fixloc", sc.FIXLOC)):
+                    ("fixloc", sc.FIXLOC), ("auction", sc.AUCTION), ("people", sc.PEOPLE), ("costspage", sc.COSTSPAGE),
+                    ("invoices", sc.INVOICES)):
         assert training.GUIDE[kind] == [(s["t"], s["c"]) for s in v["scenes"] if not s.get("card")]
         assert not any("VIN" in s["vo"] for s in v["scenes"])
         for s in v["scenes"]:

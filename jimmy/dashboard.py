@@ -1299,8 +1299,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/people", response_class=H)
     def people_get(req: Request, msg: str = "", bad: int = 0, role: str = "", loc: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad),
-                                         role_f=role, loc_f=loc), u, "/people")
+        from . import training
+        page_ = people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad), role_f=role, loc_f=loc)
+        return adapt(j, page_.replace("<main>", "<main>" + training.page_link("people"), 1), u, "/people")
 
     @app.post("/dashboard/people")
     async def people_post(req: Request) -> Response:
@@ -1393,7 +1394,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = date.fromisoformat(sale) if sale else None
         except ValueError:
             day = None
-        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard"), u, "/auction")
+        from . import training
+        page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard")
+        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + "</div>", 1)
+        return adapt(j, page_, u, "/auction")
 
     @app.get("/dashboard/auction/videos.csv")
     def auction_videos_csv(req: Request, sale: str = "") -> Response:
