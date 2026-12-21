@@ -18,6 +18,8 @@ Vendors are not affected. For team members:
   approver gets one reminder text (all of that person's overdue estimates in
   one text), unless they're in Quiet mode, just had an approval round in the
   last hour, or are at their daily limit. Escalation at 4 hours still runs.
+* At most one urgent text a person an hour; more in the same hour wait for
+  the list and the next digest (Marc, Dec 21: no bursts).
 * Daily limit (default 5 texts a person). Over the limit, urgent texts wait for
   the next digest; only health alerts still go.
 
@@ -104,6 +106,20 @@ def _bump(j: "Jimmy", name: str) -> None:
     j.db.put(_texts_key(j, name), str(count_today(j, name) + 1))
 
 
+def _hour_key(j: "Jimmy", name: str) -> str:
+    return f"urgent_hour:{name}:{j.today().isoformat()}:{local(j.cfg, j.now()).hour}"
+
+
+def _sent_this_hour(j: "Jimmy", name: str) -> bool:
+    """At most ONE urgent text a person an hour (Marc, Dec 21: go-live sent a burst of per-car texts).
+    The rest wait on their list and in their next page-link text."""
+    return bool(j.db.get(_hour_key(j, name)))
+
+
+def _mark_hour(j: "Jimmy", name: str) -> None:
+    j.db.put(_hour_key(j, name), "1")
+
+
 def limit(j: "Jimmy", p: Person) -> int:
     return p.daily_text_limit or j.cfg.team_daily_limit
 
@@ -126,8 +142,9 @@ def gate(j: "Jimmy", p: Person, body: str, *, kind: str, car_ids: list, step_ids
     elif j._in_reply_to == p.name and kind not in APPROVAL_KINDS:
         return "send"  # part of a conversation they started
     elif kind not in APPROVAL_KINDS and is_urgent(j, kind) and (
-            kind == "alert" or count_today(j, p.name) < limit(j, p)):
+            kind == "alert" or (count_today(j, p.name) < limit(j, p) and not _sent_this_hour(j, p.name))):
         _bump(j, p.name)
+        _mark_hour(j, p.name)
         return "send"
     j.db.add_message(direction="held", channel="sms", person=p.name, body=body, status="held_ask" if ask else "held",
                      provider_id=kind, car_ids=car_ids, step_ids=step_ids)

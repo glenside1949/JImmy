@@ -189,6 +189,30 @@ def _run(car: Any, s: Any = None) -> str:
     return out + "."
 
 
+def needs_run_date(j: "Jimmy", car: Any) -> bool:
+    """No Target Run Date, or its sale's cutoff passed with work still open: a person enters one in Kintone."""
+    if car.target_sale is None:
+        return True
+    return j.today() > j.cutoff_for(car.target_sale) and bool(car.open_steps())
+
+
+def run_dates_task(cars: list[Any], show: int = 40) -> Task:
+    """Every car that needs a Target Run Date as ONE item (Marc, Dec 21: go-live sent a text per car).
+    It leaves the list as the dates are entered in Kintone."""
+    import re
+    lines = []
+    for c in sorted(cars, key=lambda c: (c.target_sale is not None, c.stock or "")):
+        m = re.search(r"earliest it can make: ([^)]+)\)", c.off_track_reason or "")
+        old = f"missed {fmt_date(c.target_sale)}" if c.target_sale else "no date"
+        lines.append(f"{c.label} ({old}{', earliest ' + m.group(1) if m else ''})")
+    more = f"\n...and {len(lines) - show} more" if len(lines) > show else ""
+    n = len(cars)
+    return Task("rundates", "Off track", f"Enter Target Run Dates in Kintone: {n} car{'s' if n != 1 else ''}",
+                "These cars have no Target Run Date, or missed theirs with work still open. "
+                "Each drops off this list once its date is in Kintone.\n" + "\n".join(lines[:show]) + more,
+                [("seen", "Later")], urgent=True)
+
+
 def _m(x: Any) -> str:
     return f"${float(x):,.0f}"
 
@@ -313,17 +337,23 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 out.append(Task(tid, "Your cars", f"Vendor waiting on us: {car.label}", f"{s.type} at {s.vendor}",
                                 [("seen", "Got it")], urgent=True))
     # cars off their Target Run Date where this person manages a step
+    no_date: list[Any] = []
     for car in snap.cars:
         if car.status == SOLD or car.off_track != "Yes":
             continue
         if not any(s.owner == p.name for s in car.open_steps()) and not (
                 p.name == j.cfg.escalation_owner and not any(s.owner for s in car.open_steps())):
             continue
+        if needs_run_date(j, car):
+            no_date.append(car)  # one item for all of them, below
+            continue
         tid = f"off:{car.id}"
         if _seen(j, p, tid) or any(t.id == f"own:{s.id}" for s in car.steps for t in out):
             continue
         out.append(Task(tid, "Off track", f"{car.label}", car.off_track_reason or "Behind its Target Run Date",
                         [("seen", "Got it")], urgent=True))
+    if no_date and not _seen(j, p, "rundates"):
+        out.append(run_dates_task(no_date))
     # cars waiting for a check-in or final inspection (Check-in Inspector / Final Inspector roles)
     from . import inspections
     out.extend(inspections.tasks(j, snap, p))
