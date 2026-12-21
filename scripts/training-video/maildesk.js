@@ -1,4 +1,4 @@
-// Mail Desk feature video: film html/*.html from maildesk.py -> shots/*.png + meta.json (boxes to ring, desk or phone)
+// Films html/*.html + plan.json from maildesk.py or kintonecosts.py -> shots/*.png + meta.json (boxes to ring, desk or phone)
 const { chromium } = require('playwright');
 const fs = require('fs');
 (async () => {
@@ -18,12 +18,13 @@ const fs = require('fs');
         const s = getComputedStyle(e);
         if (s.position === 'fixed' && (e.textContent.includes('How Jimmy works') || s.backgroundColor.startsWith('rgba'))) e.remove();
       });
-      document.querySelectorAll('img').forEach(i => { if (!i.complete || !i.naturalWidth) i.style.visibility = 'hidden'; });
+      document.querySelectorAll('img').forEach(i => { if (!i.src.startsWith('data:') && (!i.complete || !i.naturalWidth)) i.style.visibility = 'hidden'; });
       document.querySelectorAll('details').forEach(d => { if (d.querySelector('.em')) d.open = true; });
     });
     for (const sel of how.tick || []) await p.check(sel);
     for (const [sel, v] of Object.entries(how.select || {})) await p.selectOption(sel, v);
     for (const [sel, v] of Object.entries(how.type || {})) await p.fill(sel, v);
+    for (const [sel, f] of Object.entries(how.files || {})) await p.setInputFiles(sel, f);
     if (how.at) await p.evaluate(sel => { const e = document.querySelector(sel); if (e) window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 90); }, how.at);
     if (how.top) await p.evaluate(() => window.scrollTo(0, 0));
     await p.waitForTimeout(150);

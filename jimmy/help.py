@@ -162,7 +162,8 @@ FAQ = [
      "Yes. Tap **How Jimmy works** near the bottom of your to-do page (or the link in your welcome email) for a "
      "short video with captions: the morning link, your list in order, checking items off, asking a teammate, "
      "and Help. Vendors have their own video on their page. The billing office has one too, on entering costs and "
-     "receipts: jimmy.glensideauto.com/training/billing."),
+     "receipts: jimmy.glensideauto.com/training/billing, and a short one on entering costs now that the old Kintone "
+     "costs are in Jimmy: jimmy.glensideauto.com/training/costs."),
     ("stop texts opt out", "How do I stop or restart Jimmy's texts?",
      "Reply STOP to stop texts (you'll get email instead) and START to turn them back on."),
     ("ask jimmy report data", "What's the difference between Help and Ask Jimmy?",

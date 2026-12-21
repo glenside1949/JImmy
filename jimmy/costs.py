@@ -448,7 +448,10 @@ def add_rows(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str], files: d
 
 # ---- reports --------------------------------------------------------------------------------
 def month_lines(j: "Jimmy", month: str, paid_by: str | None = None) -> list[dict]:
-    return [x for x in lines(j) if (x["paid_on"] or "").startswith(month) and (paid_by is None or x["paid_by"] == paid_by)]
+    """A month's lines. The credit card list (for matching the card statement) leaves out the Kintone Credit Card box
+    totals brought over from before Jimmy (Marc, Dec 21): they're old totals, not that month's charges."""
+    return [x for x in lines(j) if (x["paid_on"] or "").startswith(month) and (paid_by is None or x["paid_by"] == paid_by)
+            and not (paid_by == CREDIT_CARD and x["source"] == "Kintone")]
 
 
 def csv_text(j: "Jimmy", snap: Snapshot, month: str, paid_by: str | None = None) -> str:
