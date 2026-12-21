@@ -58,6 +58,12 @@ def _next_stop(j: "Jimmy", snap: Snapshot, car: Car, after: Step | None) -> str:
     return j.cfg.home_location
 
 
+def _pulled(j: "Jimmy", car: Car, sale: date) -> bool:
+    """Pulled from this sale's run (pulled.py): no drive to the auction."""
+    from . import pulled
+    return pulled.is_pulled(j, car.id, sale) is not None
+
+
 def auction_run_date(j: "Jimmy", car: Car) -> date | None:
     """The day the car is driven to the auction: the sale cutoff day (Thursday)
     before its Target Run Date."""
@@ -130,7 +136,7 @@ def plan(j: "Jimmy", snap: Snapshot) -> None:
         fri = sale
         if (job is None and run_day and car.status == IN_STOCK
                 and salecal.effective(car.target_sale) == fri and car.steps and not car.open_steps()
-                and car.location_type != LOC_AUCTION):
+                and car.location_type != LOC_AUCTION and not _pulled(j, car, fri)):
             job = dict(kind="auction_run", step_id=None, from_loc=car.current_location or j.cfg.home_location,
                        to_loc=j.cfg.auction_location, due=max(j.cutoff_for(fri), today).isoformat())
         if job:

@@ -578,6 +578,8 @@ from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card 
 _carmoney.register_staff(app, jimmy, _car, _viewer)
 from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
 _fixloc.register_staff(app, lambda: jimmy)
+from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pulled from run card (managers)
+_pulled.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)
@@ -645,14 +647,14 @@ def car_search(c: str, q: str = "") -> str:
 
 
 @app.get("/t/{c}/board", response_class=HTMLResponse)
-def my_board(c: str) -> str:
+def my_board(c: str, msg: str = "") -> str:
     """The recon board opened from a manager's own list: its search box opens
     car pages they can edit, with their name on every change."""
     from . import search
     snap, p = _me(c)
     if not search.can_edit(jimmy, p):
         raise HTTPException(404)
-    return board.render(jimmy, snap, me=c)
+    return board.render(jimmy, snap, me=c, msg=msg)
 
 
 @app.get("/t/{c}/cover", response_class=HTMLResponse)
