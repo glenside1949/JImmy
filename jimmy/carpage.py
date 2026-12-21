@@ -564,7 +564,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("Nothing matches." if not pq.empty else "Nothing yet.")
     from .inspections import JS as INSPECT_JS
     h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{shell.staff_extras()}</body></html>")
-    return "".join(h)
+    page = "".join(h)
+    if viewer is not None and me:  # opened from their own Jimmy list: a pinned way back (Dec 21)
+        page = shell.add_back_bar(page, f"/t/{me}")
+    return page
 
 
 def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> tuple[str, str]:
