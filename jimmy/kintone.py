@@ -124,7 +124,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
 
 
 # Field codes an owner set in Settings (readonly.load keeps it current), e.g. the walkaround
-# video's Kintone field on Settings > Walkaround videos.
+# video's Kintone field on Settings > Videos.
 CAR_OVERRIDES: dict[str, str] = {}
 
 

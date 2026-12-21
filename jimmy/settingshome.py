@@ -107,9 +107,11 @@ GROUPS = [
         Item("CR drops: dollars per 0.1 lower", "/dashboard/settings/reports#crdrops",
              "cr condition report grade drop downgrade lower sale cr dispute fight rob dollars"),
     ]),
-    Group("videos", "Walkaround videos", "car", "Video quality for the final inspection, and how long videos are kept.", [
+    Group("videos", "Videos", "car", "Walkaround video quality and keep days, and training videos on YouTube.", [
         Item("Walkaround video quality and keep days", "/dashboard/settings/videos#videos",
              "walkaround video quality 720p 1080p 4k cloudflare stream youtube keep delete days resolution camera"),
+        Item("Training videos on YouTube", "/dashboard/settings/videos#youtube",
+             "youtube channel training videos upload publish unlisted remade links google connect"),
     ]),
     Group("tv", "TV recon board", "reports", "The full-screen board for the owners' TV: its secret link, and dollar totals.", [
         Item("TV board link: turn on, copy, new link, turn off", "/dashboard/settings/tv#tv",
@@ -247,7 +249,11 @@ def status(j: "Jimmy", snap: Snapshot, key: str, u: "User", here: str = "") -> t
         from . import walkaround as W
         k = W.keep_days(j)
         words = f"{W.quality(j)}p · kept {f'{k} days' if k else 'forever'}"
-        return ("ok", words) if W.enabled(j.cfg) else ("warn", "Cloudflare not connected: YouTube links only · " + words)
+        from . import youtube as Y
+        yt = (" · YouTube paused" if Y.paused(j) else " · YouTube connected") if Y.connected(j) else " · YouTube not connected"
+        if not W.enabled(j.cfg):
+            return "warn", "Cloudflare not connected: YouTube links only · " + words + yt
+        return ("warn" if Y.paused(j) else "ok"), words + yt
     if key == "tv":
         from . import tv
         if not tv.is_on(j):
@@ -419,8 +425,8 @@ def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 
 def _videos(j: "Jimmy", snap: Snapshot, here: str) -> str:
-    from . import walkaround
-    return walkaround.settings_card(j)
+    from . import walkaround, youtube
+    return walkaround.settings_card(j) + youtube.settings_card(j)
 
 
 def _tv(j: "Jimmy", snap: Snapshot, here: str) -> str:

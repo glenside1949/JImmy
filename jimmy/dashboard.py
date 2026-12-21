@@ -224,6 +224,11 @@ def _h(j: "Jimmy", s: str) -> str:
     return hmac.new(j.cfg.link_secret.encode(), s.encode(), hashlib.sha256).hexdigest()
 
 
+def youtube_card(j: "Jimmy") -> str:
+    from . import youtube
+    return youtube.settings_card(j)
+
+
 def _now(j: "Jimmy") -> datetime:
     n = j.now()
     return n if n.tzinfo else n.replace(tzinfo=timezone.utc)
@@ -879,12 +884,12 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     ro = ("<div class=card><a href='/dashboard/settings'>&larr; Settings</a> &nbsp;<b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · "
+          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · <a href='#youtube'>Training videos on YouTube</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a> · <a href='#tv'>TV recon board</a></div>"
           + kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
           + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j)
-          + walkaround.settings_card(j))
+          + walkaround.settings_card(j) + youtube_card(j))
     from . import tv
     body = f"{f}{ro}{signin_card(j, snap)}{signins_log(j)}{SIGNOUT_CARD}{links_card(j, snap)}{tv.settings_card(j)}"
     return page("All owner settings", "Glenside Auto Sales · owners only · every setting on one page", body)
@@ -1607,6 +1612,30 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                            "X-Robots-Tag": "noindex, nofollow"})
 
+    # -- Training videos to YouTube (youtube.py): owners connect the channel once with Google's sign-in --
+    @app.get("/dashboard/youtube/connect")
+    def youtube_connect(req: Request) -> Response:
+        from . import youtube
+        _snap, u = need(req, owner=True)
+        if not youtube.configured(j):
+            return go("/dashboard/settings/videos#youtube", "Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in Render first.")
+        return RedirectResponse(youtube.connect_url(j, u.name), status_code=303)
+
+    @app.get("/dashboard/youtube/callback")
+    def youtube_callback(req: Request, code: str = "", state: str = "", error: str = "") -> Response:
+        from . import youtube
+        _snap, u = need(req, owner=True)
+        msg = (f"Google sign-in stopped ({error[:80]}). Nothing changed." if error or not code
+               else youtube.finish_connect(j, code, state, u.name))
+        return go("/dashboard/settings/videos#youtube", msg)
+
+    @app.get("/dashboard/youtube.csv")
+    def youtube_csv(req: Request) -> Response:
+        from . import youtube
+        need(req, owner=True)
+        return Response(youtube.csv_text(j), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=jimmy-youtube-links.csv"})
+
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
         snap, u = need(req, owner=True)
@@ -1805,6 +1834,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if form.get("action") == "walkaround":
             from . import walkaround
             return go("/dashboard/owner", walkaround.save_settings(j, form, u.name))
+        if form.get("action", "").startswith("youtube_"):
+            from . import youtube
+            return go("/dashboard/owner#youtube", youtube.save(j, form["action"], form, u.name))
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:
