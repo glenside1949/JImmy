@@ -240,3 +240,22 @@ def test_skip_checkin_and_do_final_check(make):
     assert cid not in [c.id for c in I.waiting(j, snap, I.CHECKIN)]
     assert cid not in [c.id for c in I.waiting(j, snap, I.FINAL)]
     assert "Skip the check-in" not in carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=fran)
+
+
+def test_final_check_offered_even_with_open_steps(make):
+    """Marc, Dec 21: a final check is always there for final-check people, with what's still open."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+           {"p_pdr": [PIC]})
+    snap = j.k.snapshot()
+    car = snap.car(cid)
+    assert car.open_steps() and not I.needs_final(j, car, I.latest(j).get(cid, {}))
+    page = carpage.render(j, snap, car, "/car/x/y", viewer=fran)
+    assert "Do a new final check" in page and "Recon steps still open: PDR" in page
+    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(video="https://youtu.be/dQw4w9WgXcQ"), {})
+    assert ok and "Still open: PDR" in msg
+    # a car with open steps and no inspections at all (e.g. started before Jimmy)
+    assert "Do a final check" in carpage.render(j, snap, snap.car("c1"), "/car/x/y", viewer=fran)

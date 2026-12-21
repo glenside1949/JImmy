@@ -455,7 +455,9 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
             who = roles.dept_doer(j, snap, "Parts", car)
             msg += f" Parts is on {who.split()[0]}'s list." if who else " Parts is on the list."
     else:
-        msg = ("Final check passed. Ready for the Manheim run." if not fails else
+        still = car2.open_steps()
+        msg = ((f"Final check passed. Still open: {', '.join(x.type for x in still)}." if still else
+                "Final check passed. Ready for the Manheim run.") if not fails else
                f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
     if major:
@@ -654,13 +656,10 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                  f"{NAMES[need].lower()}{since}</div><div class=note>{escape(ROLE_NAMES[need])}: {escape(who)}</div>")
         if can_inspect(j, viewer, need):
             h.append(form_html(j, snap, car, need, f"{base}/inspect", me))
-        if need == CHECKIN and viewer is not None and can_inspect(j, viewer, FINAL) and not car.open_steps():
+        if need == CHECKIN and viewer is not None and can_inspect(j, viewer, FINAL):
             # car going straight to the sale: skip the check-in, just do the final check (Marc, Dec 21).
             # A saved final check stops it waiting for a check-in (needs_checkin).
-            h.append("<details style='margin-top:10px'><summary><b>Skip the check-in and do the final check</b>"
-                     "</summary><div class=note>For a car going straight to the sale. Once the final check is "
-                     "saved, the car stops waiting for a check-in.</div>"
-                     f"{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</details>")
+            h.append(_final_anyway(j, snap, car, base, me, "Skip the check-in and do the final check"))
         elif viewer is None:
             h.append("<div class=note style='margin-top:6px'>Inspectors: open this car from your Jimmy list to do it.</div>")
         h.append("</div>")
@@ -684,12 +683,29 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
     elif not rows and not need:
         h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
                                                                   if car.checkin_inspection else "") + "</div>")
-    if not need and rows and viewer is not None:
-        for kind in (CHECKIN, FINAL):
-            if can_inspect(j, viewer, kind) and (kind == CHECKIN or not car.open_steps()):
-                h.append(f"<details><summary>Do a new {NAMES[kind].lower()}</summary>"
-                         f"<div class=card>{form_html(j, snap, car, kind, f'{base}/inspect', me)}</div></details>")
+    if not need and viewer is not None:
+        if rows and can_inspect(j, viewer, CHECKIN):
+            h.append(f"<details><summary>Do a new {NAMES[CHECKIN].lower()}</summary>"
+                     f"<div class=card>{form_html(j, snap, car, CHECKIN, f'{base}/inspect', me)}</div></details>")
+        if can_inspect(j, viewer, FINAL) and car.status in (IN_STOCK, PENDING):
+            # a final check is always there for whoever does them, open steps or not (Marc, Dec 21)
+            h.append(_final_anyway(j, snap, car, base, me, f"Do a {'new ' if rows else ''}final check"))
     return "".join(h)
+
+
+def _final_anyway(j: "Jimmy", snap: Snapshot, car: Car, base: str, me: str, label: str) -> str:
+    """A final check form that's there even when the car isn't waiting for one, with why."""
+    why = []
+    if car.open_steps():
+        why.append("Recon steps still open: " + ", ".join(
+            f"{s.type}{' (' + s.vendor + ')' if s.vendor else ''}" for s in car.open_steps())
+            + ". Saving the final check doesn't close them.")
+    if car.location_type == LOC_AUCTION:
+        why.append("The car shows as at the auction.")
+    note = "".join(f"<div class=note style='color:#a15c00'>{escape(w)}</div>" for w in why)
+    return (f"<details style='margin-top:10px'><summary><b>{escape(label)}</b></summary>{note}"
+            "<div class=note>Once a final check is saved, the car stops waiting for a check-in.</div>"
+            f"<div class=card>{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</div></details>")
 
 
 # ---- lists, board, auction ------------------------------------------------------------
