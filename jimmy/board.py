@@ -21,10 +21,10 @@ def link(j: "Jimmy") -> str:
     return todo.page_link(j.cfg, BOARD, j.db)
 
 
-def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
+def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
     """me = a manager's own list code when they open the board from their list:
     the search box and car links then open car pages they can edit."""
-    from . import inspections, search, teamasks
+    from . import inspections, pulled, search, teamasks
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
@@ -69,7 +69,11 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "") -> str:
             f"<div class=warn><a href='#waiting'><b>{n_in}</b></a>waiting for check-in</div>"
             f"<div class=warn><a href='#waiting'><b>{n_fin}</b></a>waiting for final check</div>"
             + (f"<div class=bad><a href='#waitingonus'><b>{n_wait}</b></a>vendors waiting on us</div>" if n_wait else "")
-            + f"</div>{boardcols.html(j, snap, q)}{jobstatus.board_html(j, snap, q)}"
+            + pulled.board_tile(j, snap)  # pulled from this week's run, with the reasons (Marc, Dec 21)
+            + "</div>"
+            + (f"<p style='background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px'>{escape(msg)}</p>" if msg else "")
+            + pulled.board_card(j, snap, q, base, me)
+            + f"{boardcols.html(j, snap, q)}{jobstatus.board_html(j, snap, q)}"
             f"{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else

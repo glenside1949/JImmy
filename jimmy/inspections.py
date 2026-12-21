@@ -517,6 +517,12 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
                 "Final check passed. Ready for the Manheim run.") if not fails else
                f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
+    if kind == FINAL and fails:  # at the auction or past the cutoff: flagged as pulled from this run (pulled.py)
+        from . import pulled
+        try:
+            msg += pulled.on_final_fail(j, snap2, car2, p, [LABEL[k] for k in fails])
+        except Exception as e:  # noqa: BLE001  (the check itself is saved; the flag must not undo it)
+            j.db.log("pulled_flag_failed", car_id=car.id, error=repr(e)[:500])
     if major:
         msg += " The buyer was told about the major mechanical issue."
     if arb_new is not None:

@@ -524,9 +524,53 @@ def about_():
     save("ab_feature", get(A_, MARC), desk=True, at="#everyone", off=80, hl=["#your-own-to-do-page", "#one-morning-text"])
 
 
+def pulled_():
+    """Recon board's Pulled from this week's run card, the reason on the car's tile, the auction list and
+    Reports > Pulled from run (Marc, Dec 21)."""
+    from datetime import date, timedelta
+    from jimmy import pulled as PR
+    from jimmy.models import IN_STOCK, LOC_AUCTION
+    sn = snap()
+    sale = PR.current_sale(j)
+    run = [x for x in sn.cars if x.target_sale == sale and x.status == IN_STOCK]
+    a, b, c3 = run[0], run[1], run[2]
+    j._write_car(a, {"current_location": j.cfg.auction_location, "location_type": LOC_AUCTION}, "Sam Manager", "sample")
+    PR.pull(j, snap(), snap().car(a.id), sale, PR.AUTO_FINAL, "Failed: Mechanical (white smoke at start-up)",
+            "Rob Florig", "failed final check", tell=False)
+    from jimmy import salecal
+    nxt = salecal.sale_for(sale + timedelta(days=1), j.cfg.sale_cutoff_weekday, j)
+    for x in (b, c3):
+        j._write_car(snap().car(x.id), {"target_sale": nxt, "current_location": "Manheim lot", "location_type": "Lot"},
+                     "Sam Manager", "sample")
+    PR.pull(j, snap(), snap().car(b.id), sale, "Title or paperwork", "Title not in from the seller", "Ben Darrah",
+            "by hand", manheim=PR.TOLD_YES, new_run=nxt, tell=False)
+    PR.pull(j, snap(), snap().car(c3.id), sale, PR.AUTO_MOVED, f"Target Run Date moved to {nxt:%-m/%-d}",
+            "Sam Manager", "run date moved", manheim=PR.TOLD_NA, tell=False)
+    for k, (stk, why, who) in enumerate([("254902", "Recon not done by cutoff", "Jimmy"),
+                                         ("254903", "Mechanical problem", "Sam Manager")]):  # last week, for the report
+        old = sale - timedelta(days=7)
+        r = {"car_id": f"old{k}", "stock": stk, "vin": "", "car": "2018 Ford Escape" if k else "2020 Toyota Camry",
+             "sale": old.isoformat(), "reason": why, "note": "", "by": who, "how": "", "ts": j.now().isoformat(),
+             "where": "", "at_auction": False, "manheim": PR.TOLD_NA if k == 0 else PR.TOLD_YES, "manheim_by": who,
+             "manheim_ts": j.now().isoformat(), "new_run": ""}
+        PR._put(j, r)
+    B = "/dashboard"
+    save("pr_tile", get(B, MARC), desk=True, top=True, hl=[".pr-tile"])
+    save("pr_card", get(B, MARC), desk=True, at="#pulled", off=60, hl=["#pulled .pr-row .why", "#pulled .pr-told.no"])
+    save("pr_told", get(B, MARC), desk=True, at="#pulled", off=60, hl=["#pulled .pr-row button.go"])
+    save("pr_add", get(B, MARC).replace("<details class=pr-add>", "<details class=pr-add open>"), desk=True,
+         at=".pr-add", off=260, type={".pr-add input[name=stock]": a.stock[-6:],
+                                      ".pr-add input[name=note]": "Blowing white smoke at Manheim"},
+         select={".pr-add select[name=reason]": "Mechanical problem"}, hl=[".pr-add form"])
+    save("pr_tag", get(B, MARC), desk=True, at=".cols-h", hl=["a.ccard .pulltag"])
+    save("pr_auction", get(B + "/auction", MARC), desk=True, top=True, hl=["td.no", "h3"])
+    save("pr_report", get(B + "/pulled", MARC), desk=True, top=True, hl=["main .card:first-of-type", "main .card:nth-of-type(2)"])
+    save("pr_phone", get(f"/t/{code('Joey')}/board"), at="#pulled", off=80, hl=["#pulled"])
+
+
 print(WHICH, {"asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
-                "auction": auction_, "people": people_, "dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
+                "auction": auction_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))
