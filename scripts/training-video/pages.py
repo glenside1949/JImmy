@@ -394,8 +394,11 @@ def report_sample():
 
 def auctionsheet_():
     A_ = "/dashboard/auction-sheet"
+    seed_pulls()  # one car on the sheet is pulled from this run
     save("as_top", get(A_, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
     save("as_cols", get(A_, MARC), desk=True, top=True, hl=["table.rt tr:first-child", "table.rt tr:nth-child(3)"])
+    save("as_pulled", get(A_, MARC), desk=True, at="td:has(> b[style*='c62828'])", off=450,
+         js="document.querySelector('main .tw').scrollLeft = 9999", hl=["td:has(> b[style*='c62828'])"])
     save("as_pdf", get(A_, MARC), desk=True, top=True, hl=["a.btn[href*='.pdf']", "a[href*='sale=']:not(.btn)"])
     save("as_email", get(A_, MARC), desk=True, top=True, hl=["form[action='/dashboard/auction-sheet'] button",
                                                          "main a[href*='/dashboard/settings']"])
