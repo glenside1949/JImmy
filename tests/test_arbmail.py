@@ -155,3 +155,66 @@ def test_other_emails_never_call_the_arbitration_reader(make):
     j.brain.read_arbitration = lambda **kw: calls.append(kw) or {}
     _in(j, _email("Cars not here", "Stock 4821 is not at the auction. Please pick up today."))
     assert calls == [] and I.rows(j)[0]["status"] == I.NEW
+
+
+DANNY = "This has been arbed take out of  inventory please someone send a bill for $200 for Trans exotic Trans. It's not a real Bill."
+
+
+def test_teammate_text_with_screenshot_and_two_tasks(make):
+    # Marc, Dec 21: Danny's text, a Manheim "Past purchases" screenshot (Arbitration - Buyer Withdrew) plus two asks
+    j = make()
+    snap = j.k.snapshot()
+    car = snap.car("c1")
+    seen = []
+
+    def read_arb(**kw):  # what Claude reads off the screenshot
+        seen.append(kw)
+        return {"is_arbitration": True, "side": "purchase", "side_why": "Manheim Past purchases page", "vin": car.vin,
+                "stock": "", "car": "2020 Ford EcoSport", "event": "sale_undone", "reason": "", "reason_type": "",
+                "amount": None, "paid_by": "unknown", "buyer": "", "claim_no": "", "location": "",
+                "original_from": "Ben Catanese", "original_date": "", "summary": "We returned the EcoSport (buyer withdrew).",
+                "sure": True}
+    j.brain.read_arbitration = read_arb
+    ben = snap.person("Ben Catanese")
+    shot = (b"MANHEIM PAST PURCHASES screenshot", "image/png")
+    out = j.handle_inbound("sms", ben.mobile, DANNY, media=[shot])
+    # 1. the screenshot isn't filed as a bill, and the text lands on the Mail Desk with the picture
+    em = I.rows(j)[0]
+    assert em["sender"] == "Ben Catanese" and em["subject"].startswith("Text from Ben Catanese")
+    assert em["files"] and em["files"][0]["key"]
+    assert seen and seen[0]["images"] and seen[0]["images"][0][0] == shot[0]  # Claude saw the screenshot
+    # 2. the arbitration: Purchase ARB, returned to the seller, waiting to be checked off
+    r = A.for_car(j, "c1")
+    assert r is not None and r["status"] == A.RECEIVED and r["received_on"] == j.today().isoformat()
+    assert em["reading"]["arb_done"]["side"] == "purchase" and em["status"] == I.NEW
+    assert any("Purchase ARB new claim" in o and "check off" in o for o in out)
+    assert not any("doesn't look like an invoice" in o for o in out)
+    # 3. each other task is its own tick-box: the $200 charge for Billing, taking it out of inventory
+    sugs = em["reading"]["suggestions"]
+    assert any("$200" in s["label"] and s["to_roles"] == ["Billing"] for s in sugs)
+    assert any("out of inventory" in s["label"] for s in sugs)
+    # checking the arbitration doesn't hide the other tasks
+    sam = snap.person("Sam Manager")
+    msg = I.act(j, snap, sam, {"id": str(em["id"]), "action": "arb_ok"})
+    assert "still here" in msg and I.get(j, em["id"])["status"] == I.NEW
+    page = I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f")
+    assert "Checked by Sam Manager" in page and "$200" in page
+
+
+def test_teammate_text_jimmy_cant_act_on_goes_to_the_mail_desk_not_a_manager_text(make):
+    j = make()
+    snap = j.k.snapshot()
+    ben = snap.person("Ben Catanese")
+    before = len(j.sms.sent)
+    j.handle_inbound("sms", ben.mobile, "Someone please send a bill for $200 for Trans Exotic, not a real bill")
+    em = I.rows(j)[0]
+    assert em["why"] == "Jimmy couldn't fully read it" and any("$200" in s["label"] for s in em["reading"]["suggestions"])
+    assert not [b for to, b in j.sms.sent[before:] if "couldn't fully read" in b]
+
+
+def test_vendor_texts_still_go_to_the_manager(make):
+    j = make()
+    snap = j.k.snapshot()
+    v = next(p for p in snap.vendors if p.mobile)
+    j.handle_inbound("sms", v.mobile, "blah blah weather is nice")
+    assert not I.rows(j)

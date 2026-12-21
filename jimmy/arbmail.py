@@ -44,7 +44,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 BY = "Jimmy (email)"
 SEEN = "arbmail:"  # + sha of side|vin|event|amount|day: this email (or a copy of it) was already applied
-WORDS = re.compile(r"arbitrat|\barbs?\b|keep (?:this|it) sold|buyer bought|\bclaim\b", re.I)
+WORDS = re.compile(r"arbitrat|\barbs?\b|\barb'?e?d\b|keep (?:this|it) sold|buyer bought|buyer withdrew|\bclaim\b", re.I)
+MAX_IMAGES = 3
 VIN_RE = re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b")
 
 
@@ -53,12 +54,28 @@ def mentions(subject: str, text: str) -> bool:
     return bool(WORDS.search(f"{subject}\n{text}"))
 
 
-def read(j: "Jimmy", subject: str, sender: str, text: str) -> dict | None:
+def images_of(j: "Jimmy", r: dict) -> list[tuple[bytes, str]]:
+    """The email's or text's pictures and PDFs (a Manheim screenshot shows the VIN and "Arbitration - Buyer Withdrew")."""
+    out = []
+    for f in r.get("files") or []:
+        ct = (f.get("ctype") or "").lower()
+        if not f.get("key") or not (ct.startswith("image/") or ct == "application/pdf") or (f.get("size") or 0) > 5_000_000:
+            continue
+        try:
+            out.append((j.photo_store.get(f["key"]), ct))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("arbmail_file_failed", key=f["key"], error=repr(e)[:200])
+        if len(out) >= MAX_IMAGES:
+            break
+    return out
+
+
+def read(j: "Jimmy", subject: str, sender: str, text: str, images: list[tuple[bytes, str]] | None = None) -> dict | None:
     fn = getattr(j.brain, "read_arbitration", None)
     if fn is None:
         return None
     try:
-        d = fn(subject=subject or "", sender=sender or "", text=text or "", today=j.today()) or {}
+        d = fn(subject=subject or "", sender=sender or "", text=text or "", today=j.today(), images=images or []) or {}
     except Exception as e:  # noqa: BLE001  Claude down: a person reads it on the Mail Desk
         j.db.log("arbmail_read_failed", error=repr(e)[:300])
         return None
@@ -267,7 +284,8 @@ def _purchase(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> 
         A.add_note(j, r["id"], by, extra.strip())
     r = A.get(j, r["id"]) or r
     money = f", received {_m(r['received'])}" if r.get("received") is not None else ""
-    return f"Purchase ARB {did}: {_label(d, car)}, {r['status']}{money}.{extra}", r["id"], did == "new claim"
+    back = " (we returned it to the seller)" if ev == "sale_undone" else ""
+    return f"Purchase ARB {did}: {_label(d, car)}, {r['status']}{back}{money}.{extra}", r["id"], did == "new claim"
 
 
 def _seen_key(side: str, d: dict, j: "Jimmy") -> str:
@@ -329,6 +347,13 @@ def check(j: "Jimmy", p: Person, r: dict) -> str:
         return f"Only owners, managers and the {'Sale' if done['side'] == 'sale' else 'Purchase'} ARB role can check it."
     if done.get("id"):
         j.db.put(f"{UNCHECKED}{done['side']}:{done['id']}", "")
+    rd = dict(r["reading"] or {})
+    if rd.get("suggestions") and not r["done_acts"]:  # the message asked for more (a $200 charge ...): stays open
+        rd["arb_done"] = {**done, "checked_by": p.name}
+        inbox._upd(j, r["id"], reading=rd, result=f"Checked by {p.name}: {done['text']}")
+        j.db.log("arbmail_checked", email_id=r["id"], person=p.name, actor=p.name, side=done["side"],
+                 claim=done.get("id"), still_open=True)
+        return f"Checked. {done['text']} The other things it asks for are still here: tick them or press Resolved."
     inbox._upd(j, r["id"], status=inbox.DONE, handled_by=p.name, handled_ts=j.now(),
                result=f"Checked by {p.name}: {done['text']}", plan=None)
     j.db.log("arbmail_checked", email_id=r["id"], person=p.name, actor=p.name, side=done["side"], claim=done.get("id"))
@@ -363,9 +388,10 @@ def handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     and list the email under Jimmy handled. True when done. Otherwise the person checking sees why, with buttons."""
     from . import inbox
     r = inbox.get(j, eid)
-    if r is None or r["status"] != inbox.NEW or not mentions(r["subject"] or "", r["body"] or ""):
+    summary = ((r or {}).get("reading") or {}).get("summary") or ""
+    if r is None or r["status"] != inbox.NEW or not mentions(r["subject"] or "", f"{r['body'] or ''}\n{summary}"):
         return False
-    d = read(j, r["subject"] or "", r["from_name"] or r["from_addr"] or "", r["body"] or "")
+    d = read(j, r["subject"] or "", r["from_name"] or r["from_addr"] or "", r["body"] or "", images_of(j, r))
     if d is None:
         return False
     side, why = decide(j, snap, d)
@@ -402,7 +428,7 @@ def by_hand(j: "Jimmy", snap: Snapshot, p: Person, r: dict, side: str, key: str 
                 f"{'Sales' if side == 'sale' else 'Purchase'} ARB.")
     d = dict((r["reading"] or {}).get("arb") or {})
     if not d:
-        d = read(j, r["subject"] or "", r["from_name"] or r["from_addr"] or "", r["body"] or "") or {}
+        d = read(j, r["subject"] or "", r["from_name"] or r["from_addr"] or "", r["body"] or "", images_of(j, r)) or {}
     if not d:
         d = {"event": "new_claim", "summary": r["subject"] or "", "original_from": r["from_name"] or r["from_addr"]}
     key = (key or "").strip().upper()

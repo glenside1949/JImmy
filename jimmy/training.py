@@ -340,6 +340,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Less and less work for people', 'The top of the Mail Desk shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
         ('Arbitration emails: check what Jimmy did', "Jimmy puts arbitration emails on Sales ARB or Purchase ARB by itself, then waits for a person. Open it, then press Checked: it's right, or Wrong: remove it."),
         ('Not sure? You pick the page', "When Jimmy isn't sure which car or which way it goes, it says why. Check the car and tap Put it on Sales ARB or Put it on Purchase ARB."),
+        ('Texts with a screenshot and several asks', 'A teammate texts jimmy a screenshot and two or three asks. Jimmy puts the arbitration on its page for you to check, and each other ask gets its own tick-box.'),
         ("On every car's page", 'Each car shows the emails about it, and a note in Team notes.'),
     ],
     'purchasearb': [
