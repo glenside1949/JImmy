@@ -260,7 +260,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
-        ('Pass or Fail, eight areas', "Every Fail needs details and a photo, unless the car isn't here. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
+        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
         ('Parts, notes, save', "Parts needed? Yes puts a Parts task on the list of whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
