@@ -1,0 +1,87 @@
+"""Kintone Vehicle Costing boxes brought into Jimmy for active cars (Marc, Dec 21)."""
+from jimmy import costs as C, kintonecosts as K
+from tests.test_dashboard import sign_in, site  # noqa: F401
+
+
+def _fake(j):
+    k = j.k
+    while not hasattr(k, "cars"):
+        k = k.inner if hasattr(k, "inner") else k.k
+    return k
+
+
+def _boxes(j, stock, **vals):
+    car = next(c for c in _fake(j).cars if c.stock == stock)
+    car.details = {**(car.details or {}), **vals}
+    return car
+
+
+def test_import_once_update_and_void(make):
+    j = make()
+    _boxes(j, "4821", TRANSPORT="225", PARTS="1,180.50", Credit_Card="64.10", DETAIL="", body_style="Sedan",
+           Undone_Sale_Charges="300")
+    _boxes(j, "4800", SERVICE="410")
+    snap = j.k.snapshot()
+    codes, _ = K.field_codes(j, snap)
+    assert codes["Transport"] == "TRANSPORT" and codes["Credit Card"] == "Credit_Card"
+    assert codes["Body"] == "" and "Undone_Sale_Charges" not in codes.values()
+    msg = K.run(j, snap, "Marc")
+    assert "4 Kintone box amount(s), $1,879.60, on 2 car(s)" in msg
+    car = next(c for c in snap.cars if c.stock == "4821")
+    assert C.box_totals(j, car.id) == {"Transport": 225.0, "Parts": 1180.5, "Credit Card": 64.1}
+    x = next(x for x in C.lines(j, car.id) if x["kind"] == "Parts")
+    assert x["paid_on"] == "2026-12-17" and x["source"] == "Kintone" and x["paid_to"] == K.PAID_TO
+    # pressing again adds nothing
+    assert K.run(j, j.k.snapshot(), "Marc").startswith("Nothing new: all 4")
+    assert len(C.lines(j, car.id)) == 3
+    # Kintone changed one box and emptied another
+    _boxes(j, "4821", TRANSPORT="250", PARTS="")
+    msg = K.run(j, j.k.snapshot(), "Marc")
+    assert "1 updated" in msg and "voided 1" in msg
+    assert C.box_totals(j, car.id) == {"Transport": 250.0, "Credit Card": 64.1}
+    assert len([x for x in C.lines(j, car.id) if x["status"] == "void"]) == 2
+
+
+def test_only_active_cars_and_field_pick(make):
+    j = make()
+    car = _boxes(j, "4821", OTHER="40", misc_cost="15")
+    car.status = "SOLD"
+    snap = j.k.snapshot()
+    assert K.plan(j, snap) == []
+    car.status = "PENDING"
+    snap = j.k.snapshot()
+    assert [x["amount"] for r in K.plan(j, snap) for x in r["boxes"]] == [40.0]
+    assert K.pick(j, snap, {"f_Other": "misc_cost"}) == "Saved 1 field pick(s)."
+    assert [x["amount"] for r in K.plan(j, j.k.snapshot()) for x in r["boxes"]] == [15.0]
+    K.pick(j, snap, {"f_Other": K.NONE})
+    assert K.plan(j, j.k.snapshot()) == []
+
+
+def test_page_owner_only(site):  # noqa: F811
+    j, c, _ = site
+    _boxes(j, "4821", TRANSPORT="225")
+    sign_in(j, c, "boss@example.com")
+    r = c.get("/dashboard/costs")
+    assert "Bring over Kintone costs" in r.text
+    r = c.get("/dashboard/costs/kintone")
+    assert r.status_code == 200 and "Import 1 box amount(s), $225" in r.text
+    r = c.post("/dashboard/costs/kintone")
+    assert "Brought over 1" in r.text and "Everything is already in Jimmy" in r.text
+
+
+def test_vendor_fills_paid_to(make):
+    j = make()
+    _boxes(j, "4821", TRANSPORT="225", Transport_Vendor="Montgomery Transport", BODY="900", Body_Shop="Rob Newton")
+    snap = j.k.snapshot()
+    assert K.vendor_codes(j, snap)["Transport"] == "Transport_Vendor"
+    assert K.vendor_codes(j, snap)["Body"] == "Body_Shop" and K.vendor_codes(j, snap)["Parts"] == ""
+    K.run(j, snap, "Marc")
+    car = next(c for c in snap.cars if c.stock == "4821")
+    got = {x["kind"]: x["paid_to"] for x in C.lines(j, car.id)}
+    assert got == {"Transport": "Montgomery Transport", "Body": "Rob Newton"}
+    _boxes(j, "4821", Transport_Vendor="Dan Driver")  # vendor changed in Kintone, same money
+    assert K.run(j, j.k.snapshot(), "Marc") == "Updated the vendor on 1 line(s) to match Kintone."
+    x = next(x for x in C.lines(j, car.id) if x["kind"] == "Transport")
+    assert x["paid_to"] == "Dan Driver" and x["status"] == "active" and len(C.lines(j, car.id)) == 2
+    assert K.pick(j, snap, {"v_Transport": K.NONE}) == "Saved 1 field pick(s)."
+    assert K.vendor_codes(j, j.k.snapshot())["Transport"] == ""
