@@ -92,6 +92,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     last = inspections.latest(j)
     from . import pulled
     pulls = pulled.by_car(j, sale)
+    flags = {k: v for k, v in pulled.by_car(j, sale, flags=True).items() if k not in pulls}
     n_ready = sum(1 for c in cars if ready(c) and c.id not in pulls)
     n_pulled = sum(1 for c in cars if c.id in pulls)
     rows = []
@@ -105,6 +106,8 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
                     + (f"<td class=no>PULLED: {escape(pr['reason'])}</td>" if pr else
+                       f"<td class=warn>{'Ready' if ready(c) else 'Not ready'}. FLAGGED, may need pulling: "
+                       f"{escape(flags[c.id]['reason'])}</td>" if c.id in flags else
                        f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>") +
                     f"<td>{escape(left)}</td><td class={fin[1]}>{fin[0]}</td>"
                     f"<td class={moves[c.id][1]}>{escape(moves[c.id][0])}</td>"
