@@ -83,3 +83,38 @@ def test_upload_on_the_dashboard(site):  # noqa: F811
     r = c.post("/dashboard/arbitration/import", files={"file": ("Purchase ARb.csv", _csv(ROW), "text/csv")},
                follow_redirects=False)
     assert r.status_code == 303 and A.for_car(j, cid)["reason"] == "harsh 2-3 shift"
+
+
+def test_purchase_arb_stats_and_dollar_impact(make):
+    j = make()
+    a = _new_car(j)
+    b = _new_car(j, cid="c8", stock="5000")
+    snap = j.k.snapshot()
+    ra, _ = A.flag(j, snap, snap.car(a), "Ben Catanese", "Frame", "arbitration list", tell=False)
+    rb, _ = A.flag(j, snap, snap.car(b), "Ben Catanese", "Engine", "arbitration list", tell=False)
+    today = j.today()
+    sub = today.fromordinal(today.toordinal() - 10).isoformat()
+    got = today.fromordinal(today.toordinal() - 4).isoformat()
+    A.update(j, ra, "Ben", {"submitted_on": sub, "requested": "1000", "received": "600", "received_on": got,
+                            "status": A.TO_SUBMIT})
+    A.update(j, rb, "Ben", {"submitted_on": sub, "requested": "500", "status": A.DENIED})
+    st = A.stats(j, j.k.snapshot(), 90)["all"]
+    assert st["won"] == 1 and st["denied"] == 1 and st["win_rate"] == 0.5
+    assert st["received"] == 600 and abs(st["recovery"] - 0.4) < 1e-9 and st["requested"] == 1500
+    assert st["avg_days"] is not None
+    page = A.render(j, j.k.snapshot())
+    assert "Stats and dollar impact" in page and "50%" in page and "40%" in page and "Purchase ARB" in page
+
+
+def test_purchase_arb_role_can_work_the_list(make):
+    from jimmy import people, roles
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    dan = snap.person("Dan Driver")
+    assert A.act(j, snap, dan, {"action": "flag", "car": "4999", "reason": "x"}).startswith("Only owners")
+    people.save(j, dan, snap.person("Ben Catanese"), "Driver", [], "", ["arbitration"])
+    assert A.handles(j, dan) and roles.role_label("Arbitration") == "Purchase ARB"
+    assert "is on the list" in A.act(j, snap, dan, {"action": "flag", "car": "4999", "reason": "Frame"})
+    assert A.for_car(j, cid)["reason"] == "Frame"
+    assert "Purchase ARB" in people.role_table()

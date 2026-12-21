@@ -103,7 +103,7 @@ FAQ = [
      "title or announcements that were wrong: anything that isn't what we thought we bought). The reason is required. "
      "When you save, the car goes on the **Arbitration list** and the buyer gets a text and a \"Submit arbitration\" "
      "item at the top of their list.\n\n"
-     "Owners and managers keep the list on the dashboard (Cars > Arbitration): date submitted, amount requested, "
+     "Owners and managers keep the list on the dashboard (Cars > Purchase ARB): date submitted, amount requested, "
      "amount received, date received and notes. Missed it at check-in? Flag the car right on that page. The car "
      "page shows it too.\n\n"
      "**Photos and video:** the Arbitrate box, the car page and the list all have a photo box and a **Record or pick "
@@ -138,7 +138,7 @@ FAQ = [
      "run date was entered. Off-track cars show on the recon board."),
     ("role roles permission permissions access location who", "Who can do what, and how do I give someone a role?",
      "Everyone on **Settings > People** has one or more roles: Admin, Owner, Manager, Billing, Check In / Final Check, "
-     "Parts, Driver, Internal Detail, Wash, Mechanic, Wheel or Misc, Arbitration and Buyer. Most roles work by "
+     "Parts, Driver, Internal Detail, Wash, Mechanic, Wheel or Misc, Purchase ARB and Buyer. Most roles work by "
      "location: All, or Manheim, Wyandotte Road or Salem. People shows what each role **can** and **can't** do.\n\n"
      "1. Settings > People, tap **Edit ...'s phone, email and roles** on the person.\n"
      "2. Tick each role, and tick All or the locations it covers.\n"

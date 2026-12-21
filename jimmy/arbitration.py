@@ -11,7 +11,7 @@ How it works
 * Missed it at check-in? Owners and managers can flag a car from the list itself
   (stock number or VIN + why), and a car whose Kintone "Purchase ARB requested"
   field says yes, with nothing on the list yet, is shown there with one button to add it.
-* The list (dashboard, Cars > Arbitration, owners and managers): each car with its
+* The list (dashboard, Cars > Purchase ARB, owners and managers): each car with its
   reason, status, date submitted, amount requested, amount received, date received
   and dated notes. Typing a submitted date moves it to Submitted; a received date
   moves it to Received. Denied and Withdrawn close it by hand.
@@ -665,8 +665,8 @@ def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str],
     """POST from the dashboard list (photos and a video can come with a flag or a save)."""
     files = files or {}
     pics, uid = files.get(PHOTO_FIELD, []), form.get(VIDEO_FIELD, "")
-    if not can_edit(u):
-        return "Only owners and managers can change the Arbitration list."
+    if not (can_edit(u) or handles(j, u)):
+        return "Only owners, managers and people with the Purchase ARB role can change the list."
     what = form.get("action", "")
     if what == "flag":
         car = find_car(snap, form.get("car", ""))
@@ -850,7 +850,11 @@ CSS = (".arb td,.arb th{padding:7px 8px;border-bottom:1px solid #eee;vertical-al
        ".arb .grid label{font-size:12px;color:#555;font-weight:600;display:block}.arb .grid input,.arb .grid select{width:100%}"
        ".arbn{margin:6px 0 0;padding-left:18px;font-size:13px}.arb details{border-top:1px solid #eee;padding:8px 0}"
        ".arb summary{cursor:pointer;list-style:none}.arb summary::-webkit-details-marker{display:none}"
-       ".arb .tot{display:flex;gap:18px;flex-wrap:wrap}.arb .tot b{font-size:22px;display:block}")
+       ".arb .tot{display:flex;gap:18px;flex-wrap:wrap}.arb .tot b{font-size:22px;display:block}"
+       ".arb .tot div{font-size:13px;color:#555;max-width:150px}.arb .tot b{color:#222}"
+       ".arb .rng{display:inline-block;padding:4px 10px;border:1px solid #ccd;border-radius:14px;margin-left:4px;"
+       "font-size:13px;text-decoration:none;color:#333}.arb .rng.on{background:#2b2f36;color:#fff;border-color:#2b2f36}"
+       ".arb table.stat{border-collapse:collapse;margin-top:8px;width:100%}.arb .num{text-align:right}")
 
 
 def totals(j: "Jimmy") -> dict[str, float]:
@@ -862,7 +866,103 @@ def totals(j: "Jimmy") -> dict[str, float]:
             "requested_closed": sum(r["requested"] or 0 for r in rs if r["status"] == RECEIVED)}
 
 
-def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
+def _closed_on(j: "Jimmy", r: dict) -> date | None:
+    if r["status"] in OPEN:
+        return None
+    if r["received_on"]:
+        return date.fromisoformat(r["received_on"])
+    return local(j.cfg, r["updated"]).date() if r["updated"] else None
+
+
+def _started(j: "Jimmy", r: dict) -> date | None:
+    if r["submitted_on"]:
+        return date.fromisoformat(r["submitted_on"])
+    return local(j.cfg, r["ts"]).date() if r["ts"] else None
+
+
+def stats(j: "Jimmy", snap: Snapshot, days: int | None = None) -> dict:
+    """Purchase ARB numbers (Marc, Dec 21: "a way to track the stats and financial impact"). days = only
+    arbitrations started (submitted, else flagged) in the last N days; None = all time.
+    Win rate = Received / (Received + Denied); Withdrawn isn't a loss. Recovery = $ received / $ requested
+    on closed ones that had an amount requested. Days open = submitted (else flagged) to received (else
+    closed), or to today while open."""
+    today = j.today()
+    rs = [r for r in rows(j) if days is None or ((_started(j, r) or today) >= today.fromordinal(today.toordinal() - days))]
+    cars = {c.id: c for c in snap.cars}
+
+    def calc(rs: list[dict]) -> dict:
+        won = [r for r in rs if r["status"] == RECEIVED]
+        lost = [r for r in rs if r["status"] == DENIED]
+        closed = [r for r in rs if r["status"] not in OPEN]
+        asked = [r for r in closed if r["requested"]]
+        spans = [((_closed_on(j, r) or today) - s).days for r in rs if (s := _started(j, r))]
+        open_spans = [(today - s).days for r in rs if r["status"] in OPEN and (s := _started(j, r))]
+        return {
+            "cars": len(rs), "open": sum(r["status"] in OPEN for r in rs), "won": len(won), "denied": len(lost),
+            "withdrawn": sum(r["status"] == WITHDRAWN for r in rs),
+            "requested": sum(r["requested"] or 0 for r in rs),
+            "requested_open": sum(r["requested"] or 0 for r in rs if r["status"] in OPEN),
+            "received": sum(r["received"] or 0 for r in rs),
+            "win_rate": len(won) / (len(won) + len(lost)) if won or lost else None,
+            "recovery": (sum(r["received"] or 0 for r in asked) / sum(r["requested"] for r in asked)) if asked else None,
+            "avg_days": sum(spans) / len(spans) if spans else None,
+            "oldest_open": max(open_spans) if open_spans else None,
+        }
+
+    by_src: dict[str, list[dict]] = {}
+    by_buyer: dict[str, list[dict]] = {}
+    for r in rs:
+        c = cars.get(r["car_id"])
+        by_src.setdefault((c.source if c else "") or "Unknown", []).append(r)
+        by_buyer.setdefault((c.buyer if c else "") or "Unknown", []).append(r)
+    order = lambda d: sorted(((k, calc(v)) for k, v in d.items()), key=lambda x: (-x[1]["cars"], x[0]))  # noqa: E731
+    return {"all": calc(rs), "by_source": order(by_src), "by_buyer": order(by_buyer), "days": days}
+
+
+def _days(x: float | None) -> str:
+    return "–" if x is None else f"{x:.0f}"
+
+
+def _pct(x: float | None) -> str:
+    return "–" if x is None else f"{x * 100:.0f}%"
+
+
+def stats_html(j: "Jimmy", snap: Snapshot, days: int | None) -> str:
+    st = stats(j, snap, days)
+    a = st["all"]
+    tile = lambda v, lbl, color="": f"<div><b{f' style=color:{color}' if color else ''}>{v}</b>{lbl}</div>"  # noqa: E731
+    tiles = (tile(a["open"], "open") + tile(_m(a["requested_open"]), "requested, still open")
+             + tile(_m(a["received"]), "received", "#2e7d32")
+             + tile(_pct(a["win_rate"]), f"win rate ({a['won']} won, {a['denied']} denied)")
+             + tile(_pct(a["recovery"]), "of $ requested recovered")
+             + tile(_days(a["avg_days"]), "avg days open")
+             + tile("–" if a["oldest_open"] is None else a["oldest_open"], "days, oldest open", "#c62828"
+                    if (a["oldest_open"] or 0) > 14 else ""))
+    rng = "".join(f"<a href='/dashboard/arbitration{q}' class='rng{' on' if d == days else ''}'>{t}</a>"
+                  for d, q, t in ((90, "?range=90", "Last 90 days"), (None, "?range=all", "All time")))
+
+    def table(title: str, items: list) -> str:
+        if not items:
+            return ""
+        trs = "".join(f"<tr><td>{escape(k)}</td><td class=num>{v['cars']}</td><td class=num>{v['open']}</td>"
+                      f"<td class=num>{_m(v['requested'])}</td><td class=num>{_m(v['received'])}</td>"
+                      f"<td class=num>{_pct(v['win_rate'])}</td><td class=num>"
+                      f"{_days(v['avg_days'])}</td></tr>"
+                      for k, v in items)
+        return (f"<div style='overflow-x:auto'><table class=stat><tr><th>{title}</th><th class=num>Cars</th>"
+                f"<th class=num>Open</th><th class=num>Requested</th><th class=num>Received</th>"
+                f"<th class=num>Win rate</th><th class=num>Avg days</th></tr>{trs}</table></div>")
+    return (f"<div class=card><div style='display:flex;justify-content:space-between;align-items:center;gap:8px;"
+            f"flex-wrap:wrap'><h3 style='margin:0'>Stats and dollar impact</h3><div>{rng}</div></div>"
+            f"<div class=tot style='margin-top:10px'>{tiles}</div>"
+            f"<details style='margin-top:10px'><summary>By auction and by buyer</summary>"
+            f"{table('Auction / seller', st['by_source'])}{table('Buyer', st['by_buyer'])}</details>"
+            "<p class=muted style='margin:8px 0 0;font-size:13px'>Win rate counts Received against Denied (Withdrawn "
+            "isn't a loss). Recovered = $ received ÷ $ requested on closed ones with an amount. Days open run from the "
+            "date submitted (else flagged) to the date received (else closed), or to today.</p></div>")
+
+
+def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -> str:
     from . import carpage
     from .dashboard import page
     rs = rows(j)
@@ -922,15 +1022,10 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     open_ = [r for r in rs if r["status"] in OPEN]
     open_.sort(key=lambda r: (STATUSES.index(r["status"]), r["id"]))
     closed = sorted((r for r in rs if r["status"] not in OPEN), key=lambda r: -r["id"])
-    t = totals(j)
-    top = (f"<div class=card><div class=tot><div><b>{int(t['open'])}</b>open</div>"
-           f"<div><b style='color:#c62828'>{int(t['to_submit'])}</b>to submit</div>"
-           f"<div><b>{_m(t['requested_open'])}</b>requested, still open</div>"
-           f"<div><b style='color:#2e7d32'>{_m(t['received'])}</b>received so far</div></div>"
-           "<p class=muted style='margin:8px 0 0'>Cars that aren't what we thought we were buying. Flag them on the "
-           "check-in inspection (or below). The person assigned gets a text and a \"Submit arbitration\" item at the top "
-           "of their list until the date submitted is in. A date submitted moves it to Submitted; a date or amount "
-           "received moves it to Received.</p></div>")
+    top = (f"<div class=card><p class=muted style='margin:0'>Cars that aren't what we thought we were buying. "
+           "Flag them on the check-in inspection (or below). The person assigned gets a text and a \"Submit arbitration\" "
+           "item at the top of their list until the date submitted is in. A date submitted moves it to Submitted; a date "
+           "or amount received moves it to Received.</p></div>")
     hs = handlers(j, snap)
     duty = ("<p style='margin:8px 0 0;font-size:14px'><b>Arbitration duty:</b> "
             + (escape(", ".join(x.name for x in hs)) if hs else
@@ -987,13 +1082,13 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
            + "<button>Put it on the list</button></form></div>")
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     from . import arbimport
-    body = (f"<style>{CSS}</style><div class=arb>{fl}{top}{sec_open}{sec_k}{add}{arbimport.card_html()}{sec_closed}</div>"
+    body = (f"<style>{CSS}</style><div class=arb>{fl}{stats_html(j, snap, days)}{top}{sec_open}{sec_k}{add}{arbimport.card_html()}{sec_closed}</div>"
             f"{EV_ASSETS}")
-    return page("Arbitration", "Glenside Auto Sales · owners and managers", body)
+    return page("Purchase ARB", "Glenside Auto Sales · arbitrations on cars we bought · owners and managers", body)
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Arbitration (owners and managers), and the car page's arbitration
+    """Dashboard: Cars > Purchase ARB (owners and managers), and the car page's arbitration
     photos, video and forms under /dashboard/car/..."""
     from urllib.parse import quote
 
@@ -1014,9 +1109,12 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         return car
 
     @app.get("/dashboard/arbitration", response_class=HTMLResponse)
-    def arb_get(req: Request, msg: str = "") -> str:
+    def arb_get(req: Request, msg: str = "", range: str = "") -> str:  # noqa: A002
         snap, u = need(req)
-        return adapt(j, render(j, snap, msg), u, "/arbitration")
+        if range in ("90", "all"):
+            j.db.put(f"arbrange:{u.name}", range)
+        r = range or j.db.get(f"arbrange:{u.name}") or "90"
+        return adapt(j, render(j, snap, msg, None if r == "all" else 90), u, "/arbitration")
 
     @app.post("/dashboard/arbitration")
     async def arb_post(req: Request) -> Response:
