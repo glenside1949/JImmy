@@ -3,7 +3,7 @@ track the money we're paid when we sell a car. Attached is the list in kintone. 
 payment receipts and the nextgear statements. [A car] would remain on this list until the owed is $0." Then: "that
 should be called Deal Jacket Closing").
 
-Dashboard Cars > Deal Jacket Closing (/dashboard/dealjacket). Owners and Billing (the same people as Auction &
+Dashboard Office > Deal Jacket Closing (/dashboard/dealjacket). Owners and Billing (the same people as Auction &
 NextGear). Everything lives in Jimmy's own database (tables dj_sales, dj_payments, dj_files); nothing is written to
 Kintone, so it works in read-only mode.
 
@@ -1025,7 +1025,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Deal Jacket Closing (Owners and Billing)."""
+    """Dashboard: Office > Deal Jacket Closing (Owners and Billing)."""
     from fastapi import HTTPException
     from fastapi.responses import HTMLResponse, Response
 

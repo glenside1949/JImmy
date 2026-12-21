@@ -6,7 +6,7 @@ payment receipts and the nextgear statements. [A car] would remain on this list 
 
 ## Where
 
-Dashboard **Cars > Deal Jacket Closing** (`/dashboard/dealjacket`), one page per sale (`/dashboard/dealjacket/<id>`),
+Dashboard **Office > Deal Jacket Closing** (`/dashboard/dealjacket`), one page per sale (`/dashboard/dealjacket/<id>`),
 and a card on the car page. Owners and Billing. Code: `jimmy/dealjacket.py`. Tables `dj_sales`, `dj_payments`,
 `dj_files` (Ask Jimmy: Owners only). Nothing is written to Kintone; works in read-only mode.
 

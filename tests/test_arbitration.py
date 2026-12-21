@@ -111,7 +111,7 @@ def test_dashboard_page_and_post_work_read_only(site):  # noqa: F811
     cid = _new_car(j)
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard/arbitration")
-    assert page.status_code == 200 and "Arbitration" in page.text and "Flag a car" in page.text
+    assert page.status_code == 200 and "Purchase ARB" in page.text and "Flag a car" in page.text
     j.cfg.read_only = True
     r = c.post("/dashboard/arbitration", data={"action": "flag", "car": "4999", "reason": "Engine knock"},
                follow_redirects=False)

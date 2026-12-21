@@ -23,6 +23,7 @@ _ICONS = {
     "settings": "<path d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/><circle cx='15' cy='6' r='2'/>"
                 "<circle cx='9' cy='12' r='2'/><circle cx='17' cy='18' r='2'/>",
     "signout": "<path d='M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3'/><path d='M10 17l-5-5 5-5'/><path d='M5 12h11'/>",
+    "office": "<rect x='3' y='7' width='18' height='13' rx='2'/><path d='M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2'/><path d='M3 13h18'/>",
     "check": "<circle cx='12' cy='12' r='9'/><path d='M8 12.5l2.7 2.7L16.5 9.5'/>",
     "search": "<circle cx='10.5' cy='10.5' r='7'/><path d='M16 16l5 5'/>",
     "list": "<path d='M9 6h11M9 12h11M9 18h11'/><path d='M4 6h.01M4 12h.01M4 18h.01'/>",

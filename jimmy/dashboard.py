@@ -76,13 +76,15 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False), ("/auction", "Auction list", False),
-              ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
-              ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
-              ("/crdrops", "CR drops", False),
-              ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
-              ("/statements", "Auction & NextGear", False),
-              ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
+    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office.
+    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
+    ("Office", [("/auction", "Auction list", False),
+                ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
+                ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
+                ("/crdrops", "CR drops", False),
+                ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
+                ("/statements", "Auction & NextGear", False),
+                ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
                  ("/vendors", "Vendor scorecard", False),
@@ -563,7 +565,7 @@ b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-expanded',d.classL
 window.jimmyCol=function(){d.classList.toggle('dcol');try{localStorage.setItem(k,d.classList.contains('dcol')?'min':'full')}catch(e){}lbl()};
 document.addEventListener('DOMContentLoaded',lbl)})();</script>"""
 
-SECTION_ICONS = {"Home": "home", "Cars": "car", "Reports": "reports", "Team": "team", "Settings": "settings", "Help": "help"}
+SECTION_ICONS = {"Home": "home", "Cars": "car", "Office": "office", "Reports": "reports", "Team": "team", "Settings": "settings", "Help": "help"}
 # Phone bottom bar, first 4 this person may open (owners: Home first; managers have no Home, so Map moves up).
 PHONE_TABS = ["/home", "", "/my", "/asks", "/map", "/auction"]
 PHONE_TAB_LOOK = {"/home": ("home", "Home"), "": ("car", "Board"), "/my": ("check", "My list"),
@@ -1502,25 +1504,25 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     vendorview.register(app, j, need)
     from . import bills
     bills.register(app, j, need, go, edited)
-    from . import arbitration  # Cars > Purchase ARB (owners and managers)
+    from . import arbitration  # Office > Purchase ARB (owners and managers)
     arbitration.register(app, j, need, go, edited)
-    from . import arbimport  # Cars > Purchase ARB: bring in a Kintone Purchase ARB report (Dec 21)
+    from . import arbimport  # Office > Purchase ARB: bring in a Kintone Purchase ARB report (Dec 21)
     arbimport.register(app, j, need, go, edited)
-    from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
+    from . import crdrop  # Office > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
-    from . import salearb  # Cars > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
+    from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
     salearb.register(app, j, need, go, edited)
-    from . import inbox  # Cars > Mail Desk: emails about our cars that aren't invoices (Dec 19)
+    from . import inbox  # Office > Mail Desk: emails about our cars that aren't invoices (Dec 19)
     inbox.register(app, j, need, go, edited)
-    from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)
+    from . import costs  # Office > Costs: small recon costs and receipts (Dec 17)
     costs.register(app, j, need, go, edited)
     from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
     fixloc.register(app, j, need, edited)
-    from . import kintonecosts  # Cars > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
+    from . import kintonecosts  # Office > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
     kintonecosts.register(app, j, need, go, edited)
-    from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
+    from . import statements  # Office > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
     statements.register(app, j, need, go, edited)
-    from . import dealjacket  # Cars > Deal Jacket Closing: money owed on sold cars until it's $0 (Dec 21)
+    from . import dealjacket  # Office > Deal Jacket Closing: money owed on sold cars until it's $0 (Dec 21)
     dealjacket.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
     checkinimport.register(app, j, need, go, edited)

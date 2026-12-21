@@ -6,7 +6,7 @@ then flag any car not in inventory to be paid off." And: "I want this as a task 
 
 ## Where
 
-Dashboard **Cars > Auction & NextGear** (`/dashboard/statements`). Owners and Billing. Drop both files at once; Jimmy
+Dashboard **Office > Auction & NextGear** (`/dashboard/statements`). Owners and Billing. Drop both files at once; Jimmy
 tells them apart by their columns. Code: `jimmy/statements.py`.
 
 ## Manheim: the Sales export (CSV)
