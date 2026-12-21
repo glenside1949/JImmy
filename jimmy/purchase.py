@@ -44,8 +44,14 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
                                                         "preexisting"), ()),
     ("checkin_photos", "Check-in photos", True, ("checkin photos", "checkin photo", "checkin pictures"), ()),
     ("arb_requested", "Purchase ARB requested", False, ("purchase arb requested", "arb requested", "arbitration requested",
-                                                       "purchase arb"), ("note",)),
-    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ()),
+                                                       "purchase arb"), ("note", "completion", "complete", "adjustment")),
+    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ("kevin",)),
+    # the rest of Kintone's Purchase ARB fields (Marc, Dec 21: "cars that we already have a purchase arb in kintone"):
+    # also shown only with arbitration
+    ("arb_adjust", "Requested adjustment", False, ("requested adjustment", "arb adjustment"), ()),
+    ("arb_followup", "Kevin ARB notes", False, ("kevin arb notes", "arb follow up notes", "arb update notes"), ()),
+    ("arb_done", "Purchase ARB completion date", False, ("purchase arb completion date", "arb completion date",
+                                                         "arb completed", "arb complete date"), ()),
     # Kintone's own Vehicle Location (Marc, Dec 20: "import the locations ... might as well use the api"):
     # used as the car's location where Jimmy has none, once an owner turns it on (checkinimport.live_locations)
     # Kintone's Check In Date (Marc, Dec 20: a car checked in in Kintone must not need a check-in in Jimmy)
@@ -243,7 +249,7 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
                    + (f"<div style='margin-top:6px'><b style='font-size:14px;color:#555'>Check-in photos</b>{pics}</div>"
                       if pics else ""))
     # Purchase ARB Requested / Notes / Requested Adjustment show only with arbitration (Marc, Dec 17):
-    # the car's Arbitration card and Cars > Arbitration (arbitration.kintone_kv).
+    # the car's Arbitration card and Cars > Purchase ARB (arbitration.kintone_kv).
     if not out:
         return "" if compact else "<p class=muted>Nothing in the Purchase Type fields in Kintone for this car yet.</p>"
     return "".join(out)

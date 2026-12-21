@@ -77,7 +77,7 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
-              ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
+              ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
               ("/crdrops", "CR drops", False),
               ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
               ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
@@ -1458,8 +1458,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     vendorview.register(app, j, need)
     from . import bills
     bills.register(app, j, need, go, edited)
-    from . import arbitration  # Cars > Arbitration (owners and managers)
+    from . import arbitration  # Cars > Purchase ARB (owners and managers)
     arbitration.register(app, j, need, go, edited)
+    from . import arbimport  # Cars > Purchase ARB: bring in a Kintone Purchase ARB report (Dec 21)
+    arbimport.register(app, j, need, go, edited)
     from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
     from . import inbox  # Cars > Mail Desk: emails about our cars that aren't invoices (Dec 19)

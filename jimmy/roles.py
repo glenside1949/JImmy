@@ -78,9 +78,10 @@ ROLES4: list[tuple[str, bool, str, str]] = [
     ("Internal Misc", True,
      "Get any step a manager gives them in-house for cars at their locations on their daily list; mark them done.",
      "Edit other cars or steps, or sign in to the dashboard."),
-    ("Arbitration", False,
-     "Get cars flagged for arbitration at check-in; submit them and follow up on the Arbitration list.",
-     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Arbitration", False,  # shown as "Purchase ARB" (LABEL); the saved key stays "Arbitration"
+     "Get cars flagged for arbitration at check-in or brought in from Kintone; submit them, follow up and record "
+     "the result on Cars > Purchase ARB.",
+     "Edit other cars or steps."),
     ("CR Disputes", False,
      "Get cars the auction graded lower for the sale than the CR we bought them on (Cars > CR drops); dispute "
      "them and record the result. Can type a car's sale CR.",
@@ -94,6 +95,15 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "Approve estimates on the cars Kintone lists them as Buyer for, up to their limit. (More coming.)",
      "Approve estimates on other buyers' cars, or edit cars."),
 ]
+# How a role is shown (Marc, Dec 21: "seperate Purchase ARb and Sale Arb with permissions for each").
+# The saved tag keeps its old name so nobody's roles change.
+LABEL = {"Arbitration": "Purchase ARB"}
+
+
+def role_label(r: str) -> str:
+    return LABEL.get(r, r)
+
+
 ROLES: list[tuple[str, bool, str]] = [(r, sc, f"Can: {c} Can't: {n}") for r, sc, c, n in ROLES4]
 CAN_DO = {r: c for r, _, c, _ in ROLES4}
 CANT_DO = {r: n for r, _, _, n in ROLES4}
@@ -121,6 +131,7 @@ LEGACY = {"owner": "Owner", "manager": "Manager", "buyer": "Buyer", "driver": "D
           "checkin inspector": "Check In / Final Check", "final inspector": "Check In / Final Check",
           "check in / final check": "Check In / Final Check", "billing": "Billing", "costs": "Billing",
           "office": "Billing", "bookkeeper": "Billing", "accounting": "Billing", "arbitration": "Arbitration",
+          "purchase arb": "Arbitration", "purchase arbitration": "Arbitration",
           "parts": "Parts", "detail": "Internal Detail", "detailer": "Internal Detail", "admin": "Admin",
           **{r.lower(): r for r in NAMES}}
 
@@ -321,7 +332,7 @@ def label_tags(t: dict[str, list[str]]) -> str:
         return "No role yet"
     if "Admin" in t:  # an Admin is always an Owner too: say Admin once
         t = {k: v for k, v in t.items() if k != "Owner"}
-    return ", ".join(r + ("" if v == [ALL] else " · " + " + ".join(v)) for r, v in
+    return ", ".join(role_label(r) + ("" if v == [ALL] else " · " + " + ".join(v)) for r, v in
                      sorted(t.items(), key=lambda kv: NAMES.index(kv[0]) if kv[0] in NAMES else 99))
 
 
