@@ -183,11 +183,44 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'Report builder', "length": '1 min', "who": "Glenside's owners and managers",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": 'Saying what report you want and when, examples, checking it, and My reports.'},
+    'teamasks': {"label": 'Team asks', "for": 'For owners and managers', "title": 'Team asks',
+           "short": 'Team asks', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": "Every open @ask, who's waiting on whom, what's overdue, and asking from your own list."},
+    'covering': {"label": "Who's covering", "for": 'For owners and managers', "title": "Who's covering",
+           "short": "Who's covering", "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": "Who's out now, setting up a cover, for a while or for good, and what the person covering gets."},
+    'settings': {"label": 'Settings', "for": 'For owners', "title": 'Settings',
+           "short": 'Settings', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'Searching settings, the launch checklist, the grouped cards and their status, and the History log.'},
+    'consentpage': {"label": 'Text consent', "for": 'For owners and managers', "title": 'Text consent',
+           "short": 'Text consent', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": "Who signed, sending links to everyone not asked yet, texting only people who signed, and each person's row."},
+    'agreementpage': {"label": 'Vendor agreement', "for": 'For owners and managers', "title": 'Vendor agreement',
+           "short": 'Vendor agreement', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'The one link vendors sign, approving the wording, inviting a vendor, each vendor at a glance, and the download.'},
+    'history': {"label": 'History log', "for": 'For owners', "title": 'The History log',
+           "short": 'History log', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'Searching everything Jimmy did by kind, days or in plain words, and what each entry shows.'},
+    'helppage': {"label": 'Help', "for": 'For everyone', "title": 'Help',
+           "short": 'Help', "length": '1 min', "who": 'Everyone at Glenside',
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'Asking how to do something, common questions, the training videos, and Help on your own list.'},
+    'about': {"label": 'What Jimmy does', "for": 'For everyone', "title": 'What Jimmy does',
+           "short": 'What Jimmy does', "length": '1 min', "who": 'Everyone at Glenside',
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'What Jimmy is for, the team and vendor versions, jumping to a part, and every feature in one line.'},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops",
-         "auctionsheet", "days", "locations", "scorecard", "ask", "builder")  # one video per page (Dec 21)
+         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
+         "consentpage", "agreementpage", "history", "helppage", "about")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -507,6 +540,56 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Check it, then save', "Jimmy shows the report's name, what's in it, when it runs and the file type. Fix anything, then save."),
         ('My reports', "Every report you've built, when it runs next, and its files."),
     ],
+    'teamasks': [
+        ('Team, then Team asks', 'Every open @ask, soonest due first. People answer from their own list or the car page.'),
+        ("Who's waiting on whom", "Who it's waiting on, who asked, and the car it's about."),
+        ("The ask and when it's due", 'Overdue asks show in red, with how many days over.'),
+        ('Asking is one tap away', 'Anyone asks from their own list: pick who, say what, add the stock number and a due date. It goes to the top of their list.'),
+    ],
+    'covering': [
+        ('Team, then Covering', "Out now shows who's out today and who's covering for them."),
+        ('Who is out, and who covers', "Pick the person who's out, and the person who covers."),
+        ('For a while, or for good', 'Out for a while: sick day or vacation, goes back by itself. Permanent: new role, left, new hire; moves open work now.'),
+        ('Pick the days, and save', 'First and last day out, an optional note, then Save. Every change is logged with your name.'),
+    ],
+    'settings': [
+        ('Settings, then Settings home', 'Search for any setting by a word, like MMR or consent.'),
+        ('The launch checklist', "What's done, and what still needs doing. Tap Fix to go straight to it."),
+        ('Grouped cards', 'People, vendors, Kintone, texting, approvals, reports, videos, the TV board and security. Each card shows its status.'),
+        ('Type a word, see just that', 'The cards narrow to the settings that match.'),
+        ('History and all settings', 'Security & history has the History log and sign-ins. All owner settings on one page is at the bottom.'),
+    ],
+    'consentpage': [
+        ('Settings, then Text consent', 'How many signed. Each link opens a private page to sign; the signed copy is kept on their record.'),
+        ('Not signed yet', "Everyone who hasn't signed. Send to everyone not asked yet, in one tap."),
+        ('Only text people who signed', 'The switch is in Settings > Texting & consent.'),
+        ('One row per person', 'Their consent, agreement and insurance badges, and a button to text or email them the link.'),
+    ],
+    'agreementpage': [
+        ('Settings, then Vendor agreement', 'One private link asks a vendor to sign the agreement, their text consent, and upload their insurance certificate.'),
+        ('An owner approves the wording first', 'No vendor gets a link until an owner reads the wording and presses Approve this version.'),
+        ('Invite a vendor', 'Press Send welcome on their row: one email with their work page and the vendor training video.'),
+        ('Every vendor at a glance', 'Agreement, insurance, text consent and welcome for each vendor. View as vendor shows their screens.'),
+        ('Download them all', 'A spreadsheet of every signed agreement.'),
+    ],
+    'history': [
+        ('Settings, then History log', 'Search everything Jimmy did, newest first.'),
+        ('Pick the kind and the days', 'Texts and emails, changes, estimates, moves, notes, sign-ins or Ask Jimmy, over 1 to 365 days.'),
+        ('Or just say it', "Type or tap the mic: 'keystone estimate last week'. Dates, kinds and names all work."),
+        ('When, who, what, and the car', 'Each entry shows when, who, what happened, and the car.'),
+    ],
+    'helppage': [
+        ('Help, then ask', "Type or tap the mic and say it, then tap Ask. Help explains how to use Jimmy; it can't see cars or numbers."),
+        ('Common questions', 'Tap one to ask it.'),
+        ('Every training video', 'The videos for your role, with a link to the page with all of them.'),
+        ('On your list, too', 'The team asks from their own list, or texts Jimmy the word help and the question.'),
+    ],
+    'about': [
+        ('Help, then What Jimmy does', 'Staff and vendors can read it without signing in. The training videos are at the top.'),
+        ('What Jimmy is for', 'Get every car from purchase to the Manheim sale faster, toward 12 days. People decide; Jimmy reminds, records and ranks.'),
+        ('Jump to a part', 'How it runs, how everyone uses it, a car from check-in to the auction, vendors, team tools, owners, and safety.'),
+        ('Every feature, one line each', 'Each feature says what it does and where to find it.'),
+    ],
 }
 
 
@@ -594,9 +677,10 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "people", "map", "underwater", "crdrops", "days", "locations", "scorecard"]
+            kinds += ["board", "people", "map", "underwater", "crdrops", "days", "locations", "scorecard", "teamasks",
+                      "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "history"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]

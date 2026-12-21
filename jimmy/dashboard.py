@@ -635,7 +635,8 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
 
 # Pages whose training video card adapt() puts at the top of <main> (the rest add theirs where they render)
 PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
-               "/ask": "ask", "/reports/builder": "builder"}
+               "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
+               "/activity": "history", "/help": "helppage", "/about": "about"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1602,7 +1603,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def settings_home(req: Request, msg: str = "") -> str:
         from . import settingshome
         snap, u = need(req)
-        return adapt(j, settingshome.home(j, snap, u, here_of(req), msg), u, "/settings")
+        return adapt(j, _vid(settingshome.home(j, snap, u, here_of(req), msg), "settings"), u, "/settings")
 
     @app.get("/dashboard/pilot", response_class=H)
     def pilot_page(req: Request, msg: str = "") -> str:

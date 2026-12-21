@@ -442,7 +442,84 @@ def builder_():
     save("rb_mine", get(B_, MARC), desk=True, at="#h-my-reports", off=200, hl=["#h-my-reports + .tw"])
 
 
-print(WHICH, {"auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
+def asks_():
+    K = "/dashboard/asks"
+    save("k_top", get(K, MARC), desk=True, top=True, hl=["main > p.muted", "table.rt"])
+    save("k_row", get(K, MARC), desk=True, top=True, hl=["table.rt tr:nth-child(2) td:nth-child(4)",
+                                                     "table.rt tr:nth-child(2) td:nth-child(5)"])
+    save("k_who", get(K, MARC), desk=True, top=True, hl=["table.rt tr:nth-child(2) td:nth-child(1)",
+                                                     "table.rt tr:nth-child(2) td:nth-child(3)"])
+    jo = code("Joey")
+    save("k_list", get(f"/t/{jo}"), at="details.card:not(#help)", off=200, open=["details.card:not(#help)"],
+         hl=["details.card:not(#help)"])
+
+
+def cover_():
+    C = "/dashboard/cover"
+    save("cv_top", get(C, MARC), desk=True, top=True, hl=["#h-out-now", "#h-out-now + p"])
+    save("cv_who", get(C, MARC), desk=True, top=True, select={"select[name=absent]": "Joey", "select[name=cover]": "Ben Catanese"},
+         hl=["select[name=absent]", "select[name=cover]"])
+    save("cv_kind", get(C, MARC), desk=True, top=True, select={"select[name=absent]": "Joey", "select[name=cover]": "Ben Catanese"},
+         hl=["div.kind"])
+    save("cv_dates", get(C, MARC), desk=True, top=True, select={"select[name=absent]": "Joey", "select[name=cover]": "Ben Catanese"},
+         type={"input[name=note]": "Vacation"}, hl=["main form div.row", "main form button"])
+
+
+def settings_():
+    S_ = "/dashboard/settings"
+    save("se_top", get(S_, MARC), desk=True, top=True, hl=["label.ssearch"])
+    save("se_launch", get(S_, MARC), desk=True, top=True, hl=["details.slaunch summary", "details.slaunch ol li:nth-child(1)"])
+    save("se_groups", get(S_, MARC), desk=True, at="div.sgrid", off=80, hl=["#g-people", "#g-vendors", "#g-connections"])
+    save("se_search", get(S_, MARC), desk=True, top=True, type={"label.ssearch input": "consent"}, hl=["label.ssearch"])
+    save("se_adv", get(S_, MARC), desk=True, at="p.sadv", off=500, hl=["#g-security", "p.sadv"])
+
+
+def consent_():
+    C = "/dashboard/consent"
+    save("tc_top", get(C, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("tc_send", get(C, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(2)"])
+    save("tc_only", get(C, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(3)"])
+    save("tc_table", get(C, MARC), desk=True, at="div.tw", off=80, hl=["table.rt tr:nth-child(2)",
+                                                                   "table.rt tr:nth-child(2) td:last-child"])
+
+
+def agreement_():
+    A_ = "/dashboard/agreement"
+    save("va_top", get(A_, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) > p:first-child, main > .card:nth-of-type(1)"])
+    save("va_approve", get(A_, MARC), desk=True, top=True, hl=["main p.bad", "a.btn"])
+    save("va_invite", get(A_, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) > p:nth-of-type(2)", "table.rt tr:nth-child(2) td:last-child"])
+    save("va_table", get(A_, MARC), desk=True, top=True, hl=["table.rt tr:first-child", "table.rt tr:nth-child(2)"])
+    save("va_csv", get(A_, MARC), desk=True, top=True, hl=["a[href$='.csv']"])
+
+
+def activity_():
+    H_ = "/dashboard/activity"
+    save("hl_top", get(H_, MARC), desk=True, top=True, hl=["form.lsearch"])
+    save("hl_kind", get(H_, MARC), desk=True, top=True, hl=["form.lsearch select:nth-of-type(1)", "form.lsearch select:nth-of-type(2)"])
+    save("hl_say", get(H_, MARC), desk=True, top=True, type={"form.lsearch input[name=hq]": "keystone estimate last week"},
+         hl=["form.lsearch .microw:first-of-type", "p.lnote:first-of-type"])
+    save("hl_rows", get(H_, MARC), desk=True, at="div.tw", off=80, hl=["table.rt tr:first-child", "table.rt tr:nth-child(2)"])
+
+
+def help_():
+    H_ = "/dashboard/help"
+    save("hp_top", get(H_, MARC), desk=True, top=True, type={"#helpq": "How do I cover for someone who is out?"},
+         hl=["form.helpf .microw"])
+    save("hp_sugg", get(H_, MARC), desk=True, top=True, hl=["div.sugg"])
+    save("hp_videos", get(H_, MARC), desk=True, at="#videos", off=80, hl=["#h-training-videos", "#videos > div > a:first-child"])
+    save("hp_phone", get(f"/t/{code('Dan Driver')}"), at="#help", off=200, open=["#help"], hl=["#help"])
+
+
+def about_():
+    A_ = "/dashboard/about"
+    save("ab_top", get(A_, MARC), desk=True, top=True, hl=["main > p.card", "#videos"])
+    save("ab_lead", get(A_, MARC), desk=True, top=True, hl=["div.lead", "section#how"])
+    save("ab_chips", get(A_, MARC), desk=True, at="div.ov > div.chips", off=200, hl=["div.ov > div.chips"])
+    save("ab_feature", get(A_, MARC), desk=True, at="#everyone", off=80, hl=["#your-own-to-do-page", "#one-morning-text"])
+
+
+print(WHICH, {"asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+                "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
                 "auction": auction_, "people": people_, "dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)

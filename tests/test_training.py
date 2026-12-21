@@ -21,7 +21,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "vendors"):
+    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
         assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
@@ -65,7 +65,10 @@ def test_voice_says_vin_as_a_word():
                     ("invoices", sc.INVOICES), ("ownerhome", sc.OWNERHOME), ("map", sc.CARMAP),
                     ("underwater", sc.UNDERWATER), ("crdrops", sc.CRDROPS), ("statements", sc.STATEMENTS),
                     ("auctionsheet", sc.AUCTIONSHEET), ("days", sc.DAYSPLIT), ("locations", sc.LOCSTATS),
-                    ("scorecard", sc.SCORECARD), ("ask", sc.ASKPAGE), ("builder", sc.BUILDER)):
+                    ("scorecard", sc.SCORECARD), ("ask", sc.ASKPAGE), ("builder", sc.BUILDER),
+                    ("teamasks", sc.TEAMASKS), ("covering", sc.COVERING), ("settings", sc.SETTINGSHOME),
+                    ("consentpage", sc.CONSENTPAGE), ("agreementpage", sc.AGREEMENTPAGE), ("history", sc.HISTORYLOG),
+                    ("helppage", sc.HELPPAGE), ("about", sc.ABOUTPAGE)):
         assert training.GUIDE[kind] == [(s["t"], s["c"]) for s in v["scenes"] if not s.get("card")]
         assert not any("VIN" in s["vo"] for s in v["scenes"])
         for s in v["scenes"]:

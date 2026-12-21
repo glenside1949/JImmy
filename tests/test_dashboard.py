@@ -478,6 +478,9 @@ def test_auction_people_costs_invoices_show_their_video(site):
                        ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"),
                        ("/dashboard/statements", "statements"), ("/dashboard/auction-sheet", "auctionsheet"),
                        ("/dashboard/days", "days"), ("/dashboard/locations", "locations"), ("/dashboard/vendors", "scorecard"),
-                       ("/dashboard/ask", "ask"), ("/dashboard/reports/builder", "builder")):
+                       ("/dashboard/ask", "ask"), ("/dashboard/reports/builder", "builder"), ("/dashboard/asks", "teamasks"),
+                       ("/dashboard/cover", "covering"), ("/dashboard/settings", "settings"), ("/dashboard/consent", "consentpage"),
+                       ("/dashboard/agreement", "agreementpage"), ("/dashboard/activity", "history"),
+                       ("/dashboard/help", "helppage"), ("/dashboard/about", "about")):
         r = c.get(path)
         assert r.status_code == 200 and f"/training/{kind}" in r.text, path
