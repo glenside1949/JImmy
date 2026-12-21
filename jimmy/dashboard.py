@@ -64,7 +64,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
-                         "/dashboard/emails", "/dashboard/dealjacket")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -83,6 +83,7 @@ MENU = [
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
                 ("/crdrops", "CR drops", False),
                 ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
+                ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
@@ -556,7 +557,7 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
         keep = [(path, label, own) for path, label, own in items
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
                 and not (u.billing and path == "/cover")
-                and not (path in ("/statements", "/dealjacket") and not (u.owner or u.billing))
+                and not (path in ("/statements", "/dealjacket", "/costreview") and not (u.owner or u.billing))
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
             out.append((name, keep, len(items) == 1))
@@ -646,7 +647,7 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
 PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
-               "/pulled": "pulled", "/videos": "videostats"}
+               "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1439,8 +1440,14 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = None
         from . import training
         page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard")
-        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + "</div>", 1)
+        yt = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/youtube"
+              + (f"?sale={day.isoformat()}" if day else "") + "'>&#9654; Walkaround videos for YouTube</a>: "
+              "download each passing car's full video and save its YouTube link.</p>") if u.owner else ""
+        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
+
+    from . import walkyt
+    walkyt.register(app, j, need, adapt, go)
 
     @app.get("/dashboard/auction/videos.csv")
     def auction_videos_csv(req: Request, sale: str = "") -> Response:
@@ -1572,6 +1579,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     statements.register(app, j, need, go, edited)
     from . import dealjacket  # Office > Deal Jacket Closing: money owed on sold cars until it's $0 (Dec 21)
     dealjacket.register(app, j, need, go, edited)
+    from . import costreview  # Office > Cost review: every car on the next sale, its costs, estimates and Floor (Dec 21)
+    costreview.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
     checkinimport.register(app, j, need, go, edited)
     from . import help as help_

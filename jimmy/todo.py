@@ -137,6 +137,7 @@ class Task:
     for_name: str = ""  # set when it is someone else's item, shown to the person covering for them
     href: str = ""  # the task is done on another page (an inspection on the car page): one big link button
     images: list[str] = field(default_factory=list)  # picture URLs shown on the card (a forwarded bill)
+    must: bool = False  # real work even with nothing to tap here (the cost review): not under For your info
     # automatic prioritization (jimmy/priority.py): set by priority.rank
     score: float = 0.0  # dollars it costs if this waits
     why: str = ""
@@ -149,6 +150,11 @@ class Task:
     # someone else is waiting on this (jimmy/blocking.py): set by priority.rank
     waiting: str = ""  # "Dee Detail is waiting on this: Detail is next on this car"
     waiting_vendor: str = ""  # the same without other vendors' names
+
+    @property
+    def to_do(self) -> bool:
+        """Something to do, not just to know."""
+        return bool(self.actions) or self.must
 
 
 def _seen(j: "Jimmy", p: Person, tid: str) -> bool:
@@ -366,6 +372,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))
+    # cars Jimmy flagged as may need pulling from this week's run: Rob decides (jimmy/pulled.py, Dec 21)
+    from . import pulled
+    out.extend(pulled.tasks(j, snap, p))
     # forwarded invoices with cars Jimmy couldn't match, and bills over the estimate (jimmy/bills.py)
     from . import bills
     out.extend(bills.tasks(j, snap, p))
@@ -375,6 +384,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # weekdays: upload today's Manheim and NextGear files (jimmy/statements.py, Marc Dec 17)
     from . import statements
     out.extend(statements.tasks(j, snap, p))
+    # the day before a sale: Billing's cost review of every car on it (jimmy/costreview.py, Marc Dec 21)
+    from . import costreview
+    out.extend(costreview.tasks(j, snap, p))
     # notices Jimmy held instead of texting
     from . import speed
     for m in speed.rows("held", j.db.held):
@@ -811,7 +823,7 @@ def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: in
     from .priority import minutes_text
     html: list[str] = []
     html.append(f"<div class='card{' urgent' if t.urgent else ' waits' if blocking.tag(t, p) else ''}'><div class=tag>"
-                f"{'<b>#' + str(t.rank) + '</b> · ' if t.actions else ''}{escape(t.group)}"
+                f"{'<b>#' + str(t.rank) + '</b> · ' if t.to_do else ''}{escape(t.group)}"
                 f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
                 f"<div class=t>{escape(t.title)}</div>")
     if t.status:
@@ -990,7 +1002,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     # one list in Jimmy's order: what costs the most if it waits, per minute of your time, comes first
     # (items with nothing to tap stay at the bottom)
     from .priority import minutes_text
-    groups = {"Do these in order, top first": [t for t in tasks if t.actions], "For your info": [t for t in tasks if not t.actions]}
+    groups = {"Do these in order, top first": [t for t in tasks if t.to_do], "For your info": [t for t in tasks if not t.to_do]}
     # Marc, Dec 11: a long list is daunting. Show the top few; the rest wait at the bottom behind one button
     # (search still finds any car). Finish one and the next moves up the next time the page opens.
     top_n = max(int(j.cfg.page_top_tasks or 0), 1)

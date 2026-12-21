@@ -377,3 +377,47 @@ def test_photo_optional_for_detail_and_parts_notes_go_on_parts_step(make):
     assert parts and "LF headlight assembly" in parts[0].notes and "general note" not in parts[0].notes
     html = I.form_html(j, snap, car, I.CHECKIN, "/car/x/y/inspect", "me")
     assert "Which parts?" in html and "Detail photos (optional)" in html and "Body Damage photos (required)" in html
+
+
+def test_failed_check_clip_never_becomes_the_walkaround(make):
+    """Marc, Dec 21: only the full walkaround from a passing final check is the car's video."""
+    from jimmy import walkaround as W
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    # a failed check with a short smoke clip: nothing public
+    ok, _ = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                   _form(["mechanical"], v_mechanical="__manager__", video="https://youtu.be/smokeclip01"), {})
+    assert ok
+    car = j.k.snapshot().car(cid)
+    assert not car.walkaround_video and W.current(j, car_id=cid) is None and W.link_for(j, car) == ""
+    assert W.rows(j, car_id=cid)[-1]["state"] == W.FAIL_CLIP
+    # fixed, then a passing check with the full walkaround: that's the one
+    redo = car.open_steps()[0]
+    _fake(j).update_step(redo.id, {"status": DONE, "completed": date(2026, 12, 21)})
+    snap = j.k.snapshot()
+    ok, _ = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(**_ok(j, cid), video="https://youtu.be/fullwalk001"), {})
+    assert ok
+    assert W.current(j, car_id=cid)["ref"] == "fullwalk001"
+    # a later failed check doesn't replace it
+    snap = j.k.snapshot()
+    I.save(j, snap, snap.car(cid), fran, I.FINAL,
+           _form(["detail"], **_ok(j, cid), v_detail="__manager__", video="https://youtu.be/smokeclip02"), {})
+    assert W.current(j, car_id=cid)["ref"] == "fullwalk001"
+    assert "fullwalk001" in W.csv_for(j, [j.k.snapshot().car(cid)]) or W.link_for(j, j.k.snapshot().car(cid))
+
+
+def test_fix_failed_clips_once(make):
+    from jimmy import walkaround as W
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    car = snap.car(cid)
+    ok, _ = I.save(j, snap, car, snap.person("Fran Final"), I.FINAL,
+                   _form(["mechanical"], v_mechanical="__manager__", video="https://youtu.be/smokeclip01"), {})
+    rid = W.rows(j, car_id=cid)[-1]["id"]
+    W._update(j, rid, state="attached")  # as the old code left it
+    assert W.current(j, car_id=cid) is not None
+    assert W.fix_failed_clips(j) == 1 and W.current(j, car_id=cid) is None
+    assert W.fix_failed_clips(j) == 0

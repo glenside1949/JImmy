@@ -83,10 +83,10 @@ def test_public_page_plays_without_sign_in_and_csv_export(make):
     assert "<title>Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX</title>" in html
     assert "Stock 4999" in html and "og:image" in html
     rows = list(csv.reader(io.StringIO(W.csv_for(j, auction.cars_for(j.k.snapshot(), date(2026, 12, 18))))))
-    assert rows[0][-1] == "Walkaround video"
+    assert rows[0][-2:] == ["Walkaround video", "YouTube"]
     mine = next(r for r in rows if r[0] == "4999")
-    assert mine[-1] == "https://jimmy.example.com/v/4999" and mine[1].endswith("4999")
-    assert mine[-2] == "Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX"
+    assert mine[-2] == "https://jimmy.example.com/v/4999" and mine[1].endswith("4999") and mine[-1] == ""
+    assert mine[-3] == "Glenside Auto Sales - 1HGCM82633A004999 - 2019 - Honda - Accord EX"
 
 
 def test_youtube_link_still_works_and_page_shows_youtube_player(make):

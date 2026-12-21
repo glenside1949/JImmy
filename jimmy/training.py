@@ -95,7 +95,7 @@ VIDEOS: dict[str, dict[str, str]] = {
     "pulled": {"label": "Pulled from run", "for": "For owners and managers", "title": "Cars pulled from the run",
                "short": "Pulled from run", "length": "2 min", "who": "Glenside's owners and managers",
                "ask": "Questions? Text Jimmy HELP and your question.",
-               "covers": "The red tile and card on the recon board, telling Manheim, what Jimmy flags by itself, the reason "
+               "covers": "The red tile and card on the recon board, telling Manheim, Jimmy's May need pulling flags for Rob, the reason "
                          "on the car's tile, pulling a car by hand, the auction list, and every week in Reports."},
     "fixloc": {"label": "Fix car locations", "for": "For the Glenside team", "title": "Fix car locations",
                "short": "Fix car locations", "length": "2 min", "who": "Glenside employees",
@@ -122,6 +122,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                    "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
                              "(not owed), matching a payment, recording one by hand, and closing at $0."},
+    "costreview": {"label": "Cost review", "for": "For owners and billing", "title": "The cost review before each sale",
+                   "short": "Cost review", "length": "2½ min", "who": "Glenside's owners and billing office",
+                   "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                   "covers": "Every car running the next sale: costs by type, a missing purchase price, adding estimates, the Floor, "
+                             "the Reviewed tick, when the real bill comes in, and the auction sheet."},
     "auction": {"label": "Auction list", "for": "For the Glenside team", "title": "The auction list",
                 "short": "Auction list", "length": "2 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -230,7 +235,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
-         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats")  # one video per page (Dec 21)
+         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -429,16 +434,16 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Pick a location', 'All locations, or just one lot.'),
         ('Cars by step', 'One column per step: how many cars, how many need attention, the open work in dollars, and a bar of on track, at risk and off track.'),
         ('Each car card', 'Stock number, car, vendor or person, status, days in this step and in stock, and the run date. A check mark means on track. Tap it to open the car.'),
-        ("Pulled from this week's run", "A car taken off this week's sale shows in red: the reason, who pulled it, its new run date, and whether Manheim was told. Tap Manheim told once they know."),
+        ("Pulled from this week's run", "A car taken off this week's sale shows in red: the reason, who pulled it, its new run date, and whether Manheim was told. Cars Jimmy flags as may need pulling show in amber until Rob decides."),
         ('Below the columns', "Cars waiting for an inspection, team asks that are overdue, who's covering for whom, and cars by run date."),
         ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
     ],
     'pulled': [
-        ("Pulled from this week's run", "On the recon board, a red tile counts the cars pulled from this sale's run, with the reasons, and how many Manheim hasn't been told about."),
+        ("Pulled from this week's run", "On the recon board, a red tile counts the cars pulled from this sale's run, with the reasons. An amber tile counts the cars Jimmy flagged as may need pulling."),
         ('Each pulled car, and why', 'The card lists each car: the reason, who pulled it and when, where it is now, its new run date, and whether Manheim was told.'),
         ('Tell Manheim, then tap', "Red means Manheim still has it on the run. Call them, then tap Manheim told. Wasn't on their run? Tap that instead."),
-        ('Jimmy flags some by itself', 'A failed final check at the auction or after the cutoff, a run date moved off this sale, and cars not ready at the 6 PM cutoff.'),
-        ("The reason is on the car's tile", "In Cars by step, a pulled car's tile says which run it came off and why."),
+        ('Jimmy flags, Rob decides', 'Jimmy never pulls a car itself. A failed final check at the auction or after the cutoff, a run date moved off this sale, or a car not ready at the 6 PM cutoff shows as May need pulling. Rob gets one text and taps Pull it or Keep it on the run.'),
+        ("The reason is on the car's tile", "In Cars by step, a pulled car's tile says which run it came off and why. A flagged car's tile says May need pulling, in amber."),
         ('Pull a car by hand', 'Type the stock number or last 6 of the VIN, pick why, say what happened, and pick the new run date. Tap Pull it.'),
         ('On the auction list too', "The car's row says PULLED and why, and Jimmy won't set up its drive to Manheim."),
         ('Every week, in Reports', 'The board starts over the day after each sale. Reports, then Pulled from run keeps every week: why cars get pulled, and each car.'),
@@ -532,6 +537,19 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Upload both files', 'Manheim: the Sales export (CSV). NextGear: the Exportable Inventory (Excel). Several at once is fine.'),
         ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
         ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
+    ],
+    'costreview': [
+        ("It's on your list the day before", 'Billing gets a Cost review item on their Jimmy list the day before each sale. It clears when every car is reviewed.'),
+        ('Office, then Cost review', 'Every car running the next sale, the same cars as the auction list. The top shows how many are reviewed and the totals.'),
+        ('One row per car', 'Purchase price, then costs by type: Transport, Parts, Service, Body, PDR, Detail, Other and Card. Then estimates, the Floor and the title status.'),
+        ("See what's behind a number", 'Tap cost lines under a car to see each cost and who was paid.'),
+        ('No purchase price, no Floor', 'A car with no purchase price is marked No price. Type the price right there and Save.'),
+        ("Add an estimate for what isn't billed yet", "Type the amount, pick the type, say what it's for, then Add estimate. A number typed in Kintone's Estimates counts too."),
+        ('The Floor adds itself up', 'Floor = purchase price, less any ARB credit, plus costs, plus estimates.'),
+        ('Mark reviewed', 'When a car looks right, tap Mark reviewed. The row turns green, with your name and the time.'),
+        ('When the real bill comes in', "Jimmy asks if a new cost is the bill for your estimate. Tap Yes, drop the estimate, so it isn't counted twice. Then review the car again."),
+        ('Go straight to what needs a look', 'The buttons show only some cars: still to review, no purchase price, no estimate, or title not in.'),
+        ('Your Floors go on the auction sheet', 'The auction sheet uses these numbers. Jimmy emails it at 8 PM the night before the sale, so finish before then.'),
     ],
     'auctionsheet': [
         ('Reports, then Auction sheet', 'The same cars as the auction list: every car whose Target Run Date is this sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale.'),
@@ -733,7 +751,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if salearb.handles(j, p):
             kinds.append("salesarb")
         if carmoney.can_see(j, p):
-            kinds.append("carmoney")
+            kinds += ["carmoney", "costreview"]
         if dealjacket.can_see(j, p):
             kinds.append("dealjacket")
     cards = "".join(
@@ -803,7 +821,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, the cost review, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 

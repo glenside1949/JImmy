@@ -15,9 +15,11 @@ Columns and where each one comes from:
   CR, PAID, Date We Paid, ARB, Total Recon, Estimates, Principal, Title Status:
                  read from the Inventory field with that name. Jimmy finds each by its
                  name; an owner can pick the right field on the sheet page.
-                 Total Recon and Estimates fall back to Jimmy's own recon numbers
-                 when the Inventory app has no such field.
-  Floor          PAID - ARB + Total Recon + Estimates (how last week's sheet adds up)
+                 PAID, Total Recon and Estimates are the Cost review's numbers (costreview.py,
+                 Marc, Dec 21): a price typed in Jimmy wins, Total Recon = every cost on the
+                 car, Estimates = what Billing expects but has no bill for yet.
+  Floor          PAID - ARB + Total Recon + Estimates (how last week's sheet adds up); "NO PRICE"
+                 when the car has no purchase price
   Sold Price     blank, filled in by hand at the sale
 
   A car pulled from this run (pulled.py) stays on the sheet, marked PULLED there.
@@ -56,6 +58,7 @@ COLUMNS = [("run", "Run #"), ("days", "DAYS"), ("in_stock", "IN STOCK"), ("cr", 
            ("source", "Source"), ("buyer", "Buyer"), ("paid", "PAID"), ("date_paid", "Date We Paid"),
            ("arb", "ARB"), ("recon", "Total Recon"), ("estimates", "Estimates"), ("principal", "Principal"),
            ("floor", "Floor"), ("title", "Title Status"), ("sold", "Sold Price")]
+NO_PRICE = "NO PRICE"  # no purchase price: costs alone are not a Floor
 MONEY = ("paid", "arb", "recon", "estimates", "principal", "floor")
 
 # Inventory fields read by name: (label on the sheet, phrases that name it best first, words that rule a field out)
@@ -123,10 +126,18 @@ def field_codes(j: "Jimmy", snap: Snapshot) -> dict[str, str]:
             out[name] = picked
             continue
         scored = [(s, c) for c in codes if c not in taken and (s := _score(c, names.get(c, ""), phrases, avoid))]
+        if name == "arb":  # money, not "Purchase ARB Notes" or "Purchase ARB Requested" (a date)
+            scored = [(s, c) for s, c in scored if _is_money(snap, c)]
         out[name] = min(scored)[1] if scored else ""
         if out[name]:
             taken.add(out[name])
     return out
+
+
+def _is_money(snap: Snapshot, code: str) -> bool:
+    """Some car has a value in this field, and every value is a number."""
+    vals = [v for c in snap.cars if (v := (c.details or {}).get(code)) not in (None, "")]
+    return bool(vals) and all(_num(v) is not None for v in vals)
 
 
 def _num(v: Any) -> float | None:
@@ -177,19 +188,6 @@ def _make(m: str) -> str:
     return MAKE_ALIASES.get(u, u)
 
 
-def _jimmy_recon(c: Car) -> tuple[float | None, float | None]:
-    """Jimmy's own numbers when the Inventory app has no Total Recon / Estimates field:
-    done work at its bill (or approved estimate), open work at its estimate."""
-    from .owner import step_cost
-    done = [s for s in c.steps if not s.is_open]
-    opened = [s for s in c.steps if s.is_open]
-    recon = c.total_recon_cost if c.total_recon_cost is not None else (
-        sum(step_cost(s) for s in done) if done else None)
-    ests = [s.approved_estimate if s.approved_estimate is not None else s.estimate for s in opened]
-    ests = [e for e in ests if e is not None]
-    return recon, (sum(ests) if ests else None)
-
-
 # ---- the sheet -----------------------------------------------------------------------------
 @dataclass
 class Sheet:
@@ -199,6 +197,7 @@ class Sheet:
     codes: dict[str, str] = field(default_factory=dict)
     totals: dict[str, float] = field(default_factory=dict)
     announce: list[dict] = field(default_factory=list)  # known issues not fixed at the final check
+    reviewed: tuple[int, int] = (0, 0)  # cost review: cars ticked, cars that need it
 
     @property
     def filename(self) -> str:
@@ -221,7 +220,7 @@ def cars_for(snap: Snapshot, sale: date) -> list[Car]:
 
 
 def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
-    from . import pulled
+    from . import costreview, pulled
     sale = sale or sale_for(j)
     codes = field_codes(j, snap)
     pulls = pulled.by_car(j, sale)
@@ -229,20 +228,16 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
     announce: list[dict] = []
     tot = {k: 0.0 for k in MONEY}
     from . import knownissues
-    for i, c in enumerate(cars_for(snap, sale), 1):
+    cars = cars_for(snap, sale)
+    figs = costreview.figures(j, snap, cars, codes)
+    for i, c in enumerate(cars, 1):
         d = c.details or {}
+        f = figs[c.id]
 
         def val(name: str) -> str:
             code = codes.get(name, "")
             return str(d.get(code, "")).strip() if code else ""
-        paid, arb, principal = _num(val("paid")), _num(val("arb")), _num(val("principal"))
-        recon, ests = _num(val("recon")), _num(val("estimates"))
-        if recon is None or ests is None:  # no field, or the field is blank on this car: Jimmy's own numbers
-            jr, je = _jimmy_recon(c)
-            recon = recon if recon is not None else jr
-            ests = ests if ests is not None else je
-        parts = [paid, -(arb or 0) if arb else None, recon, ests]
-        floor = sum(x for x in parts if x) if any(x is not None for x in parts) else None
+        paid, arb, recon, ests, floor, principal = f.paid, f.arb, f.cost, f.est, f.floor, _num(val("principal"))
         for k, x in (("paid", paid), ("arb", arb), ("recon", recon), ("estimates", ests), ("principal", principal),
                      ("floor", floor)):
             tot[k] += x or 0
@@ -265,7 +260,7 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
             "recon": money(recon),
             "estimates": money(ests),
             "principal": money(principal),
-            "floor": money(floor),
+            "floor": money(floor) if floor is not None else NO_PRICE,
             "title": val("title").upper(),
             "sold": "PULLED" if c.id in pulls else "",
             "_pulled": pulls[c.id]["reason"] if c.id in pulls else "",
@@ -276,7 +271,8 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
         if dis:  # Marc, Dec 17: known issues left not fixed are announced at the sale
             announce.append({"run": str(i), "stock": c.stock or "", "car": " ".join(x for x in (c.year, c.make, c.model) if x),
                              "items": [knownissues.disclose_text(m) for m in dis]})
-    return Sheet(sale=sale, rows=rows, made_at=j.now(), codes=codes, totals=tot, announce=announce)
+    return Sheet(sale=sale, rows=rows, made_at=j.now(), codes=codes, totals=tot, announce=announce,
+                 reviewed=costreview.progress(j, sale, figs, pulls))
 
 
 def announce_html(sheet: Sheet) -> str:
@@ -325,6 +321,7 @@ def summary(sheet: Sheet) -> str:
     return (f"{n} car{'s' if n != 1 else ''} for the {sheet.sale:%a %m/%d/%Y} sale"
             + (f" ({n_pulled} PULLED from this run)" if n_pulled else "") + f" · PAID {money(t['paid'])} · "
             f"Total Recon {money(t['recon'])} · Estimates {money(t['estimates'])} · Floor {money(t['floor'])}"
+            + (f" · cost review {sheet.reviewed[0]} of {sheet.reviewed[1]} cars done" if n else "")
             + (f" · {len(sheet.announce)} to announce" if sheet.announce else ""))
 
 
@@ -502,7 +499,8 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
                  + ("" if saved else " (the owners, until you change the list)"))
     out = [f"<div class=card><p style='margin-top:0'><b>{escape(summary(sheet))}</b></p><p>{sent_line}.</p>"
            "<p class=muted>Same cars as the <a href='/dashboard/auction'>auction list</a>: every car whose Target Run Date is "
-           "this sale. A car missing here needs its Target Run Date set.</p>"
+           "this sale. A car missing here needs its Target Run Date set. Costs, estimates and Floors come from the "
+           f"<a href='/dashboard/costreview{q}'>Cost review</a>.</p>"
            f"<p><a class=btn href='/dashboard/auction-sheet.pdf{q}'>Download the PDF</a> "
            f"&nbsp;<a href='/dashboard/auction-sheet?sale={j.friday_for(sheet.sale + timedelta(days=1)).isoformat()}'>Next sale</a></p></div>"]
     if owner:
@@ -527,7 +525,8 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
         used = used_codes.get(name, "")
         picked = j.db.get(KEY_FIELD + name) or ""
         filled = sum(1 for c in snap.cars if used and (c.details or {}).get(used) not in (None, ""))
-        fallback = " Jimmy's own recon numbers are used instead." if name in ("recon", "estimates") else ""
+        fallback = (" The Cost review's costs are used." if name == "recon" else
+                    " Estimates typed on the Cost review are used." if name == "estimates" else "")
         state = (f"from <code>{escape(names.get(used) or used)}</code> · {filled} of {len(snap.cars)} cars filled"
                  if used else f"<span class='tag late'>not found</span>{fallback}")
         opts = "<option value=''>Let Jimmy find it</option>" + "".join(
@@ -547,7 +546,9 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
             "<p><button>Save</button></p></form>"
             "<details><summary style='cursor:pointer;font-weight:600'>Where each column comes from</summary>"
             "<p class=muted>Jimmy finds each column in your Inventory app by its name. If one says not found or "
-            "shows the wrong numbers, pick the right field and Save. Floor is PAID - ARB + Total Recon + Estimates.</p>"
+            "shows the wrong numbers, pick the right field and Save. Floor is PAID - ARB + Total Recon + Estimates. "
+            "Total Recon is every cost on the car, and Estimates can be changed, on <a href='/dashboard/costreview'>Office &gt; "
+            "Cost review</a>.</p>"
             "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=fields>"
             "<input type=hidden name=back value=owner>"
             f"<div class=tw><table><tr><th>Column</th><th>Now</th><th>Field</th></tr>{''.join(rows)}</table></div>"

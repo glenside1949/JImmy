@@ -255,7 +255,7 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
             "here under the step it is on.")
     out = []
     from . import pulled
-    pulls = pulled.by_car(j, pulled.current_sale(j))
+    pulls = pulled.by_car(j, pulled.current_sale(j), flags=True)
     for name, cars in cols:
         cards, total = [], 0.0
         for c in cars:

@@ -285,8 +285,15 @@ def ok_uid(j: "Jimmy", car: Car, uid: str) -> bool:
     return bool(uid) and any(r["ref"] == uid for r in rows(j, car_id=car.id, source="cloudflare"))
 
 
-def attach(j: "Jimmy", car: Car, by: str, inspection_id: int, uid: str = "", youtube: str = "") -> str:
-    """Final inspection saved: this is now the car's walkaround. Returns the public link."""
+FAIL_CLIP = "failclip"  # filmed on a FAILED final check: kept as a record, never the car's walkaround (Marc, Dec 21)
+
+
+def attach(j: "Jimmy", car: Car, by: str, inspection_id: int, uid: str = "", youtube: str = "",
+           failed: bool = False) -> str:
+    """Final inspection saved: this is now the car's walkaround. Returns the public link.
+    failed=True: the check failed, so the clip is only kept with that inspection (state failclip): the
+    buyer page, auction list, CSV and Kintone keep the last full walkaround from a passing check."""
+    state = FAIL_CLIP if failed else "attached"
     if uid:
         row = next(r for r in rows(j, car_id=car.id, source="cloudflare") if r["ref"] == uid)
         thumb, host = "", ""
@@ -297,13 +304,13 @@ def attach(j: "Jimmy", car: Car, by: str, inspection_id: int, uid: str = "", you
             host = m.group(1) if m else ""
         except Exception as e:  # noqa: BLE001  (still processing, or a blip: the player works without these)
             j.db.log("walkaround_details_failed", car_id=car.id, uid=uid, error=repr(e)[:300])
-        _update(j, row["id"], state="attached", inspection_id=inspection_id, thumb=thumb, host=host,
+        _update(j, row["id"], state=state, inspection_id=inspection_id, thumb=thumb, host=host,
                 title=_title(car), name=name_for(car), stock=car.stock, by=by)
     else:
         _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, name=name_for(car), source="youtube", ref=youtube,
-                state="attached", by=by, inspection_id=inspection_id,
+                state=state, by=by, inspection_id=inspection_id,
                 thumb=f"https://img.youtube.com/vi/{youtube}/hqdefault.jpg")
-    return public_link(j.cfg, car.stock)
+    return "" if failed else public_link(j.cfg, car.stock)
 
 
 def cleanup(j: "Jimmy") -> int:
@@ -316,7 +323,7 @@ def cleanup(j: "Jimmy") -> int:
     n = 0
     for r in rows(j, source="cloudflare"):
         ts = r["ts"] if r["ts"].tzinfo else r["ts"].replace(tzinfo=now.tzinfo)
-        old = (r["state"] == "attached" and keep > 0 and ts < now - timedelta(days=keep)) or \
+        old = (r["state"] in ("attached", FAIL_CLIP) and keep > 0 and ts < now - timedelta(days=keep)) or \
               (r["state"] in ("uploading", "uploaded") and ts < now - timedelta(days=2))
         if not old:
             continue
@@ -371,18 +378,29 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
     return 200, (head + f"<title>{escape(title)}</title>{og}{css}</head><body>{top}<main>"
                  f"<h1>{escape(title)}</h1>"
                  f"<p class=sub>Stock {escape(r['stock'])}{' · VIN ' + escape(r['vin']) if r.get('vin') else ''}"
-                 f"{' · filmed ' + when if when else ''}</p>{player(r)}</main>{FOOTER}</body></html>")
+                 f"{' · filmed ' + when if when else ''}</p>{player(r)}{_yt_line(j, r)}</main>{FOOTER}</body></html>")
+
+
+def _yt_line(j: "Jimmy", r: dict) -> str:
+    """The car's YouTube copy, when one was saved (Cars > Auction list > Walkaround videos for YouTube)."""
+    from . import walkyt
+    y = walkyt.link_for(j, r.get("car_id") or "")
+    return (f"<p class=sub style='margin-top:12px'>Also on YouTube: <a style='color:#ff8a8a' href='{escape(y)}' "
+            f"target=_blank rel=noopener>{escape(y)}</a></p>" if y else "")
 
 
 # ---- export (Marc: "I would just need the URLs to be able to export") ------------------
 def csv_for(j: "Jimmy", cars: list[Car]) -> str:
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Video name", "Walkaround video"])
+    from . import walkyt
+    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Video name", "Walkaround video", "YouTube"])
+    yts = walkyt.links(j)
     for c in cars:
         link = link_for(j, c)
+        y = yts.get(c.id)
         w.writerow([c.stock, c.vin, c.year, c.make, c.model, c.color, c.miles if c.miles is not None else "",
-                    name_for(c) if link else "", link])
+                    name_for(c) if link else "", link, f"https://youtu.be/{y['video_id']}" if y else ""])
     return out.getvalue()
 
 
@@ -391,7 +409,27 @@ def link_for(j: "Jimmy", car: Car) -> str:
     if current(j, car_id=car.id):
         return public_link(j.cfg, car.stock)
     v = car.walkaround_video or ""
+    if is_link(j.cfg, v):  # Jimmy's own /v link with no passing video behind it: nothing to show
+        return ""
     return v if v.startswith("http") else ""
+
+
+def fix_failed_clips(j: "Jimmy") -> int:
+    """Once (Dec 21): clips saved with a FAILED final check before the rule above stop counting as the
+    car's walkaround."""
+    flag = "fix:failclips_dec21"
+    if j.db.get(flag):
+        return 0
+    from . import inspections as I
+    failed = {r["id"] for r in I.all_rows(j) if r["kind"] == I.FINAL and r["outcome"] == "fail"}
+    n = 0
+    for r in rows(j, state="attached"):
+        if r.get("inspection_id") in failed:
+            _update(j, r["id"], state=FAIL_CLIP)
+            n += 1
+    j.db.log("failed_clips_fixed", count=n)
+    j.db.put(flag, "1")
+    return n
 
 
 # ---- the button on the final inspection form -------------------------------------------

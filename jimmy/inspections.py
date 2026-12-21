@@ -388,9 +388,11 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     video = ""
     if video_uid or yt:
         from . import walkaround as W
-        video = W.attach(j, car, p.name, iid, uid=video_uid, youtube=yt)
-        with j.db.engine.begin() as c:
-            c.execute(inspections.update().where(inspections.c.id == iid).values(video_url=video))
+        # a failed check's clip (smoke, damage) is kept with it but never becomes the walkaround (Marc, Dec 21)
+        video = W.attach(j, car, p.name, iid, uid=video_uid, youtube=yt, failed=bool(fails))
+        if video:
+            with j.db.engine.begin() as c:
+                c.execute(inspections.update().where(inspections.c.id == iid).values(video_url=video))
 
     if kind == CHECKIN:  # processing location (jimmy/procloc.py): set before the steps, so work routes by it
         from . import procloc
@@ -715,7 +717,9 @@ def video_link(j: "Jimmy", url: str) -> tuple[str, str]:
     stock = W.is_link(j.cfg, url)
     if stock:
         r = W.current(j, stock=stock)
-        return W.public_link(j.cfg, stock), (r or {}).get("thumb") or ""
+        if r is None:  # no full walkaround from a passing check behind the link
+            return "", ""
+        return W.public_link(j.cfg, stock), r.get("thumb") or ""
     vid = youtube_id(url)
     if vid:
         return f"https://www.youtube.com/watch?v={vid}", f"https://img.youtube.com/vi/{vid}/mqdefault.jpg"
