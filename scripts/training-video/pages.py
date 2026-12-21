@@ -545,6 +545,18 @@ def videos_():
             cx.execute(insert(training_watches).values(id=f"{v}:s{i}", video=v, viewer=who, how=how, device=dev, started=t,
                                                        last_seen=t, seconds=secs, furthest=secs, duration=dur,
                                                        finished=secs >= 0.9 * dur))
+    from jimmy import youtube
+    from jimmy.watchstats import youtube_stats
+    j.cfg.youtube_client_id, j.cfg.youtube_client_secret = "sample", "sample"
+    j.db.put(youtube.K_TOKEN, "sample")  # shows as connected; the numbers below stand in for YouTube's
+    j.db.put("youtube:stats:last_run", now.isoformat())
+    with j.db.engine.begin() as cx:
+        for k, views, mins, pct in (("team", 14, 31.0, 74.0), ("vendors", 22, 58.0, 69.0), ("process", 6, 40.0, 61.0),
+                                    ("billing", 3, 13.0, 82.0)):
+            for d in range(2):
+                day = (now.date() - timedelta(days=3 + d)).isoformat()
+                cx.execute(insert(youtube_stats).values(id=f"yt{k}:{day}", video_id=f"yt{k}", kind=k, day=day,
+                                                        views=views // 2, minutes=mins / 2, avg_seconds=0, avg_pct=pct))
     V = "/dashboard/videos"
     save("tv_top", get(V, MARC), desk=True, top=True, hl=[".vtiles", "main a[href*='days=7']"])
     save("tv_notyet", get(V, MARC), desk=True, at="#h-haven-t-watched-their-video-yet", off=120, hl=[card("haven-t-watched-their-video-yet")])

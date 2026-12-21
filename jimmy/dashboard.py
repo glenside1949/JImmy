@@ -1178,6 +1178,17 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return adapt(j, page("Training video views", "Glenside Auto Sales · who watched the training videos",
                              watchstats.page(j, snap, days, who, v)), u, "/videos")
 
+    @app.post("/dashboard/videos/youtube")
+    def video_stats_youtube(req: Request):
+        from . import watchstats  # "Bring in YouTube numbers now" (owners)
+        _, u = need(req, owner=True)
+        try:
+            msg = watchstats.youtube_import(j, u.name)
+        except Exception as e:  # noqa: BLE001
+            msg = f"YouTube numbers failed: {e}"[:300]
+        j.db.log("youtube_stats_by_hand", person=u.name, actor=u.name, result=msg[:300])
+        return RedirectResponse("/dashboard/videos", status_code=303)
+
     @app.get("/dashboard/home", response_class=H)
     def owner_home(req: Request) -> str:
         from . import owner

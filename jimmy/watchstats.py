@@ -19,6 +19,8 @@ Who watched, when Jimmy can tell:
 
 The report is Reports > Training video views (/dashboard/videos), owners only: per video, per person, who
 hasn't watched their own video yet (vendors: the vendor video; team: the team video), and the latest plays.
+Each video also shows YouTube's own numbers for its copies on Glenside's channel (youtube_import, nightly):
+views, time and average watched, never who.
 """
 from __future__ import annotations
 
@@ -233,6 +235,123 @@ def welcome_link(j: "Jimmy", url: str, name: str) -> str:
     return f"{url}?w={quote(todo.code(j.cfg, name, j.db))}" if url else url
 
 
+# ---- YouTube's numbers (Marc, Dec 21: "we also might want to import youtube watch stats") ---------------------
+# The same videos are also on Glenside's YouTube channel (jimmy/youtube.py uploads them unlisted). Each night Jimmy asks
+# YouTube Analytics for every copy it knows (live, and retired ones, whose past numbers stay readable): views, minutes
+# watched, average view length and average % watched, per day. YouTube never says who watched, and its numbers are
+# usually 2-3 days behind, so the last 7 days are asked again each night.
+YT_REPORTS = "https://youtubeanalytics.googleapis.com/v2/reports"
+YT_METRICS = "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage"
+YT_THROUGH = "youtube:stats:through"  # last day imported
+YT_LAST = "youtube:stats:last_run"
+YT_FIRST_DAYS = 120  # the first import reaches back this far
+
+youtube_stats = Table(
+    "youtube_stats",
+    metadata,
+    Column("id", String(64), primary_key=True),  # <video_id>:<YYYY-MM-DD>
+    Column("video_id", String(32), index=True),
+    Column("kind", String(40), index=True),
+    Column("day", String(10), index=True),  # YYYY-MM-DD
+    Column("views", Integer),
+    Column("minutes", Float),
+    Column("avg_seconds", Float),
+    Column("avg_pct", Float),
+)
+
+
+def youtube_import(j: "Jimmy", who: str = "jimmy") -> str:
+    """Bring in YouTube Analytics numbers for every copy of the training videos. Returns a one-line summary."""
+    from datetime import date
+
+    from . import youtube
+    if not youtube.connected(j):
+        return "youtube stats: not connected"
+    copies = [r for r in youtube.rows(j) if r.get("video_id") and r.get("state") in ("live", "retired")]
+    if not copies:
+        return "youtube stats: no videos on YouTube yet"
+    today = j.now().date()
+    through = j.db.get(YT_THROUGH) or ""
+    try:
+        start_all = date.fromisoformat(through) - timedelta(days=7)
+    except ValueError:
+        start_all = today - timedelta(days=YT_FIRST_DAYS)
+    token = youtube.access_token(j)
+    n_rows, failed = 0, []
+    for r in copies:
+        start = start_all  # (days before a copy went up just come back empty)
+        youtube.spend(j, 1)
+        resp = youtube.requests.request(
+            "GET", YT_REPORTS, headers={"Authorization": f"Bearer {token}"}, timeout=60,
+            params={"ids": "channel==MINE", "startDate": start.isoformat(), "endDate": today.isoformat(),
+                    "metrics": YT_METRICS, "dimensions": "day", "filters": f"video=={r['video_id']}", "sort": "day"})
+        if resp.status_code >= 300:
+            failed.append(f"{r['kind']} {resp.status_code}: {resp.text[:150]}")
+            continue
+        body = resp.json() or {}
+        cols = [h.get("name") for h in body.get("columnHeaders", [])]
+        with j.db.engine.begin() as c:
+            for row in body.get("rows") or []:
+                d = dict(zip(cols, row))
+                day = str(d.get("day", ""))[:10]
+                if not day:
+                    continue
+                rid = f"{r['video_id']}:{day}"
+                vals = dict(video_id=r["video_id"], kind=r["kind"], day=day, views=int(d.get("views") or 0),
+                            minutes=float(d.get("estimatedMinutesWatched") or 0),
+                            avg_seconds=float(d.get("averageViewDuration") or 0),
+                            avg_pct=float(d.get("averageViewPercentage") or 0))
+                if c.execute(select(youtube_stats.c.id).where(youtube_stats.c.id == rid)).first():
+                    c.execute(youtube_stats.update().where(youtube_stats.c.id == rid).values(**vals))
+                else:
+                    c.execute(insert(youtube_stats).values(id=rid, **vals))
+                n_rows += 1
+    if not failed:
+        j.db.put(YT_THROUGH, today.isoformat())
+    j.db.put(YT_LAST, j.now().isoformat())
+    j.db.log("youtube_stats_imported", actor=who, videos=len(copies), days=n_rows, failed=failed[:5])
+    if failed and len(failed) == len(copies):
+        raise RuntimeError("YouTube stats import failed: " + failed[0])
+    return f"youtube stats videos={len(copies)} days={n_rows}" + (f" failed={len(failed)}" if failed else "")
+
+
+def youtube_numbers(j: "Jimmy", days: int) -> dict[str, dict[str, float]]:
+    """{kind: {views, minutes, avg_pct}} over the period (all copies of a video added together)."""
+    q = select(youtube_stats)
+    if days:
+        q = q.where(youtube_stats.c.day >= (j.now().date() - timedelta(days=days)).isoformat())
+    out: dict[str, dict[str, float]] = {}
+    with j.db.engine.begin() as c:
+        for r in c.execute(q):
+            o = out.setdefault(r.kind, {"views": 0, "minutes": 0.0, "pct_w": 0.0})
+            o["views"] += r.views or 0
+            o["minutes"] += r.minutes or 0
+            o["pct_w"] += (r.avg_pct or 0) * (r.views or 0)
+    for o in out.values():
+        o["avg_pct"] = o["pct_w"] / o["views"] if o["views"] else 0.0
+    return out
+
+
+def youtube_note(j: "Jimmy") -> str:
+    from . import youtube
+    if not youtube.configured(j) or not youtube.connected(j):
+        return ("<p class=sm>YouTube: not connected, so only plays on Jimmy's own pages count here. An owner can connect "
+                "it on <a href='/dashboard/settings'>Settings</a> (YouTube).</p>")
+    last = j.db.get(YT_LAST) or ""
+    when = ""
+    if last:
+        from datetime import datetime
+        try:
+            when = fmt_time(j.cfg, datetime.fromisoformat(last))
+        except ValueError:
+            when = ""
+    return (f"<p class=sm>YouTube columns: views of the copies on Glenside's YouTube channel, from YouTube's own numbers "
+            f"(usually 2 or 3 days behind; YouTube never says who watched). Brought in each night"
+            + (f", last {escape(when)}" if when else "") + ". "
+            "<form method=post action='/dashboard/videos/youtube' style='display:inline'><button>Bring in YouTube "
+            "numbers now</button></form></p>")
+
+
 # ---- the report: Reports > Training video views (owners) ------------------------------------------------------
 def _rows(j: "Jimmy", table: Table, col: Any, days: int) -> list[dict[str, Any]]:
     q = select(table)
@@ -304,6 +423,8 @@ def page(j: "Jimmy", snap: "Snapshot", days: int = 30, who: str = "", video: str
     per_chip = " ".join(f"<a class=tag style='{'background:#2b2f36;color:#fff' if d == days else ''}' "
                         f"href='{link(days=d)}'>{'All time' if not d else f'{d} days'}</a>" for d in PERIODS)
     w = s["watches"]
+    yt = youtube_numbers(j, days)
+    yt_views = sum(int(o["views"]) for o in yt.values())
     named = {r["viewer"] for r in w if r["viewer"]}
     tiles = (f"<div class=vtiles style='display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px'>"
              + "".join(f"<div style='flex:1 1 150px;border:1px solid #e1e4e8;border-radius:10px;padding:10px 14px;"
@@ -312,7 +433,8 @@ def page(j: "Jimmy", snap: "Snapshot", days: int = 30, who: str = "", video: str
                            ("Plays", str(len(w))), ("People who watched", str(len(named))),
                            ("Watched to the end", f"{int(100 * sum(1 for r in w if r['finished']) / len(w))}%" if w else "–"),
                            ("Time watched", _total(sum(r["seconds"] or 0 for r in w))),
-                           ("Page opens", str(len(s["opens"])))))
+                           ("Page opens", str(len(s["opens"]))))
+                           + ((("YouTube views", str(yt_views)),) if yt else ()))
              + "</div>")
 
     # who hasn't watched their own video yet
@@ -337,16 +459,22 @@ def page(j: "Jimmy", snap: "Snapshot", days: int = 30, who: str = "", video: str
         f"<td class=num>{r['opens']}</td><td class=num>{r['plays']}</td><td class=num>{r['people']}</td>"
         f"<td class=num>{r['unknown']}</td><td class=num>{r['finished']}</td>"
         f"<td class=num>{'' if r['avg'] is None else str(r['avg']) + '%'}</td><td class=num>{_mins(r['seconds'])}</td>"
-        f"<td>{escape(fmt_time(j.cfg, r['last'])) if r['last'] else ''}</td></tr>"
-        for k, r in sorted(s["per"].items(), key=lambda kv: (-kv[1]["plays"], -kv[1]["opens"], V[kv[0]]["label"]))
-        if r["plays"] or r["opens"])
-    idle = sorted(V[k]["label"] for k, r in s["per"].items() if not (r["plays"] or r["opens"]))
+        f"<td>{escape(fmt_time(j.cfg, r['last'])) if r['last'] else ''}</td>"
+        + (f"<td class=num>{int(yt[k]['views']) if k in yt else ''}</td><td class=num>{_total(yt[k]['minutes'] * 60) if k in yt else ''}</td>"
+           f"<td class=num>{str(int(round(yt[k]['avg_pct']))) + '%' if k in yt and yt[k]['views'] else ''}</td>" if yt else "")
+        + "</tr>"
+        for k, r in sorted(s["per"].items(), key=lambda kv: (-kv[1]["plays"], -kv[1]["opens"],
+                                                             -yt.get(kv[0], {}).get("views", 0), V[kv[0]]["label"]))
+        if r["plays"] or r["opens"] or yt.get(k, {}).get("views"))
+    idle = sorted(V[k]["label"] for k, r in s["per"].items() if not (r["plays"] or r["opens"] or yt.get(k, {}).get("views")))
     by_video = (f"<div class=card><h3 style='margin:0 0 6px'>By video</h3><div class=tw><table><tr><th>Video</th>"
                 f"<th>Page opens</th><th>Plays</th><th>People</th><th>Not known</th><th>To the end</th>"
-                f"<th>Avg watched</th><th>Time watched</th><th>Last watched</th></tr>{rows}</table></div>"
+                f"<th>Avg watched</th><th>Time watched</th><th>Last watched</th>"
+                + ("<th>YouTube views</th><th>YouTube time</th><th>YouTube avg watched</th>" if yt else "")
+                + f"</tr>{rows}</table></div>"
                 + (f"<p class=sm><b>Not opened in {escape(span)}:</b> {escape(', '.join(idle))}.</p>" if idle else "")
                 + f"<p class=sm>The page with every video (/training) was opened {s['all_opens']} times. "
-                f"Tap a video to see who watched it.</p></div>")
+                f"Tap a video to see who watched it.</p>" + youtube_note(j) + "</div>")
 
     kinds = {p.name: p.kind for p in snap.team + snap.vendors}
     prow = []

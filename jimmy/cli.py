@@ -80,6 +80,11 @@ def main(argv: list[str]) -> int:
             print(nightly(j))
         except Exception as e:  # noqa: BLE001
             j.db.log("youtube_nightly_failed", error=repr(e)[:300])
+        try:  # YouTube's watch numbers for those videos (Reports > Training video views, jimmy/watchstats.py)
+            from .watchstats import youtube_import
+            print(youtube_import(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("youtube_stats_failed", error=repr(e)[:300])
         return 0
     if cmd == "demo":
         from .demo import main as demo_main

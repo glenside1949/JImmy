@@ -123,3 +123,49 @@ def test_not_yet_lists_vendors_until_they_watch(site):
                                                   device="phone", started=j.now(), last_seen=j.now(), seconds=90,
                                                   furthest=90, duration=100, finished=True))
     assert v.name not in W.page(j, snap).split("Vendors (")[1].split("</p>")[0]
+
+
+# ---- YouTube's numbers (Marc, Dec 21: "we also might want to import youtube watch stats") -----------------------
+def test_youtube_numbers_come_in_and_show_on_the_page(site, monkeypatch):
+    from jimmy import youtube
+    from tests.test_youtube import FakeYouTube, Resp
+    j, _, _ = site
+    j.cfg.youtube_client_id, j.cfg.youtube_client_secret = "cid", "secret"
+    fake = FakeYouTube()
+    asked = []
+
+    def request(method, url, params=None, headers=None, **kw):
+        if url == W.YT_REPORTS:
+            asked.append(params)
+            vid = params["filters"].split("==")[1]
+            rows = {"yt-team": [["2026-12-18", 5, 12.0, 144, 80.0], ["2026-12-19", 3, 6.0, 120, 66.0]],
+                    "yt-old": [["2026-12-10", 2, 3.0, 90, 50.0]]}.get(vid, [])
+            return Resp(200, {"columnHeaders": [{"name": n} for n in ("day", "views", "estimatedMinutesWatched",
+                                                                      "averageViewDuration", "averageViewPercentage")],
+                              "rows": rows})
+        return fake.request(method, url, params=params, headers=headers, **kw)
+    monkeypatch.setattr(youtube, "requests", type("R", (), {"post": fake.post, "put": fake.put, "request": request,
+                                                            "RequestException": Exception}))
+    youtube._token_cache.clear()
+    assert W.youtube_import(j) == "youtube stats: not connected"
+    j.db.put(youtube.K_TOKEN, "rt-1")
+    assert "no videos" in W.youtube_import(j)
+    youtube.adopt(j, "team", "yt-old", "boss")
+    youtube.adopt(j, "team", "yt-team", "boss")  # the old copy is retired, its numbers still count
+    out = W.youtube_import(j)
+    assert "videos=2" in out and "days=3" in out
+    assert all(p["ids"] == "channel==MINE" and p["dimensions"] == "day" for p in asked)
+    W.youtube_import(j)  # again: same days are updated, not doubled
+    n = W.youtube_numbers(j, 0)["team"]
+    assert n["views"] == 10 and n["minutes"] == 21.0 and 60 < n["avg_pct"] < 80
+    _, c = _app(j)
+    sign_in(j, c, "boss@example.com")
+    t = c.get("/dashboard/videos?days=0").text
+    assert "YouTube views" in t and "Bring in YouTube numbers now" in t
+    r = c.post("/dashboard/videos/youtube", follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_page_says_youtube_is_not_connected(site):
+    j, _, _ = site
+    assert "YouTube: not connected" in W.page(j, j.k.snapshot())

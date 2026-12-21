@@ -623,7 +623,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     'videostats': [
         ('Reports, then Training video views', 'Plays, people who watched, how many watched to the end, and time watched. Pick a period. Owners only.'),
         ("Haven't watched their video yet", "Vendors who haven't watched the vendor video, and team members who haven't watched the team video. Tap a name to see their plays."),
-        ('By video', 'Page opens, plays, people, plays by someone not known, watched to the end, and the average watched. Tap a video to see who watched it.'),
+        ('By video', "Page opens, plays, people, plays by someone not known, watched to the end, and the average watched. Then YouTube's own numbers. Tap a video to see who watched it."),
         ('By person', 'Each person, the videos they played, and how much of each.'),
         ("One person's plays", 'When, which video, how much, phone or computer, and how Jimmy knew who it was.'),
         ('How Jimmy knows who watched', "Signed in to the dashboard, or opened their own Jimmy list or welcome email link on that phone. Skipping ahead doesn't count. No outside trackers."),
