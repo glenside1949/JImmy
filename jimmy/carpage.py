@@ -57,7 +57,7 @@ def position(j: "Jimmy", car: Car) -> dict | None:
     fresh = car.gps_lat is not None and car.gps_at and (not car.location_since or car.gps_at > car.location_since)
     if fresh:
         return {"lat": car.gps_lat, "lng": car.gps_lng, "label": f"Phone GPS ({car.gps_by})" if car.gps_by else "Phone GPS"}
-    place = carmap._match(carmap.locations(j), car.current_location)
+    place = carmap.place_for(j, carmap.locations(j), car.current_location)
     if place and place.get("lat") is not None:
         return {"lat": place["lat"], "lng": place["lng"], "label": place["name"]}
     if car.gps_lat is not None:
@@ -402,6 +402,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     if car.gps_at:
         h.append(f"<b>Last GPS</b><span>{_when(j, car.gps_at)}{' · ' + escape(car.gps_by) if car.gps_by else ''}</span>")
     h.append("</div>")
+    from . import fixloc  # anyone on the team can move the car in one tap (Marc, Dec 21)
+    h.append(fixloc.car_box(j, car, base, viewer, me))
     if pos:
         h.append(f"<div id=map></div><script>var P={json.dumps(pos).replace('</', '<\\/')};"
                  "window.addEventListener('load',function(){var m=document.getElementById('map');"
@@ -584,6 +586,9 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
         msg = teamasks.answer(j, snap, p, ask_id, form.get("answer", ""), done=form.get("done") == "1")
     elif action == "edit_car":
         msg = search.edit_car(j, snap, p, car, form)
+    elif action == "move_car":
+        from . import fixloc
+        msg = fixloc.car_act(j, snap, car, p, form)
     elif action == "procloc":
         from . import procloc
         msg = procloc.act(j, car, p, form)
@@ -601,4 +606,4 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
         msg = search.edit_step(j, snap, p, car, s, form)
     else:
         msg = "Unknown action."
-    return msg, ("#notes" if action in ("comment", "answer_ask") else "")
+    return msg, ("#notes" if action in ("comment", "answer_ask") else "#move" if action == "move_car" else "")
