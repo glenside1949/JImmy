@@ -154,6 +154,7 @@ def record(j: "Jimmy", note: dict[str, Any], cookies: dict[str, str], ua: str) -
     """Keep one note from a training page. Returns False for anything that isn't a real note."""
     from . import training
     e, v = str(note.get("e", "")), str(note.get("v", ""))
+    v = getattr(training, "KIND_OF", {}).get(v, v)  # the page's name in the link (/training/inbox = maildesk)
     if e == "open":
         if v != "all" and v not in training.VIDEOS:
             return False

@@ -169,3 +169,12 @@ def test_youtube_numbers_come_in_and_show_on_the_page(site, monkeypatch):
 def test_page_says_youtube_is_not_connected(site):
     j, _, _ = site
     assert "YouTube: not connected" in W.page(j, j.k.snapshot())
+
+
+def test_renamed_links_count_for_their_video(site):
+    j, _, _ = site
+    _, c = _app(j)
+    _send(c, e="open", v="inbox")  # /training/inbox is the Mail Desk video, now called Inbox
+    _send(c, e="play", v="inbox", s="inbox0001", d=100)
+    s = W.summary(j, 30)
+    assert s["per"]["maildesk"]["opens"] == 1 and s["watches"][0]["video"] == "maildesk"
