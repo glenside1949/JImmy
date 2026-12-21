@@ -526,6 +526,34 @@ def about_():
     save("ab_feature", get(A_, MARC), desk=True, at="#everyone", off=80, hl=["#your-own-to-do-page", "#one-morning-text"])
 
 
+def videos_():
+    """Reports > Training video views (Marc, Dec 21): sample plays, some by people Jimmy knows, some not."""
+    from datetime import timedelta
+    from sqlalchemy import insert
+    from jimmy.watchstats import training_opens, training_watches
+    now = j.now()
+    P = [("Keystone Collision", "vendors", 213, 213, "phone", "list", 2), ("Route 309 Body Works", "vendors", 80, 213, "phone", "list", 1),
+         ("Dee Detail", "team", 180, 180, "phone", "list", 3), ("Dan Driver", "team", 180, 180, "phone", "list", 1),
+         ("Dan Driver", "fixloc", 60, 62, "phone", "list", 1), ("Joey", "team", 40, 180, "phone", "list", 2),
+         ("Ben Catanese", "process", 514, 514, "computer", "dashboard", 4), ("Ben Catanese", "people", 60, 64, "computer", "dashboard", 4),
+         ("Rob Florig", "board", 70, 70, "computer", "dashboard", 2), ("", "vendors", 213, 213, "phone", "", 1),
+         ("", "vendors", 30, 213, "phone", "", 5), ("", "team", 120, 180, "computer", "", 6)]
+    with j.db.engine.begin() as cx:
+        for i, (who, v, secs, dur, dev, how, ago) in enumerate(P):
+            t = now - timedelta(days=ago, hours=i)
+            cx.execute(insert(training_opens).values(ts=t, video=v, viewer=who, how=how, device=dev))
+            cx.execute(insert(training_watches).values(id=f"{v}:s{i}", video=v, viewer=who, how=how, device=dev, started=t,
+                                                       last_seen=t, seconds=secs, furthest=secs, duration=dur,
+                                                       finished=secs >= 0.9 * dur))
+    V = "/dashboard/videos"
+    save("tv_top", get(V, MARC), desk=True, top=True, hl=[".vtiles", "main a[href*='days=7']"])
+    save("tv_notyet", get(V, MARC), desk=True, at="#h-haven-t-watched-their-video-yet", off=120, hl=[card("haven-t-watched-their-video-yet")])
+    save("tv_video", get(V, MARC), desk=True, at="#h-by-video", off=80, hl=[card("by-video")])
+    save("tv_person", get(V, MARC), desk=True, at="#h-by-person", off=80, hl=[card("by-person")])
+    save("tv_one", get(V + "?who=" + "Keystone Collision", MARC), desk=True, at="#plays", off=80, hl=["#plays"])
+    save("tv_how", get(V, MARC), desk=True, at="main > p.sm:last-child", off=500, hl=["main > p.sm:last-child"])
+
+
 def seed_pulls():
     """Sample cars pulled from this week's run (and two from last week, for the report). Returns the first."""
     from datetime import date, timedelta
@@ -577,7 +605,7 @@ def pulled_():
     save("pr_phone", get(f"/t/{code('Joey')}/board"), at="#pulled", off=80, hl=["#pulled"])
 
 
-print(WHICH, {"asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+print(WHICH, {"videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
                 "auction": auction_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())

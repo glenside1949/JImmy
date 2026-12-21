@@ -831,6 +831,10 @@ from . import training  # noqa: E402  public training videos: /training/team, /t
 
 training.register(app, jimmy)
 
+from . import watchstats  # noqa: E402  watch stats on those videos: POST /training/watch (Reports > Training video views)
+
+watchstats.register(app, jimmy)
+
 from . import overview  # noqa: E402  public "What Jimmy does": /about (team) and /about/vendors
 
 overview.register(app, jimmy)

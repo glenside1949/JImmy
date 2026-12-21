@@ -1236,3 +1236,30 @@ PULLED = dict(
  dict(card=True, t="Nothing runs that shouldn't", s="Cars > Recon board · Reports > Pulled from run",
       vo="That's pulled from run. Every pulled car, why, and Manheim told, every week. Thanks!"),
 ])
+
+VIDEOSTATS = dict(
+ title="Training video views", tag="Training video views",
+ scenes=[
+ dict(card=True, t="Training video views", s="Who watched the training videos",
+      vo="Here's Training video views. It shows who watched the training videos, and how much of each. It takes about a minute."),
+ dict(shot="tv_top", hl=[0, 1], t="Reports, then Training video views",
+      c="Plays, people who watched, how many watched to the end, and time watched. Pick a period. Owners only.",
+      vo="Open Reports, then Training video views. Owners only. At the top: plays, people who watched, how many watched to the end, and time watched. Pick a period."),
+ dict(shot="tv_notyet", hl=[0], t="Haven't watched their video yet",
+      c="Vendors who haven't watched the vendor video, and team members who haven't watched the team video. Tap a name to see their plays.",
+      vo="Haven't watched their video yet lists the vendors who haven't watched the vendor video, and the team members who haven't watched the team video. Tap a name to see their plays."),
+ dict(shot="tv_video", hl=[0], t="By video",
+      c="Page opens, plays, people, plays by someone not known, watched to the end, and the average watched. Tap a video to see who watched it.",
+      vo="By video: page opens, plays, people, plays by someone Jimmy doesn't know, how many watched to the end, and the average watched. Tap a video to see who watched it."),
+ dict(shot="tv_person", hl=[0], t="By person",
+      c="Each person, the videos they played, and how much of each.",
+      vo="By person: each person, the videos they played, and how much of each."),
+ dict(shot="tv_one", hl=[0], t="One person's plays",
+      c="When, which video, how much, phone or computer, and how Jimmy knew who it was.",
+      vo="Tap a name for that person's plays: when, which video, how much, phone or computer, and how Jimmy knew who it was."),
+ dict(shot="tv_how", hl=[0], t="How Jimmy knows who watched",
+      c="Signed in to the dashboard, or opened their own Jimmy list or welcome email link on that phone. Skipping ahead doesn't count. No outside trackers.",
+      vo="How does Jimmy know who watched? They were signed in to the dashboard, or opened their own Jimmy list, or their welcome email link, on that phone. Anyone else shows as not known. Skipping ahead doesn't count, and there are no outside trackers."),
+ dict(card=True, t="Make sure everyone's watched", s="Reports > Training video views",
+      vo="That's Training video views. Check it before a new vendor's first job. Thanks!"),
+])
