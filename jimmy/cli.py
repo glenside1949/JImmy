@@ -39,6 +39,11 @@ def main(argv: list[str]) -> int:
         j = build()
         r = j.run()
         _reports(j)
+        try:  # car walkaround videos to Glenside's YouTube channel (jimmy/walkyt.py)
+            from .walkyt import hourly as walk_hourly
+            print(walk_hourly(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("walkaround_youtube_hourly_failed", error=repr(e)[:300])
         try:  # nightly backup late? one alert a day (jimmy/safety.py)
             from .safety import hourly
             hourly(j)
