@@ -108,6 +108,14 @@ def build(name, V):
             y0, y1 = sc.get("pan", (0, 0)); maxy = max(0, hpx - 844)
             if "pan" not in sc and V.get("autopan") and sc.get("hl") and sc["hl"][0] < len(m["boxes"]):
                 y0 = y1 = max(0, round(m["boxes"][sc["hl"][0]][1] - 220))  # page videos: open on the first ringed box
+            elif "pan" in sc and sc.get("hl"):
+                # a fixed pan that no longer shows its ringed boxes (the page grew since): start on the first ringed
+                # box and end on the last
+                rb = [m["boxes"][k] for k in sc["hl"] if k < len(m["boxes"])]
+                top_in = lambda b, y: y - 10 <= b[1] <= y + 700
+                if not all(top_in(b, y0) or top_in(b, y1) for b in rb):
+                    y0 = max(0, round(rb[0][1] - 220))
+                    y1 = max(y0, round(rb[-1][1] - 220))
             y0, y1 = min(y0, maxy), min(y1, maxy)
             if shot.size[1] < 1688:
                 pad = Image.new("RGB", (780, 1688), (243, 244, 246)); pad.paste(shot, (0, 0)); shot = pad
