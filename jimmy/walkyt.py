@@ -181,7 +181,7 @@ def body(j: "Jimmy", cars: list["Car"], sale: date, flash: str = "") -> str:
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     n_ok, n_up = len(ok_rows), sum(1 for c in cars if c.id in have and check(j, c)[0])
     return (f"{f}<p><a href='/dashboard/auction?sale={sale.isoformat()}'>&larr; Auction list</a></p>"
-            f"<div class=card><p><b>{n_ok}</b> car{'s' if n_ok != 1 else ''} on the {fmt_date(sale)} sale have the full "
+            f"<div class=card><p><b>{n_ok}</b> car{'s' if n_ok != 1 else ''} on the {fmt_date(sale)} sale {'has' if n_ok == 1 else 'have'} the full "
             f"walkaround from a passing final check · <b>{n_up}</b> on YouTube.</p><ol style='line-height:1.6'>"
             "<li><b>Download MP4</b> for each car (the file is named with year, make, model and stock: YouTube Studio "
             "uses it as the title).</li><li>In YouTube Studio, signed in to Glenside's channel: Create &gt; Upload videos, "
