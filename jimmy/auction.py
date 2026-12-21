@@ -11,7 +11,7 @@ from datetime import date, datetime
 from html import escape
 from typing import TYPE_CHECKING
 
-from . import todo
+from . import salecal, todo
 from .models import IN_STOCK, LOC_AUCTION, PENDING, Car, Snapshot
 from .util import AVATAR, FOOTER, fmt_date, local
 
@@ -27,7 +27,7 @@ def sale_for(j: "Jimmy", today: date | None = None) -> date:
 
 
 def cars_for(snap: Snapshot, sale: date) -> list[Car]:
-    return sorted([c for c in snap.cars if c.status in (IN_STOCK, PENDING) and c.target_sale == sale],
+    return sorted([c for c in snap.cars if c.status in (IN_STOCK, PENDING) and salecal.effective(c.target_sale) == sale],
                   key=lambda c: (not ready(c), c.stock))
 
 
@@ -105,7 +105,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     return ("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Auction list {sale:%m/%d/%Y}</title><style>{CSS}</style></head><body><header>"
             "<button class=print onclick='window.print()'>Print</button>"
-            f"{AVATAR}<h1>{escape(j.cfg.auction_location)}: sale {fmt_date(sale)}</h1>"
+            f"{AVATAR}<h1>{escape(j.cfg.auction_location)}: sale {fmt_date(sale)}{escape(salecal.week_note(sale))}</h1>"
             f"<p>Glenside Auto Sales · cars due there by {fmt_date(cut)} 6 PM · "
             f"as of {local(j.cfg, j.now()):%a %m/%d %I:%M %p}</p></header><main>"
             f"<div class=sum><b>{len(cars)}</b> car{'s' if len(cars) != 1 else ''} · "

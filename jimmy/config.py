@@ -140,8 +140,9 @@ class Config:
     dispatcher: str = field(default_factory=lambda: _env("JIMMY_DISPATCHER"))
     home_location: str = field(default_factory=lambda: _env("JIMMY_HOME_LOCATION", "Glenside lot"))
     auction_location: str = field(default_factory=lambda: _env("JIMMY_AUCTION_LOCATION", "Manheim Auto Auction"))
-    # Auction-run moves are created on this weekday for finished cars aimed at
-    # Friday (Thursday, the cutoff day), as each car finishes.
+    # Auction-run moves are created from the cutoff day (the day before the sale)
+    # for finished cars aimed at that sale, as each car finishes. Kept for old
+    # configs; the cutoff day now comes from jimmy/salecal.py.
     auction_run_list_weekday: int = 3
 
     # Proof-of-repair photos: vendors send before photos at drop-off and after

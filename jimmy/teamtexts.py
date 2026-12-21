@@ -109,7 +109,7 @@ def limit(j: "Jimmy", p: Person) -> int:
 
 
 def is_urgent(j: "Jimmy", kind: str) -> bool:
-    return kind in URGENT_KINDS or (kind in CUTOFF_DAY_URGENT and j.today().weekday() == j.cfg.sale_cutoff_weekday)
+    return kind in URGENT_KINDS or (kind in CUTOFF_DAY_URGENT and j.today() == j.cutoff_for(j.friday_for(j.today())))
 
 
 def gate(j: "Jimmy", p: Person, body: str, *, kind: str, car_ids: list, step_ids: list, ask: bool) -> str:

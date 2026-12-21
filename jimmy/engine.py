@@ -399,15 +399,15 @@ class Jimmy:
         return t, cause
 
     def friday_for(self, ready: date) -> date:
-        """First Friday whose cutoff (Thursday 6 PM) is on or after the ready date."""
-        f = ready + timedelta(days=(4 - ready.weekday()) % 7)
-        while f - timedelta(days=(4 - self.cfg.sale_cutoff_weekday)) < ready:
-            f += timedelta(days=7)
-        return f
+        """First sale whose cutoff (6 PM the night before) is on or after the ready date.
+        Usually a Friday; a holiday week's sale can move (jimmy/salecal.py)."""
+        from . import salecal
+        return salecal.sale_for(ready, self.cfg.sale_cutoff_weekday, self)
 
     def cutoff_for(self, run: date) -> date:
         """The car must be complete by 6 PM the night before its run date."""
-        return run - timedelta(days=(4 - self.cfg.sale_cutoff_weekday))
+        from . import salecal
+        return salecal.cutoff_for(run, self.cfg.sale_cutoff_weekday, self)
 
     def plan_steps(self, car: Car, snap: Snapshot, run: date) -> dict[str, date]:
         """Work backward from the cutoff: each open step's latest finish date

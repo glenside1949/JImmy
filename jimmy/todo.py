@@ -182,7 +182,8 @@ def tasks_for(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
 def _run(car: Any, s: Any = None) -> str:
     if not car.target_sale:
         return "No Target Run Date yet."
-    out = f"Runs {fmt_date(car.target_sale)}"
+    from . import salecal
+    out = f"Runs {fmt_date(salecal.effective(car.target_sale))}"
     if s is not None and s.planned_due:
         out += f", this step needed by {fmt_date(s.planned_due)}"
     return out + "."

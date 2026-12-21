@@ -271,7 +271,7 @@ def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
         opts = f"<option selected>{escape(cur)}</option>" + opts
     return (f"<details style='margin-top:10px'><summary>Edit this car</summary>"
             f"<form method=post action='{base}/act'><input type=hidden name=me value='{escape(me)}'>"
-            f"<label>Target Run Date (a Friday)</label><input type=date name=target_sale "
+            f"<label>Target Run Date (sale day: Friday, or a moved holiday sale)</label><input type=date name=target_sale "
             f"value='{car.target_sale.isoformat() if car.target_sale else ''}'>"
             f"<label>Where it is</label><select name=location>{opts}</select>"
             "<input name=location_other placeholder='Somewhere else (type or say it)'>"
