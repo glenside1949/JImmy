@@ -352,3 +352,22 @@ def test_failed_final_check_needs_no_video(make):
     assert ok and "off track" in msg, msg
     car = j.k.snapshot().car(cid)
     assert car.off_track == "Yes" and [s.type for s in car.open_steps()] == ["Mechanical"]
+
+
+def test_photo_optional_for_detail_and_parts_notes_go_on_parts_step(make):
+    """Marc's inspector, Dec 21: detail doesn't need a photo; Parts = Yes says which parts."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ivy = snap.person("Ivy Inspector")
+    ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN, _form(["body"], v_body="__manager__"), {})
+    assert not ok and "Body Damage: add a photo" in msg
+    ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN,
+                     _form(["detail", "mechanical"], v_detail="__manager__", v_mechanical="__manager__", parts="Yes",
+                           parts_notes="LF headlight assembly", notes="general note"), {})
+    assert ok, msg
+    car = j.k.snapshot().car(cid)
+    parts = [s for s in car.open_steps() if s.type == "Parts"]
+    assert parts and "LF headlight assembly" in parts[0].notes and "general note" not in parts[0].notes
+    html = I.form_html(j, snap, car, I.CHECKIN, "/car/x/y/inspect", "me")
+    assert "Which parts?" in html and "Detail photos (optional)" in html and "Body Damage photos (required)" in html
