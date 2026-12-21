@@ -110,8 +110,17 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17)
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units", "dj_sales", "dj_payments", "dj_files"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17)
 NOTES = {
+    # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
+    "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
+                "expected (what we should be paid = sold price - auction fees), unapplied (NextGear unapplied funds), "
+                "title_in, status open (still owed) / closed (owed $0) / undone (buyer withdrew) / void. Owed = expected - "
+                "sum(dj_payments.amount where status='active')",
+    "dj_payments": "payments received for dj_sales (sale_id; NULL = a receipt line not matched to a car yet): paid_date, "
+                   "amount, unapplied, kind (Manheim, NextGear, ETF, Check, Kintone = paid before Jimmy, Other), reference, "
+                   "file_id, status active/void/notours (always filter status='active')",
+    "dj_files": "uploaded Manheim payment receipts, NextGear statements and Kintone lists for Deal Jacket Closing",
     "cars_current": "one row per car Jimmy has seen (in_open_list false once it sold or left). purchase_date, sold_date, "
                     "target_sale = Target Run Date (the Friday Manheim sale it's planned for), off_track Yes/No, "
                     "days_behind, friday_slips, current_location/location_type, total_recon_cost",
