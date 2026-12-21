@@ -164,3 +164,62 @@ def test_sale_arb_role_signs_in_to_its_page_only(site):  # noqa: F811
     # Purchase ARB too: both pages
     kev.tags["Arbitration"] = [roles.ALL]
     assert c.get("/dashboard/arbitration").status_code == 200
+
+
+def _log_xlsx() -> bytes:
+    import io
+    from datetime import datetime
+
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Email Sent (ET)", "Year", "Make", "Model", "VIN", "Stock", "Sale Date", "Arbitration Date",
+               "Sale-to-ARB Days", "Buyer Name", "B/W Reason", "MAA Notes", "Fee Date 1", "Fee Note 1", "Fee Amount 1"])
+    ws.append([datetime(2026, 12, 6, 8), 2026, "FORD", "F150 XLT", VIN, "5001", datetime(2026, 12, 4), datetime(2026, 12, 5),
+               1, "TEST FORD", "TRANSFER CASE NOISE", "CLAIM IS CLOSED AS BUYER WITHDREW - SELLER BUYBACK.",
+               datetime(2026, 12, 7), "Transportation - Mechanical : Other", 650])
+    old = wb.create_sheet("OLD REP")
+    old.append(["Email Sent (ET)", "Year", "Make", "Model", "VIN", "B/W Reason", "MAA Notes", "Fee Date 1", "Fee Note 1",
+                "Fee Amount 1"])
+    old.append([datetime(2025, 3, 3, 9), 2019, "DODGE", "DURANGO", "1C4RDJDG7KC000003", "REAR SEAT RIPPED",
+                "CLOSING BUYER BOUGHT WITH AN ADJUSTMENT OF $750.00 FROM GLENSIDE. (EARLIER: I WILL ASK)", None, None, None])
+    old.append([datetime(2024, 5, 1, 9), 2017, "GMC", "SIERRA", "3GTU2PEJ1HG000004", "ENGINE CODES", "CLOSED BUYER BOUGHT. "
+                "INVALID CLAIM.", None, None, None])
+    old.append([datetime(2024, 6, 1, 9), 2015, "GMC", "TERRAIN", "2GKFLVEK2F6000005", "FRAME RUSTED THRU",
+                "THIS IS BACK HERE CONFIRMED", datetime(2024, 6, 3), "Transportation (no category given)", 300])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_claim_log_import_matches_kintone_claims(make):
+    j = make()
+    cid = _car(j)
+    snap = j.k.snapshot()
+    S.import_csv(j, snap, "Marc", "x.csv", CSV.encode())
+    before = len(S.rows(j))
+    msg = S.import_claim_log(j, snap, "Marc", "ARB-CLAIM-LOG.xlsx", _log_xlsx())
+    assert "Read 4 claims" in msg and "3 new, 1 matched" in msg, msg
+    assert len(S.rows(j)) == before + 3
+    dec = next(r for r in S.rows(j, VIN) if r["sale_on"] == "2026-12-04")
+    assert dec["charges"] == 650  # charges follow the newest source
+    assert dec["buyer"] == "TEST FORD" and dec["car_id"] == cid and "Claim log" in dec["origin"]
+    adj = S.rows(j, "1C4RDJDG7KC000003")[0]
+    assert adj["outcome"] == S.ADJUSTED and adj["adjustment"] == 750 and adj["arb_on"] == "2025-03-03"
+    assert adj["sale_on"] in ("", None) and adj["reason_type"] == "Condition"
+    assert S.rows(j, "3GTU2PEJ1HG000004")[0]["outcome"] == S.DENIED
+    frame = S.rows(j, "2GKFLVEK2F6000005")[0]
+    assert frame["outcome"] == S.WITHDREW and frame["charges"] == 300 and frame["reason_type"] == "Structural"
+    # again: nothing new
+    assert "0 new" in S.import_claim_log(j, snap, "Marc", "again.xlsx", _log_xlsx())
+
+
+def test_undecided_source_never_undoes_an_outcome(make):
+    j = make()
+    _car(j)
+    S.put(j, VIN, {"sale_on": "2026-11-27", "outcome": S.WITHDREW}, "Kintone")
+    S.put(j, VIN, {"sale_on": "2026-11-27", "outcome": S.PENDING, "buyer": "X"}, "Claim log")
+    r = S.rows(j, VIN)[0]
+    assert r["outcome"] == S.WITHDREW and r["buyer"] == "X"
+    S.put(j, VIN, {"sale_on": "2026-11-27", "outcome": S.ADJUSTED}, "Claim log")
+    assert S.rows(j, VIN)[0]["outcome"] == S.ADJUSTED
