@@ -10,8 +10,8 @@ Kintone, so it works in read-only mode.
 One row per sale (a car re-run after an undone sale has two):
 * expected = what we should be paid: sold price minus the auction's fees.
 * received = the payments recorded for it (receipts, statements, typed by hand).
-* owed = expected - received + NextGear unapplied funds still held for us (Marc, Dec 21: unapplied funds count as
-  owed, until someone taps "Unapplied funds received" or Kintone's export no longer shows them). The car is on the list while owed is over $0; at $0 its deal jacket is closed
+* owed = expected - received. NextGear unapplied funds are NOT owed (Marc, Dec 21); they're shown beside the car
+  and totalled, the way Kintone does. The car is on the list while owed is over $0; at $0 its deal jacket is closed
   (dated, logged). A payment voided later reopens it.
 
 Where the sales come from:
@@ -38,8 +38,8 @@ Where the money comes from:
   (say the Manheim receipt and then the NextGear statement for one floored car) is counted once.
 * Record a payment by hand on the car's row (check, ETF, other), or change what we expect (a price adjustment).
 
-Unapplied funds (NextGear's leftover after it pays itself off) are shown beside each car, totalled, and counted in
-owed (Marc, Dec 21).
+Unapplied funds (NextGear's leftover after it pays itself off) are shown beside each car and totalled, but are not
+part of "owed" (Marc, Dec 21: "unapplied funds are not owed").
 
 Hints on each row: the Manheim invoice status (did the buyer pay Manheim), and for floored cars whether the car is
 still on the newest NextGear report or has dropped off it (paid off).
@@ -221,10 +221,9 @@ def sales(j: "Jimmy", status: str | None = None, sale_id: int | None = None, car
         live = [p for p in r["payments"] if p["status"] == "active"]
         r["received"] = round(sum(p["amount"] or 0 for p in live), 2)
         r["fees"] = None if r["sold_price"] is None or r["expected"] is None else round(r["sold_price"] - r["expected"], 2)
-        # NextGear unapplied funds still held for us count as owed (Marc, Dec 21) until marked received
+        # NextGear unapplied funds: shown and totalled, NOT owed (Marc, Dec 21: "unapplied funds are not owed")
         r["unapplied_total"] = round(max(0.0, (r["unapplied"] or 0) + sum(p["unapplied"] or 0 for p in live)), 2)
-        r["owed"] = 0.0 if r["status"] in ("undone", "void") else \
-            round((r["expected"] or 0) - r["received"] + r["unapplied_total"], 2)
+        r["owed"] = 0.0 if r["status"] in ("undone", "void") else round((r["expected"] or 0) - r["received"], 2)
     return rows
 
 
@@ -730,14 +729,14 @@ def record_payment(j: "Jimmy", sale_id: int, by: str, amount: str, kind: str, pa
 
 def pay_rest(j: "Jimmy", sale_id: int, by: str, kind: str, paid_date: str, reference: str) -> str:
     s = sale(j, sale_id)
-    rest = 0.0 if s is None else round(s["owed"] - s["unapplied_total"], 2)
+    rest = 0.0 if s is None else s["owed"]
     if s is None or rest <= 0:
-        return "Nothing owed on that one (besides any NextGear unapplied funds)."
+        return "Nothing owed on that one."
     return record_payment(j, sale_id, by, str(rest), kind, paid_date, reference, "Paid in full")
 
 
 def unapplied_received(j: "Jimmy", sale_id: int, by: str, paid_date: str) -> str:
-    """NextGear released the unapplied funds to us: they stop counting as owed."""
+    """NextGear's unapplied funds for this car were used or withdrawn: the car stops showing them (never owed)."""
     s = sale(j, sale_id)
     if s is None or s["unapplied_total"] <= 0:
         return "No unapplied funds on that one."
@@ -747,7 +746,7 @@ def unapplied_received(j: "Jimmy", sale_id: int, by: str, paid_date: str) -> str
     j.db.log("deal_jacket_unapplied_received", car_id=s["car_id"] or None, actor=by, person=by, sale=sale_id,
              stock=s["stock"])
     st = _refresh(j, sale_id, by)
-    return f"Unapplied funds {_m(s['unapplied_total'])} received for {s['stock'] or s['vin'][-6:]}." + (
+    return f"Unapplied funds {_m(s['unapplied_total'])} marked used or withdrawn for {s['stock'] or s['vin'][-6:]}." + (
         " Owed is $0: deal jacket closed." if st == "closed" else "")
 
 
@@ -876,12 +875,12 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
     opn = [s for s in every if s["status"] == "open"]
     owed = sum(s["owed"] for s in opn)
     late = [s for s in opn if (_days(j, s) or 0) > 7]
-    unap = sum(s["unapplied_total"] for s in opn)
+    unap = sum(s["unapplied_total"] for s in every if s["status"] in ("open", "closed"))
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     tiles = (f"<div class=tiles><div class=tile>Owed to us<b>{_m(owed)}</b></div>"
              f"<div class=tile>Cars waiting<b>{len(opn)}</b></div>"
              f"<div class=tile>Sold over 7 days ago<b>{len(late)}</b><small>{_m(sum(s['owed'] for s in late))}</small></div>"
-             f"<div class=tile>Unapplied funds at NextGear<b>{_m(unap)}</b><small>included in owed</small></div></div>")
+             f"<div class=tile>Unapplied funds at NextGear<b>{_m(unap)}</b><small>not counted in owed</small></div></div>")
     up = ("<div class='card dj'><form method=post action=/dashboard/dealjacket/upload enctype=multipart/form-data>"
           "<p style='margin-top:0'><b>Upload Manheim payment receipts and NextGear statements</b> (PDF, photo, CSV or "
           "Excel, several at once).</p><p><input type=file name=file multiple "
@@ -995,10 +994,9 @@ def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str) -> str:
              "placeholder='check / ETF #' size=12> <input type=text name=note placeholder='note' size=20> "
              "<button>Save</button></p></form>"
              + (f"<form method=post action={base}/rest><p style='margin:0'><input type=hidden name=kind value=Other>"
-                f"<button>Paid in full ({_m(s['owed'] - s['unapplied_total'])})</button></p></form>"
-                if s["owed"] - s["unapplied_total"] > 0.004 else "")
-             + (f"<form method=post action={base}/unapplied><p style='margin:6px 0 0'><button>Unapplied funds received "
-                f"from NextGear ({_m(s['unapplied_total'])})</button></p></form>" if s["unapplied_total"] > 0 else "")
+                f"<button>Paid in full ({_m(s['owed'])})</button></p></form>" if s["owed"] > 0.004 else "")
+             + (f"<form method=post action={base}/unapplied><p style='margin:6px 0 0'><button>Unapplied funds used or "
+                f"withdrawn at NextGear ({_m(s['unapplied_total'])})</button></p></form>" if s["unapplied_total"] > 0 else "")
              + f"</div><h2>Change what we expect</h2><div class='card dj'><form method=post action={base}/expected><p>"
              f"<input type=text name=amount value='{'' if s['expected'] is None else f"{s['expected']:.2f}"}' size=10> <input type=text name=why "
              "placeholder='why (price adjustment, fee ...)' size=30> <button>Save</button></p></form></div>"

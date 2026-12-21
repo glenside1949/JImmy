@@ -47,11 +47,11 @@ def _load(j):
 def test_kintone_list_and_remittance_close_cars(make):
     j = make()
     snap, msg = _load(j)
-    assert "3 cars. 3 added. 3 cars on the list still owe money" in msg, msg
+    assert "3 cars. 3 added. 2 cars on the list still owe money" in msg, msg
     by = {s["stock"]: s for s in D.sales(j)}
     assert by["B33651"]["owed"] == 11965.0 and by["B33651"]["fees"] == 285.0
-    # paid in Kintone but NextGear still holds unapplied funds: counted as owed (Marc, Dec 21)
-    assert by["135087"]["received"] == 27000.0 and by["135087"]["owed"] == 1500.25 and by["135087"]["status"] == "open"
+    # paid in Kintone; NextGear unapplied funds shown but NOT owed (Marc, Dec 21)
+    assert by["135087"]["owed"] == 0 and by["135087"]["unapplied_total"] == 1500.25 and by["135087"]["status"] == "closed"
     rem = (RHEAD + _r(V1, "11/6/26", "$12,250.00", "$285.00", "$11,965.00", ar="($37.50) ", pay="$11,927.50")
            + _r(V2, "11/13/26", "$15,100.00", "$310.00", "$14,000.00", inv="109914238") + _total("19865048", "$25,927.50")
            + _r("1C4AJWAGXHL713840", "12/18/26", "", "", "$195.00", pnum="19894571", inv="689302", arb="BUYER WITHDREW")
@@ -67,9 +67,10 @@ def test_kintone_list_and_remittance_close_cars(make):
     msg = D.upload(j, snap, "Bev Billing", "again.csv", rem + b"\n")
     assert "0 matched, 3 already counted" in msg, msg
     assert "already uploaded" in D.upload(j, snap, "Bev Billing", "x.csv", rem)
-    # unapplied funds released: closes
-    assert "received" in D.unapplied_received(j, by["135087"]["id"], "Marc Rubino", "")
-    assert D.sale(j, by["135087"]["id"])["status"] == "closed"
+    # unapplied funds used or withdrawn: no longer shown, still closed
+    assert "withdrawn" in D.unapplied_received(j, by["135087"]["id"], "Marc Rubino", "")
+    s = D.sale(j, by["135087"]["id"])
+    assert s["status"] == "closed" and s["unapplied_total"] == 0
     # the rest of 281377 by hand, then voided: reopens
     msg = D.pay_rest(j, by["281377"]["id"], "Marc Rubino", "Check", "2026-12-21", "4411")
     assert "deal jacket closed" in msg, msg
@@ -89,7 +90,7 @@ def test_kintone_reimport_fills_and_closes(make):
     assert "0 added" in msg, msg
     by = {s["stock"]: s for s in D.sales(j)}
     assert by["B33651"]["status"] == "closed" and "paid by ACH" in by["B33651"]["notes"]
-    assert by["135087"]["status"] == "closed"  # Kintone no longer shows unapplied funds
+    assert by["135087"]["status"] == "closed" and by["135087"]["unapplied_total"] == 0  # Kintone no longer shows them
     assert len(D.sales(j)) == 3
 
 
