@@ -64,7 +64,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks")
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
-                         "/dashboard/emails")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+                         "/dashboard/emails", "/dashboard/dealjacket")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -81,7 +81,8 @@ MENU = [
               ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
               ("/crdrops", "CR drops", False),
               ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
-              ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
+              ("/statements", "Auction & NextGear", False),
+              ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
                  ("/vendors", "Vendor scorecard", False),
@@ -546,7 +547,7 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
         keep = [(path, label, own) for path, label, own in items
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
                 and not (u.billing and path == "/cover")
-                and not (path == "/statements" and not (u.owner or u.billing))
+                and not (path in ("/statements", "/dealjacket") and not (u.owner or u.billing))
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
             out.append((name, keep, len(items) == 1))
@@ -1517,6 +1518,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     kintonecosts.register(app, j, need, go, edited)
     from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
     statements.register(app, j, need, go, edited)
+    from . import dealjacket  # Cars > Deal Jacket Closing: money owed on sold cars until it's $0 (Dec 21)
+    dealjacket.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
     checkinimport.register(app, j, need, go, edited)
     from . import help as help_

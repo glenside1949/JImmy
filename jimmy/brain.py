@@ -390,6 +390,15 @@ class ClaudeBrain:
                           BILL_SCHEMA, BILL_SYSTEM, effort="high")
         return bill_from_dict(data)
 
+    def read_payments(self, blob: bytes, media_type: str) -> dict:
+        """Cars and amounts on a Manheim payment receipt or a NextGear statement (dealjacket.py)."""
+        if media_type.startswith("text/"):
+            block = {"type": "text", "text": "<document>\n" + blob.decode("utf-8", errors="replace")[:150000] + "\n</document>"}
+        else:
+            block = self._media_block(blob, media_type)
+        return self._call([block, {"type": "text", "text": "Read this document."}], PAYMENTS_SCHEMA, PAYMENTS_SYSTEM,
+                          effort="high")
+
     def read_reply(self, sender: str, sender_kind: str, text: str, items: list[dict], today: date) -> Reading:
         prompt = (
             f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
@@ -578,6 +587,13 @@ class FakeBrain:
         up = image.upper()
         return ("estimate" if b"ESTIMATE" in up else "statement" if b"STATEMENT" in up
                 else "invoice" if b"INVOICE" in up or b"BILLSHEET" in up else "vehicle")
+
+    def read_payments(self, blob: bytes, media_type: str) -> dict:
+        """Test documents are plain text: the JSON reading after PAYMENTS."""
+        txt = blob.decode(errors="ignore")
+        if "PAYMENTS" in txt:
+            return json.loads(txt.split("PAYMENTS", 1)[1])
+        return {"source": "other", "doc_date": None, "reference": None, "lines": [], "notes": "nothing readable"}
 
     def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
         """Test documents are plain text: a JSON BillReading after BILLSHEET, or the

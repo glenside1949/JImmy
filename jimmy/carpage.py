@@ -523,6 +523,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- Manheim and NextGear money from uploaded statements (Marc, Dec 17): Owners only
     from . import statements
     h.append(statements.car_section(j, car, viewer))
+    from . import dealjacket  # Deal Jacket Closing: money owed on this car's sale (Owners and Billing, Dec 21)
+    h.append(dealjacket.car_section(j, car, viewer))
 
     # ---- photos
     pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final", "arb")]  # those show under Inspections / Arbitration

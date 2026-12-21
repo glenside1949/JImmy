@@ -1,0 +1,155 @@
+"""Deal Jacket Closing: money owed on sold cars until it's $0 (Marc, Dec 21)."""
+import json
+
+from jimmy import askjimmy, dealjacket as D
+from jimmy.models import SOLD
+from tests.test_dashboard import sign_in, site  # noqa: F401
+
+KHEAD = ('"Days","IN STOCK","Stock Number","YEAR","MAKE","MODEL & TRIM","PURCHASE TYPE","Source","Buyer","VIN",'
+         '"PURCHASE PRICE","Miles","Sold Price","Net Profit Calculated","Sold Date","Title Turned In","Date We Paid",'
+         '"ETF or Check","Unapplied Funds","Owed","Date We Got Paid","Deal Jacket Closed[YES]","Deal Jacket Closed[NO]",'
+         '"Deal Jacket Notes"\n')
+
+
+def _k(stock, vin, sold, date, owed, unapplied="", ptype="CASH", notes=""):
+    return (f'"5","12/01/2026","{stock}","2019","FORD","F-150 XLT","{ptype}","TOM SAWYER","Ben","{vin}","9000","50000",'
+            f'"{sold}","100","{date}","","","","{unapplied}","{owed}","",,"1","{notes}"\n')
+
+
+RHEAD = ('Seller Payment Remittance Detail with Pricing,,,,,,,"someone  |  Saturday 19, December 2026",,,,,,,,,,,,,,,,,,,,,,,,,,,,\n'
+         "Payment Date,Payment #,Payment Type,Invoice #,Sold Date,Sale Location,Payment Location,VIN,Year,Make,Model,Trim,"
+         "Sale #,Lane #,Run #,Purch Pr,Sale Fees,Parts,Labor,Sublet,Appear,Insp,Trans,Disc/ Promo,Other,Sub-Total,"
+         "AR Deduct, Payment Amount ,Bill To Account #,Bill To Account Name,Sale Channel,Sale Type,Lease Account #,"
+         "Arb Status,PSI Status,Title Status\n")
+
+
+def _r(vin, sold, price, fee, sub, ar="$0.00", pay=None, pnum="19865048", inv="109655564", arb="", date="12/15/26"):
+    pay = pay or sub
+    return (f'{date},{pnum},Deposit - ACH,{inv},{sold},MANHEIM PENNSYLVANIA,MANHEIM US,{vin},2019,Ford,F-150,XLT,67,8,51,'
+            f'"{price}",{fee},,,,,,,,,"{sub}",{ar},"{pay}",5048500,GLENSIDE AUTO SALES,Simulcast,Open,,{arb},Passed,SHIPPED\n')
+
+
+def _total(pnum, amt):
+    return f',,,,,,,,,,,,,,,,,,,,,,,,,,Total For {pnum},"{amt}",,,,,,,,\n'
+
+
+V1, V2, V3 = "1FTNE1EW3CDB33651", "1GCZGTCF3F1281377", "5GAERCKWXRJ135087"
+
+
+def _load(j):
+    snap = j.k.snapshot()
+    blob = (KHEAD + _k("B33651", V1, "12250", "11/06/2026", "11965")
+            + _k("281377", V2, "15100", "11/13/2026", "14740")
+            + _k("135087", V3, "27000", "11/17/2025", "0", unapplied="1500.25", ptype="FLOORED")).encode()
+    return snap, D.upload(j, snap, "Marc Rubino", "Inventory.csv", blob)
+
+
+def test_kintone_list_and_remittance_close_cars(make):
+    j = make()
+    snap, msg = _load(j)
+    assert "3 cars. 3 added. 2 cars on the list still owe money" in msg, msg
+    by = {s["stock"]: s for s in D.sales(j)}
+    assert by["B33651"]["owed"] == 11965.0 and by["B33651"]["fees"] == 285.0
+    # paid in Kintone; NextGear unapplied funds shown but NOT owed (Marc, Dec 21)
+    assert by["135087"]["owed"] == 0 and by["135087"]["unapplied_total"] == 1500.25 and by["135087"]["status"] == "closed"
+    rem = (RHEAD + _r(V1, "11/6/26", "$12,250.00", "$285.00", "$11,965.00", ar="($37.50) ", pay="$11,927.50")
+           + _r(V2, "11/13/26", "$15,100.00", "$310.00", "$14,000.00", inv="109914238") + _total("19865048", "$25,927.50")
+           + _r("1C4AJWAGXHL713840", "12/18/26", "", "", "$195.00", pnum="19894571", inv="689302", arb="BUYER WITHDREW")
+           + _total("19894571", "$195.00")).encode()
+    msg = D.upload(j, snap, "Bev Billing", "Seller_Payment_Remittance.csv", rem)
+    assert "3 car payments. 2 matched, 1 deal jackets now at $0, 1 arbitration payments" in msg, msg
+    by = {s["stock"]: s for s in D.sales(j)}
+    assert by["B33651"]["status"] == "closed" and by["B33651"]["owed"] == 0  # AR deduct doesn't leave the car owing
+    assert "AR deduct" in by["B33651"]["payments"][0]["note"]
+    assert by["281377"]["owed"] == 740.0 and by["281377"]["status"] == "open"
+    assert D.unmatched(j) == []
+    # an overlapping report the next day: nothing counted twice
+    msg = D.upload(j, snap, "Bev Billing", "again.csv", rem + b"\n")
+    assert "0 matched, 3 already counted" in msg, msg
+    assert "already uploaded" in D.upload(j, snap, "Bev Billing", "x.csv", rem)
+    # unapplied funds used or withdrawn: no longer shown, still closed
+    assert "withdrawn" in D.unapplied_received(j, by["135087"]["id"], "Marc Rubino", "")
+    s = D.sale(j, by["135087"]["id"])
+    assert s["status"] == "closed" and s["unapplied_total"] == 0
+    # the rest of 281377 by hand, then voided: reopens
+    msg = D.pay_rest(j, by["281377"]["id"], "Marc Rubino", "Check", "2026-12-21", "4411")
+    assert "deal jacket closed" in msg, msg
+    pid = D.sale(j, by["281377"]["id"])["payments"][-1]["id"]
+    D.void_payment(j, pid, "Marc Rubino")
+    assert D.sale(j, by["281377"]["id"])["status"] == "open"
+    kinds = {e["kind"] for e in j.db.events()}
+    assert {"deal_jacket_closed", "deal_jacket_reopened", "deal_jacket_kintone_import", "deal_jacket_receipt"} <= kinds
+
+
+def test_kintone_reimport_fills_and_closes(make):
+    j = make()
+    snap, _ = _load(j)
+    again = (KHEAD + _k("B33651", V1, "12250", "11/06/2026", "0", notes="paid by ACH")
+             + _k("135087", V3, "27000", "11/17/2025", "0")).encode()
+    msg = D.upload(j, snap, "Marc Rubino", "Inventory2.csv", again)
+    assert "0 added" in msg, msg
+    by = {s["stock"]: s for s in D.sales(j)}
+    assert by["B33651"]["status"] == "closed" and "paid by ACH" in by["B33651"]["notes"]
+    assert by["135087"]["status"] == "closed" and by["135087"]["unapplied_total"] == 0  # Kintone no longer shows them
+    assert len(D.sales(j)) == 3
+
+
+def test_claude_read_receipt_and_needs_a_car(make):
+    j = make()
+    snap, _ = _load(j)
+    reading = {"source": "nextgear", "doc_date": "2026-12-18", "reference": "ST-1", "notes": "", "lines": [
+        {"vin": "CDB33651", "stock": None, "description": "", "amount": 11965, "unapplied_funds": None,
+         "paid_date": "2026-12-18", "reference": None, "kind": "payment"},
+        {"vin": None, "stock": "77777", "description": "", "amount": 500, "unapplied_funds": None,
+         "paid_date": "2026-12-18", "reference": None, "kind": "payment"},
+        {"vin": V2, "stock": None, "description": "interest", "amount": 40, "unapplied_funds": None,
+         "paid_date": "2026-12-18", "reference": None, "kind": "other"}]}
+    msg = D.upload(j, snap, "Marc Rubino", "statement.pdf", b"%PDF PAYMENTS" + json.dumps(reading).encode())
+    assert msg.startswith("NextGear statement.pdf: 2 car payments. 1 matched, 1 deal jackets now at $0, 1 need a car"), msg
+    [line] = D.unmatched(j)
+    assert "No sold car" in D.match_line(j, snap, line["id"], "Marc Rubino", "99999")
+    assert D.match_line(j, snap, line["id"], "Marc Rubino", "281377").startswith("Matched to 281377")
+    assert {s["stock"]: s for s in D.sales(j)}["281377"]["received"] == 500.0
+
+
+def test_manheim_sales_export_adds_and_undone(make):
+    from jimmy import statements as S
+    from tests.test_statements import _csv, _row
+    j = make()
+    snap = j.k.snapshot()
+    car = next(c for c in snap.cars if c.vin and c.status != SOLD)
+    D.upload(j, snap, "Marc Rubino", "Sales.csv", _csv(_row(car.vin, price="10000.0", other="37.5")))
+    [s] = D.sales(j, car_id=car.id)
+    assert s["expected"] == 9962.5 and s["status"] == "open" and s["origin"] == "manheim"
+    S.upload(j, snap, "Marc Rubino", "Sales2.csv", _csv(_row(car.vin, arb="Buyer withdrew", other="40.0")))
+    D.sync_manheim(j, snap)
+    [s] = D.sales(j, car_id=car.id)
+    assert s["status"] == "undone" and s["owed"] == 0
+
+
+def test_owner_only_in_ask_jimmy():
+    for t in ("dj_sales", "dj_payments", "dj_files"):
+        assert t in askjimmy.tables_for(True) and t not in askjimmy.tables_for(False)
+
+
+def test_page_owners_and_billing_only(site):
+    j, c, roles = site
+    sign_in(j, c, roles["manager"].email)
+    assert c.get("/dashboard/dealjacket").status_code == 404
+    assert "Deal Jacket Closing" not in c.get("/dashboard/search?q=x").text
+    c.cookies.clear()
+    sign_in(j, c, roles["owner"].email)
+    blob = (KHEAD + _k("B33651", V1, "12250", "11/06/2026", "11965")).encode()
+    r = c.post("/dashboard/dealjacket/upload", files=[("file", ("Inventory.csv", blob, "text/csv"))],
+               follow_redirects=False)
+    assert r.status_code == 303 and "1%20added" in r.headers["location"]
+    page = c.get("/dashboard/dealjacket").text
+    assert "Owed to us" in page and "$11,965.00" in page and "B33651" in page
+    sid = D.sales(j)[0]["id"]
+    r = c.post(f"/dashboard/dealjacket/{sid}/pay", data={"amount": "11965", "kind": "ETF", "paid_date": "2026-12-21"},
+               follow_redirects=False)
+    assert r.status_code == 303 and "closed" in r.headers["location"]
+    assert "Closed (owed $0)" in c.get(f"/dashboard/dealjacket/{sid}").text
+    assert "B33651" in c.get("/dashboard/dealjacket?show=closed").text
+    car = next((x for x in j.k.snapshot().cars if x.vin), None)
+    assert D.car_section(j, car, roles["manager"]) == "" and D.car_section(j, car, None) == ""
