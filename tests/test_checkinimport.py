@@ -159,3 +159,40 @@ def test_imported_label_on_board_and_redo_in_jimmy(make):
 def test_import_works_in_read_only_mode():
     from jimmy.readonly import POST_ALLOWED
     assert "/dashboard/checkin-import/upload" in POST_ALLOWED  # Jimmy's own database only, before Go live
+
+
+def test_locations_fill_only_where_jimmy_has_none(make):
+    from jimmy.models import LOC_AUCTION, LOC_LOT, LOC_VENDOR, Person
+    j = make()
+    cid = _new_car(j)
+    fk = j.k
+    car0 = next(c for c in fk.cars if c.id == cid)
+    car0.current_location, car0.location_source = "", ""
+    car0.purchase = {"kintone_location": "Maaco Hatboro"}
+    fk.vendors.append(Person(id="v77", name="Maaco Hatboro", kind="vendor", mobile="717-555-0177"))
+    snap = K.apply(j.db, fk.snapshot())
+    c = snap.car(cid)
+    assert (c.current_location, c.location_type, c.location_source) == ("Maaco Hatboro", LOC_VENDOR, K.IMPORT_SOURCE)
+    s = fk.snapshot()
+    assert K.location_for(s, "MAA - At Sale to Run") == ("MAA - At Sale to Run", LOC_AUCTION)
+    assert K.location_for(s, "GLENSIDE SHOP")[1] == LOC_LOT and K.location_for(s, "VW RETAIL")[1] == LOC_LOT
+    assert K.location_for(s, "SOLD") is None and K.location_for(s, "UNKNOWN") is None
+    assert K.location_for(s, "Other - PLEASE LIST") is None
+    # a location reported in Jimmy wins
+    car0.current_location, car0.location_source = "Glenside lot", "driver"
+    assert K.apply(j.db, fk.snapshot()).car(cid).current_location == "Glenside lot"
+    # off switch
+    car0.current_location, car0.location_source = "", ""
+    j.db.put(K.KEY_LOC, "0")
+    assert K.apply(j.db, fk.snapshot()).car(cid).current_location == ""
+    page = K.locations_card(fk.snapshot(), False)
+    assert "Maaco Hatboro" in page and "Use these 1 locations" in page
+
+
+def test_locations_switch_page(site):  # noqa: F811
+    j, c, _ = site
+    _new_car(j)
+    sign_in(j, c, "boss@example.com")
+    assert "Car locations from Kintone" in c.get("/dashboard/checkin-import").text
+    r = c.post("/dashboard/checkin-import/locations", data={"on": "0"}, follow_redirects=False)
+    assert r.status_code == 303 and j.db.get(K.KEY_LOC) == "0"
