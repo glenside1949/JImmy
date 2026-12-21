@@ -995,7 +995,11 @@ class Jimmy:
             em = getattr(self, "_email", None) or {}
             if channel == "email" and inbox.looks_forwarded(em.get("subject", ""), em.get("text") or body):
                 # a teammate forwarding the auction's or a transporter's email: a person checks it (inbox.py)
-                if self._inbox(snap, p, channel, from_addr, body, f"forwarded by {p.name}") is not None:
+                eid = self._inbox(snap, p, channel, from_addr, body, f"forwarded by {p.name}")
+                if eid is not None:
+                    row = inbox.get(self, eid) or {}
+                    if row.get("status") == inbox.AUTO and row.get("result"):  # an arbitration put on its page (arbmail.py)
+                        return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. {row['result']}", p)
                     return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. It's on the Mail Desk "
                                            "for the office to check and send to the right people.", p)
 

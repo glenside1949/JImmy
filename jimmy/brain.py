@@ -293,6 +293,55 @@ EMAIL_SCHEMA = {
                  "suggestions"],
     "additionalProperties": False,
 }
+ARB_EVENTS = ["new_claim", "update", "adjustment", "sale_undone", "denied", "claim_dropped", "not_arbitration"]
+ARB_SYSTEM = """You read one email about a car ARBITRATION for Glenside Auto Sales, a used-car dealer near Manheim, PA.
+Glenside BUYS cars at auctions and from dealers, and SELLS them at Manheim Auto Auction. An arbitration can be either way:
+- side "sale": a BUYER is arbitrating a car Glenside SOLD. The auction's arbitration department (e.g. Manheim / Cox
+  Automotive "Arbitration Services", an "Automotive Claims Specialist") writes to Glenside as the seller: "I have a
+  2013 Ram ... being arbitrated for ...", "the buyer filed a claim", "a small adjustment to keep this sold", "closed out
+  buyer bought", "the sale is being unwound / returned to you".
+- side "purchase": GLENSIDE is arbitrating a car it BOUGHT, against the seller: "your arbitration claim", "we received
+  your claim", "the seller agreed to an adjustment of $500 to you", "your claim was denied", "return the vehicle to the seller".
+- "unsure" when you can't tell which way it goes.
+Fill in:
+- is_arbitration: false for anything that isn't about an arbitration or claim on a car.
+- vin (17 characters, as written, or ""), stock ("" if none), car = year make model as written.
+- event: new_claim (a claim was just filed / the car is being arbitrated), update (inspection, location, more info,
+  nothing decided), adjustment (a price adjustment / credit was agreed, the sale stands), sale_undone (the sale is
+  unwound, the car goes back), denied (claim denied, sale stands, no money), claim_dropped (the claimant withdrew or
+  cancelled the claim, sale stands), not_arbitration.
+- reason: the problem claimed, in a few words ("structural damage; passenger lower bed side and door").
+  reason_type: one of Mechanical, Structural, CR, Title, Condition, Dealer Goodwill, Problem, In Transit, Other.
+- amount: the dollar amount of an adjustment/credit ONLY when a number is written; null otherwise ("a small
+  adjustment" = null). paid_by: who pays the adjustment: "glenside", "auction" (e.g. "I am going to help out from the
+  auction"), "seller", "buyer" or "unknown". For side sale, an adjustment Glenside pays is a cost to Glenside.
+- buyer, claim_no, location (where the car is or is going for inspection): as written, or "".
+- original_from: who wrote it (name and company), original_date: the date it was written (YYYY-MM-DD) or "".
+- summary: one short sentence for a busy manager.
+- sure: true only when the side, the car's VIN or stock and the event are all clear from the email."""
+ARB_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "is_arbitration": {"type": "boolean"},
+        "side": {"type": "string", "enum": ["sale", "purchase", "unsure"]},
+        "side_why": {"type": "string"},
+        "vin": {"type": "string"}, "stock": {"type": "string"}, "car": {"type": "string"},
+        "event": {"type": "string", "enum": ARB_EVENTS},
+        "reason": {"type": "string"},
+        "reason_type": {"type": "string", "enum": ["Mechanical", "Structural", "CR", "Title", "Condition",
+                                                   "Dealer Goodwill", "Problem", "In Transit", "Other", ""]},
+        "amount": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "paid_by": {"type": "string", "enum": ["glenside", "auction", "seller", "buyer", "unknown"]},
+        "buyer": {"type": "string"}, "claim_no": {"type": "string"}, "location": {"type": "string"},
+        "original_from": {"type": "string"}, "original_date": {"type": "string"},
+        "summary": {"type": "string"},
+        "sure": {"type": "boolean"},
+    },
+    "required": ["is_arbitration", "side", "side_why", "vin", "stock", "car", "event", "reason", "reason_type",
+                 "amount", "paid_by", "buyer", "claim_no", "location", "original_from", "original_date", "summary",
+                 "sure"],
+    "additionalProperties": False,
+}
 PLAN_SYSTEM = """A Glenside Auto Sales staff member checked an incoming email about some cars and typed what Jimmy should
 do about it. Turn their words into actions Jimmy can take. Jimmy can only do three things:
 - kind "ask": put a to-do at the TOP of people's lists, with one text to each. to_people = names from the team list
@@ -446,6 +495,12 @@ class ClaudeBrain:
                   f"<instruction>\n{instruction[:2000]}\n</instruction>")
         return self._call([{"type": "text", "text": prompt}], PLAN_SCHEMA, PLAN_SYSTEM, effort="low")
 
+    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date) -> dict:
+        """An email that mentions an arbitration (jimmy/arbmail.py): which side, which car, what happened."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nEmail from {sender}.\n"
+                  f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
+        return self._call([{"type": "text", "text": prompt}], ARB_SCHEMA, ARB_SYSTEM, effort="low")
+
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         block = self._media_block(image, media_type)
         prompt = ("Read this vendor estimate or invoice for a car repair or recon job. Give the vendor name, the "
@@ -511,6 +566,32 @@ class FakeBrain:
                 "about_our_cars": bool(hits), "cars": [{"stock": s, "why": "stock number in the email"} for s in stocks],
                 "unmatched": [], "urgent": "urgent" in low or "today" in low, "urgent_why": "says today" if "today" in low else "",
                 "suggestions": sugg}
+
+    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date) -> dict:
+        """No AI: the words auction arbitration emails use."""
+        t = f"{subject}\n{text}"
+        low = t.lower()
+        sale = re.search(r"being arbitrated|buyer (has )?(filed|arbitrated)|keep (this|it) sold|buyer bought|"
+                         r"returned to you|unwound", low)
+        purchase = re.search(r"your (arbitration|claim)|seller (has )?(agreed|accepted|denied)|you (filed|submitted)|"
+                             r"return(ed)? to the seller", low)
+        side = "sale" if sale and not purchase else "purchase" if purchase and not sale else "unsure"
+        vin = next(iter(re.findall(r"\b[A-HJ-NPR-Z0-9]{17}\b", t.upper())), "")
+        st = re.search(r"\bstock\s*#?\s*([A-Z0-9-]{3,12})\b", t, re.I)
+        amt = re.search(r"\$\s?([\d,]+(?:\.\d\d)?)", t)
+        event = ("sale_undone" if re.search(r"unwound|undone|buy ?back|bought back|returned to (you|the seller)", low)
+                 else "denied" if "denied" in low else "claim_dropped" if re.search(r"withdr[ae]w|cancell?ed", low)
+                 else "adjustment" if re.search(r"adjustment|credit", low) else "new_claim")
+        why = re.search(r"arbitrated for ([^.]+)", t, re.I)
+        reason = why.group(1).strip() if why else ""
+        rtype = next((r for r in ("Structural", "Mechanical", "Title") if r.lower() in low), "Other" if reason else "")
+        fm = re.search(r"^\s*from:\s*(.+)$", text, re.I | re.M)
+        return {"is_arbitration": "arbitrat" in low or "claim" in low, "side": side, "side_why": "words in the email",
+                "vin": vin, "stock": st.group(1) if st else "", "car": "", "event": event, "reason": reason,
+                "reason_type": rtype, "amount": float(amt.group(1).replace(",", "")) if amt else None,
+                "paid_by": "auction" if "from the auction" in low else "unknown", "buyer": "", "claim_no": "",
+                "location": "", "original_from": fm.group(1).strip() if fm else sender, "original_date": "",
+                "summary": subject or text[:120], "sure": side != "unsure" and bool(vin or st)}
 
     def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
                    team: list[dict], today: date) -> dict:

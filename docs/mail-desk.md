@@ -43,6 +43,26 @@ runs its suggestion by itself when it's sure (every car found, nothing unmatched
 Anything else still comes to a person. "Send them to a person again" turns it off. The top of the page shows the
 share of the last 30 days' emails Jimmy handled alone.
 
+## Arbitration emails (Dec 21)
+Marc: "emails should create arbitrations and adjustments", sent direct by the auction or forwarded to jimmy@.
+When an email on the Mail Desk talks about an arbitration, Jimmy reads it (`ARB_SYSTEM` in `jimmy/brain.py`) and,
+when it's sure, puts it on the right page itself and lists the email under Jimmy handled:
+- **Sales ARB** (a buyer arbitrating a car we sold, e.g. Manheim's Arbitration Services "I have a 2013 Ram ... being
+  arbitrated for structural damage"): a new claim is Pending, on the Sale ARB person's list. "A small adjustment to keep
+  this sold" -> Price adjustment; the amount is filled in only when the email gives one and Glenside pays it (an
+  adjustment the auction pays isn't our cost). Unwound -> Buyer withdrew (car back); denied, dropped likewise.
+- **Purchase ARB** (our claim on a car we bought): the claim is Submitted; money agreed to us -> Received with the
+  amount; denied / withdrawn.
+- An open claim for the car is updated; otherwise a new one is made. Closed claims only get a note. Anything typed
+  in Jimmy is never overwritten. Every email adds a dated note with a link back to the email. Two copies of the
+  same email (direct and forwarded) count once.
+- Sure means: Claude is sure, there's a VIN or stock number, and it fits what Jimmy knows (an open claim on one page
+  decides; a sale claim needs the car sold or gone from Kintone's open cars; a purchase claim needs the car in
+  Kintone). Otherwise the email stays on the Mail Desk with why, a car box, and **Put it on Sales ARB** / **Put it on
+  Purchase ARB** buttons (owners, managers and the ARB roles).
+- A teammate who forwarded it gets "got it. Sales ARB new claim: ..." back instead of "It's on the Mail Desk".
+Code: `jimmy/arbmail.py`, tests `tests/test_arbmail.py`. Nothing is texted or written to Kintone; works in read-only.
+
 ## How-to video
 Public page /training/maildesk: the 3-minute Mail Desk video with the step-by-step guide under it. Linked at the
 top of the Mail Desk page and in Help (Training videos) for anyone who can check the Mail Desk.
