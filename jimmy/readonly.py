@@ -54,7 +54,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/costs",  # small recon costs: Jimmy's own database (costs.py)
                 "/dashboard/emails",  # incoming non-invoice emails: Jimmy's own database (inbox.py)
                 "/dashboard/bills",  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
-                "/dashboard/checkin-import/upload")  # old Kintone check-ins: Jimmy's own database (checkinimport.py)
+                "/dashboard/checkin-import/upload", "/dashboard/checkin-import/locations")  # old Kintone check-ins: Jimmy's own database (checkinimport.py)
 POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
 BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs|emails)|(/dashboard)?/car/[^/]+/[^/]+/cost"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
