@@ -21,7 +21,7 @@ history before. Then the arb fields are on the arb task list view"):
   inspection form, on the car's Inspections block ("Check-in inspection: Imported", with "Re-do this
   check-in in Jimmy" for inspectors) and at the bottom of the car page's Purchase info card.
 * The three ARB fields show only with arbitration: the car's Arbitration card and the "Kintone says
-  ARB requested" list on Cars > Arbitration, where "Add to the list" carries the requested date (as
+  ARB requested" list on Office > Purchase ARB, where "Add to the list" carries the requested date (as
   date submitted), the notes and the requested adjustment (as amount requested).
 * Board cards say "Imported check-in" until a check-in is done in Jimmy.
 
@@ -75,6 +75,9 @@ MAP = {
 }
 DATES = ("cr_date", "checkin_date", "last_service")
 ARB_KEYS = ("arb_requested", "arb_notes", "arb_adjust")
+# old CR and Carfax info used as the car's purchase info where Kintone's is blank (Marc, Dec 18: "There are
+# Carfax, CR and we want to use the old info if we can"), marked "old Kintone" where shown
+USE_KEYS = ("cr_score", "cr_date", "carfax_notes", "last_service")
 # columns that only identify the car
 IDS = {"new record flag", "record number", "status", "vin", "stock number", "stock", "miles", "color", "colour",
        "year", "make", "model", "model trim"}
@@ -230,6 +233,7 @@ def apply(db: Any, snap: Snapshot) -> Snapshot:
     It should show the history before. Then the arb fields are on the arb task list view.")"""
     raw = db.get_prefix(PREFIX)
     if not raw:
+        live_locations(db, snap)
         return snap
     for car in snap.cars:
         v = raw.get(PREFIX + _vin(car.vin))
@@ -244,6 +248,11 @@ def apply(db: Any, snap: Snapshot) -> Snapshot:
             val = (rec.get("fields") or {}).get(k)
             if val and not p.get(k):
                 p[k] = val
+        used = [k for k in USE_KEYS if (rec.get("fields") or {}).get(k) and not p.get(k)]
+        for k in used:
+            p[k] = rec["fields"][k]
+        if used:
+            p["from_old"] = used
         p["history"] = {"fields": {k: x for k, x in (rec.get("fields") or {}).items() if k not in ARB_KEYS},
                         "extra": rec.get("extra") or {}, "steps": rec.get("steps") or [],
                         "on": str(rec.get("on", ""))[:10]}
@@ -252,7 +261,96 @@ def apply(db: Any, snap: Snapshot) -> Snapshot:
         if not car.checkin_inspection and (f.get("checkin_date") or f.get("checkin_notes")):
             when = _fmt(f.get("checkin_date", ""))
             car.checkin_inspection = f"{IMPORTED} (Kintone{', ' + when if when else ''})"
+    live_locations(db, snap)
     return snap
+
+
+KEY_LOC = "setting:kintone_locations"  # "0" = an owner turned off using Kintone's Vehicle Location
+
+
+def locations_on(db: Any) -> bool:
+    """On unless an owner turned it off (Marc, Dec 20: "Just push it through")."""
+    return db.get(KEY_LOC) != "0"
+
+
+def kintone_location(car: Any) -> str:
+    """Kintone's Vehicle Location now (read through the API), else the imported export's."""
+    p = car.purchase or {}
+    return str(p.get("kintone_location") or ((p.get("history") or {}).get("fields") or {}).get("kintone_location") or "")
+
+
+def live_locations(db: Any, snap: Snapshot) -> None:
+    """Every car, every read: Kintone's Vehicle Location where Jimmy has none (if on), and a car checked in
+    in Kintone (Check In Date, Check In Notes or Check In Photos filled there now) counts as checked in, so
+    it never shows as needing a check-in in Jimmy (Marc, Dec 20)."""
+    loc = locations_on(db)
+    for car in snap.cars:
+        if loc:
+            _location(snap, car, kintone_location(car))
+        p = car.purchase or {}
+        if not car.checkin_inspection and (p.get("checkin_date") or p.get("checkin_notes") or p.get("checkin_photos")):
+            when = _fmt(str(p.get("checkin_date") or ""))
+            car.checkin_inspection = f"{IMPORTED} (Kintone{', ' + when if when else ''})"
+
+
+def location_preview(snap: Snapshot) -> list[tuple[Any, str, tuple[str, str] | None]]:
+    """(car, Kintone's Vehicle Location, what Jimmy would use or None) for every car Jimmy has no real
+    location for: what turning it on would do."""
+    from .models import SOLD
+    out = []
+    for car in snap.cars:
+        if car.status == SOLD:
+            continue
+        if (car.current_location or "") not in ("", "Unknown") and car.location_source != IMPORT_SOURCE:
+            continue
+        if (car.location_source or "") not in ("", "no report yet", IMPORT_SOURCE):
+            continue
+        t = kintone_location(car)
+        if t:
+            out.append((car, t, location_for(snap, t)))
+    return out
+
+
+SKIP_LOC = {"sold", "unknown", "other please list", "other", "dispatched", "none", "n a"}
+LOT_WORDS = ("glenside", "vw ", "storage", "lot")
+IMPORT_SOURCE = "Kintone import"
+
+
+def location_for(snap: Snapshot, text: str) -> tuple[str, str] | None:
+    """Kintone's Vehicle Location -> (Jimmy location, location type), or None to skip it (Marc, Dec 20:
+    "I want to import the locations"). A vendor in the Jimmy Lists sheet = At vendor; MAA = Auction;
+    Glenside / VW / storage = Lot; any other named place = At vendor (they're body shops and mechanics)."""
+    from .models import LOC_AUCTION, LOC_LOT, LOC_TRANSIT, LOC_VENDOR
+    t = (text or "").strip()
+    n = _norm(t)
+    if not n or n in SKIP_LOC:
+        return None
+    if n.split()[0] == "maa" or "manheim auto auction" in n:
+        return t, LOC_AUCTION
+    if "transit" in n:
+        return "In transit", LOC_TRANSIT
+    for v in snap.vendors:
+        vn = _norm(v.name)
+        if vn and (vn == n or vn in n or n in vn):
+            return v.name, LOC_VENDOR
+    if any(w in n + " " for w in LOT_WORDS):
+        return t, LOC_LOT
+    return t, LOC_VENDOR
+
+
+def _location(snap: Snapshot, car: Any, text: str) -> None:
+    """Use the imported location only where Jimmy has no real one: blank, or the "Unknown" Jimmy sets when
+    nobody has reported one. A move reported in Jimmy (or a step At vendor) always wins. Read only:
+    nothing is written, so it works in read-only mode."""
+    from .models import SOLD
+    if car.status == SOLD or (car.current_location or "") not in ("", "Unknown"):
+        return
+    if (car.location_source or "") not in ("", "no report yet", IMPORT_SOURCE):
+        return
+    got = location_for(snap, text)
+    if got:
+        car.current_location, car.location_type = got
+        car.location_source = IMPORT_SOURCE
 
 
 def _fmt(v: str) -> str:
@@ -277,7 +375,7 @@ TAG = "<span class='tg blu' title='Check-in imported from the old Kintone record
 
 def old_checkin(car: Any) -> bool:
     f = ((car.purchase or {}).get("history") or {}).get("fields") or {}
-    return bool(f.get("checkin_date") or f.get("checkin_notes"))
+    return bool(f.get("checkin_date") or f.get("checkin_notes")) or is_imported(car)
 
 
 # ---- showing the old steps and extra fields (used by purchase.section) ----------------------------
@@ -351,7 +449,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str) -> str:
              "Carfax Notes, Check In Notes) and its recon step rows, and shows them as a read-only <b>History before Jimmy</b> on the check-in "
              "inspection and the car page. "
              "Purchase ARB Requested, Purchase ARB Notes and Requested Adjustment show only with arbitration "
-             "(the car's Arbitration card and Cars &gt; Arbitration).</p>"
+             "(the car's Arbitration card and Office &gt; Purchase ARB).</p>"
              "<p class=muted>The history stays after Kintone is cleaned up. A car with a check-in date or notes counts as "
              "checked in and is marked \"Imported check-in\" until someone re-does its check-in in Jimmy. "
              "Nothing is written to Kintone. Uploading a newer export updates those cars.</p>"
@@ -367,8 +465,31 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str) -> str:
         if miss:
             h.append(f"<details><summary>{len(miss)} in that file aren't in Kintone now</summary><p class=muted>"
                      f"{escape(', '.join(miss))}</p></details>")
-    h.append("</div></div>")
+    h.append("</div>")
+    h.append(locations_card(snap, locations_on(j.db)))
+    h.append("</div>")
     return "".join(h)
+
+
+def locations_card(snap: Snapshot, on: bool) -> str:
+    rows = location_preview(snap)
+    use = [(c, t, g) for c, t, g in rows if g]
+    skip = [(c, t) for c, t, g in rows if not g]
+    trs = "".join(f"<tr><td>{escape(c.stock)}</td><td>{escape(' '.join(x for x in (c.year, c.make, c.model) if x))}</td>"
+                  f"<td>{escape(t)}</td><td>{escape(g[0])}</td><td>{escape(g[1])}</td></tr>" for c, t, g in use)
+    sk = (f"<p class=muted>Skipped ({len(skip)}): " + escape(", ".join(f"{c.stock} ({t})" for c, t in skip))
+          + "</p>") if skip else ""
+    btn = ("<input type=hidden name=on value=0><button class=sec>Stop using Kintone locations</button>" if on else
+           f"<input type=hidden name=on value=1><button>Use these {len(use)} locations</button>")
+    return (f"<div class=card id=locations><h3 style='margin-top:0'>Car locations from Kintone: "
+            f"{'<span class=tag>On</span>' if on else 'not used yet'}</h3>"
+            "<p class=muted>Jimmy reads each car's Vehicle Location from Kintone (and, for older cars, from the imported "
+            "export). These cars have no location in Jimmy yet. Once you turn it on, Jimmy shows these locations on the "
+            "board, map and car pages. A move someone reports in Jimmy, or a step at a vendor, always wins. Nothing is "
+            "written to Kintone, and it works in read-only mode. SOLD, UNKNOWN and \"Other\" are skipped.</p>"
+            + (f"<div style='overflow-x:auto'><table><tr><th>Stock</th><th>Car</th><th>Kintone says</th><th>Jimmy shows</th>"
+               f"<th>Type</th></tr>{trs}</table></div>" if trs else "<p>No cars to fill in.</p>") + sk
+            + f"<form method=post action='/dashboard/checkin-import/locations'>{btn}</form></div>")
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
@@ -395,3 +516,14 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
                     msgs.append(upload(j, snap, u.name, v.filename or "file", blob))
         edited(u, "checkin_import", {"files": str(len(msgs))}, req)
         return go("/dashboard/checkin-import", " ".join(msgs) or "Pick a file first.")
+
+    @app.post("/dashboard/checkin-import/locations")
+    async def kci_locations(req: Request) -> Response:
+        snap, u = need(req, owner=True)
+        on = (await req.form()).get("on") == "1"
+        n = len([1 for _c, _t, g in location_preview(snap) if g])
+        j.db.put(KEY_LOC, "1" if on else "0")
+        j.db.log("kintone_locations", person=u.name, actor=u.name, on=on, cars=n)
+        edited(u, "checkin_import", {"locations": "on" if on else "off"}, req)
+        return go("/dashboard/checkin-import", f"Using Kintone's Vehicle Location for {n} cars." if on
+                  else "Stopped using Kintone locations.")

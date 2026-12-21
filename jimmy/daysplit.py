@@ -279,7 +279,7 @@ def split(j: "Jimmy", src: Sources, car_id: str, stock: str, label: str, bought:
             # before Jimmy's records, or a sold car with no recon rows at all: nothing to go on
             b, what = "norecord", ""
         elif first is None or d < first:
-            b, what = ("before", "") if has_steps or first is not None else ("before", "No recon steps yet")
+            b, what = ("before", "") if has_steps or first is not None else ("before", "Waiting for check-in")
         else:
             b, what = "idle", ""
         out.days[b] = out.days.get(b, 0) + 1

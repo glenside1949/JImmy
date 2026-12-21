@@ -84,17 +84,17 @@ FAQ = [
      "Any of these work, and Jimmy files each line to its car:\n\n"
      "- **Text** a photo or screenshot of it to Jimmy at (717) 899-9707.\n"
      "- **Email** it to jimmy@glensideauto.com with the PDF or photo attached.\n"
-     "- **Dashboard** (owners, managers and Billing): Cars > Invoices > upload.\n\n"
+     "- **Dashboard** (owners, managers and Billing): Office > Invoices > upload.\n\n"
      "Then:\n\n"
      "1. **Jimmy asks which vendor it's from** (the paper may be someone else's pad). Nothing is filed until it's named.\n"
      "2. **Each car on it is filed to that car** by stock number or VIN, never twice.\n"
      "3. **No stock number or VIN on a car?** The paper goes on every Billing person's list (\"No stock # or VIN\") "
-     "and at the top of Cars > Costs. Open it, type the stock number, or leave the line off if it isn't ours. "
+     "and at the top of Office > Costs. Open it, type the stock number, or leave the line off if it isn't ours. "
      "A stock number that doesn't match a car goes to whoever sent it.\n"
      "4. **Paid or not?** Jimmy reads it off the paper. **Not paid** (it asks for money or says nothing about "
      "payment): it's emailed to Bill.com (glenside@bill.com) once, for payment. **Already paid** (a PAID stamp, a "
      "$0 balance, a card, check or cash payment, or a store receipt): it never goes to Bill.com; it's added as a "
-     "cost on the car, or waits on Cars > Costs to add with one tap. **Can't tell:** Billing gets a \"Paid or not?\" "
+     "cost on the car, or waits on Office > Costs to add with one tap. **Can't tell:** Billing gets a \"Paid or not?\" "
      "card with two buttons. Billing, managers and owners can change it on the invoice's page.\n\n"
      "Estimates and statements never go to Bill.com. Bills over the approved estimate are flagged to the step's "
      "manager. Jimmy never approves or pays a bill."),
@@ -103,7 +103,7 @@ FAQ = [
      "title or announcements that were wrong: anything that isn't what we thought we bought). The reason is required. "
      "When you save, the car goes on the **Arbitration list** and the buyer gets a text and a \"Submit arbitration\" "
      "item at the top of their list.\n\n"
-     "Owners and managers keep the list on the dashboard (Cars > Arbitration): date submitted, amount requested, "
+     "Owners and managers keep the list on the dashboard (Office > Purchase ARB): date submitted, amount requested, "
      "amount received, date received and notes. Missed it at check-in? Flag the car right on that page. The car "
      "page shows it too.\n\n"
      "**Photos and video:** the Arbitrate box, the car page and the list all have a photo box and a **Record or pick "
@@ -124,10 +124,10 @@ FAQ = [
      "disappears. Lost the link? Ask a manager to resend it."),
     ("inspection check-in final", "How do I do a check-in or final inspection?",
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
-     "Mark each area Pass or Fail; every Fail needs details (type or use the mic) and a photo. Each Fail becomes "
-     "a recon step. The final inspection also needs the walkaround video: tap **Record or pick walkaround video**, "
+     "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
+     "a recon step. A passing final inspection also needs the walkaround video (a failed one can be saved without it): tap **Record or pick walkaround video**, "
      "pick the video and keep the page open until it says Uploaded. Set the camera to what the form shows "
-     "(720p HD at 30 fps to start; owners can pick 1080p in Settings > Walkaround videos): 4K only makes the upload slower. Buyers get a public "
+     "(720p HD at 30 fps to start; owners can pick 1080p in Settings > Videos): 4K only makes the upload slower. Buyers get a public "
      "link to watch it, and the auction list has a CSV of every car's link."),
     ("cover covering vacation sick", "How do I cover for someone who is out?",
      "Managers and owners: on the dashboard go to Team > Covering (or tap \"Who's covering\" on your list). Pick "
@@ -138,13 +138,21 @@ FAQ = [
      "run date was entered. Off-track cars show on the recon board."),
     ("role roles permission permissions access location who", "Who can do what, and how do I give someone a role?",
      "Everyone on **Settings > People** has one or more roles: Admin, Owner, Manager, Billing, Check In / Final Check, "
-     "Parts, Driver, Internal Detail, Wash, Mechanic, Wheel or Misc, Arbitration and Buyer. Most roles work by "
+     "Parts, Driver, Internal Detail, Wash, Mechanic, Wheel or Misc, Purchase ARB and Buyer. Most roles work by "
      "location: All, or Manheim, Wyandotte Road or Salem. People shows what each role **can** and **can't** do.\n\n"
      "1. Settings > People, tap **Edit ...'s phone, email and roles** on the person.\n"
      "2. Tick each role, and tick All or the locations it covers.\n"
      "3. Save. It works right away and is in the History log.\n\n"
      "Owners change everyone except Owners and Admins; only an Admin changes those. Vendors aren't on People: "
      "they're on the Vendors list."),
+    ("move car where is location wrong fix locations change update", "How do I change where a car is?",
+     "Anyone on the team can, no manager needed (vendors can't).\n\n"
+     "- **By text:** text Jimmy the stock number and the place, like \"Move stock B96936 to C&H Quality Car Care\" "
+     "or \"Move 4821 to Manheim lot\". Use a vendor's name as it is on Jimmy's list, one of our lots, or Manheim "
+     "Auto Auction. Don't start it with Help.\n"
+     "- **On your Jimmy list:** tap **Fix car locations**, then one tap per car (tick several to move them together).\n"
+     "- **On the car page:** the **Where it is** box.\n\n"
+     "Every move is saved with your name. Our Manheim lot and Manheim Auto Auction are different places."),
     ("processing location locations checked in salem wyandotte manheim", "What is a car's processing location?",
      "It's the Glenside location that checked the car in, picked in the **Checked in at** box on the check-in "
      "inspection. It stays with the car, even while it's at a vendor. Parts and in-house work for the car go to "
@@ -154,7 +162,7 @@ FAQ = [
      "Owners, managers and Billing add every small cost in Jimmy (from Fri 12/18), never in Kintone's cost boxes.\n\n"
      "- **One car:** open the car page, Costs, **Add a cost**: type, paid by, paid to, amount, date, what it was for "
      "and the receipt photo (required for credit card).\n"
-     "- **A stack of receipts:** Cars > Costs (or the Costs link on your list) has quick rows; one receipt for "
+     "- **A stack of receipts:** Office > Costs (or the Costs link on your list) has quick rows; one receipt for "
      "several cars is one row per car.\n"
      "- **Forwarded receipts** texted or emailed to Jimmy wait on the Costs page with an Add button.\n\n"
      "A wrong line is voided with a reason, never erased. Vendors never see costs."),
@@ -162,7 +170,8 @@ FAQ = [
      "Yes. Tap **How Jimmy works** near the bottom of your to-do page (or the link in your welcome email) for a "
      "short video with captions: the morning link, your list in order, checking items off, asking a teammate, "
      "and Help. Vendors have their own video on their page. The billing office has one too, on entering costs and "
-     "receipts: jimmy.glensideauto.com/training/billing."),
+     "receipts: jimmy.glensideauto.com/training/billing, and a short one on entering costs now that the old Kintone "
+     "costs are in Jimmy: jimmy.glensideauto.com/training/costs."),
     ("stop texts opt out", "How do I stop or restart Jimmy's texts?",
      "Reply STOP to stop texts (you'll get email instead) and START to turn them back on."),
     ("ask jimmy report data", "What's the difference between Help and Ask Jimmy?",

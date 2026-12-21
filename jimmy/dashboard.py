@@ -62,9 +62,10 @@ CODES_PER_HOUR = 5
 ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_IN)
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
-                 "/dashboard/act", "/dashboard/asks")
-BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements")  # bills: match lines, upload
-BILLING_CAR_ACTIONS = ("comment", "answer_ask")  # notes on the car page
+                 "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix")  # anyone may fix a car's location
+BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
+                         "/dashboard/emails", "/dashboard/dealjacket")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
 # The menu, in sections (Marc, Dec 13: "shorten the menu ... clean this up for growth"; then
@@ -75,14 +76,21 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
-              ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
-              ("/bills", "Invoices", False), ("/costs", "Costs", False),
-              ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
+    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office.
+    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
+    ("Office", [("/auction", "Auction list", False),
+                ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
+                ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
+                ("/crdrops", "CR drops", False),
+                ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
+                ("/statements", "Auction & NextGear", False),
+                ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
+                 ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
-                 ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
+                 ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False),
+                 ("/videos", "Training video views", True)]),  # who watched the training videos (watchstats.py)
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
     ("Settings", [("/settings", "Settings home", False), ("/people", "People", False), ("/consent", "Text consent", False),
                   ("/agreement", "Vendor agreement", False),
@@ -92,6 +100,21 @@ MENU = [
 # Pages reached another way (Find a car = the search box in the blue bar): (section, name on the phone bar)
 OFF_MENU = {"/search": ("Cars", "Find a car"), "/owner": ("Settings", "All owner settings")}
 NAV = [item for _, items in MENU for item in items]  # flat list, same shape as before
+
+
+# Purchase ARB / Sale ARB people (no Owner, Manager or Billing role) may open only these (Marc, Dec 21)
+ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
+ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
+             "/salearb": r"/dashboard/salearb"}
+
+
+def arb_may(u: "User", method: str, path: str) -> bool:
+    if path.startswith(ARB_ALWAYS):
+        return True
+    if method in ("GET", "HEAD"):
+        return re.fullmatch(r"/dashboard/car/.+", path) is not None or any(
+            path == "/dashboard" + pg or path.startswith(f"/dashboard{pg}/") for pg in u.arb_pages)
+    return any(re.fullmatch(ARB_POSTS[pg], path) for pg in u.arb_pages)
 
 
 # ---- who may sign in -----------------------------------------------------------------
@@ -116,6 +139,13 @@ class User:
     def billing(self) -> bool:
         """Billing only (no Manager or Owner role): view everything, edit costs and notes."""
         return self.role == "Billing"
+
+    arb_pages: tuple = ()  # Purchase ARB / Sale ARB only: the arbitration pages they may open (roles.ARB_PAGES)
+
+    @property
+    def arb_only(self) -> bool:
+        """Purchase ARB and/or Sale ARB, nothing that signs in otherwise (Marc, Dec 21): their page(s) only."""
+        return self.role == "ARB"
 
 
 def _norm(email: str) -> str:
@@ -148,6 +178,13 @@ def _resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     row = next((p for p in rows if p.contact_status != "Inactive"), None)
     if row is not None and row.role.lower() in ROLES:
         return User(e, row, row.role.strip().title(), True, admin=teamedits.is_admin(j.db, row))
+    if row is not None:  # Purchase ARB / Sale ARB: their arbitration page(s) only (Marc, Dec 21)
+        from . import roles
+        pages = tuple(pg for r, pg in roles.ARB_PAGES.items() if roles.has(j, row, r))
+        if pages:
+            u = User(e, row, "ARB", True)
+            u.arb_pages = pages
+            return u
     if env and (not rows or not teamedits.owners(snap)):
         if row is not None:
             from dataclasses import replace
@@ -185,6 +222,11 @@ def allowed_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
 # ---- codes -----------------------------------------------------------------------------
 def _h(j: "Jimmy", s: str) -> str:
     return hmac.new(j.cfg.link_secret.encode(), s.encode(), hashlib.sha256).hexdigest()
+
+
+def youtube_card(j: "Jimmy") -> str:
+    from . import youtube
+    return youtube.settings_card(j)
 
 
 def _now(j: "Jimmy") -> datetime:
@@ -502,13 +544,19 @@ header{position:relative}header.has-ds{padding-right:200px !important}
 def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
     """The menu sections and pages this person may open (owner-only pages stay owner-only)."""
     out = []
+    if u.arb_only:  # Purchase ARB / Sale ARB: their page(s) and Help
+        for name, items in MENU:
+            keep = [x for x in items if x[0] in u.arb_pages or name == "Help"]
+            if keep:
+                out.append((name, keep, len(items) == 1))
+        return out
     for name, items in MENU:
         if u.billing and name == "Settings":  # Billing: no People, consent or settings pages
             continue
         keep = [(path, label, own) for path, label, own in items
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
                 and not (u.billing and path == "/cover")
-                and not (path == "/statements" and not (u.owner or u.billing))
+                and not (path in ("/statements", "/dealjacket") and not (u.owner or u.billing))
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
             out.append((name, keep, len(items) == 1))
@@ -524,7 +572,7 @@ b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-expanded',d.classL
 window.jimmyCol=function(){d.classList.toggle('dcol');try{localStorage.setItem(k,d.classList.contains('dcol')?'min':'full')}catch(e){}lbl()};
 document.addEventListener('DOMContentLoaded',lbl)})();</script>"""
 
-SECTION_ICONS = {"Home": "home", "Cars": "car", "Reports": "reports", "Team": "team", "Settings": "settings", "Help": "help"}
+SECTION_ICONS = {"Home": "home", "Cars": "car", "Office": "office", "Reports": "reports", "Team": "team", "Settings": "settings", "Help": "help"}
 # Phone bottom bar, first 4 this person may open (owners: Home first; managers have no Home, so Map moves up).
 PHONE_TABS = ["/home", "", "/my", "/asks", "/map", "/auction"]
 PHONE_TAB_LOOK = {"/home": ("home", "Home"), "": ("car", "Board"), "/my": ("check", "My list"),
@@ -594,6 +642,13 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
            "#e3f2fd": "#eceef1", "#0d47a1": "#2b2f36"}
 
 
+# Pages whose training video card adapt() puts at the top of <main> (the rest add theirs where they render)
+PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
+               "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
+               "/activity": "history", "/help": "helppage", "/about": "about",
+               "/pulled": "pulled", "/videos": "videostats"}
+
+
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     """Point a page's links at the dashboard and add the nav bar under its header."""
     from . import board, todo
@@ -609,11 +664,13 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = html.replace(f"/t/{me}", "/dashboard/my")
     html = re.sub(r"(?<=['\"])/car/", "/dashboard/car/", html)
     html = cardify(html)
+    if active in PAGE_VIDEOS and "class=vidlink" not in html:  # each page's own training video (Marc, Dec 21)
+        html = _vid(html, PAGE_VIDEOS[active])
     for old, new in RECOLOR.items():  # navy blue pages -> the dashboard's charcoal + red look
         html = html.replace(old, new)
     from . import onboarding  # the dashboard's first-time walkthrough replaces a to-do page's (Dec 16)
     html = onboarding.strip(html)
-    tour = onboarding.html(j, "dashboard", u.name, "/dashboard/tour")
+    tour = "" if u.arb_only else onboarding.html(j, "dashboard", u.name, "/dashboard/tour")  # ARB-only: one page, no tour
     html = html.replace("</body>", tour + "</body>", 1) if "</body>" in html else html + tour
     bar = nav(u, active)
     if j.cfg.read_only:
@@ -681,6 +738,11 @@ font-size:13px;padding:6px 10px}small,.muted{color:#666}code{font-size:12px;word
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#eef1f5}
 .tag.late{background:#ffebee;color:#c62828}"""
 
+
+def _vid(html: str, kind: str) -> str:
+    """Put a page's training video card at the top of its <main> (Marc, Dec 21: every page gets a video)."""
+    from . import training
+    return html.replace("<main>", "<main>" + training.page_link(kind), 1)
 
 def page(title: str, sub: str, body: str) -> str:
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -822,12 +884,12 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     ro = ("<div class=card><a href='/dashboard/settings'>&larr; Settings</a> &nbsp;<b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · "
+          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · <a href='#youtube'>Training videos on YouTube</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a> · <a href='#tv'>TV recon board</a></div>"
           + kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
           + auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here) + consent.settings_card(j)
-          + walkaround.settings_card(j))
+          + walkaround.settings_card(j) + youtube_card(j))
     from . import tv
     body = f"{f}{ro}{signin_card(j, snap)}{signins_log(j)}{SIGNOUT_CARD}{links_card(j, snap)}{tv.settings_card(j)}"
     return page("All owner settings", "Glenside Auto Sales · owners only · every setting on one page", body)
@@ -1014,6 +1076,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                 or re.fullmatch(r"/dashboard/car/[^/]+/[^/]+/(act|cost)", req.url.path)):
             m = re.match(r"/dashboard/car/[^/]+/[^/]+", req.url.path)
             raise HTTPException(303, headers={"Location": f"{m.group(0) if m else '/dashboard/search'}?msg={quote(BILLING_NO)}"})
+        if u.arb_only and not arb_may(u, req.method, req.url.path):
+            raise HTTPException(303, headers={"Location": "/dashboard" + u.arb_pages[0]})
         if req.method == "GET":
             j.db.log("dash_view", person=u.name, actor=u.name, path=req.url.path, email=u.email)
         return snap, u
@@ -1092,11 +1156,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     # -- pages --
     @app.get("/dashboard", response_class=H)
-    def overview(req: Request, loc: str = "") -> str:
+    def overview(req: Request, loc: str = "", msg: str = "") -> str:
         from . import procloc
         snap, u = need(req)
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
-        page_ = board.render(j, view, me=me(u))
+        from . import training
+        page_ = board.render(j, view, me=me(u), msg=msg).replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
     @app.get("/dashboard/locations", response_class=H)
@@ -1106,11 +1171,29 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return adapt(j, page("Locations", "Glenside Auto Sales · each car counts at the location that checked it in",
                              procloc.page(j, snap, days)), u, "/locations")
 
+    @app.get("/dashboard/videos", response_class=H)
+    def video_stats_page(req: Request, days: int = 30, who: str = "", v: str = "") -> str:
+        from . import watchstats  # Reports > Training video views (Marc, Dec 21), owners only
+        snap, u = need(req, owner=True)
+        return adapt(j, page("Training video views", "Glenside Auto Sales · who watched the training videos",
+                             watchstats.page(j, snap, days, who, v)), u, "/videos")
+
+    @app.post("/dashboard/videos/youtube")
+    def video_stats_youtube(req: Request):
+        from . import watchstats  # "Bring in YouTube numbers now" (owners)
+        _, u = need(req, owner=True)
+        try:
+            msg = watchstats.youtube_import(j, u.name)
+        except Exception as e:  # noqa: BLE001
+            msg = f"YouTube numbers failed: {e}"[:300]
+        j.db.log("youtube_stats_by_hand", person=u.name, actor=u.name, result=msg[:300])
+        return RedirectResponse("/dashboard/videos", status_code=303)
+
     @app.get("/dashboard/home", response_class=H)
     def owner_home(req: Request) -> str:
         from . import owner
         snap, u = need(req, owner=True)
-        return adapt(j, owner.render(j, snap), u, "/home")
+        return adapt(j, _vid(owner.render(j, snap), "ownerhome"), u, "/home")
 
     @app.get("/dashboard/activity", response_class=H)
     def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",
@@ -1177,6 +1260,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(404)
         return costs._file_response(j, x)
 
+    from . import carmoney  # purchase and floor plan card: price, dates, principal, buyer's order, title (Dec 21)
+    carmoney.register(app, j, need, car_of, edited)
+
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:
         from . import inspections
@@ -1215,8 +1301,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     @app.get("/dashboard/car/{c}/{vin}/kfile/{item}/{idx}")
     def car_kfile(req: Request, c: str, vin: str, item: str, idx: int) -> Response:
-        from . import purchase
-        snap, _ = need(req)
+        from . import carmoney, purchase
+        snap, u = need(req)
+        if item in purchase.MONEY_KEYS and not carmoney.can_see(j, u.person):
+            raise HTTPException(404)
         return purchase.response(purchase.file_for(j, car_of(snap, c, vin), item, idx))
 
     @app.get("/dashboard/car/{c}/{vin}/est/{est_id}")
@@ -1241,7 +1329,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/map", response_class=H)
     def inv_map(req: Request) -> str:
         snap, u = need(req)
-        return adapt(j, carmap.render(j, snap), u, "/map")
+        from . import training
+        line = training.slim_link("map", "the map").replace("<p ", "<span ", 1).replace("</p>", "</span>")
+        return adapt(j, carmap.render(j, snap).replace("<div class=bar>", "<div class=bar>" + line, 1), u, "/map")
 
     @app.get("/dashboard/vendors", response_class=H)
     def vendors(req: Request, days: int = 90) -> str:
@@ -1252,8 +1342,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/people", response_class=H)
     def people_get(req: Request, msg: str = "", bad: int = 0, role: str = "", loc: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad),
-                                         role_f=role, loc_f=loc), u, "/people")
+        from . import training
+        page_ = people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad), role_f=role, loc_f=loc)
+        return adapt(j, page_.replace("<main>", "<main>" + training.page_link("people"), 1), u, "/people")
 
     @app.post("/dashboard/people")
     async def people_post(req: Request) -> Response:
@@ -1346,7 +1437,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = date.fromisoformat(sale) if sale else None
         except ValueError:
             day = None
-        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard"), u, "/auction")
+        from . import training
+        page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard")
+        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + "</div>", 1)
+        return adapt(j, page_, u, "/auction")
 
     @app.get("/dashboard/auction/videos.csv")
     def auction_videos_csv(req: Request, sale: str = "") -> Response:
@@ -1370,7 +1464,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = None
         sheet = auctionsheet.build(j, snap, day)
         flash = f"<p class=flash>{escape(msg)}</p>" if msg else ""
-        return adapt(j, page(sheet.title, "Glenside Auto Sales · emailed Thursdays at 8 PM",
+        return adapt(j, page(sheet.title, "Glenside Auto Sales · emailed at 8 PM the night before each sale",
                              flash + auctionsheet.page_body(j, snap, sheet, u.owner)), u, "/auction-sheet")
 
     @app.get("/dashboard/auction-sheet.pdf")
@@ -1456,12 +1550,28 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     vendorview.register(app, j, need)
     from . import bills
     bills.register(app, j, need, go, edited)
-    from . import arbitration  # Cars > Arbitration (owners and managers)
+    from . import arbitration  # Office > Purchase ARB (owners and managers)
     arbitration.register(app, j, need, go, edited)
-    from . import costs  # Cars > Costs: small recon costs and receipts (Dec 17)
+    from . import arbimport  # Office > Purchase ARB: bring in a Kintone Purchase ARB report (Dec 21)
+    arbimport.register(app, j, need, go, edited)
+    from . import crdrop  # Office > CR drops: sale CR lower than the CR we bought on (Dec 18)
+    crdrop.register(app, j, need, go, edited)
+    from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
+    salearb.register(app, j, need, go, edited)
+    from . import inbox  # Office > Inbox: emails about our cars that aren't invoices (Dec 19)
+    inbox.register(app, j, need, go, edited)
+    from . import costs  # Office > Costs: small recon costs and receipts (Dec 17)
     costs.register(app, j, need, go, edited)
-    from . import statements  # Cars > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
+    from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
+    fixloc.register(app, j, need, edited)
+    from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
+    pulled.register(app, j, need, go, edited)
+    from . import kintonecosts  # Office > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
+    kintonecosts.register(app, j, need, go, edited)
+    from . import statements  # Office > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
     statements.register(app, j, need, go, edited)
+    from . import dealjacket  # Office > Deal Jacket Closing: money owed on sold cars until it's $0 (Dec 21)
+    dealjacket.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
     checkinimport.register(app, j, need, go, edited)
     from . import help as help_
@@ -1481,7 +1591,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def underwater_get(req: Request, msg: str = "") -> str:
         from . import underwater
         snap, u = need(req)
-        return adapt(j, underwater.render(j, snap, msg), u, "/underwater")
+        return adapt(j, _vid(underwater.render(j, snap, msg), "underwater"), u, "/underwater")
 
     @app.post("/dashboard/underwater")
     async def underwater_post(req: Request) -> Response:
@@ -1513,6 +1623,30 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                            "X-Robots-Tag": "noindex, nofollow"})
 
+    # -- Training videos to YouTube (youtube.py): owners connect the channel once with Google's sign-in --
+    @app.get("/dashboard/youtube/connect")
+    def youtube_connect(req: Request) -> Response:
+        from . import youtube
+        _snap, u = need(req, owner=True)
+        if not youtube.configured(j):
+            return go("/dashboard/settings/videos#youtube", "Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in Render first.")
+        return RedirectResponse(youtube.connect_url(j, u.name), status_code=303)
+
+    @app.get("/dashboard/youtube/callback")
+    def youtube_callback(req: Request, code: str = "", state: str = "", error: str = "") -> Response:
+        from . import youtube
+        _snap, u = need(req, owner=True)
+        msg = (f"Google sign-in stopped ({error[:80]}). Nothing changed." if error or not code
+               else youtube.finish_connect(j, code, state, u.name))
+        return go("/dashboard/settings/videos#youtube", msg)
+
+    @app.get("/dashboard/youtube.csv")
+    def youtube_csv(req: Request) -> Response:
+        from . import youtube
+        need(req, owner=True)
+        return Response(youtube.csv_text(j), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=jimmy-youtube-links.csv"})
+
     @app.get("/dashboard/owner", response_class=H)
     def owner_get(req: Request, msg: str = "") -> str:
         snap, u = need(req, owner=True)
@@ -1523,7 +1657,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def settings_home(req: Request, msg: str = "") -> str:
         from . import settingshome
         snap, u = need(req)
-        return adapt(j, settingshome.home(j, snap, u, here_of(req), msg), u, "/settings")
+        return adapt(j, _vid(settingshome.home(j, snap, u, here_of(req), msg), "settings"), u, "/settings")
 
     @app.get("/dashboard/pilot", response_class=H)
     def pilot_page(req: Request, msg: str = "") -> str:
@@ -1711,6 +1845,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if form.get("action") == "walkaround":
             from . import walkaround
             return go("/dashboard/owner", walkaround.save_settings(j, form, u.name))
+        if form.get("action", "").startswith("youtube_"):
+            from . import youtube
+            return go("/dashboard/owner#youtube", youtube.save(j, form["action"], form, u.name))
         if form.get("action") == "rotate":
             name = form.get("name", "")
             if name == board.BOARD:

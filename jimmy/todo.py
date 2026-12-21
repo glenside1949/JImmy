@@ -182,10 +182,35 @@ def tasks_for(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
 def _run(car: Any, s: Any = None) -> str:
     if not car.target_sale:
         return "No Target Run Date yet."
-    out = f"Runs {fmt_date(car.target_sale)}"
+    from . import salecal
+    out = f"Runs {fmt_date(salecal.effective(car.target_sale))}"
     if s is not None and s.planned_due:
         out += f", this step needed by {fmt_date(s.planned_due)}"
     return out + "."
+
+
+def needs_run_date(j: "Jimmy", car: Any) -> bool:
+    """No Target Run Date, or its sale's cutoff passed with work still open: a person enters one in Kintone."""
+    if car.target_sale is None:
+        return True
+    return j.today() > j.cutoff_for(car.target_sale) and bool(car.open_steps())
+
+
+def run_dates_task(cars: list[Any], show: int = 40) -> Task:
+    """Every car that needs a Target Run Date as ONE item (Marc, Dec 21: go-live sent a text per car).
+    It leaves the list as the dates are entered in Kintone."""
+    import re
+    lines = []
+    for c in sorted(cars, key=lambda c: (c.target_sale is not None, c.stock or "")):
+        m = re.search(r"earliest it can make: ([^)]+)\)", c.off_track_reason or "")
+        old = f"missed {fmt_date(c.target_sale)}" if c.target_sale else "no date"
+        lines.append(f"{c.label} ({old}{', earliest ' + m.group(1) if m else ''})")
+    more = f"\n...and {len(lines) - show} more" if len(lines) > show else ""
+    n = len(cars)
+    return Task("rundates", "Off track", f"Enter Target Run Dates in Kintone: {n} car{'s' if n != 1 else ''}",
+                "These cars have no Target Run Date, or missed theirs with work still open. "
+                "Each drops off this list once its date is in Kintone.\n" + "\n".join(lines[:show]) + more,
+                [("seen", "Later")], urgent=True)
 
 
 def _m(x: Any) -> str:
@@ -312,26 +337,41 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 out.append(Task(tid, "Your cars", f"Vendor waiting on us: {car.label}", f"{s.type} at {s.vendor}",
                                 [("seen", "Got it")], urgent=True))
     # cars off their Target Run Date where this person manages a step
+    no_date: list[Any] = []
     for car in snap.cars:
         if car.status == SOLD or car.off_track != "Yes":
             continue
         if not any(s.owner == p.name for s in car.open_steps()) and not (
                 p.name == j.cfg.escalation_owner and not any(s.owner for s in car.open_steps())):
             continue
+        if needs_run_date(j, car):
+            no_date.append(car)  # one item for all of them, below
+            continue
         tid = f"off:{car.id}"
         if _seen(j, p, tid) or any(t.id == f"own:{s.id}" for s in car.steps for t in out):
             continue
         out.append(Task(tid, "Off track", f"{car.label}", car.off_track_reason or "Behind its Target Run Date",
                         [("seen", "Got it")], urgent=True))
+    if no_date and not _seen(j, p, "rundates"):
+        out.append(run_dates_task(no_date))
     # cars waiting for a check-in or final inspection (Check-in Inspector / Final Inspector roles)
     from . import inspections
     out.extend(inspections.tasks(j, snap, p))
     # cars flagged for arbitration, on the buyer's list until submitted (jimmy/arbitration.py)
     from . import arbitration
     out.extend(arbitration.tasks(j, snap, p))
+    # a buyer arbitrated a car we sold: Pending claims on the assignee's list (jimmy/salearb.py, Dec 21)
+    from . import salearb
+    out.extend(salearb.tasks(j, snap, p))
+    # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
+    from . import crdrop
+    out.extend(crdrop.tasks(j, snap, p))
     # forwarded invoices with cars Jimmy couldn't match, and bills over the estimate (jimmy/bills.py)
     from . import bills
     out.extend(bills.tasks(j, snap, p))
+    # emails about our cars that aren't invoices, for whoever checks them (jimmy/inbox.py, Dec 19)
+    from . import inbox
+    out.extend(inbox.tasks(j, snap, p))
     # weekdays: upload today's Manheim and NextGear files (jimmy/statements.py, Marc Dec 17)
     from . import statements
     out.extend(statements.tasks(j, snap, p))
@@ -451,6 +491,14 @@ def _task_car(j: "Jimmy", snap: Snapshot, t: Task):
         from . import arbitration
         a = arbitration.get(j, int(ref)) if ref.isdigit() else None
         return snap.car(a["car_id"]) if a else None
+    if kind == "sarb":
+        from . import salearb
+        a = salearb.get(j, int(ref)) if ref.isdigit() else None
+        return (snap.car(a["car_id"]) if a["car_id"] else None) if a else None
+    if kind == "crd":
+        from . import crdrop
+        d = crdrop.get(j, int(ref)) if ref.isdigit() else None
+        return snap.car(d["car_id"]) if d else None
     if kind == "note":  # a held notice: the car it was about, if just one
         m = next((x for x in j.db.held() if str(x["id"]) == ref), None)
         ids = sorted(set(m["car_ids"] or [])) if m else []
@@ -915,6 +963,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     from . import training as _training  # the video link at the top (Marc, Dec 16)
     html.append(_training.top_link(p))
     if p.kind == "team":
+        html.append(_training.slim_link("mylist", "your list").replace("margin:6px 0 10px", "margin:0 0 10px;text-align:center"))
+    if p.kind == "team":
         from . import cover
         html.append(cover.banner(j, p))
     else:  # vendors: proof of insurance, until a current certificate is on file (agreement.py)
@@ -988,6 +1038,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
                     f"{f': {nout} out today' if nout else ''}</a> (sick day, vacation, new role)</p>")
     from . import costs  # small recon costs and receipts (Dec 17): Costs duty, managers, owners
     html.append(costs.link_line(j, p, base))
+    from . import fixloc  # move a car whose location is wrong (Dec 21): the whole team
+    html.append(fixloc.link_line(p, base))
     if p.kind in ("team", "vendor"):  # "how do I ...?" (help.py; vendors too since Dec 17)
         from . import help as help_
         html.append(help_.staff_box(base, p))

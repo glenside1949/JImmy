@@ -41,3 +41,29 @@ def test_photo_page(tmp_path, monkeypatch):
     assert page.status_code == 200 and "Before (1)" in page.text
     pid = appmod.jimmy.db.photos(car_id="c1")[0]["id"]
     assert c.get(f"/photos/c1/file/{pid}?sig={sig}").content == b"jpgbytes"
+
+
+def test_health_reads_only_the_newest_run(tmp_path, monkeypatch):
+    """/health (Render calls it every few seconds) reports the newest run_end and asks the
+    database for that one row, not every run Jimmy ever logged."""
+    import importlib
+    from datetime import datetime, timezone
+    monkeypatch.setenv("JIMMY_FAKE", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/h.db")
+    import jimmy.app as appmod
+    importlib.reload(appmod)
+    db = appmod.jimmy.db
+    for h in (1, 2, 3):
+        db.log("run_end", ts=datetime(2026, 12, 17, h, 5, tzinfo=timezone.utc))
+    asked = []
+    real = db.events
+
+    def spy(*a, **kw):
+        asked.append(kw.get("last"))
+        return real(*a, **kw)
+
+    monkeypatch.setattr(db, "events", spy)
+    from fastapi.testclient import TestClient
+    body = TestClient(appmod.app).get("/health").json()
+    assert body["last_run"].startswith("2026-12-17T03:05")
+    assert asked == [1]

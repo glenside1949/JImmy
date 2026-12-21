@@ -20,9 +20,12 @@ Columns and where each one comes from:
   Floor          PAID - ARB + Total Recon + Estimates (how last week's sheet adds up)
   Sold Price     blank, filled in by hand at the sale
 
-Which cars: every IN STOCK or PENDING car whose Target Run Date is this sale (or an
-earlier one it missed), plus cars with no Target Run Date yet, since every car's
-last stop is the auction. Cars aimed at a later sale are left off.
+  A car pulled from this run (pulled.py) stays on the sheet, marked PULLED there.
+
+Which cars: exactly the auction list's cars (auction.cars_for), so the two always
+match: IN STOCK or PENDING with this sale as the Target Run Date. Until Dec 21 the
+sheet also took cars with no Target Run Date and cars whose sale had passed, which put
+the whole lot (163 cars) on a 50-car sale (Marc, Dec 21).
 
 The sheet only reads. Whether it goes out while Jimmy is still read-only is an
 owner setting on the page (on by default, like Ask Jimmy reports).
@@ -36,8 +39,8 @@ from datetime import date, datetime, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from . import carpage
-from .models import IN_STOCK, PENDING, Car, Snapshot
+from . import auction, carpage, salecal
+from .models import Car, Snapshot
 from .util import local
 
 if TYPE_CHECKING:
@@ -203,23 +206,25 @@ class Sheet:
 
     @property
     def title(self) -> str:
-        return f"Auction sheet for Fri {self.sale:%m/%d/%Y}"
+        return f"Auction sheet for {self.sale:%a %m/%d/%Y}"
 
 
 def sale_for(j: "Jimmy", today: date | None = None) -> date:
-    return j.friday_for(today or j.today())
+    return auction.sale_for(j, today)
 
 
 def cars_for(snap: Snapshot, sale: date) -> list[Car]:
-    cars = [c for c in snap.cars if c.status in (IN_STOCK, PENDING) and (c.target_sale is None or c.target_sale <= sale)]
+    """The auction list's cars, in the sheet's own order (grouped by make)."""
     rank = {m: i for i, m in enumerate(MAKE_ORDER)}
-    return sorted(cars, key=lambda c: (rank.get(_make(c.make), len(MAKE_ORDER)), _make(c.make),
+    return sorted(auction.cars_for(snap, sale), key=lambda c: (rank.get(_make(c.make), len(MAKE_ORDER)), _make(c.make),
                                        (c.model or "").upper(), c.year or "", c.stock or ""))
 
 
 def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
+    from . import pulled
     sale = sale or sale_for(j)
     codes = field_codes(j, snap)
+    pulls = pulled.by_car(j, sale)
     rows: list[dict[str, str]] = []
     announce: list[dict] = []
     tot = {k: 0.0 for k in MONEY}
@@ -262,7 +267,8 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
             "principal": money(principal),
             "floor": money(floor),
             "title": val("title").upper(),
-            "sold": "",
+            "sold": "PULLED" if c.id in pulls else "",
+            "_pulled": pulls[c.id]["reason"] if c.id in pulls else "",
             "_car": c.id,
             "_path": carpage.path(j.cfg, c),
         })
@@ -300,19 +306,24 @@ def html_table(sheet: Sheet, base: str | None = None) -> str:
             v = r.get(k, "")
             if k == "stock" and base is not None and r.get("_path"):
                 v_html = f"<a href='{escape(base)}/dashboard{escape(r['_path'])}'>{escape(v)}</a>"
+            elif k == "sold" and r.get("_pulled"):
+                v_html = f"<b style='color:#c62828'>PULLED: {escape(r['_pulled'])}</b>"
             else:
                 v_html = escape(v)
             al = "right" if k in RIGHT else "left"
             cells.append(f"<td style='border:1px solid #ccc;padding:2px 4px;font-size:11px;text-align:{al};"
                          f"white-space:nowrap'>{v_html}</td>")
-        out.append(f"<tr>{''.join(cells)}</tr>")
+        tint = " style='background:#fdecea'" if r.get("_pulled") else ""
+        out.append(f"<tr{tint}>{''.join(cells)}</tr>")
     return f"<table style='border-collapse:collapse;font-family:Arial,sans-serif'>{''.join(out)}</table>"
 
 
 def summary(sheet: Sheet) -> str:
     n = len(sheet.rows)
     t = sheet.totals
-    return (f"{n} car{'s' if n != 1 else ''} for the {sheet.sale:%a %m/%d/%Y} sale · PAID {money(t['paid'])} · "
+    n_pulled = sum(1 for r in sheet.rows if r.get("_pulled"))
+    return (f"{n} car{'s' if n != 1 else ''} for the {sheet.sale:%a %m/%d/%Y} sale"
+            + (f" ({n_pulled} PULLED from this run)" if n_pulled else "") + f" · PAID {money(t['paid'])} · "
             f"Total Recon {money(t['recon'])} · Estimates {money(t['estimates'])} · Floor {money(t['floor'])}"
             + (f" · {len(sheet.announce)} to announce" if sheet.announce else ""))
 
@@ -352,6 +363,10 @@ def pdf(sheet: Sheet, cfg: Any = None) -> bytes:
             w = stringWidth(r.get(k, ""), "Helvetica", 4.6)
             if w > room:
                 style.append(("FONTSIZE", (i, ri), (i, ri), max(3.0, 4.6 * room / w)))
+    sold = [k for k, _ in COLUMNS].index("sold")
+    for ri, r in enumerate(sheet.rows, 1):
+        if r.get("_pulled"):
+            style.append(("TEXTCOLOR", (sold, ri), (sold, ri), colors.HexColor("#c62828")))
     t.setStyle(TableStyle(style))
     when = local(cfg, sheet.made_at) if cfg is not None else sheet.made_at
     head = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=8, leading=10)
@@ -480,14 +495,16 @@ def tick(j: "Jimmy", snap: Snapshot | None = None) -> int:
 def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
     to, saved = recipients(j, snap)
     q = f"?sale={sheet.sale.isoformat()}"
-    when = f"Thursday {j.cutoff_for(sheet.sale):%m/%d} at 8 PM"
+    when = f"{j.cutoff_for(sheet.sale):%A %m/%d} at 8 PM"
     ro = j.cfg.read_only and not read_only_ok(j)
     sent_line = ("<span class='tag late'>won't go out while Jimmy is read-only</span>" if ro else
                  f"Jimmy emails it {escape(when)} to <b>{escape(', '.join(to) or 'nobody yet')}</b>"
                  + ("" if saved else " (the owners, until you change the list)"))
     out = [f"<div class=card><p style='margin-top:0'><b>{escape(summary(sheet))}</b></p><p>{sent_line}.</p>"
+           "<p class=muted>Same cars as the <a href='/dashboard/auction'>auction list</a>: every car whose Target Run Date is "
+           "this sale. A car missing here needs its Target Run Date set.</p>"
            f"<p><a class=btn href='/dashboard/auction-sheet.pdf{q}'>Download the PDF</a> "
-           f"&nbsp;<a href='/dashboard/auction-sheet?sale={(sheet.sale + timedelta(days=7)).isoformat()}'>Next week's sale</a></p></div>"]
+           f"&nbsp;<a href='/dashboard/auction-sheet?sale={j.friday_for(sheet.sale + timedelta(days=1)).isoformat()}'>Next sale</a></p></div>"]
     if owner:
         out.append("<div class=card><form method=post action='/dashboard/auction-sheet'>"
                    "<input type=hidden name=action value=send_me>"
@@ -518,7 +535,7 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
             f"{escape((names.get(c) + ' (' + c + ')') if names.get(c) and names.get(c) != c else c)}</option>"
             for c in sorted(codes, key=lambda c: (names.get(c) or c).lower()))
         rows.append(f"<tr><td><b>{escape(label)}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
-    return ("<div class=card id=auction><h3 style='margin-top:0'>Auction sheet</h3>"
+    return (salecal.settings_card(j) + "<div class=card id=auction><h3 style='margin-top:0'>Auction sheet</h3>"
             "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=to>"
             "<input type=hidden name=back value=owner><b>Send to</b> "
             f"<input name=to style='width:100%' value='{escape(', '.join(to), quote=True)}' "
@@ -539,6 +556,8 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
 
 def act(j: "Jimmy", snap: Snapshot, form: dict, name: str, email: str) -> str:
     a = form.get("action", "")
+    if a == "sale_moves":
+        return salecal.act(j, form, name)
     if a == "to":
         msg = save_recipients(j, form.get("to", ""), name)
         if not msg.startswith("Not saved"):

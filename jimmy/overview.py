@@ -81,7 +81,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Check-in inspection", "Every newly stocked car waits on the list of whoever has Check In / Final Check at "
          "its location. On a phone at the car: "
          "Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels and Detail, each Pass or Fail. Every Fail needs "
-         "details and a photo. The form opens with what we knew at purchase (light, CR, Carfax, pre-existing "
+         "details; Body, PDR, Glass and Wheels Fails also need a photo. The form opens with what we knew at purchase (light, CR, Carfax, pre-existing "
          "conditions, check-in photos). Checked in at records which of our locations processes the car.", "The car's page", ""),
         ("Each Fail becomes a recon step", "With Jimmy's vendor pick, the notes and the photos, so the vendor sees exactly "
          "what the inspector saw. Parts needed puts a Parts task on the list of whoever has Parts at the car's location. "
@@ -90,7 +90,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Arbitration", "Not what we bought? Tick Arbitrate this car and say why. It goes on the Arbitration list and to "
          "the person with the Arbitration role, who gets Submit arbitration at the top of their list, then Follow up "
          "if nothing comes back in 7 days. The list tracks date submitted, amount requested, amount received, date "
-         "received and notes.", "Check-in inspection; Cars > Arbitration", "/arbitration"),
+         "received and notes.", "Check-in inspection; Office > Purchase ARB", "/arbitration"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
          "before. Jimmy plans every step backward from it, and never sets or moves the date himself.", "The car's page", ""),
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "
@@ -99,8 +99,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Picking vendors", "For a step with no vendor, Jimmy ranks the best vendors by speed, workload and on-time record. "
          "A person confirms with one tap.", "The car's page", ""),
         ("Drivers move the cars", "Pickups, drop-offs and the Thursday auction run go on the drivers' lists. Vendors who "
-         "work on site need no move. Only a driver's tap, at the car, moves it: the phone's location goes with the "
-         "tap.", "Drivers' lists", ""),
+         "work on site need no move. A driver's tap at the car moves it (the phone's location goes with the tap). Anyone "
+         "on the team can also fix where a car is: Fix car locations on their list, or a text like \"Move stock "
+         "B96936 to C&H Quality Car Care\".", "Drivers' lists", ""),
         ("Estimate and before photos first", "When a car reaches a vendor, Jimmy asks for an estimate and a few before "
          "photos. No work until it's approved. No before photos, no approval. Detail, Parts and Transport skip the "
          "estimate.", "Vendor pages and texts", ""),
@@ -129,7 +130,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "step and marks the car off track.", "The car's page", ""),
         ("Thursday auction list", "A preview at noon and the final list at 5 PM, texted to drivers, managers and owners. "
          "Printable, with where each car is, what's left and its walkaround video. Download every car's video link as "
-         "a spreadsheet.", "Cars > Auction list", "/auction"),
+         "a spreadsheet.", "Office > Auction list", "/auction"),
     ]),
     ("vendors", "Working with vendors", "What Jimmy handles with vendors, so nobody has to chase them by phone.", [
         ("Vendor agreement and insurance", "Vendors sign the agreement on a link, with text consent and their certificate "
@@ -139,16 +140,16 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "most important job on top. Never prices of other jobs, never other vendors' names.", "Vendor pages", ""),
         ("Final invoices", "Vendors send final invoices on the car, by email to jimmy@glensideauto.com, or as a photo text. "
          "Jimmy files each one to its car and, once an owner turns it on, emails it to Bill.com once for payment.",
-         "Cars > Invoices", "/bills"),
+         "Office > Invoices", "/bills"),
         ("Forwarded bills", "Forward or text any invoice, estimate or statement. Jimmy asks which vendor, files every car on "
          "it to that car (never twice), flags anything over the estimate, and puts lines he can't match on the sender's "
-         "list.", "Cars > Invoices", "/bills"),
+         "list.", "Office > Invoices", "/bills"),
         ("Bills with no stock number or VIN", "A bill with a car that has no stock number or VIN written goes to every "
          "Billing person's list as one needs-attention item, and to the top of the Costs page. The first one to sort it "
-         "clears it for all.", "Cars > Costs", "/costs"),
+         "clears it for all.", "Office > Costs", "/costs"),
         ("Paid or not paid", "Jimmy reads whether an invoice is already paid: a PAID stamp, a $0 balance or a card, check or "
          "cash payment. Only unpaid invoices go to Bill.com. Paid ones are added as costs on the car instead. If Jimmy "
-         "can't tell, Billing gets a Paid or not? item with two buttons.", "Cars > Invoices", "/bills"),
+         "can't tell, Billing gets a Paid or not? item with two buttons.", "Office > Invoices", "/bills"),
         ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type.",
          "Reports > Vendor scorecard", "/vendors"),
     ]),
@@ -178,10 +179,10 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "minute and never shows VINs, phone numbers or prices; dollar totals only if an owner turns them on.",
          "Settings > TV recon board", "/settings/tv"),
         ("Underwater", "Each car's cost so far (purchase, recon and holding cost) against its MMR at purchase. MMR comes "
-         "from Kintone or is typed in, never guessed.", "Cars > Underwater", "/underwater"),
+         "from Kintone or is typed in, never guessed.", "Office > Underwater", "/underwater"),
         ("Where the days go", "Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, "
          "detail, final check, the sale) to find the bottleneck.", "Reports > Where the days go", "/days"),
-        ("Auction sheet", "Every Thursday at 8 PM the owners get the auction sheet by email, with a PDF.",
+        ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",
          "Reports > Auction sheet", "/auction-sheet"),
         ("Ask Jimmy", "Ask questions about the cars and numbers in plain English and get tables back. Save any answer as a "
          "scheduled report, or ask by text or email starting with Ask.", "Reports > Ask Jimmy", "/ask"),
@@ -197,7 +198,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Small recon costs", "Every little cost (credit card receipts, parts runs, small services) goes in Jimmy with its "
          "receipt: one at a time on the car page, or a stack at once on the Costs page. Forwarded receipts wait there with "
          "an Add button. Nothing is erased: a wrong line is voided with a reason. Totals by Kintone cost box and a monthly "
-         "credit card CSV. Owners, managers and Billing; vendors never see costs.", "Cars > Costs", "/costs"),
+         "credit card CSV. Owners, managers and Billing; vendors never see costs.", "Office > Costs", "/costs"),
         ("Billing", "The billing office signs in to see every car, its full history, invoices and costs, and adds costs and "
          "notes. Nothing else can be changed from a Billing sign-in.", "The dashboard", ""),
         ("History log", "Every text, email, edit, move, estimate, approval and sign-in, with who and when. Search it in "

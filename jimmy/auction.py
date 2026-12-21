@@ -11,7 +11,7 @@ from datetime import date, datetime
 from html import escape
 from typing import TYPE_CHECKING
 
-from . import todo
+from . import salecal, todo
 from .models import IN_STOCK, LOC_AUCTION, PENDING, Car, Snapshot
 from .util import AVATAR, FOOTER, fmt_date, local
 
@@ -22,17 +22,20 @@ PREVIEW_HOUR, FINAL_HOUR = 12, 17
 
 
 def sale_for(j: "Jimmy", today: date | None = None) -> date:
-    """The next sale on or after today."""
-    return j.friday_for(today or j.today())
+    """The next sale on or after today: today's own list stays up all through sale day."""
+    today = today or j.today()
+    return today if salecal.is_sale_day(today, j) else j.friday_for(today)
 
 
 def cars_for(snap: Snapshot, sale: date) -> list[Car]:
-    return sorted([c for c in snap.cars if c.status in (IN_STOCK, PENDING) and c.target_sale == sale],
-                  key=lambda c: (bool(c.open_steps()), c.stock))
+    """The cars on this sale's run: the one rule for the auction list, the auction sheet, Owner home and the TV."""
+    return sorted([c for c in snap.cars if c.status in (IN_STOCK, PENDING) and salecal.effective(c.target_sale) == sale],
+                  key=lambda c: (not ready(c), c.stock))
 
 
 def ready(c: Car) -> bool:
-    return not c.open_steps()
+    """Every recon step done. A car with no steps at all isn't ready: nothing has been checked or planned."""
+    return bool(c.steps) and not c.open_steps()
 
 
 def _jobs_by_car(j: "Jimmy") -> dict[str, list[dict]]:
@@ -87,16 +90,22 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     cut = j.cutoff_for(sale)
     from . import inspections
     last = inspections.latest(j)
+    from . import pulled
+    pulls = pulled.by_car(j, sale)
+    n_ready = sum(1 for c in cars if ready(c) and c.id not in pulls)
+    n_pulled = sum(1 for c in cars if c.id in pulls)
     rows = []
     for i, c in enumerate(cars, 1):
+        pr = pulls.get(c.id)
         left = "; ".join(f"{s.type}{' at ' + s.vendor if s.vendor else ''} ({s.status.lower()}"
-                         f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps())
+                         f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps()) or ("" if c.steps else "Waiting for check-in")
         there = c.location_type == LOC_AUCTION
         fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + walkaround video link
         rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
-                    f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>"
+                    + (f"<td class=no>PULLED: {escape(pr['reason'])}</td>" if pr else
+                       f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>") +
                     f"<td>{escape(left)}</td><td class={fin[1]}>{fin[0]}</td>"
                     f"<td class={moves[c.id][1]}>{escape(moves[c.id][0])}</td>"
                     f"<td class=wide></td></tr>")
@@ -104,11 +113,12 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     return ("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Auction list {sale:%m/%d/%Y}</title><style>{CSS}</style></head><body><header>"
             "<button class=print onclick='window.print()'>Print</button>"
-            f"{AVATAR}<h1>{escape(j.cfg.auction_location)}: sale {fmt_date(sale)}</h1>"
+            f"{AVATAR}<h1>{escape(j.cfg.auction_location)}: sale {fmt_date(sale)}{escape(salecal.week_note(sale))}</h1>"
             f"<p>Glenside Auto Sales · cars due there by {fmt_date(cut)} 6 PM · "
             f"as of {local(j.cfg, j.now()):%a %m/%d %I:%M %p}</p></header><main>"
             f"<div class=sum><b>{len(cars)}</b> car{'s' if len(cars) != 1 else ''} · "
-            f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready} not ready</span> · "
+            f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready - n_pulled} not ready</span> · "
+            + (f"<span class=no>{n_pulled} PULLED from this run</span> · " if n_pulled else "") +
             f"<b>{n_there}</b> at the auction</div>"
             + (f"<p class=noprint style='font-size:14px'><a href='{escape(csv_base)}/auction/videos.csv?sale={sale.isoformat()}'>"
                "⬇ Download walkaround video links (CSV)</a>: stock, VIN, car and its public video link, "
@@ -120,7 +130,20 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
                "<th>Move to auction</th>"
                f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table>"
                if cars else "<p>No cars have this sale as their Target Run Date.</p>")
+            + pulled_list(j, sale, pulls, {c.id for c in cars})
             + f"</main>{FOOTER}</body></html>")
+
+
+def pulled_list(j: "Jimmy", sale: date, pulls: dict, shown: set) -> str:
+    """Cars pulled from this run whose Target Run Date already moved (so they're not in the table)."""
+    from . import pulled
+    rows = [r for cid, r in pulls.items() if cid not in shown]
+    if not rows:
+        return ""
+    items = "".join(f"<li><b>{escape(r['stock'])}</b> {escape(r.get('car', ''))}: <span class=no>{escape(r['reason'])}</span>"
+                    + (f" ({escape(r['note'])})" if r.get("note") else "")
+                    + f", pulled by {escape(r.get('by') or '?')} · {pulled.told_html(j, r)}</li>" for r in rows)
+    return f"<h3>Pulled from this run ({len(rows)})</h3><ul style='font-size:14px'>{items}</ul>"
 
 
 def notify(j: "Jimmy", snap: Snapshot) -> None:

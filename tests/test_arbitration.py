@@ -111,7 +111,7 @@ def test_dashboard_page_and_post_work_read_only(site):  # noqa: F811
     cid = _new_car(j)
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard/arbitration")
-    assert page.status_code == 200 and "Arbitration" in page.text and "Flag a car" in page.text
+    assert page.status_code == 200 and "Purchase ARB" in page.text and "Flag a car" in page.text
     j.cfg.read_only = True
     r = c.post("/dashboard/arbitration", data={"action": "flag", "car": "4999", "reason": "Engine knock"},
                follow_redirects=False)
@@ -129,7 +129,7 @@ def test_arbitration_duty_on_people_page_gets_the_car(make):
     people.save(j, sam, snap.person("Ben Catanese"), "Manager", [], "", ["arbitration"])
     assert A.handles(j, sam) and not I.does(j, sam, I.CHECKIN)
     page = people.render(j, snap, snap.person("Ben Catanese"), "/dashboard")
-    assert "class=rtag>Arbitration<" in page
+    assert "class=rtag>Purchase ARB<" in page
     ok, msg = _checkin(j, cid, arb="1", arb_reason="Flood car")
     assert ok and "Sam Manager was texted" in msg
     snap = j.k.snapshot()

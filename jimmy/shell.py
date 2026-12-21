@@ -23,6 +23,7 @@ _ICONS = {
     "settings": "<path d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/><circle cx='15' cy='6' r='2'/>"
                 "<circle cx='9' cy='12' r='2'/><circle cx='17' cy='18' r='2'/>",
     "signout": "<path d='M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3'/><path d='M10 17l-5-5 5-5'/><path d='M5 12h11'/>",
+    "office": "<rect x='3' y='7' width='18' height='13' rx='2'/><path d='M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2'/><path d='M3 13h18'/>",
     "check": "<circle cx='12' cy='12' r='9'/><path d='M8 12.5l2.7 2.7L16.5 9.5'/>",
     "search": "<circle cx='10.5' cy='10.5' r='7'/><path d='M16 16l5 5'/>",
     "list": "<path d='M9 6h11M9 12h11M9 18h11'/><path d='M4 6h.01M4 12h.01M4 18h.01'/>",
@@ -135,6 +136,43 @@ TAP_CSS = """
 """
 
 
+# ---- "Back to my list" bar (Marc's inspector, Dec 21) ---------------------------------
+# Every staff page opened from someone's own Jimmy list (car page, inspection form, search,
+# auction list, Fix locations, Help, ...) gets a bar pinned to the top of the screen that goes
+# back to their list. If they came straight from the list, it goes Back (same spot on the list);
+# otherwise it opens the list. Pages the car page or app.py add it to: see add_back_bar().
+BACK_CLASS = "jbackbar"
+BACK_CSS = (".jbackbar{position:sticky;top:0;z-index:2000;background:#fff;border-bottom:1px solid #d5d9e0;"
+            "box-shadow:0 1px 4px rgba(0,0,0,.06)}.jbackbar a{display:flex;align-items:center;gap:6px;"
+            "max-width:760px;margin:0 auto;padding:12px 16px;min-height:24px;font-size:16px;font-weight:600;"
+            "color:#14365d !important;text-decoration:none !important}.jbackbar a:active{background:#eef1f5}"
+            "@media print{.jbackbar{display:none}}")
+
+
+def back_bar(href: str, label: str = "Back to my list") -> str:
+    """The pinned bar. href is the person's list (/t/<code>)."""
+    from html import escape as _esc
+    h = _esc(href, quote=True)
+    js = ("var r=document.referrer;try{var u=new URL(r);if(u.origin===location.origin&amp;&amp;"
+          f"u.pathname===&quot;{h}&quot;&amp;&amp;history.length&gt;1){{history.back();return false}}}}catch(e){{}}")
+    return (f"<style>{BACK_CSS}</style><nav class={BACK_CLASS} aria-label='Back to list'>"
+            f"<a href='{h}' onclick='{js}'>&lsaquo; {_esc(label)}</a></nav>")
+
+
+def add_back_bar(html: str, href: str, label: str = "Back to my list") -> str:
+    """Put the bar right after <body ...>. Pages that already have it are left alone."""
+    if BACK_CLASS in html:
+        return html
+    low = html[:20000].lower()
+    i = low.find("<body")
+    if i == -1:
+        return html
+    j = low.find(">", i)
+    if j == -1:
+        return html
+    return html[:j + 1] + back_bar(href, label) + html[j + 1:]
+
+
 def staff_extras() -> str:
     """For the staff and vendor to-do pages and car pages: skeleton, tap targets, empty states."""
     return f"<style>{SKELETON_CSS}{TAP_CSS}{EMPTY_CSS}</style>{SKELETON}{SKELETON_JS}"
@@ -152,9 +190,10 @@ def _is_page(req) -> bool:  # noqa: ANN001
     return req.method == "GET" and req.url.path.startswith(("/dashboard", "/t/", "/car/"))
 
 
-def install_error_pages(app, log) -> None:  # noqa: ANN001
+def install_error_pages(app, log, on_error=None) -> None:  # noqa: ANN001
     """Pages people open get a plain-words error page with Try again and a way home;
-    everything else keeps FastAPI's usual JSON. Unexpected errors are logged (log(kind, **data))."""
+    everything else keeps FastAPI's usual JSON. Unexpected errors are logged (log(kind, **data))
+    and passed to on_error(path, error) (app.py: a text/email alert to Marc, at most every 15 minutes)."""
     from fastapi.exception_handlers import http_exception_handler
     from fastapi.responses import HTMLResponse, Response
     from starlette.exceptions import HTTPException
@@ -176,6 +215,11 @@ def install_error_pages(app, log) -> None:  # noqa: ANN001
     @app.exception_handler(Exception)
     async def server_problem(req, e):  # noqa: ANN001, ANN202
         log("page_error", where=req.url.path[:200], error=f"{type(e).__name__}: {e}"[:800])
+        if on_error is not None:
+            try:
+                on_error(req.url.path[:200], f"{type(e).__name__}: {e}"[:300])
+            except Exception:  # noqa: BLE001  (an alert problem never hides the error page)
+                pass
         if not _is_page(req):
             return Response("Internal Server Error", status_code=500)
         return HTMLResponse(error_page("Something went wrong", "Jimmy hit a problem opening this page. It's in "

@@ -124,7 +124,7 @@ FIELD_MAP: dict[str, dict[str, str]] = {
 
 
 # Field codes an owner set in Settings (readonly.load keeps it current), e.g. the walkaround
-# video's Kintone field on Settings > Walkaround videos.
+# video's Kintone field on Settings > Videos.
 CAR_OVERRIDES: dict[str, str] = {}
 
 
@@ -136,6 +136,17 @@ def load_field_map() -> dict[str, dict[str, str]]:
             for section, vals in json.load(f).items():
                 fm.setdefault(section, {}).update(vals)
     return fm
+
+
+class NoStepsTable(Exception):
+    """The car's Kintone record has no Recon Steps table (field code steps_subtable): Jimmy
+    keeps the step itself (jimmy/lean.py). Marc, Dec 21: final check saves crashed on this."""
+
+
+def _steps_rows(full: dict, sub: str) -> list:
+    if sub not in full:
+        raise NoStepsTable(f"the Inventory record has no '{sub}' table")
+    return full[sub]["value"]
 
 
 class KintoneStore(Protocol):
@@ -710,7 +721,7 @@ class RealKintone:
         r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
         r.raise_for_status()
         full = r.json()["record"]
-        rows = full[sub]["value"]
+        rows = _steps_rows(full, sub)
         for row in rows:
             if row["id"] == row_id:
                 row["value"].update(rec)
@@ -731,7 +742,7 @@ class RealKintone:
         r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
         r.raise_for_status()
         full = r.json()["record"]
-        rows = full[sub]["value"]
+        rows = _steps_rows(full, sub)
         pos = {self._step_rows.get(sid, (None, None))[1]: i for i, sid in enumerate(step_ids)}
         rows.sort(key=lambda row: pos.get(row["id"], len(pos)))
         clean_rows = [{"id": row["id"], "value": {k: {"value": v["value"]} for k, v in row["value"].items()}}
@@ -751,7 +762,7 @@ class RealKintone:
         r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
         r.raise_for_status()
         full = r.json()["record"]
-        rows = full[sub]["value"]
+        rows = _steps_rows(full, sub)
         before = {row["id"] for row in rows}
         clean_rows = [{"id": row["id"], "value": {k: {"value": v["value"]} for k, v in row["value"].items()}}
                       for row in rows] + [{"value": rec}]

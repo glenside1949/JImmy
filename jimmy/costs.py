@@ -12,7 +12,7 @@ How it works
   note and the receipt (photo or PDF; required when paid by credit card).
 * Three ways in:
     - the car page: "Add a cost" (team with the Costs duty, managers and owners);
-    - Costs page (dashboard Cars > Costs, or /t/<code>/costs from the person's own list):
+    - Costs page (dashboard Office > Costs, or /t/<code>/costs from the person's own list):
       a quick-entry grid for a stack of receipts, one row per receipt and car; a receipt
       for several cars is attached once and "same receipt as the row above" on the rest;
     - receipts forwarded to Jimmy (text or email, bills.py) since the cutoff show on the
@@ -448,7 +448,10 @@ def add_rows(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str], files: d
 
 # ---- reports --------------------------------------------------------------------------------
 def month_lines(j: "Jimmy", month: str, paid_by: str | None = None) -> list[dict]:
-    return [x for x in lines(j) if (x["paid_on"] or "").startswith(month) and (paid_by is None or x["paid_by"] == paid_by)]
+    """A month's lines. The credit card list (for matching the card statement) leaves out the Kintone Credit Card box
+    totals brought over from before Jimmy (Marc, Dec 21): they're old totals, not that month's charges."""
+    return [x for x in lines(j) if (x["paid_on"] or "").startswith(month) and (paid_by is None or x["paid_by"] == paid_by)
+            and not (paid_by == CREDIT_CARD and x["source"] == "Kintone")]
 
 
 def csv_text(j: "Jimmy", snap: Snapshot, month: str, paid_by: str | None = None) -> str:
@@ -596,7 +599,8 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
              f"<th></th></tr>{rows}</table>") if ls else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     return (f"<h2 id=costs>Costs</h2><div class='card cst'><style>{CSS}</style>{fl}"
-            f"<p class=muted style='margin:0'>Costs entered in Jimmy from {fmt_date(start(j))} on, by Kintone box. "
+            f"<p class=muted style='margin:0'>Costs entered in Jimmy from {fmt_date(start(j))} on, by Kintone box, plus "
+            "what Kintone's boxes held before then (lines marked \"Kintone ... box, before Jimmy\"). "
             "Vendor recon with an approved estimate is shown above, not here.</p>"
             f"{_boxes_html(box_totals(j, car.id))}{table}"
             + (add_form(f"{base}/cost", hidden, j.today(), payee_list(j, j.k.snapshot())) if adder else "") + "</div>")
@@ -784,7 +788,7 @@ def _file_response(j: "Jimmy", x: dict | None) -> Any:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Costs (owners and managers)."""
+    """Dashboard: Office > Costs (owners and managers)."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage
@@ -798,7 +802,12 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/costs", response_class=HTMLResponse)
     def costs_get(req: Request, msg: str = "", month: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", body(snap, msg, month)),
+        top = ("<div class=card><p style='margin:0'><a href='/dashboard/costs/kintone'><b>Bring over Kintone costs</b></a>"
+               " · the Vehicle Costing boxes from before the cutoff, for cars in stock or pending</p></div>"
+               if getattr(u, "owner", False) else "")
+        from . import training
+        top = training.page_link("costspage") + top
+        return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", top + body(snap, msg, month)),
                      u, "/costs")
 
     @app.post("/dashboard/costs")
