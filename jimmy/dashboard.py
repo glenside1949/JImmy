@@ -721,6 +721,11 @@ font-size:13px;padding:6px 10px}small,.muted{color:#666}code{font-size:12px;word
 .tag.late{background:#ffebee;color:#c62828}"""
 
 
+def _vid(html: str, kind: str) -> str:
+    """Put a page's training video card at the top of its <main> (Marc, Dec 21: every page gets a video)."""
+    from . import training
+    return html.replace("<main>", "<main>" + training.page_link(kind), 1)
+
 def page(title: str, sub: str, body: str) -> str:
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-title content='Jimmy'>"
@@ -1152,7 +1157,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def owner_home(req: Request) -> str:
         from . import owner
         snap, u = need(req, owner=True)
-        return adapt(j, owner.render(j, snap), u, "/home")
+        return adapt(j, _vid(owner.render(j, snap), "ownerhome"), u, "/home")
 
     @app.get("/dashboard/activity", response_class=H)
     def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",
@@ -1288,7 +1293,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/map", response_class=H)
     def inv_map(req: Request) -> str:
         snap, u = need(req)
-        return adapt(j, carmap.render(j, snap), u, "/map")
+        from . import training
+        line = training.slim_link("map", "the map").replace("<p ", "<span ", 1).replace("</p>", "</span>")
+        return adapt(j, carmap.render(j, snap).replace("<div class=bar>", "<div class=bar>" + line, 1), u, "/map")
 
     @app.get("/dashboard/vendors", response_class=H)
     def vendors(req: Request, days: int = 90) -> str:
@@ -1546,7 +1553,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def underwater_get(req: Request, msg: str = "") -> str:
         from . import underwater
         snap, u = need(req)
-        return adapt(j, underwater.render(j, snap, msg), u, "/underwater")
+        return adapt(j, _vid(underwater.render(j, snap, msg), "underwater"), u, "/underwater")
 
     @app.post("/dashboard/underwater")
     async def underwater_post(req: Request) -> Response:

@@ -609,7 +609,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/crdrops", response_class=HTMLResponse)
     def crd_get(req: Request, msg: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, render(j, snap, msg), u, "/crdrops")
+        from .dashboard import _vid
+        return adapt(j, _vid(render(j, snap, msg), "crdrops"), u, "/crdrops")
 
     @app.post("/dashboard/crdrops")
     async def crd_post(req: Request) -> Response:

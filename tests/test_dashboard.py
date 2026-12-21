@@ -474,6 +474,8 @@ def test_auction_people_costs_invoices_show_their_video(site):
     j, c, _ = site
     sign_in(j, c, "boss@example.com")
     for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/people", "people"),
-                       ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices")):
+                       ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices"), ("/dashboard/home", "ownerhome"),
+                       ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"),
+                       ("/dashboard/statements", "statements")):
         r = c.get(path)
         assert r.status_code == 200 and f"/training/{kind}" in r.text, path

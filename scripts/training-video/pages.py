@@ -73,6 +73,8 @@ def clean(html):
     # every section heading gets an id (#h-where-it-is), so a scene can point at it
     html = re.sub(r"<h2>([^<]+)", lambda m: f"<h2 id=h-{re.sub(r'[^a-z]+', '-', m.group(1).lower()).strip('-')}>{m.group(1)}",
                   html)
+    html = re.sub(r"<h3( [^>]*)?>([^<]+)", lambda m: f"<h3 id=h-{re.sub(r'[^a-z]+', '-', m.group(2).lower()).strip('-')}"
+                  f"{m.group(1) or ''}>{m.group(2)}", html)
     return PHONE.sub("Jimmy", html)  # Marc: no phone numbers in the videos
 
 
@@ -109,15 +111,74 @@ def carp(stock, me=""):
 MARC, BEN = "marc@example.com", "ben@example.com"
 
 
+def money_sample():
+    """Purchase prices and MMRs (Underwater), incoming and sale CRs (CR drops), and a Manheim sales file plus a
+    NextGear inventory file (Auction & NextGear), all made up."""
+    import io
+
+    import openpyxl
+
+    from jimmy import crdrop, statements
+    cars = {x.stock: x for x in j.k.cars}
+    PRICE = {"254901": (14200, 13100), "254902": (16900, 17800), "254903": (12400, 11650), "254904": (21800, 22900),
+             "254905": (15300, 15900), "254906": (9800, 8900), "254907": (11900, 12600), "254908": (13600, 14100),
+             "254909": (18200, 18900), "254910": (10400, 11200), "254911": (8600, 9400), "254912": (17900, 18600)}
+    for st, (price, mmr) in PRICE.items():
+        if st in cars:
+            cars[st].purchase_price, cars[st].mmr = float(price), float(mmr)
+    CR = {"254911": ("4.2", "3.6"), "254912": ("3.9", "3.1"), "254905": ("4.0", "")}
+    for st, (inc, sale) in CR.items():
+        if st in cars:
+            cars[st].purchase = {**(cars[st].purchase or {}), "cr_score": inc, **({"cr_sale": sale} if sale else {})}
+    for x in snap().cars:
+        crdrop.check(j, snap(), x, tell=False)
+    head = ["VIN", "Year", "Make", "Model", "Trim", "Sale Date", "Lane", "Run", "Channel", "Title Status", "PSI Status",
+            "Arbitration Status", "Buyer Dealership", "Buyer Contact Name", "Sale Price", "Sell Fee",
+            "Sale Invoice Balance", "Other Charges", "Other Charges Balance", "Total Vehicle Balance",
+            "Sale Invoice Status", "Sale Invoice Paid Date"]
+    import csv
+    b = io.StringIO()
+    w_ = csv.writer(b)
+    w_.writerow(head)
+    sold = [("254911", "2017", "Ford", "Fusion", "SE", "9400", "Lakeside Motors", "Paid", "12/16/2026"),
+            ("254912", "2019", "Mazda", "CX-5", "Touring", "18350", "Valley Auto Group", "Unpaid", "")]
+    for st, y, mk, md, tr, price, buyer, inv, paid in sold:
+        bal = "0" if inv == "Paid" else price
+        w_.writerow([cars[st].vin, y, mk, md, tr, "2026/12/11 11:20:00 AM", "4", "112", "In-Lane", "Received",
+                     "", "", buyer, "(sample)", price, "245", bal, "0", "0", bal, inv, paid])
+    print(statements.upload(j, snap(), "Ben Catanese", "Sales.csv", b.getvalue().encode()))
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Exportable Inventory"
+    for r in (["Exportable Inventory"], ["Date Run:  12/14/2026 07:40 AM            Floorplan Status - Approved  "],
+              ["Disclaimer**"], [], ["000000 - Glenside Auto Sales"],
+              ["Flooring Date", "Days on Floor", "Last Paid", "Floorplan Status", "Vehicle Status", "Vehicle Description",
+               "Odometer", "VIN", "Stock #", "Title Status", "Due Date", "Source", "Principal + One Day Loan", "Fee",
+               "Interest ", "Collateral Protection", "Other", "Total"]):
+        ws.append(r)
+    for st, desc, fl, days, prin in (("254904", "2017 Chevrolet Malibu", "11/30/2026", 14, 21800.0),
+                                     ("254909", "2019 Subaru Outback", "12/02/2026", 12, 18200.0),
+                                     ("254912", "2019 Mazda CX-5", "12/01/2026", 13, 17900.0)):
+        if st in cars:
+            ws.append([fl, days, "", "Approved", "In Stock", desc, 52000.0, cars[st].vin, st, "Auction", "01/29/2027",
+                       "Manheim Pennsylvania", prin, 40.0, round(prin * 0.0003 * days, 2), 0.0, 0.0,
+                       round(prin + 40 + prin * 0.0003 * days, 2)])
+    b2 = io.BytesIO()
+    wb.save(b2)
+    print(statements.upload(j, snap(), "Ben Catanese", "Exportable Inventory.xlsx", b2.getvalue()))
+
+
 def dump():
     """Every page of the sample, full length, to look at before writing a video."""
+    if os.environ.get("MONEY"):
+        money_sample()
     dan = code("Dan Driver")
     save("x_mylist", get(f"/t/{dan}"))
     save("x_fixloc", get(f"/t/{dan}/locations"))
     save("x_car", get(carp("254902", dan)))
     save("x_dcar", get("/dashboard" + carp("254902"), MARC), desk=True, top=True)
     save("x_board", get("/dashboard", MARC), desk=True, top=True)
-    for pg in ("auction", "costs", "bills", "people"):
+    for pg in os.environ.get("PAGES", "auction costs bills people").split():
         h = get("/dashboard/" + pg, MARC)
         save("y_" + pg, h, desk=True, top=True)
         open(f"html/full_{pg}.html", "w").write(h)
@@ -233,6 +294,80 @@ def people_():
     save("pe_locs", page(), desk=True, at="h3", off=60, open=["details"], hl=["form:has(input[value=roles_locations])", "form:has(input[value=roles_dept_types])"])
 
 
-print(WHICH, {"auction": auction_, "people": people_, "dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
+def card(h):
+    """The card (or box) a heading id sits in."""
+    return f"*:has(> #h-{h})"
+
+
+def home_():
+    money_sample()
+    H = "/dashboard/home"
+    T = ".tiles .tile:nth-child({})".format
+    save("o_top", get(H, MARC), desk=True, top=True, hl=[T(1)])
+    save("o_tiles", get(H, MARC), desk=True, top=True, hl=[T(2), T(3)])
+    save("o_money", get(H, MARC), desk=True, top=True, hl=[T(4), T(5), T(6)])
+    save("o_speed", get(H, MARC), desk=True, top=True, hl=[T(7), T(8)])
+    save("o_chart", get(H, MARC), desk=True, at="#h-days-from-purchase-to-sale-by-week", off=80,
+         hl=[card("days-from-purchase-to-sale-by-week")])
+    save("o_stage", get(H, MARC), desk=True, at="#h-cars-in-recon-by-stage", off=80,
+         hl=[card("cars-in-recon-by-stage"), card("next-sale-fri")])
+    save("o_hold", get(H, MARC), desk=True, at="#h-holding-cost-to-date", off=80,
+         hl=[card("holding-cost-to-date"), card("recon-spend-and-approvals")])
+    save("o_approve", get(H, MARC), desk=True, at="#h-approval-speed-last-days", off=80,
+         hl=[card("approval-speed-last-days")])
+    save("o_people", get(H, MARC), desk=True, at="#h-vendors-last-days", off=80,
+         hl=[card("vendors-last-days"), card("team-open-items-by-person")])
+    save("o_goals", get(H, MARC), desk=True, at="#h-weekly-partner-scorecard", off=80,
+         hl=[card("weekly-partner-scorecard"), card("goals")])
+
+
+def map_():
+    M = "/dashboard/map"
+    save("mp_top", get(M, MARC), desk=True, top=True, wait=4000, hl=["#map"])
+    save("mp_bar", get(M, MARC), desk=True, top=True, wait=4000, hl=[".bar label:nth-of-type(1)", ".bar .legend"])
+    save("mp_pin", get(M, MARC), desk=True, top=True, wait=4000,
+         js="document.querySelectorAll('.leaflet-marker-icon')[0].click()", hl=[".leaflet-popup"])
+    save("mp_off", get(M, MARC), desk=True, top=True, wait=4000, hl=[".bar label:nth-of-type(4)", "#f_status"])
+    save("mp_side", get(M, MARC), desk=True, at="#side", off=420, wait=4000, hl=["#side"])
+
+
+def underwater_():
+    money_sample()
+    U = "/dashboard/underwater"
+    save("u_top", get(U, MARC), desk=True, top=True, hl=["main > p:first-of-type, main .card:first-of-type"])
+    save("u_under", get(U, MARC), desk=True, at="#h-underwater", off=80,
+         hl=[card("underwater") + " tr:nth-child(2)", card("underwater") + " tr:nth-child(2) td:last-child"])
+    save("u_above", get(U, MARC), desk=True, at="#h-above-water", off=80, hl=[card("above-water")])
+    save("u_cant", get(U, MARC), desk=True, at="#h-can-t-tell-yet", off=80, hl=[card("can-t-tell-yet")])
+    save("u_enter", get(U, MARC), desk=True, at="#h-enter-mmrs-at-purchase", off=80,
+         type={"textarea": "254913, 13900\n254914, 15250"}, hl=[card("enter-mmrs-at-purchase")])
+
+
+def crdrops_():
+    money_sample()
+    C = "/dashboard/crdrops"
+    save("cr_top", get(C, MARC), desk=True, top=True, hl=["main .card:first-of-type"])
+    save("cr_open", get(C, MARC), desk=True, at="#h-open", off=80, hl=[card("open") + " details:first-of-type summary"])
+    save("cr_work", get(C, MARC), desk=True, at="#h-open", off=80,
+         type={card("open") + " textarea": "Called the auction, sent before photos of the bumper."},
+         hl=[card("open") + " select", card("open") + " textarea"])
+    save("cr_type", get(C, MARC), desk=True, at="#h-type-a-sale-cr", off=200,
+         hl=[card("type-a-sale-cr")])
+    save("cr_car", get(carp("254912", code("Rob Florig"))), at="#crdrop", off=150,
+         hl=["#crdrop + .card, #crdrop ~ .card"])
+
+
+def statements_():
+    money_sample()
+    S_ = "/dashboard/statements"
+    save("st_top", get(S_, MARC), desk=True, top=True, hl=["main .stm:first-of-type p:first-of-type"])
+    save("st_upload", get(S_, MARC), desk=True, top=True, hl=["main .stm:first-of-type form"])
+    save("st_files", get(S_, MARC), desk=True, top=True, hl=["main .stm:nth-of-type(2) table"])
+    save("st_car", get("/dashboard" + carp("254912"), MARC), desk=True, at="#auctionmoney", off=80,
+         hl=["#auctionmoney ~ .card"])
+
+
+print(WHICH, {"home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
+                "auction": auction_, "people": people_, "dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

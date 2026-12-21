@@ -136,10 +136,33 @@ VIDEOS: dict[str, dict[str, str]] = {
                  "short": "Invoices", "length": "1½ min", "who": "Glenside's billing office",
                  "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                  "covers": "Vendor invoices filed to each car once, bills with no stock number, paid vs unpaid, and Bill.com."},
+    "ownerhome": {"label": "Owner home", "for": "For owners", "title": "Owner home",
+                  "short": "Owner home", "length": "2 min", "who": "Glenside's owners",
+                  "ask": "Questions? Text Jimmy HELP and your question.",
+                  "covers": "Days from purchase to sale, cars in recon and ready for the sale, holding cost, underwater, recon "
+                            "spend, approval speed, second quotes, the weekly trend, vendors, the team, the scorecard and goals."},
+    "map": {"label": "Inventory map", "for": "For owners and managers", "title": "The inventory map",
+            "short": "Map", "length": "1 min", "who": "Glenside's owners and managers",
+            "ask": "Questions? Text Jimmy HELP and your question.",
+            "covers": "Pins for lots, vendors and the auction, tapping a pin, cars at risk, and cars with no position."},
+    "underwater": {"label": "Underwater", "for": "For owners and managers", "title": "Underwater cars",
+                   "short": "Underwater", "length": "1½ min", "who": "Glenside's owners and managers",
+                   "ask": "Questions? Text Jimmy HELP and your question.",
+                   "covers": "Cost so far vs the MMR at purchase, underwater cars, the cushion on the rest, cars Jimmy can't "
+                             "tell yet, and entering MMRs."},
+    "crdrops": {"label": "CR drops", "for": "For owners, managers and CR Disputes", "title": "CR drops",
+                "short": "CR drops", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
+                "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "Money at stake, each drop and who fights it, disputing and notes, closing as Raised or Lost, "
+                          "typing a sale CR, and the car page."},
+    "statements": {"label": "Auction & NextGear", "for": "For owners and billing", "title": "Auction & NextGear files",
+                   "short": "Auction & NextGear", "length": "1 min", "who": "Glenside's owners and billing office",
+                   "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                   "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, and each car's numbers."},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people")  # page videos for the whole team (Dec 21)
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops")  # page videos for the whole team (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -383,6 +406,45 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Only unpaid invoices go to Bill.com', 'Jimmy reads whether an invoice is paid. Not paid: emailed to Bill.com for payment, once. Already paid, like a PAID stamp, a zero balance or a card payment: not sent, and added as a cost on the car.'),
         ('Paid or not? You decide', "When Jimmy can't tell, you get a Paid or not? item: tap Not paid to send it to Bill.com, or Already paid. You can change it any time on the invoice's page."),
     ],
+    'ownerhome': [
+        ('Days from purchase to sale', 'The number that matters most: average days from purchase to sale over 30 days, against the goal of 12.'),
+        ('Cars in recon, ready for the sale', 'How many cars are in recon and how many are off track, and how many are ready for the next sale.'),
+        ('What waiting costs', 'Holding cost to date at $20 overhead + $7 interest per car per day, cars underwater, and recon spend per car vs the $1,220 baseline.'),
+        ('Approvals and second quotes', 'How long estimates wait for an answer, in working hours, and second quotes on repairs over $1,000.'),
+        ('The trend, week by week', 'Days from purchase to sale for the cars that left each week. Hover a point for the count.'),
+        ('Where the cars are, and the next sale', 'Cars in recon by stage, and every car not yet ready for the next sale, with its stage.'),
+        ('The most expensive cars', 'The cars costing the most to hold, estimates waiting on an approval, and repairs over $1,000 with or without a second quote.'),
+        ('Approval speed by person', "Each approver's average and longest wait. Jimmy reminds them at 2 hours and hands it to Ben at 4."),
+        ('Vendors and the team', "Vendor spend and scores for 30 days, and each person's open items, urgent items and @asks."),
+        ('Partner scorecard and goals', 'Last week vs this week, and each goal with its target, warning and alert levels.'),
+    ],
+    'map': [
+        ('Cars, then Map', 'Each pin is a place, with how many cars are there now.'),
+        ('Lots, vendors and auctions', 'Turn lots, vendors or auctions on and off. The colors tell them apart; Phone GPS shows where a car was last checked in from a phone.'),
+        ('Tap a pin', 'See every car there: its step, its run date, and a link to the car.'),
+        ('Just the cars at risk', 'Off track only shows the cars at risk of missing their sale. Pick a status to see only in stock or pending.'),
+        ('No map position?', "Cars Jimmy can't place are listed under the map. Fix them on Fix car locations."),
+    ],
+    'underwater': [
+        ('Cars, then Underwater', 'Cost so far = purchase price + recon + $27 a day. Underwater = cost so far is more than the MMR at purchase.'),
+        ('Underwater, worst first', 'Days in stock, purchase, recon, holding, cost so far, the MMR, and how far under.'),
+        ('Above water, closest first', 'Cushion = how much room is left. Underwater in = days until holding cost eats the cushion, with no more recon.'),
+        ("Can't tell yet", 'Jimmy needs both a purchase price and an MMR at purchase. It never guesses either one.'),
+        ('Enter MMRs at purchase', 'One car per line: stock number or vin, then the MMR. Pasting from a spreadsheet works. A 0 clears it.'),
+    ],
+    'crdrops': [
+        ('Cars, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),
+        ('Each drop, biggest first', "Incoming CR, sale CR, how far it dropped and what it costs, and who's fighting it."),
+        ('Fight it, and keep notes', 'Set Disputed and the date, add a note, and save. Type the CR after the dispute: it closes as Raised or Lost.'),
+        ('Type a sale CR', 'Stock number or vin and the sale CR. Lower than the incoming CR? It goes on the list.'),
+        ('On the car page too', "The car's Condition report card shows both CRs, the drop and the fight."),
+    ],
+    'statements': [
+        ('Cars, then Auction & NextGear', 'Jimmy shows the latest Manheim sale date it has. Export Sales from that date on: overlap is fine.'),
+        ('Upload both files', 'Manheim: the Sales export (CSV). NextGear: the Exportable Inventory (Excel). Several at once is fine.'),
+        ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
+        ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
+    ],
 }
 
 
@@ -460,16 +522,19 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "maildesk", *MONEY, "vendors"] if both else
+    kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
+              "vendors"] if both else
              [kind_for(p)] + (["process", "mylist", "carpage", "fixloc", "auction"] if kind_for(p) == "team" else []))
     if not both and j is not None and kind_for(p) == "team":
         from . import arbitration, carmoney, costs, dealjacket, inbox, salearb
         if costs.can_edit_costs(j, p):
-            kinds += ["billing", "costs", "costspage", "invoices"]
+            kinds += ["billing", "costs", "costspage", "invoices", "statements"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "people"]
+            kinds += ["board", "people", "map", "underwater", "crdrops"]
+            if (p.role or "").lower() == "owner":
+                kinds.append("ownerhome")
         if arbitration.handles(j, p):
             kinds.append("purchasearb")
         if salearb.handles(j, p):

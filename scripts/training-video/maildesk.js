@@ -13,6 +13,8 @@ const fs = require('fs');
     const p = await ctx.newPage();
     let html = fs.readFileSync(`html/${name}.html`, 'utf8').replace(/https:\/\/jimmy\.example\.com/g, '');
     await p.setContent(html, { waitUntil: 'load' });
+    if (how.wait) await p.waitForTimeout(how.wait);
+    if (how.js) { await p.evaluate(how.js); await p.waitForTimeout(600); }
     await p.evaluate(() => {  // no first-visit tour, no broken avatar
       document.querySelectorAll('body *').forEach(e => {
         const s = getComputedStyle(e);
