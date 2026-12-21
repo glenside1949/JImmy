@@ -399,15 +399,15 @@ class Jimmy:
         return t, cause
 
     def friday_for(self, ready: date) -> date:
-        """First Friday whose cutoff (Thursday 6 PM) is on or after the ready date."""
-        f = ready + timedelta(days=(4 - ready.weekday()) % 7)
-        while f - timedelta(days=(4 - self.cfg.sale_cutoff_weekday)) < ready:
-            f += timedelta(days=7)
-        return f
+        """First sale whose cutoff (6 PM the night before) is on or after the ready date.
+        Usually a Friday; a holiday week's sale can move (jimmy/salecal.py)."""
+        from . import salecal
+        return salecal.sale_for(ready, self.cfg.sale_cutoff_weekday, self)
 
     def cutoff_for(self, run: date) -> date:
         """The car must be complete by 6 PM the night before its run date."""
-        return run - timedelta(days=(4 - self.cfg.sale_cutoff_weekday))
+        from . import salecal
+        return salecal.cutoff_for(run, self.cfg.sale_cutoff_weekday, self)
 
     def plan_steps(self, car: Car, snap: Snapshot, run: date) -> dict[str, date]:
         """Work backward from the cutoff: each open step's latest finish date
@@ -451,14 +451,11 @@ class Jimmy:
             self._write_car(car, ch, "jimmy", "target run date")
             k = f"offtrack:{car.id}:{target}"
             if not self.db.already_sent(k):
+                # No text per car (Marc, Dec 21: go-live sent one text per car with no date). Every car
+                # that needs a Target Run Date is ONE item on the person's list ("Enter Target Run Dates",
+                # jimmy/todo.py), which the morning text already points to.
                 self.db.mark_sent(k)
                 self.db.log("off_track", car_id=car.id, target=target, reasons=[why])
-                owner = next((self._owner_of(snap, s) for s in car.open_steps()), None) \
-                    or snap.person(self.cfg.escalation_owner)
-                self._send(owner, T.needs_run_date(car, target, suggest), kind="off_track", cars=[car])
-                if missed and car.friday_slips + 1 >= 2:
-                    self._send(snap.person(self.cfg.escalation_owner),
-                               T.friday_second_slip(car, car.open_steps()), kind="friday_slip_owner", cars=[car])
             return
         plan = self.plan_steps(car, snap, target)
         for s in car.open_steps():

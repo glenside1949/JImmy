@@ -36,7 +36,7 @@ from datetime import date, datetime, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from . import carpage
+from . import carpage, salecal
 from .models import IN_STOCK, PENDING, Car, Snapshot
 from .util import local
 
@@ -202,7 +202,7 @@ class Sheet:
 
     @property
     def title(self) -> str:
-        return f"Auction sheet for Fri {self.sale:%m/%d/%Y}"
+        return f"Auction sheet for {self.sale:%a %m/%d/%Y}"
 
 
 def sale_for(j: "Jimmy", today: date | None = None) -> date:
@@ -210,7 +210,7 @@ def sale_for(j: "Jimmy", today: date | None = None) -> date:
 
 
 def cars_for(snap: Snapshot, sale: date) -> list[Car]:
-    cars = [c for c in snap.cars if c.status in (IN_STOCK, PENDING) and (c.target_sale is None or c.target_sale <= sale)]
+    cars = [c for c in snap.cars if c.status in (IN_STOCK, PENDING) and (c.target_sale is None or salecal.effective(c.target_sale) <= sale)]
     rank = {m: i for i, m in enumerate(MAKE_ORDER)}
     return sorted(cars, key=lambda c: (rank.get(_make(c.make), len(MAKE_ORDER)), _make(c.make),
                                        (c.model or "").upper(), c.year or "", c.stock or ""))
@@ -454,14 +454,14 @@ def tick(j: "Jimmy", snap: Snapshot | None = None) -> int:
 def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
     to, saved = recipients(j, snap)
     q = f"?sale={sheet.sale.isoformat()}"
-    when = f"Thursday {j.cutoff_for(sheet.sale):%m/%d} at 8 PM"
+    when = f"{j.cutoff_for(sheet.sale):%A %m/%d} at 8 PM"
     ro = j.cfg.read_only and not read_only_ok(j)
     sent_line = ("<span class='tag late'>won't go out while Jimmy is read-only</span>" if ro else
                  f"Jimmy emails it {escape(when)} to <b>{escape(', '.join(to) or 'nobody yet')}</b>"
                  + ("" if saved else " (the owners, until you change the list)"))
     out = [f"<div class=card><p style='margin-top:0'><b>{escape(summary(sheet))}</b></p><p>{sent_line}.</p>"
            f"<p><a class=btn href='/dashboard/auction-sheet.pdf{q}'>Download the PDF</a> "
-           f"&nbsp;<a href='/dashboard/auction-sheet?sale={(sheet.sale + timedelta(days=7)).isoformat()}'>Next week's sale</a></p></div>"]
+           f"&nbsp;<a href='/dashboard/auction-sheet?sale={j.friday_for(sheet.sale + timedelta(days=1)).isoformat()}'>Next sale</a></p></div>"]
     if owner:
         out.append("<div class=card><form method=post action='/dashboard/auction-sheet'>"
                    "<input type=hidden name=action value=send_me>"
@@ -492,7 +492,7 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
             f"{escape((names.get(c) + ' (' + c + ')') if names.get(c) and names.get(c) != c else c)}</option>"
             for c in sorted(codes, key=lambda c: (names.get(c) or c).lower()))
         rows.append(f"<tr><td><b>{escape(label)}</b></td><td>{state}</td><td><select name='{name}'>{opts}</select></td></tr>")
-    return ("<div class=card id=auction><h3 style='margin-top:0'>Auction sheet</h3>"
+    return (salecal.settings_card(j) + "<div class=card id=auction><h3 style='margin-top:0'>Auction sheet</h3>"
             "<form method=post action='/dashboard/auction-sheet'><input type=hidden name=action value=to>"
             "<input type=hidden name=back value=owner><b>Send to</b> "
             f"<input name=to style='width:100%' value='{escape(', '.join(to), quote=True)}' "
@@ -513,6 +513,8 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
 
 def act(j: "Jimmy", snap: Snapshot, form: dict, name: str, email: str) -> str:
     a = form.get("action", "")
+    if a == "sale_moves":
+        return salecal.act(j, form, name)
     if a == "to":
         msg = save_recipients(j, form.get("to", ""), name)
         if not msg.startswith("Not saved"):

@@ -77,7 +77,7 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
-              ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
+              ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
               ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
               ("/crdrops", "CR drops", False),
               ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
@@ -99,7 +99,7 @@ NAV = [item for _, items in MENU for item in items]  # flat list, same shape as 
 
 # Purchase ARB / Sale ARB people (no Owner, Manager or Billing role) may open only these (Marc, Dec 21)
 ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
-ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
+ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
              "/salearb": r"/dashboard/salearb"}
 
 
@@ -1496,8 +1496,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     vendorview.register(app, j, need)
     from . import bills
     bills.register(app, j, need, go, edited)
-    from . import arbitration  # Cars > Arbitration (owners and managers)
+    from . import arbitration  # Cars > Purchase ARB (owners and managers)
     arbitration.register(app, j, need, go, edited)
+    from . import arbimport  # Cars > Purchase ARB: bring in a Kintone Purchase ARB report (Dec 21)
+    arbimport.register(app, j, need, go, edited)
     from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Cars > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)

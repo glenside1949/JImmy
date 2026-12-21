@@ -238,7 +238,8 @@ def test_target_run_date_plan_and_off_track(make):
     body, detail = c1.steps
     assert detail.planned_due == date(2026, 12, 17) and body.planned_due == date(2026, 12, 11)
     assert c1.off_track == "Yes" and "plan Fri 12/11" in c1.off_track_reason
-    assert any("OFF TRACK" in b for b in texts_to(j, SAM))
+    # no text per car that needs a Target Run Date (Marc, Dec 21): they're one item on the list
+    assert not any("Target Run Date" in b for _, b in j.sms.sent)
     # checked in without a Target Run Date: flagged, Jimmy suggests one but doesn't set it
     c4 = car(j, "c4")
     assert c4.target_sale is None and c4.off_track == "Yes" and "no Target Run Date" in c4.off_track_reason
@@ -400,3 +401,33 @@ def test_fmt_time_shows_eastern():
     assert fmt_time(Config(), datetime(2026, 12, 13, 21, 54, tzinfo=timezone.utc), "%-I:%M %p") == "4:54 PM"
     assert fmt_time(Config(), datetime(2026, 12, 13, 21, 54), "%-I:%M %p") == "4:54 PM"  # naive = UTC
     assert fmt_time(Config(), None) == ""
+
+
+def test_run_dates_are_one_list_item_not_a_text_per_car(make):
+    """Go-live (Dec 21) texted one person once per car with no Target Run Date. Now: no texts,
+    one 'Enter Target Run Dates' item listing every car, gone as dates are entered."""
+    from jimmy import todo
+    j = make()
+    j.run()
+    assert not any("without a Target Run Date" in b or "missed its Target Run Date" in b for _, b in j.sms.sent)
+    snap = j.k.snapshot()
+    need = [c for c in snap.cars if c.off_track == "Yes" and todo.needs_run_date(j, c)]
+    assert len(need) >= 2  # c3 (missed) and c4 (none)
+    items = {}
+    for p in snap.team:
+        for t in todo.tasks_for(j, snap, p):
+            if t.id == "rundates" or (t.id.startswith("off:") and t.id[4:] in {c.id for c in need}):
+                items.setdefault(p.name, []).append(t)
+    assert items and all(len(ts) == 1 and ts[0].id == "rundates" for ts in items.values())
+    t = next(iter(items.values()))[0]
+    assert "Enter Target Run Dates" in t.title and "earliest" in t.detail
+
+
+def test_one_urgent_text_an_hour(make):
+    from jimmy import teamtexts as TT
+    j = make()
+    j.cfg.team_batching = True
+    p = next(x for x in j.k.snapshot().team)
+    sent = [TT.gate(j, p, f"urgent {i}", kind="problem", car_ids=[], step_ids=[], ask=False) for i in range(3)]
+    assert sent == ["send", "held", "held"]
+    assert TT.gate(j, p, "health", kind="alert", car_ids=[], step_ids=[], ask=False) == "send"

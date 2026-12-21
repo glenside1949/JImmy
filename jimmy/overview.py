@@ -90,7 +90,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Arbitration", "Not what we bought? Tick Arbitrate this car and say why. It goes on the Arbitration list and to "
          "the person with the Arbitration role, who gets Submit arbitration at the top of their list, then Follow up "
          "if nothing comes back in 7 days. The list tracks date submitted, amount requested, amount received, date "
-         "received and notes.", "Check-in inspection; Cars > Arbitration", "/arbitration"),
+         "received and notes.", "Check-in inspection; Cars > Purchase ARB", "/arbitration"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
          "before. Jimmy plans every step backward from it, and never sets or moves the date himself.", "The car's page", ""),
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "
