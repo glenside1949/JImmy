@@ -1318,6 +1318,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         who = snap.person(form.get("who", ""))
         if who is None or who.kind != "team":
             raise HTTPException(404)
+        if form.get("action") == "morning_time":  # managers and owners (Marc, Dec 21)
+            from . import teamtexts
+            return go("/dashboard/people", teamtexts.set_morning(j, who, u.person, form.get("hour", "")))
         if form.get("action") == "prompt_perm":  # Ask Jimmy: owners only
             from . import askjimmy
             try:

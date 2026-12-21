@@ -281,6 +281,8 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                    + (_contact_line(j, p) if editor else "")
                    + (consent.people_line(j, p) if editor and consent.can_send(editor.role) else "")
                    + (welcome.people_line(j, p, base) if owner and editor else ""))
+        if editor:  # morning text time (Marc, Dec 21): 8 AM default, changeable per person
+            out.append(morning_form(j, p, base))
         if editor and (editor.role or "").strip().lower() == "owner":  # only owners grant Prompt Permission
             on = askjimmy.has_permission(j, p)
             out.append(f"<form method=post action='{escape(base)}/people' class=pp><input type=hidden name=who "
@@ -330,6 +332,19 @@ def _contact_line(j: "Jimmy", p: "Person") -> str:
     src = teamedits.source(j.db, p, "mobile")
     return (f"<div class=ct>📱 {escape(mob)}{' · ✉ ' + escape(p.email) if p.email else ''} "
             f"<span class=src>({escape(src)})</span></div>")
+
+
+def morning_form(j: "Jimmy", p: "Person", base: str) -> str:
+    """One drop-down: when this person's morning text (the link to their list) goes out."""
+    from . import teamtexts as TT
+    cur, d = TT.morning_hour(j, p), TT.default_morning(j)
+    opts = [f"<option value=''{'' if cur else ' selected'}>Default ({TT.fmt_hour(d)})</option>"] + [
+        f"<option value='{h}'{' selected' if h == cur else ''}>{TT.fmt_hour(h)}</option>"
+        for h in TT.MORNING_CHOICES if h != d]
+    return (f"<form method=post action='{escape(base)}/people' class=pp><input type=hidden name=who "
+            f"value='{escape(p.name)}'><input type=hidden name=action value=morning_time><b>Morning text</b> "
+            f"<select name=hour aria-label='Morning text time for {escape(p.name)}'>{''.join(opts)}</select> "
+            f"<button class=off>Save</button> <span class=sm>work days, the link to their list</span></form>")
 
 
 def role_table() -> str:

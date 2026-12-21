@@ -23,6 +23,14 @@ Vendors are not affected. For team members:
 * Daily limit (default 5 texts a person). Over the limit, urgent texts wait for
   the next digest; only health alerts still go.
 
+Morning text time (Marc, Dec 21: "Ben gets in at 7 am and would like his text
+then. Can we have a default at 8AM but the option to change them on each
+user?"): 8 AM for everyone unless a manager or owner picks another hour for a
+team member on Settings > People (6 to 11 AM). It replaces the day's first
+page-link text only; the rest of the day is unchanged. Team members only:
+vendors' agreement says texts start at 8 AM. An early text (before texting
+hours) is the page-link text alone; nothing else goes out early.
+
 Each person can change this on the Team tab: Digest Times ("8, 3pm"),
 Approval Times ("10, 2pm"), Text Mode (Normal, Quiet = morning digest only,
 Email = digests by email) and Daily Text Limit.
@@ -82,12 +90,75 @@ def _resolve(j: "Jimmy", hours: list[int | str], weekday: int) -> list[int]:
     return sorted(out)
 
 
+MORNING_CHOICES = (6, 7, 8, 9, 10, 11)  # the hourly run goes at about :05, so whole hours
+DAILY_KINDS = {"morning_list"}  # made once a day in the first run in hours; never "new" after the morning text
+
+
+def _morning_key(name: str) -> str:
+    return "morning_time:" + name.strip().lower()
+
+
+def morning_hour(j: "Jimmy", p: Person) -> int:
+    """The hour picked on People for this team member's morning text, 0 = the default."""
+    if p.kind != "team":
+        return 0
+    try:
+        h = int(j.db.get(_morning_key(p.name)) or 0)
+    except ValueError:
+        return 0
+    return h if h in MORNING_CHOICES else 0
+
+
+def default_morning(j: "Jimmy") -> int:
+    return j.cfg.hours_start
+
+
+def fmt_hour(h: int) -> str:
+    return "12 PM" if h == 12 else (f"{h} AM" if h < 12 else f"{h - 12} PM")
+
+
+def set_morning(j: "Jimmy", p: Person, editor: Person, raw: str) -> str:
+    """Save (or clear, raw '') a team member's morning text hour. Logged with who changed it."""
+    if p.kind != "team":
+        return "Only Glenside team members have a morning text time."
+    try:
+        h = int(raw or 0)
+    except ValueError:
+        h = -1
+    if h and h not in MORNING_CHOICES:
+        return "Pick a time between 6 and 11 AM."
+    before = morning_hour(j, p)
+    if h == default_morning(j):
+        h = 0
+    if h == before:
+        return f"Nothing changed for {p.name}."
+    j.db.put(_morning_key(p.name), str(h or ""))
+    j.db.log("morning_time_edit", person=p.name, actor=editor.name,
+             before=fmt_hour(before) if before else "default", after=fmt_hour(h) if h else "default")
+    first = p.name.split()[0]
+    return (f"{first}'s morning text now goes at {fmt_hour(h)}, from the next work day." if h
+            else f"{first} is back on the default morning text time ({fmt_hour(default_morning(j))}).")
+
+
 def digest_hours(j: "Jimmy", p: Person, weekday: int) -> list[int]:
+    m = morning_hour(j, p)
     if p.text_mode.lower() == "quiet":
-        return _resolve(j, [j.cfg.hours_start], weekday)
-    from .roles import tagged
-    default = j.cfg.driver_digest_hours if tagged(p, "Driver") else j.cfg.team_digest_hours
-    return _resolve(j, parse_hours(p.digest_times or default), weekday)
+        hours = _resolve(j, [j.cfg.hours_start], weekday)
+    else:
+        from .roles import tagged
+        default = j.cfg.driver_digest_hours if tagged(p, "Driver") else j.cfg.team_digest_hours
+        hours = _resolve(j, parse_hours(p.digest_times or default), weekday)
+    if not m or not hours:  # no texting that day, or no time picked
+        return hours
+    if p.text_mode.lower() == "quiet":
+        return [m]
+    return sorted({m} | {h for h in hours[1:] if h > m})  # the picked hour replaces the day's first text
+
+
+def early_now(j: "Jimmy") -> bool:
+    """Before texting hours on a work day, inside the earliest morning time anyone can pick."""
+    lt = local(j.cfg, j.now())
+    return lt.weekday() in j.cfg.work_days and MORNING_CHOICES[0] <= lt.hour < j.cfg.hours_start
 
 
 def approval_hours(j: "Jimmy", p: Person, weekday: int) -> list[int]:
@@ -204,11 +275,12 @@ def digest_body(p: Person, n: int, urgent: int, link: str, new: int = 0) -> str:
     return "\n".join(lines)
 
 
-def flush(j: "Jimmy", snap: Snapshot) -> None:
+def flush(j: "Jimmy", snap: Snapshot, early: bool = False) -> None:
     """Send the page-link texts that are due. Called each run in hours.
 
     First slot of the day: a text if the person has anything on their list.
-    Later slots: only if something new came in since the last one."""
+    Later slots: only if something new came in since the last one.
+    early=True (a run before texting hours): only team members whose picked morning time is now."""
     if not j.cfg.team_batching:
         return
     from . import todo
@@ -220,6 +292,8 @@ def flush(j: "Jimmy", snap: Snapshot) -> None:
     for p in snap.team + snap.vendors:
         if p.kind == "vendor" and not j.cfg.vendor_pages:
             continue
+        if early and (p.kind != "team" or not 0 < morning_hour(j, p) < j.cfg.hours_start):
+            continue
         if p.kind == "team" and cover.stand_in(j, p.name) != p.name:
             continue  # out today: their items are on the cover's list and in the cover's texts
         items = held.get(p.name, [])
@@ -227,7 +301,7 @@ def flush(j: "Jimmy", snap: Snapshot) -> None:
             appr = [m for m in items if m["provider_id"] in APPROVAL_KINDS]
             rest = [m for m in items if m["provider_id"] not in APPROVAL_KINDS]
             hours = digest_hours(j, p, wd)
-            if A.pending_for(j, p.name) and _due_slot(j, p.name, "approval", approval_hours(j, p, wd)) is not None:
+            if not early and A.pending_for(j, p.name) and _due_slot(j, p.name, "approval", approval_hours(j, p, wd)) is not None:
                 if _approval_round(j, snap, p, appr):
                     _due_slot(j, p.name, "digest", hours)  # the round text carries the page link too
                     j.db.mark_digested([m["id"] for m in rest])
@@ -239,7 +313,7 @@ def flush(j: "Jimmy", snap: Snapshot) -> None:
         if slot is None:
             continue
         first = slot == hours[0]
-        new = [m for m in rest if not m.get("_seen")]
+        new = [m for m in rest if not m.get("_seen") and (first or m["provider_id"] not in DAILY_KINDS)]
         if not new and not first:
             continue
         n, urgent = todo.summary(j, snap, p)
