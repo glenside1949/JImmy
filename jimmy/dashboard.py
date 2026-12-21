@@ -1439,8 +1439,14 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = None
         from . import training
         page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard")
-        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + "</div>", 1)
+        yt = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/youtube"
+              + (f"?sale={day.isoformat()}" if day else "") + "'>&#9654; Walkaround videos for YouTube</a>: "
+              "download each passing car's full video and save its YouTube link.</p>") if u.owner else ""
+        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
+
+    from . import walkyt
+    walkyt.register(app, j, need, adapt, go)
 
     @app.get("/dashboard/auction/videos.csv")
     def auction_videos_csv(req: Request, sale: str = "") -> Response:
