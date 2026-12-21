@@ -182,7 +182,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "from Kintone or is typed in, never guessed.", "Office > Underwater", "/underwater"),
         ("Where the days go", "Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, "
          "detail, final check, the sale) to find the bottleneck.", "Reports > Where the days go", "/days"),
-        ("Auction sheet", "Every Thursday at 8 PM the owners get the auction sheet by email, with a PDF.",
+        ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",
          "Reports > Auction sheet", "/auction-sheet"),
         ("Ask Jimmy", "Ask questions about the cars and numbers in plain English and get tables back. Save any answer as a "
          "scheduled report, or ask by text or email starting with Ask.", "Reports > Ask Jimmy", "/ask"),
