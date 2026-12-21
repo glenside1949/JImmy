@@ -596,7 +596,8 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
              f"<th></th></tr>{rows}</table>") if ls else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     return (f"<h2 id=costs>Costs</h2><div class='card cst'><style>{CSS}</style>{fl}"
-            f"<p class=muted style='margin:0'>Costs entered in Jimmy from {fmt_date(start(j))} on, by Kintone box. "
+            f"<p class=muted style='margin:0'>Costs entered in Jimmy from {fmt_date(start(j))} on, by Kintone box, plus "
+            "what Kintone's boxes held before then once it's brought over (paid to \"Kintone (before Jimmy)\"). "
             "Vendor recon with an approved estimate is shown above, not here.</p>"
             f"{_boxes_html(box_totals(j, car.id))}{table}"
             + (add_form(f"{base}/cost", hidden, j.today(), payee_list(j, j.k.snapshot())) if adder else "") + "</div>")
@@ -798,7 +799,10 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/costs", response_class=HTMLResponse)
     def costs_get(req: Request, msg: str = "", month: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", body(snap, msg, month)),
+        top = ("<div class=card><p style='margin:0'><a href='/dashboard/costs/kintone'><b>Bring over Kintone costs</b></a>"
+               " · the Vehicle Costing boxes from before the cutoff, for cars in stock or pending</p></div>"
+               if getattr(u, "owner", False) else "")
+        return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", top + body(snap, msg, month)),
                      u, "/costs")
 
     @app.post("/dashboard/costs")

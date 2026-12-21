@@ -82,6 +82,9 @@ GROUPS = [
         Item("Import old check-ins (Kintone export)", "/dashboard/checkin-import",
              "import export csv check in checkin notes old cr date pre-existing carfax red green light arb "
              "requested adjustment vehicle location inventory review notes transition"),
+        Item("Bring over Kintone costs (Vehicle Costing boxes)", "/dashboard/costs/kintone",
+             "kintone costs recon cost boxes transport parts service body pdr detail other credit card import "
+             "bring over before cutoff opening balance"),
     ]),
     Group("texting", "Texting & consent", "check", "Signed text consents, and whether Jimmy's texting is hooked up.", [
         Item("Text consent list", "/dashboard/consent", "consent sign signed link opt-in stop withdrawn csv", owner=False),

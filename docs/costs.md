@@ -38,3 +38,13 @@ Each line goes in one Vehicle Costing box: **Credit Card** when paid by credit c
 - Monthly CSV of credit card lines for matching the card statement, and of all lines.
 
 Screenshots: `docs/screenshots/costs/`.
+
+## Bringing over the Kintone boxes (Dec 21)
+
+Cars > Costs > **Bring over Kintone costs** (`/dashboard/costs/kintone`, owners). For every car in stock or
+pending, each Kintone Vehicle Costing box with money in it (Transport, Parts, Service, Body, PDR, Detail,
+Other, Credit Card) becomes one cost line, dated the day before the cutoff, in the same box. Paid to = the
+vendor field Kintone keeps next to that box (e.g. "Transport Vendor"), or "Kintone (before Jimmy)". Preview
+first, then one Import button; pressing it again only picks up changes (changed amount = old line voided +
+new one; vendor changed = Paid to updated). Fields are found by name and can be picked per box on the page.
+Undone Sale Charges is left out. Nothing is written to Kintone; works in read-only mode. Code: jimmy/kintonecosts.py.

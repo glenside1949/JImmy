@@ -52,6 +52,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/pilot",  # test mode and pilot list: Jimmy's own database (pilot.py)
                 "/dashboard/billcom",  # Bill.com address and on/off switch (billcom.py)
                 "/dashboard/costs",  # small recon costs: Jimmy's own database (costs.py)
+                "/dashboard/costs/kintone", "/dashboard/costs/kintone/fields",  # Kintone cost boxes copied into Jimmy's database (kintonecosts.py)
                 "/dashboard/emails",  # incoming non-invoice emails: Jimmy's own database (inbox.py)
                 "/dashboard/bills",  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
                 "/dashboard/checkin-import/upload", "/dashboard/checkin-import/locations")  # old Kintone check-ins: Jimmy's own database (checkinimport.py)
