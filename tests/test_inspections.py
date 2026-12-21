@@ -336,3 +336,19 @@ def test_undo_half_saved_removes_only_crashed_checks(make):
     gone = I.undo_half_saved(j)
     assert len(gone) == 1 and [r["kind"] for r in I.all_rows(j, cid)] == ["checkin"]
     assert I.undo_half_saved(j) == []  # once only
+
+
+def test_failed_final_check_needs_no_video(make):
+    """Marc, Dec 21: car pouring smoke at Manheim, can't film it. A Fail saves without the walkaround."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(), {})
+    assert not ok and "Walkaround video" in msg  # passing still needs it
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(["mechanical"], v_mechanical="__manager__", d_mechanical="white smoke"),
+                     {"p_mechanical": [PIC]})
+    assert ok and "off track" in msg, msg
+    car = j.k.snapshot().car(cid)
+    assert car.off_track == "Yes" and [s.type for s in car.open_steps()] == ["Mechanical"]
