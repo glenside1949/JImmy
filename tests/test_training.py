@@ -24,12 +24,18 @@ def test_pages_and_files_are_public(site):
     for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
-        assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
+        assert f"{training.path(kind)}.mp4" in r.text and f"{training.path(kind)}.vtt" in r.text
         v = c.get(f"/training/{kind}.mp4", headers={"Range": "bytes=0-99"})
         assert v.status_code == 206 and len(v.content) == 100 and v.headers["content-type"] == "video/mp4"
         assert c.get(f"/training/{kind}.vtt").text.startswith("WEBVTT")
         assert c.get(f"/training/{kind}.jpg").headers["content-type"] == "image/jpeg"
         assert "Step-by-step guide" in r.text and escape(training.GUIDE[kind][0][0]) in r.text
+    # The Mail Desk is now the Inbox (Marc, Dec 21): the new link and the old one both open it
+    assert training.path("maildesk") == "/training/inbox"
+    for name in ("inbox", "maildesk"):
+        r = c.get(f"/training/{name}")
+        assert r.status_code == 200 and "Inbox" in r.text and "Mail Desk" not in r.text
+    assert c.get("/training/inbox.mp4", headers={"Range": "bytes=0-9"}).status_code == 206
     assert c.get("/training/nope").status_code == 404
     assert c.get("/training/team.py").status_code == 404
     assert c.get("/training/..%2Fapp.py").status_code == 404

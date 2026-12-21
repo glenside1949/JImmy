@@ -43,11 +43,11 @@ with a cookie, moves the sample clock to Fri 12/18 (the first day costs go in Ji
 meta.json; `compose.py` shows those in a monitor frame (still, with highlights) instead of the phone. Run it on a fresh
 sample server: it enters costs, so a second run on the same server finds them already there.
 
-## Mail Desk feature video (Dec 19)
+## Inbox feature video (Dec 19)
 
-A short feature video for Cars > Mail Desk (`jimmy/inbox.py`), words in `scenes.py` MAILDESK. It doesn't use
+A short feature video for Cars > Inbox (`jimmy/inbox.py`), words in `scenes.py` MAILDESK. It doesn't use
 `serve.py`: `maildesk.py` builds its own sample Jimmy in memory (sample emails from Manheim, Ace Transport and a bank,
-a sample "Kim Office" with the Mail Desk role) and saves each page as HTML, and `maildesk.js` films them:
+a sample "Kim Office" with the Inbox role) and saves each page as HTML, and `maildesk.js` films them:
 
     PYTHONPATH=$R python $S/maildesk.py && node $S/maildesk.js     # html/ -> shots/ + meta.json
     python $S/voice.py maildesk && python $S/compose.py maildesk && python $S/vtt.py maildesk
@@ -55,7 +55,7 @@ a sample "Kim Office" with the Mail Desk role) and saves each page as HTML, and 
 ## Billing update: costs now that Kintone's are in Jimmy (Dec 21)
 
 A short billing video for /training/costs (Marc, Dec 21), after Bring over Kintone costs (`jimmy/kintonecosts.py`).
-Words in `scenes.py` KINTONECOSTS. Like the Mail Desk video it builds its own sample Jimmy in memory (Bea Billing,
+Words in `scenes.py` KINTONECOSTS. Like the Inbox video it builds its own sample Jimmy in memory (Bea Billing,
 owner Ben, Kintone boxes with vendor fields on three cars) and films it with `maildesk.js`:
 
     PYTHONPATH=$R python $S/kintonecosts.py && node $S/maildesk.js                    # html/ -> shots/ + meta.json
@@ -68,7 +68,7 @@ Copy `kintonecosts.*` into `jimmy/static/training/` as `costs.*` (poster: `ffmpe
 Marc (Dec 21): "make videos for each of the pages", then "all pages should have a video". One short video per
 page: Cars > Purchase ARB (`purchasearb`), Cars > Sales ARB (`salesarb`), the car page's Purchase and floor plan
 card (`carmoney`) and Cars > Deal Jacket Closing (`dealjacket`). Each page shows its own video at the top
-(`training.page_link`). Words in `scenes.py` PURCHASEARB, SALESARB, CARMONEY, DEALJACKET. Like the Mail Desk video,
+(`training.page_link`). Words in `scenes.py` PURCHASEARB, SALESARB, CARMONEY, DEALJACKET. Like the Inbox video,
 `moneypages.py` builds its own sample Jimmy in memory (made-up cars, Kate Claims with Purchase ARB, Rick Returns
 with Sale ARB, Bea Billing, a sample NextGear report, Kintone exports and a Manheim remittance) and `maildesk.js`
 films it. One empty work folder per video:

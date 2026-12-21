@@ -1,4 +1,4 @@
-"""Mail Desk: incoming emails (Marc, Dec 19: "We get a lot of other emails about cars that are not invoices, like ... the
+"""Inbox: incoming emails (Marc, Dec 19: "We get a lot of other emails about cars that are not invoices, like ... the
 car has to be picked up somewhere or ... it's Friday after the auction and these five cars are not here. When an
 email comes in that's not an invoice, we need it to go to an incoming email dashboard and ideally it would apply it
 to the car. At first we want a human to check it and also have a prompt under it so that it could be checked off
@@ -20,8 +20,8 @@ What Jimmy does with it (nothing without a person, to start)
   VIN or description, only cars on our list; a VIN or stock number in the text is matched without Claude), cars
   it mentions that aren't ours, whether it's urgent, and suggested next steps ("Ask the drivers to pick up 4821
   and 4790 at Manheim, due today").
-* A person checks it on Office > Mail Desk (owners, managers, Billing) or from their own list (whoever has
-  the Mail Desk role on Settings > People; nobody -> the escalation owner). They untick wrong cars, add
+* A person checks it on Office > Inbox (owners, managers, Billing) or from their own list (whoever has
+  the Inbox role on Settings > People; nobody -> the escalation owner). They untick wrong cars, add
   missed ones, tick suggestions, or type what they want in the prompt box. A typed instruction is turned into a
   plan first ("Jimmy will: ask Dan Driver, due today ...") and only runs after they press Do it.
 * What can run: an ask to people or to everyone with a role (Drivers, Parts ...) at the top of their list (a
@@ -66,9 +66,9 @@ from .util import fmt_date, fmt_time
 if TYPE_CHECKING:  # pragma: no cover
     from .engine import Jimmy
 
-NAME = "Mail Desk"  # the feature's name on the menu, lists and videos (Marc, Dec 19: "give it an appropriate name")
-ROLE = "Mail Desk"
-GROUP = "Mail Desk"
+NAME = "Inbox"  # the feature's name on the menu, lists and videos (Marc, Dec 19: "give it an appropriate name")
+ROLE = "Mail Desk"  # the stored role key on People (shown as "Inbox", roles.LABEL)
+GROUP = "Inbox"
 NEW, WAITING, DONE, DISMISSED, AUTO = "new", "waiting", "done", "dismissed", "auto"
 OPEN = (NEW, WAITING)
 MAX_TEXT = 20000
@@ -403,7 +403,7 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
 
 
 def checkers(j: "Jimmy", snap: Snapshot) -> list[Person]:
-    """Whoever has the Mail Desk role (Settings > People), else the escalation owner."""
+    """Whoever has the Inbox role (Settings > People), else the escalation owner."""
     from . import roles
     ps = [p for p in snap.team if p.contact_status != "Inactive" and roles.has(j, p, ROLE)]
     if ps:
@@ -700,7 +700,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
     eid = int(form["id"]) if str(form.get("id", "")).isdigit() else 0
     r = get(j, eid)
     if r is None or p is None or not (can_check(j, p) or is_assigned(r, p.name)):
-        return f"Only owners, managers, Billing, whoever has {ROLE} and people it was sent to can work on emails."
+        return f"Only owners, managers, Billing, whoever has the {NAME} role and people it was sent to can work on emails."
     what = form.get("action", "")
     if what == "reopen":
         _upd(j, eid, status=NEW, plan=None)
@@ -1039,8 +1039,8 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
            "to someone to approve or answer. It stays here until someone presses Resolved. Filing puts a note on each "
            "car. Invoices still go to Office &gt; Invoices.</p>"
            f"<p style='margin:8px 0 0;font-size:14px'><b>Who checks them:</b> {escape(who)}"
-           + (f" (nobody has the {ROLE} role, so the escalation owner)" if ch and not by_role else "")
-           + f". Set it on Settings &gt; People (role {ROLE}).</p></div>") if show_all else ""
+           + (f" (nobody has the {NAME} role, so the escalation owner)" if ch and not by_role else "")
+           + f". Set it on Settings &gt; People (role {NAME}).</p></div>") if show_all else ""
     def items(rs: list[dict]) -> str:
         return "".join(item_html(j, snap, r, post_to, car_href, file_url, hidden, viewer) for r in rs)
     sec = (f"<div class=card><h3 style='margin-top:0'>To check ({len(new)})</h3>"
@@ -1054,7 +1054,7 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     sec_closed = (f"<div class=card><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
                   + items(closed) + "</details></div>") if closed else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Mail Desk? <a href='/training/maildesk' target=_blank "
+    fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Inbox? <a href='/training/inbox' target=_blank "
            "rel=noopener>&#9654; Watch the 3-minute how-to</a> (step-by-step guide under the video).</p>")
     return f"<style>{CSS}</style><div class=ib>{fl}{top}{sec}{sec_prog}{sec_auto}{sec_closed}</div>"
 
@@ -1077,7 +1077,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:
         items.append(f"<li>{st}{sub} <small class=muted>{escape(fmt_time(j.cfg, r['ts']))} · "
                      f"{escape(rd.get('original_from') or r['from_name'] or r['from_addr'] or '')}</small><br>"
                      f"<small>{escape(_short(rd.get('summary') or '', 200))}</small></li>")
-    return f"<h2 id=emails>Emails about this car <small class=muted>(Mail Desk)</small></h2><div class=card><ul style='margin:0;padding-left:18px'>{''.join(items)}</ul></div>"
+    return f"<h2 id=emails>Emails about this car <small class=muted>(Inbox)</small></h2><div class=card><ul style='margin:0;padding-left:18px'>{''.join(items)}</ul></div>"
 
 
 def auto_share(j: "Jimmy") -> str:
@@ -1094,7 +1094,7 @@ def count_new(j: "Jimmy") -> int:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Office > Mail Desk."""
+    """Dashboard: Office > Inbox."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage
@@ -1108,7 +1108,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         snap, u = need(req)
         b = body(j, snap, "/dashboard/emails", lambda c: "/dashboard" + carpage.path(j.cfg, c), furl, msg,
                  viewer=u.person if u.person.kind == "team" else None)
-        return adapt(j, page(NAME, f"Glenside Auto Sales · emails about our cars · {count_new(j)} to check", b),
+        return adapt(j, page(NAME, f"Glenside Auto Sales · emails and texts about our cars · {count_new(j)} to check", b),
                      u, "/emails")
 
     @app.post("/dashboard/emails")
@@ -1142,7 +1142,7 @@ def _file(j: "Jimmy", eid: int, i: int) -> Any:
 
 
 def register_staff(app: Any, j: "Jimmy") -> None:
-    """/t/<code>/emails: whoever has the Mail Desk role checks them from their own list."""
+    """/t/<code>/emails: whoever has the Inbox role checks them from their own list."""
     from urllib.parse import quote
 
     from fastapi import HTTPException

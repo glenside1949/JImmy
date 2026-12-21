@@ -1,4 +1,4 @@
-"""Mail Desk feature video: sample emails and the pages to film (Marc, Dec 19). Sample data only.
+"""Inbox feature video: sample emails and the pages to film (Marc, Dec 19). Sample data only.
 
 Run from the work folder:  PYTHONPATH=$R python $S/maildesk.py   -> html/*.html + plan.json, then  node $S/maildesk.js
 Each shot is a page saved as HTML; plan.json says how to film it (desk or phone, what to scroll to, what to ring).
@@ -45,7 +45,7 @@ k = FakeKintone.from_file(os.path.join(R, "tests", "fixtures", "kintone_sample.j
 for i, p in enumerate(k.team):
     p.email = p.email or f"person{i}@example.com"
 k.team.append(Person(id="t30", name="Kim Office", kind="team", role="Billing", mobile="717-555-0230",
-                     email="kim@example.com", tags={"Billing": ["All"], "Mail Desk": ["All"]}))
+                     email="kim@example.com", tags={"Billing": ["All"], "Inbox": ["All"]}))
 sms, email = FakeSms(), FakeEmail()
 j = Jimmy(cfg, db, k, Outbox(cfg, db, sms, email, k), FakeBrain(), now=lambda: clock[0])
 j.sms, j.email = sms, email
