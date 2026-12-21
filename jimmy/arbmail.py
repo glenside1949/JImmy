@@ -23,7 +23,9 @@ ones that mention an arbitration and, when Jimmy is sure, puts them on the right
     the amount and date. Denied -> Denied, withdrawn -> Withdrawn.
   - Every email adds a dated note ("Email from Stephen Hish, Manheim: ...") with a link back to the Mail Desk.
   Values typed in Jimmy are never overwritten (salearb's typed list; arbitration's closed rows).
-* The Mail Desk row is then listed under "Jimmy handled" with what Jimmy did, and can be put back on the list.
+* A person checks it off (Marc, Dec 21: "I think a human should have to check off that it was created"): the email
+  stays on the Mail Desk (To check, on the checker's list) showing what Jimmy did, with "Checked: it's right" and, for a
+  claim Jimmy made, "Wrong: remove it". Until then the claim carries a "From an email: not checked yet" tag on its page.
 * The same email twice (sent to us and forwarded by Marc): applied once (kv arbmail:<sha>).
 
 Everything is in Jimmy's own database, so it works in read-only mode; nothing is texted or written to Kintone.
@@ -67,6 +69,10 @@ def read(j: "Jimmy", subject: str, sender: str, text: str) -> dict | None:
         found = VIN_RE.findall(f"{subject}\n{text}".upper())
         d["vin"] = found[0] if len(set(found)) == 1 else ""
     d["stock"] = str(d.get("stock") or "").strip().upper()
+    if not d.get("car"):  # "S--2013 Ram 1500 Tradesman ..., VIN# ..." -> "2013 Ram 1500 Tradesman"
+        m = re.search(r"\b((?:19|20)\d\d\s+[A-Z][\w-]+(?:\s+[\w-]+){0,7}?)(?=,|\s+VIN|\s+being|\s+was|\s+is\b)",
+                      f"{subject}\n{text}")
+        d["car"] = m.group(1).strip() if m else ""
     d["manheim"] = bool(re.search(r"manheim|coxautoinc|cox automotive", f"{sender}\n{text}", re.I))
     return d
 
@@ -150,7 +156,7 @@ def _label(d: dict, car: Car | None) -> str:
     return f"{d.get('car') or 'car'} (VIN ending {v[-6:]})" if v else (d.get("car") or d.get("stock") or "car")
 
 
-def _sale(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> str:
+def _sale(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> tuple[str, int, bool]:
     from datetime import date
     from sqlalchemy import insert, update as sql_update
     import json
@@ -220,24 +226,24 @@ def _sale(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> str:
     r = S.get(j, sid) or {}
     money = f", adjustment {_m(r.get('adjustment'))}" if r.get("adjustment") is not None else ""
     return (f"Sales ARB {did}: {_label(d, car)}, {r.get('outcome') or outcome}"
-            f"{' (' + r['reason_type'] + ')' if r.get('reason_type') else ''}{money}.{extra}")
+            f"{' (' + r['reason_type'] + ')' if r.get('reason_type') else ''}{money}.{extra}", sid, cur is None)
 
 
-def _purchase(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> str:
+def _purchase(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> tuple[str, int, bool]:
     from . import arbitration as A
     car = _car(snap, d)
     r = _purchase_row(j, car, d)
     did = "updated"
     if r is None or (not A.is_open(r) and d.get("event") == "new_claim" and car is not None):
         if car is None:
-            return ""
+            return "", 0, False
         aid, _ = A.flag(j, snap, car, by, d.get("reason") or "Arbitration email", "Email", tell=False)
         r = A.get(j, aid)
         did = "new claim"
     ev = d.get("event")
     if not A.is_open(r):
         A.add_note(j, r["id"], by, _note(d, eid) + f" (already {r['status']}: Jimmy didn't change it)")
-        return f"Purchase ARB: {_label(d, car)} is already {r['status']}; Jimmy added the email as a note."
+        return f"Purchase ARB: {_label(d, car)} is already {r['status']}; Jimmy added the email as a note.", r["id"], False
     form = {f: "" if r[f] is None else str(r[f]) for f in ("submitted_on", "requested", "received", "received_on")}
     form.update(status=r["status"], assigned_to=r["assigned_to"] or "", reason=r["reason"] or "")
     if not form["submitted_on"]:
@@ -261,7 +267,7 @@ def _purchase(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> 
         A.add_note(j, r["id"], by, extra.strip())
     r = A.get(j, r["id"]) or r
     money = f", received {_m(r['received'])}" if r.get("received") is not None else ""
-    return f"Purchase ARB {did}: {_label(d, car)}, {r['status']}{money}.{extra}"
+    return f"Purchase ARB {did}: {_label(d, car)}, {r['status']}{money}.{extra}", r["id"], did == "new claim"
 
 
 def _seen_key(side: str, d: dict, j: "Jimmy") -> str:
@@ -270,18 +276,85 @@ def _seen_key(side: str, d: dict, j: "Jimmy") -> str:
     return SEEN + hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
-def apply(j: "Jimmy", snap: Snapshot, d: dict, side: str, by: str = BY, eid: int | None = None) -> str:
-    """Put one arbitration email on Sales ARB or Purchase ARB. Returns what was done, in words ("" = couldn't)."""
+def apply(j: "Jimmy", snap: Snapshot, d: dict, side: str, by: str = BY, eid: int | None = None) -> dict:
+    """Put one arbitration email on Sales ARB or Purchase ARB. Returns {"text", "side", "id", "new"} ("text" "" =
+    couldn't; "id" 0 = an earlier copy of this email already did it)."""
     key = _seen_key(side, d, j)
     if j.db.get(key):
         j.db.log("arbmail_same", email_id=eid, side=side, vin=d.get("vin"), first=j.db.get(key))
-        return f"Already on {'Sales' if side == 'sale' else 'Purchase'} ARB from an earlier copy of this email."
-    out = _sale(j, snap, d, by, eid) if side == "sale" else _purchase(j, snap, d, by, eid)
+        return {"text": f"Already on {'Sales' if side == 'sale' else 'Purchase'} ARB from an earlier copy of this email.",
+                "side": side, "id": 0, "new": False}
+    out, rid, new = _sale(j, snap, d, by, eid) if side == "sale" else _purchase(j, snap, d, by, eid)
     if out:
         j.db.put(key, str(eid or ""))
         j.db.log("arbmail_applied", email_id=eid, side=side, vin=d.get("vin"), stock=d.get("stock"),
-                 event=d.get("event"), amount=d.get("amount"), by=by, result=out[:300])
-    return out
+                 event=d.get("event"), amount=d.get("amount"), by=by, result=out[:300], claim=rid, new=new)
+    return {"text": out, "side": side, "id": rid, "new": new}
+
+
+# ---- a person checks it off (Marc, Dec 21: "I think a human should have to check off that it was created") -------
+UNCHECKED = "arbmail:unchecked:"  # + side + ":" + claim id -> Mail Desk email id, until a person checks it
+
+
+def unchecked(j: "Jimmy", side: str, rid: int) -> bool:
+    return bool(j.db.get(f"{UNCHECKED}{side}:{rid}"))
+
+
+def tag(j: "Jimmy", side: str, rid: int) -> str:
+    """The "From an email, not checked yet" tag on Sales ARB / Purchase ARB."""
+    eid = j.db.get(f"{UNCHECKED}{side}:{rid}")
+    return (f" <a href='/dashboard/emails#e{eid}' title='Check it on the Mail Desk' style='font-size:12px;"
+            "background:#fff3d6;color:#7a5200;border-radius:10px;padding:1px 8px;text-decoration:none'>From an email: "
+            "not checked yet</a>") if eid else ""
+
+
+def page_href(side: str, rid: int) -> str:
+    return f"/dashboard/salearb#s{rid}" if side == "sale" else f"/dashboard/arbitration#a{rid}"
+
+
+def _can(j: "Jimmy", p: Person | None, side: str) -> bool:
+    from . import arbitration, salearb
+    if p is None:
+        return False
+    return salearb.can_edit(j, p) if side == "sale" else (arbitration.can_edit(p) or arbitration.handles(j, p))
+
+
+def check(j: "Jimmy", p: Person, r: dict) -> str:
+    """ "Checked: it's right": the claim loses its tag and the email is done."""
+    from . import inbox
+    done = (r["reading"] or {}).get("arb_done") or {}
+    if not done:
+        return "Nothing to check on this email."
+    if not _can(j, p, done["side"]):
+        return f"Only owners, managers and the {'Sale' if done['side'] == 'sale' else 'Purchase'} ARB role can check it."
+    if done.get("id"):
+        j.db.put(f"{UNCHECKED}{done['side']}:{done['id']}", "")
+    inbox._upd(j, r["id"], status=inbox.DONE, handled_by=p.name, handled_ts=j.now(),
+               result=f"Checked by {p.name}: {done['text']}", plan=None)
+    j.db.log("arbmail_checked", email_id=r["id"], person=p.name, actor=p.name, side=done["side"], claim=done.get("id"))
+    return f"Checked. {done['text']}"
+
+
+def undo(j: "Jimmy", p: Person, r: dict) -> str:
+    """ "Wrong: remove it": only a claim Jimmy made from this email (not an update) is taken off the page; the email
+    stays on the Mail Desk to put on the right page."""
+    from sqlalchemy import delete
+    from . import arbitration, inbox, salearb
+    rd = dict(r["reading"] or {})
+    done = rd.get("arb_done") or {}
+    if not done.get("new") or not done.get("id"):
+        return "Jimmy only updated a claim that was already there: fix it on the page."
+    if not _can(j, p, done["side"]):
+        return "You can't change that page."
+    tbl = salearb.sale_arbs if done["side"] == "sale" else arbitration.arbitrations
+    with j.db.engine.begin() as c:
+        c.execute(delete(tbl).where(tbl.c.id == done["id"]))
+    j.db.put(f"{UNCHECKED}{done['side']}:{done['id']}", "")
+    rd.pop("arb_done", None)
+    rd["arb_why"] = f"{p.name} took off the claim Jimmy made"
+    inbox._upd(j, r["id"], reading=rd, result=None, why="arbitration: check it")
+    j.db.log("arbmail_undone", email_id=r["id"], person=p.name, actor=p.name, side=done["side"], claim=done["id"])
+    return "Removed the claim Jimmy made. Put the email on the right page, or set it aside."
 
 
 # ---- the Mail Desk hook ------------------------------------------------------------------------------
@@ -303,25 +376,30 @@ def handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
         inbox._upd(j, eid, reading=reading)
         j.db.log("arbmail_unsure", email_id=eid, vin=d.get("vin"), stock=d.get("stock"), said=d.get("side"), why=why)
         return False
-    out = apply(j, snap, d, side, BY, eid)
-    if not out:
+    got = apply(j, snap, d, side, BY, eid)
+    if not got["text"]:
         reading["arb_why"] = "Jimmy couldn't find the car"
         inbox._upd(j, eid, reading=reading)
         return False
     car = _car(snap, d)
-    inbox._upd(j, eid, reading=reading, status=inbox.AUTO, handled_by="Jimmy", handled_ts=j.now(), result=out,
-               why=f"arbitration: on {'Sales' if side == 'sale' else 'Purchase'} ARB",
-               car_ids=[car.id] if car is not None else r["car_ids"])
+    reading["arb_done"] = got
+    page = "Sales" if side == "sale" else "Purchase"
+    if got["id"]:  # a person checks it off on the Mail Desk (Marc, Dec 21)
+        j.db.put(f"{UNCHECKED}{side}:{got['id']}", str(eid))
+        inbox._upd(j, eid, reading=reading, result=got["text"], why=f"arbitration: on {page} ARB, check it",
+                   car_ids=[car.id] if car is not None else r["car_ids"])
+    else:  # a copy of an email already on a page: nothing new to check
+        inbox._upd(j, eid, reading=reading, status=inbox.AUTO, handled_by="Jimmy", handled_ts=j.now(),
+                   result=got["text"], why=f"arbitration: already on {page} ARB")
     return True
 
 
 def by_hand(j: "Jimmy", snap: Snapshot, p: Person, r: dict, side: str, key: str = "") -> str:
     """The Mail Desk buttons: a person says which page an arbitration email goes on (and which car)."""
-    from . import arbitration, inbox, salearb
-    if side == "sale" and not salearb.can_edit(j, p):
-        return "Only owners, managers and the Sale ARB role can put claims on Sales ARB."
-    if side == "purchase" and not (arbitration.can_edit(p) or arbitration.handles(j, p)):
-        return "Only owners, managers and the Purchase ARB role can put claims on Purchase ARB."
+    from . import arbitration, inbox
+    if not _can(j, p, side):
+        return (f"Only owners, managers and the {'Sale' if side == 'sale' else 'Purchase'} ARB role can put claims on "
+                f"{'Sales' if side == 'sale' else 'Purchase'} ARB.")
     d = dict((r["reading"] or {}).get("arb") or {})
     if not d:
         d = read(j, r["subject"] or "", r["from_name"] or r["from_addr"] or "", r["body"] or "") or {}
@@ -336,9 +414,9 @@ def by_hand(j: "Jimmy", snap: Snapshot, p: Person, r: dict, side: str, key: str 
         return "Type the car's VIN (or stock number, if it's still in Kintone) first."
     if side == "purchase" and _car(snap, d) is None and _purchase_row(j, None, d) is None:
         return "Purchase ARB needs a car in Kintone: type its stock number or VIN."
-    out = apply(j, snap, d, side, p.name, r["id"])
-    if not out:
+    got = apply(j, snap, d, side, p.name, r["id"])
+    if not got["text"]:
         return "Jimmy couldn't find that car."
-    inbox._upd(j, r["id"], status=inbox.DONE, handled_by=p.name, handled_ts=j.now(), result=out, plan=None)
-    j.db.log("inbox_resolved", email_id=r["id"], person=p.name, actor=p.name, note=out[:500])
-    return out
+    inbox._upd(j, r["id"], status=inbox.DONE, handled_by=p.name, handled_ts=j.now(), result=got["text"], plan=None)
+    j.db.log("inbox_resolved", email_id=r["id"], person=p.name, actor=p.name, note=got["text"][:500])
+    return got["text"]

@@ -708,6 +708,11 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         return "Back on the list."
     if what in ("trust", "untrust"):
         return set_rule(j, p, r["sender_key"] or "", what == "trust")
+    if what in ("arb_ok", "arb_undo"):  # Jimmy put it on Sales ARB / Purchase ARB: a person checks it (arbmail.py)
+        if r["status"] in (DONE, DISMISSED):
+            return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
+        from . import arbmail
+        return arbmail.check(j, p, r) if what == "arb_ok" else arbmail.undo(j, p, r)
     if what in ("arb_sale", "arb_purchase"):  # "Put it on Sales ARB / Purchase ARB" (arbmail.py)
         if r["status"] in (DONE, DISMISSED):
             return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
@@ -817,7 +822,7 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
 
 # ---- pages -----------------------------------------------------------------------------------------
 CSS = (".ib .arbq{background:#fff7e6;border:1px solid #f0d9a8;border-radius:6px;padding:8px 10px;margin:6px 0;"
-       "font-size:14px}"
+       "font-size:14px}.ib .arbq.done{background:#eef7ee;border-color:#bfdcbf}"
        ".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{border-top:0}"
        ".ib .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ib .sub{font-weight:700;font-size:16px}"
        ".ib .sum{margin:6px 0;font-size:15px}.ib .cars label{display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;"
@@ -985,6 +990,16 @@ def arb_box(rd: dict, post_to: str, idf: str) -> str:
     d = rd.get("arb") or {}
     if not d:
         return ""
+    done = rd.get("arb_done") or {}
+    if done:
+        from . import arbmail
+        href = arbmail.page_href(done["side"], done["id"]) if done.get("id") else ""
+        return (f"<form method=post action='{post_to}' class='arbq done'>{idf}<b>Jimmy did this. Check it:</b> "
+                f"{escape(done.get('text') or '')}"
+                + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "")
+                + "<div class=btns><button class='sec ok' name=action value=arb_ok>Checked: it's right</button>"
+                + ("<button class=sec name=action value=arb_undo>Wrong: remove it</button>" if done.get("new") else "")
+                + "</div></form>")
     car = d.get("vin") or d.get("stock") or ""
     side = {"sale": "a buyer's claim on a car we sold", "purchase": "our claim on a car we bought"}.get(d.get("side"), "")
     return (f"<form method=post action='{post_to}' class=arbq>{idf}<b>Arbitration?</b> "

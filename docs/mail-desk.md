@@ -46,7 +46,10 @@ share of the last 30 days' emails Jimmy handled alone.
 ## Arbitration emails (Dec 21)
 Marc: "emails should create arbitrations and adjustments", sent direct by the auction or forwarded to jimmy@.
 When an email on the Mail Desk talks about an arbitration, Jimmy reads it (`ARB_SYSTEM` in `jimmy/brain.py`) and,
-when it's sure, puts it on the right page itself and lists the email under Jimmy handled:
+when it's sure, puts it on the right page itself. A person then checks it off (Marc, Dec 21: "a human should have to
+check off that it was created"): the email stays on the Mail Desk (To check) showing what Jimmy did, with **Checked:
+it's right** and, for a claim Jimmy made, **Wrong: remove it**; until then the claim is tagged "From an email: not
+checked yet" on its page:
 - **Sales ARB** (a buyer arbitrating a car we sold, e.g. Manheim's Arbitration Services "I have a 2013 Ram ... being
   arbitrated for structural damage"): a new claim is Pending, on the Sale ARB person's list. "A small adjustment to keep
   this sold" -> Price adjustment; the amount is filled in only when the email gives one and Glenside pays it (an
@@ -60,7 +63,7 @@ when it's sure, puts it on the right page itself and lists the email under Jimmy
   decides; a sale claim needs the car sold or gone from Kintone's open cars; a purchase claim needs the car in
   Kintone). Otherwise the email stays on the Mail Desk with why, a car box, and **Put it on Sales ARB** / **Put it on
   Purchase ARB** buttons (owners, managers and the ARB roles).
-- A teammate who forwarded it gets "got it. Sales ARB new claim: ..." back instead of "It's on the Mail Desk".
+- A teammate who forwarded it gets "got it. Sales ARB new claim: ... It's on the Mail Desk for someone to check off."
 Code: `jimmy/arbmail.py`, tests `tests/test_arbmail.py`. Nothing is texted or written to Kintone; works in read-only.
 
 ## How-to video

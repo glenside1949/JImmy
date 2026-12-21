@@ -200,6 +200,17 @@ def purchasearb():
     A.update(j, a2, "Kate Claims", {"received": "2,400", "received_on": "2026-12-21",
                                     "note": "ADESA credited $2,400."})
     save("pa_received", dash(KATE, "/dashboard/arbitration"), at=f"#a{a2}", hl=[f"#a{a2} summary"])
+    # Dec 21: the auction's emails about our claims update them by themselves (arbmail.py)
+    from jimmy import inbox as I
+    text = ("Hello Glenside,\n\nWe received your arbitration claim on stock 251877 (2018 Toyota Corolla). The seller "
+            "has agreed to an adjustment of $1,200 to you. It will show on your next statement.\n\nADESA Arbitration")
+    em = I.from_postmark({"MessageID": "pa-e1", "From": "arbitration@adesa.example",
+                          "FromFull": {"Email": "arbitration@adesa.example", "Name": "ADESA Arbitration"},
+                          "Subject": "Arbitration claim - stock 251877", "TextBody": text})
+    j.handle_inbound("email", em["from_addr"], text.split("\n")[0], email=em)
+    a3 = A.for_car(j, car["251877"].id)["id"]
+    save("pa_email", dash(KATE, "/dashboard/arbitration"), at=f"#a{a3}", open=[f"#a{a3}"],
+         hl=[f"#a{a3} summary", f"#a{a3} .notes, #a{a3} ul"])
     save("pa_stats", dash(BEN, "/dashboard/arbitration?range=all"), top=True,
          hl=[".arb > div.card:nth-of-type(1) .tot", ".arb > div.card:nth-of-type(1) details"],
          open=[".arb > div.card:nth-of-type(1) details"])
@@ -267,6 +278,22 @@ def salesarb():
                                       "note": "Manheim agreed: $650 off, sale stands."})
     save("sa_log", dash(RICK, "/dashboard/salearb"), at="form:has(input[name=action][value=add])",
          hl=["form:has(input[name=action][value=add])"])
+    # Dec 21: the auction's arbitration emails make and update claims by themselves (arbmail.py)
+    from jimmy import inbox as I
+    vin = "3GCUKREC5HG251990"
+    for mid, text in (("sa-e1", f"Good morning,\n\nI have a 2017 Chevrolet Silverado, VIN# {vin} being arbitrated for "
+                                "transmission slipping. The vehicle is going to Manheim PA for inspection and we will "
+                                "reach out with results.\n\nThanks,\nSample Claims\nArbitration Services"),
+                      ("sa-e2", f"Good afternoon,\n\nThe 2017 Chevrolet Silverado, VIN# {vin} was being arbitrated "
+                                "for transmission slipping. We agreed with the buyer on an adjustment of $500 to keep "
+                                "this sold.\n\nThanks,\nSample Claims\nArbitration Services")):
+        em = I.from_postmark({"MessageID": mid, "From": "arbitration@manheim.example",
+                              "FromFull": {"Email": "arbitration@manheim.example", "Name": "Manheim Arbitration Services"},
+                              "Subject": f"S--2017 Chevrolet Silverado, VIN# {vin}", "TextBody": text})
+        j.handle_inbound("email", em["from_addr"], text.split("\n")[0], email=em)
+        sid = next(r["id"] for r in S.rows(j, vin))
+        save("sa_email" if mid == "sa-e1" else "sa_email_adj", dash(RICK, "/dashboard/salearb"), at=f"#s{sid}",
+             open=[f"#s{sid}"], hl=[f"#s{sid} summary", f"#s{sid} ul, #s{sid} .notes"])
     save("sa_carpage", dash(BEN, carp("251702")), at="#salearb", hl=["#salearb + .card"])
     return {}
 

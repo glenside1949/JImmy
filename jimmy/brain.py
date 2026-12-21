@@ -584,7 +584,9 @@ class FakeBrain:
                  else "adjustment" if re.search(r"adjustment|credit", low) else "new_claim")
         why = re.search(r"arbitrated for ([^.]+)", t, re.I)
         reason = why.group(1).strip() if why else ""
-        rtype = next((r for r in ("Structural", "Mechanical", "Title") if r.lower() in low), "Other" if reason else "")
+        rtype = ("Structural" if re.search(r"structural|frame|subframe", low) else
+                 "Mechanical" if re.search(r"mechanical|engine|transmission|check engine", low) else
+                 "Title" if "title" in low else "Other" if reason else "")
         fm = re.search(r"^\s*from:\s*(.+)$", text, re.I | re.M)
         return {"is_arbitration": "arbitrat" in low or "claim" in low, "side": side, "side_why": "words in the email",
                 "vin": vin, "stock": st.group(1) if st else "", "car": "", "event": event, "reason": reason,

@@ -43,11 +43,34 @@ def test_marcs_forward_makes_a_new_sales_arb_claim(make, ro):
         assert r["assigned_to"]  # on someone's list (Sale ARB role, else the escalation owner)
         assert any("Email from" in n["text"] and "Mail Desk #" in n["text"] for n in r["notes"])
         em = I.rows(j)[0]
-        assert em["status"] == I.AUTO and em["result"].startswith("Sales ARB new claim")
-        assert em["why"] == "arbitration: on Sales ARB"
+        # a person checks it off (Marc, Dec 21): it stays on the Mail Desk until then, tagged on the page
+        assert em["status"] == I.NEW and em["result"].startswith("Sales ARB new claim")
+        assert em["why"] == "arbitration: on Sales ARB, check it"
+        assert arbmail.unchecked(j, "sale", r["id"]) and "not checked yet" in arbmail.tag(j, "sale", r["id"])
+        snap = j.k.snapshot()
+        page = I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f")
+        assert "Checked: it&#x27;s right" in page or "Checked: it's right" in page
+        assert "not checked yet" in S.render(j, snap, p=snap.person("Ben Catanese"))
         if not ro:  # live: Marc hears what Jimmy did
-            assert any("Sales ARB new claim" in o for o in out)
+            assert any("Sales ARB new claim" in o and "check off" in o for o in out)
         assert not A.rows(j)  # nothing on the purchase side
+        assert I.act(j, snap, snap.person("Dan Driver"), {"id": str(em["id"]), "action": "arb_ok"}).startswith("Only")
+        assert I.act(j, snap, snap.person("Sam Manager"), {"id": str(em["id"]), "action": "arb_ok"}).startswith("Checked")
+        assert I.get(j, em["id"])["status"] == I.DONE and not arbmail.unchecked(j, "sale", r["id"])
+        assert "not checked yet" not in S.render(j, snap, p=snap.person("Ben Catanese"))
+
+
+def test_wrong_claim_can_be_removed_and_put_on_the_other_page(make):
+    j = make()
+    _in(j, _direct(RAM_SUBJ, RAM, "w1"))
+    em = I.rows(j)[0]
+    snap = j.k.snapshot()
+    sam = snap.person("Sam Manager")
+    assert I.act(j, snap, sam, {"id": str(em["id"]), "action": "arb_undo"}).startswith("Removed")
+    assert not S.rows(j)
+    em = I.get(j, em["id"])
+    assert em["status"] == I.NEW and "took off" in em["reading"]["arb_why"]
+    assert "Put it on Sales ARB" in I.body(j, snap, "/x", lambda c: "/car", lambda r, i: "/f")
 
 
 def test_adjustment_email_updates_the_open_claim(make):
@@ -59,7 +82,10 @@ def test_adjustment_email_updates_the_open_claim(make):
     assert len(rs) == 1 and rs[0]["outcome"] == S.ADJUSTED
     assert rs[0]["adjustment"] is None  # "a small adjustment" from the auction: no amount, not our cost
     assert any("no amount" in n["text"] for n in rs[0]["notes"])
-    assert "Price adjustment" in max(I.rows(j), key=lambda r: r["id"])["result"]
+    last = max(I.rows(j), key=lambda r: r["id"])
+    assert "Price adjustment" in last["result"] and not last["reading"]["arb_done"]["new"]
+    snap = j.k.snapshot()  # an update can't be removed, only fixed on the page
+    assert I.act(j, snap, snap.person("Sam Manager"), {"id": str(last["id"]), "action": "arb_undo"}).startswith("Jimmy only")
 
 
 def test_adjustment_with_an_amount_we_pay(make):
@@ -76,7 +102,8 @@ def test_direct_and_forwarded_copies_count_once(make):
     _in(j, _fwd(RAM_SUBJ, RAM, "d2"))
     r = S.rows(j, "3C6JR7DT7DG509227")
     assert len(r) == 1 and len(r[0]["notes"]) == 1
-    assert max(I.rows(j), key=lambda r: r["id"])["result"].startswith("Already on Sales ARB")
+    last = max(I.rows(j), key=lambda r: r["id"])
+    assert last["result"].startswith("Already on Sales ARB") and last["status"] == I.AUTO
 
 
 def test_typed_outcome_is_never_overwritten(make):
@@ -98,6 +125,7 @@ def test_purchase_side_claim_on_a_car_we_bought(make):
     assert r is not None and r["status"] == A.RECEIVED and r["received"] == 650
     assert r["submitted_on"] == j.today().isoformat()
     assert I.rows(j)[0]["result"].startswith("Purchase ARB new claim")
+    assert "not checked yet" in arbmail.tag(j, "purchase", r["id"])
     assert not [b for to, b in j.sms.sent if "arbitrat" in b.lower()]  # no texts
 
 
