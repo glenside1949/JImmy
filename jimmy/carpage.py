@@ -373,6 +373,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- arbitration: the car isn't what we thought we bought (Marc, Dec 15); team only
     from . import arbitration
     h.append(arbitration.car_section(j, car, viewer, base, me))
+    # ---- sale arbitrations: a buyer arbitrated it after we sold it, and what that cost (Dec 21); team only
+    from . import salearb
+    h.append(salearb.car_section(j, car, viewer, base, me))
 
     # ---- CR: the grade we bought it on vs the grade it's selling with (Marc, Dec 18); team only
     from . import crdrop

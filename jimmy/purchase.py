@@ -44,13 +44,27 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
                                                         "preexisting"), ()),
     ("checkin_photos", "Check-in photos", True, ("checkin photos", "checkin photo", "checkin pictures"), ()),
     ("arb_requested", "Purchase ARB requested", False, ("purchase arb requested", "arb requested", "arbitration requested",
-                                                       "purchase arb"), ("note",)),
-    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ()),
+                                                       "purchase arb"), ("note", "completion", "complete", "adjustment")),
+    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ("kevin",)),
+    # the rest of Kintone's Purchase ARB fields (Marc, Dec 21: "cars that we already have a purchase arb in kintone"):
+    # also shown only with arbitration
+    ("arb_adjust", "Requested adjustment", False, ("requested adjustment", "arb adjustment"), ()),
+    ("arb_followup", "Kevin ARB notes", False, ("kevin arb notes", "arb follow up notes", "arb update notes"), ()),
+    ("arb_done", "Purchase ARB completion date", False, ("purchase arb completion date", "arb completion date",
+                                                         "arb completed", "arb complete date"), ()),
     # Kintone's own Vehicle Location (Marc, Dec 20: "import the locations ... might as well use the api"):
     # used as the car's location where Jimmy has none, once an owner turns it on (checkinimport.live_locations)
     # Kintone's Check In Date (Marc, Dec 20: a car checked in in Kintone must not need a check-in in Jimmy)
     ("checkin_date", "Check-in date", False, ("checkin date", "date checked in"), ()),
     ("kintone_location", "Vehicle location", False, ("vehicle location", "car location"), ("type", "note")),
+    # sale arbitrations: a buyer arbitrated a car we sold (salearb.py, Marc Dec 21). Shown only there.
+    ("sale_arb", "Sale arbitration", False, ("arbitration", "sale arbitration", "sale arb"),
+     ("note", "status", "deduction", "location", "purchase", "requested", "adjust", "date")),
+    ("sale_arb_notes", "Arbitration notes", False, ("arbitration notes", "sale arbitration notes", "sale arb notes"),
+     ("purchase",)),
+    ("sale_arb_status", "ARB status", False, ("arb status", "arbitration status", "sale arb status"), ("purchase",)),
+    ("sale_arb_deduction", "Arbitration deduction", False, ("arbitration deduction", "arb deduction"), ("purchase",)),
+    ("sale_arb_location", "ARB location notes", False, ("arb location notes", "arbitration location notes"), ("purchase",)),
     # Purchase and floor plan card (carmoney.py, Marc Dec 21): Owners and Billing only, never on the Purchase info card
     ("date_we_paid", "Date we paid", False, ("date we paid", "date paid", "paid date"), ("sold", "sale", "vendor")),
     ("floored_date", "Floored date", False, ("floored date", "date floored", "floor date", "flooring date",
@@ -257,7 +271,7 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
                    + (f"<div style='margin-top:6px'><b style='font-size:14px;color:#555'>Check-in photos</b>{pics}</div>"
                       if pics else ""))
     # Purchase ARB Requested / Notes / Requested Adjustment show only with arbitration (Marc, Dec 17):
-    # the car's Arbitration card and Cars > Arbitration (arbitration.kintone_kv).
+    # the car's Arbitration card and Cars > Purchase ARB (arbitration.kintone_kv).
     if not out:
         return "" if compact else "<p class=muted>Nothing in the Purchase Type fields in Kintone for this car yet.</p>"
     return "".join(out)
