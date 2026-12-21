@@ -597,7 +597,7 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     return (f"<h2 id=costs>Costs</h2><div class='card cst'><style>{CSS}</style>{fl}"
             f"<p class=muted style='margin:0'>Costs entered in Jimmy from {fmt_date(start(j))} on, by Kintone box, plus "
-            "what Kintone's boxes held before then once it's brought over (paid to \"Kintone (before Jimmy)\"). "
+            "what Kintone's boxes held before then (lines marked \"Kintone ... box, before Jimmy\"). "
             "Vendor recon with an approved estimate is shown above, not here.</p>"
             f"{_boxes_html(box_totals(j, car.id))}{table}"
             + (add_form(f"{base}/cost", hidden, j.today(), payee_list(j, j.k.snapshot())) if adder else "") + "</div>")

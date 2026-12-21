@@ -166,7 +166,7 @@ def plan(j: "Jimmy", snap: Snapshot) -> list[dict]:
 
 def _add(j: "Jimmy", car: Any, b: str, amount: float, by: str, on: str, paid_to: str = PAID_TO) -> int:
     kind, paid_by = ("Other", C.CREDIT_CARD) if b == "Credit Card" else (b, C.VENDOR_BILL)
-    note = f"{_note(b)} as of the Kintone cost cutoff (brought over {j.today():%m/%d/%Y})"
+    note = f"{_note(b)}, before Jimmy (brought over {j.today():%m/%d})"
     with j.db.engine.begin() as cx:
         lid = cx.execute(insert(C.cost_lines).values(
             ts=j.now(), car_id=car.id, written_car=car.stock or car.vin, kind=kind, paid_by=paid_by, paid_to=paid_to,
