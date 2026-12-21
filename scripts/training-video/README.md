@@ -62,3 +62,19 @@ owner Ben, Kintone boxes with vendor fields on three cars) and films it with `ma
     python $S/voice.py kintonecosts && python $S/compose.py kintonecosts && python $S/vtt.py kintonecosts
 
 Copy `kintonecosts.*` into `jimmy/static/training/` as `costs.*` (poster: `ffmpeg -ss 2 -i kintonecosts.mp4 ...`).
+
+## Money page videos (Dec 21)
+
+Marc (Dec 21): "make videos for each of the pages", then "all pages should have a video". One short video per
+page: Cars > Purchase ARB (`purchasearb`), Cars > Sales ARB (`salesarb`), the car page's Purchase and floor plan
+card (`carmoney`) and Cars > Deal Jacket Closing (`dealjacket`). Each page shows its own video at the top
+(`training.page_link`). Words in `scenes.py` PURCHASEARB, SALESARB, CARMONEY, DEALJACKET. Like the Mail Desk video,
+`moneypages.py` builds its own sample Jimmy in memory (made-up cars, Kate Claims with Purchase ARB, Rick Returns
+with Sale ARB, Bea Billing, a sample NextGear report, Kintone exports and a Manheim remittance) and `maildesk.js`
+films it. One empty work folder per video:
+
+    PYTHONPATH=$R python $S/moneypages.py purchasearb && node $S/maildesk.js
+    python $S/voice.py purchasearb && python $S/compose.py purchasearb && python $S/vtt.py purchasearb
+
+Copy `<name>.mp4/.vtt` into `jimmy/static/training/` and make the poster (`ffmpeg -ss 2 ...`). Film once more after
+the posters are in: the pages show their own poster on the "Watch how this page works" card.

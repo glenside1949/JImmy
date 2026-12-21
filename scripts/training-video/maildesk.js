@@ -21,6 +21,7 @@ const fs = require('fs');
       document.querySelectorAll('img').forEach(i => { if (!i.src.startsWith('data:') && (!i.complete || !i.naturalWidth)) i.style.visibility = 'hidden'; });
       document.querySelectorAll('details').forEach(d => { if (d.querySelector('.em')) d.open = true; });
     });
+    for (const sel of how.open || []) await p.evaluate(sel => document.querySelectorAll(sel).forEach(d => { d.open = true; }), sel);
     for (const sel of how.tick || []) await p.check(sel);
     for (const [sel, v] of Object.entries(how.select || {})) await p.selectOption(sel, v);
     for (const [sel, v] of Object.entries(how.type || {})) await p.fill(sel, v);

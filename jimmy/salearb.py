@@ -898,7 +898,8 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
            + (f"<p class=muted>Last upload: {escape(last.get('file', ''))} by {escape(last.get('by', ''))} on "
               f"{escape(str(last.get('on', ''))[:10])}: {last.get('cars', 0)} cars, {last.get('added', 0)} new claims, "
               f"{last.get('changed', 0)} updated.</p>" if last else "") + "</div>") if p is None or can_import(p) else ""
-    body = (f"<style>{CSS}</style><div class=sarb>{fl}{top}{month_card}{breakdown}{cars_sec}{add}{imp}{dl}</div>")
+    from . import training
+    body = (f"<style>{CSS}</style><div class=sarb>{fl}{training.page_link('salesarb')}{top}{month_card}{breakdown}{cars_sec}{add}{imp}{dl}</div>")
     return page("Sales ARB", "Glenside Auto Sales · cars a buyer arbitrated after we sold them, and what they cost", body)
 
 

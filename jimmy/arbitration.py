@@ -1081,8 +1081,8 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -
                         "Photos stay sharp for the auction.")
            + "<button>Put it on the list</button></form></div>")
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    from . import arbimport
-    body = (f"<style>{CSS}</style><div class=arb>{fl}{stats_html(j, snap, days)}{top}{sec_open}{sec_k}{add}{arbimport.card_html()}{sec_closed}</div>"
+    from . import arbimport, training
+    body = (f"<style>{CSS}</style><div class=arb>{fl}{training.page_link('purchasearb')}{stats_html(j, snap, days)}{top}{sec_open}{sec_k}{add}{arbimport.card_html()}{sec_closed}</div>"
             f"{EV_ASSETS}")
     return page("Purchase ARB", "Glenside Auto Sales · arbitrations on cars we bought · owners, managers and the Purchase ARB role", body)
 
