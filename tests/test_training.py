@@ -21,7 +21,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "vendors"):
+    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
         assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
@@ -60,7 +60,8 @@ def test_voice_says_vin_as_a_word():
     assert training.GUIDE["costs"] == [(s["t"], s["c"]) for s in sc.KINTONECOSTS["scenes"] if not s.get("card")]
     # the money pages (Marc, Dec 21: "all pages should have a video")
     for kind, v in (("purchasearb", sc.PURCHASEARB), ("salesarb", sc.SALESARB), ("carmoney", sc.CARMONEY),
-                    ("dealjacket", sc.DEALJACKET)):
+                    ("dealjacket", sc.DEALJACKET), ("mylist", sc.MYLIST), ("carpage", sc.CARPAGE), ("board", sc.BOARD),
+                    ("fixloc", sc.FIXLOC)):
         assert training.GUIDE[kind] == [(s["t"], s["c"]) for s in v["scenes"] if not s.get("card")]
         assert not any("VIN" in s["vo"] for s in v["scenes"])
         for s in v["scenes"]:
@@ -133,3 +134,17 @@ def test_money_pages_show_their_video(site):
     assert "/training/dealjacket" in dealjacket.render_body(j, snap, "")
     link = training.page_link("dealjacket")
     assert "Watch how this page works" in link and "/training/dealjacket.jpg" in link
+
+
+def test_team_pages_show_their_video(site):
+    """Marc, Dec 21: every page gets its own video, shown on the page."""
+    from jimmy import carpage, fixloc
+    j, _ = site
+    snap = j.k.snapshot()
+    staff = next(p for p in snap.team if (p.role or "").lower() not in ("owner", "manager"))
+    car = snap.cars[0]
+    assert "/training/carpage" in carpage.render(j, snap, car, carpage.path(j.cfg, car), staff, "x")
+    assert "/training/fixloc" in fixloc.body(j, snap, staff, "/t/x/locations", "/t/x/locations")
+    assert "/training/mylist" in todo.render(j, snap, staff, "/t/x")
+    vendor = snap.vendors[0]
+    assert "/training/carpage" not in carpage.render(j, snap, car, carpage.path(j.cfg, car), vendor, "")

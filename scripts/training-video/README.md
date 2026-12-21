@@ -78,3 +78,16 @@ films it. One empty work folder per video:
 
 Copy `<name>.mp4/.vtt` into `jimmy/static/training/` and make the poster (`ffmpeg -ss 2 ...`). Film once more after
 the posters are in: the pages show their own poster on the "Watch how this page works" card.
+
+## Page videos (Dec 21, "all pages should have a video")
+
+One short video per page, shown on the page itself (`training.page_link` card, or `training.slim_link` on the car
+page and the to-do page). `pages.py` runs the whole app in-process on the same sample as the team and process videos
+(no server) and saves each page as HTML; `maildesk.js` films it (phone shots as the screen looks after scrolling, so
+sticky bars stay put). Every section heading gets an id like `#h-where-it-is` for pointing at it. Words in
+`scenes.py` (FIXLOC, CARPAGE, BOARD, MYLIST ...; `autopan` opens a phone shot on its first ringed box):
+
+    PYTHONPATH=$R python $S/pages.py carpage && node $S/maildesk.js
+    python $S/voice.py carpage && python $S/compose.py carpage && python $S/vtt.py carpage
+
+`python $S/pages.py dump` saves every page of the sample, full length, to look at before writing a new video.

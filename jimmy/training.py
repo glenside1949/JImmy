@@ -77,6 +77,26 @@ VIDEOS: dict[str, dict[str, str]] = {
                            "and how Jimmy learns to handle a sender's emails on its own."},
     # Marc, Dec 21: "make videos for each of the pages" (and "all pages should have a video"): one per money page,
     # shown on the page itself (page_link) and on Help for the people who can open that page.
+    "mylist": {"label": "Your Jimmy list", "for": "For the Glenside team", "title": "Your Jimmy list",
+               "short": "Your Jimmy list", "length": "2 min", "who": "Glenside employees",
+               "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+               "covers": "The morning link, Do this next, your list in order, answering and tapping Done, asking a teammate, Help, "
+                         "and the links at the bottom."},
+    "carpage": {"label": "The car page", "for": "For the Glenside team", "title": "The car page",
+                "short": "The car page", "length": "2 min", "who": "Glenside employees",
+                "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "One car at a glance: on track, run date, where the days went, where it is, team notes and @asks, "
+                          "recon steps, history, costs, and finding any car."},
+    "board": {"label": "Recon board", "for": "For owners and managers", "title": "The recon board",
+              "short": "Recon board", "length": "1½ min", "who": "Glenside's owners and managers",
+              "ask": "Questions? Text Jimmy HELP and your question.",
+              "covers": "The numbers at the top, picking a location, cars by step, each car card, what's below the columns, "
+                        "and the board on a phone."},
+    "fixloc": {"label": "Fix car locations", "for": "For the Glenside team", "title": "Fix car locations",
+               "short": "Fix car locations", "length": "2 min", "who": "Glenside employees",
+               "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+               "covers": "Moving a car in one tap from your list: Check these first, our lots vs Manheim Auto Auction, several "
+                         "cars at once, somewhere else, finding a car, and from the car page."},
     "purchasearb": {"label": "Purchase ARB", "for": "For owners, managers and the Purchase ARB role", "title": "Purchase ARB: arbitrating cars we bought",
                     "short": "Purchase ARB", "length": "2½ min", "who": "Glenside's Purchase ARB team",
                     "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -100,6 +120,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
+PAGES = ("mylist", "carpage", "board", "fixloc")  # page videos for the whole team (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -265,6 +286,46 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('At $0 the deal jacket closes', 'The car drops off the Owed list and moves to Closed, with the date. Undone sales have their own tab.'),
         ("On the car's page too", "Owners and Billing see what the car's sale still owes, right on its page."),
     ],
+    'mylist': [
+        ('One link, every morning', "Jimmy texts you one link each morning. It's yours: no sign-in. Bookmark it or add it to your home screen."),
+        ('Do this next', 'The top card says what matters most right now, and what comes after it.'),
+        ('In order, top first', "Jimmy sorts your list by what it costs us if it waits. A teammate's @ask always comes first."),
+        ('Answer or tap Done', 'Type your answer and tap Send answer, or tap Done. It goes back to whoever asked, and onto the car.'),
+        ("One tap when it's done", 'Each item has its button, like Picked up and Delivered. Tap it and the item drops off your list.'),
+        ('Ask someone on the team', 'Pick who you need, say what you need, add a stock number and a due date, and tap Send.'),
+        ('Need help?', 'Ask how to do something in your own words, or tap a common question.'),
+        ('Everything else, at the bottom', 'Fix car locations, the auction list, the training videos and What Jimmy does.'),
+    ],
+    'carpage': [
+        ('The car at a glance', "Open a car from your list, the board or Find a car. The top says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
+        ('Where the days went', "How many days it's been in stock, and where the days went. Tap Day by day for each one."),
+        ('Where it is', 'Its location right now. Not right? Tap where it really is. Saved with your name.'),
+        ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
+        ('Recon steps', 'Every step with its vendor or department, status and dates. Managers move dates or change the vendor here. The last stop is always Manheim Auto Auction.'),
+        ("The car's whole history", 'Every text, estimate, approval, move, cost and note, newest first. Search it by word.'),
+        ('On the dashboard', 'Owners, managers and billing see the same page on the dashboard, with Edit this car for managers.'),
+        ('Costs', 'Every cost on the car by Kintone box, with its receipt. Billing adds costs here or on the Costs page.'),
+        ('Find any car', 'Type a stock number, the last 6 of the VIN, or words like white Camry, and tap the car.'),
+    ],
+    'board': [
+        ('The numbers at the top', 'Cars in recon, on track, off track, with no run date, and waiting for check-in or the final check. Find a car by stock, VIN or words.'),
+        ('Pick a location', 'All locations, or just one lot.'),
+        ('Cars by step', 'One column per step: how many cars, how many need attention, the open work in dollars, and a bar of on track, at risk and off track.'),
+        ('Each car card', 'Stock number, car, vendor or person, status, days in this step and in stock, and the run date. A check mark means on track. Tap it to open the car.'),
+        ('Below the columns', "Cars waiting for an inspection, team asks that are overdue, who's covering for whom, and cars by run date."),
+        ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
+    ],
+    'fixloc': [
+        ('From your own Jimmy list', 'Tap Fix car locations near the bottom of your list. Everyone on the team can move cars. No sign-in.'),
+        ('Check these first', "Cars nobody in Jimmy has confirmed yet: blank, Unknown, or only Kintone's old Vehicle Location."),
+        ('Tap where it really is', "Each car shows where Jimmy has it now. Tap the lot it's on, or Manheim Auto Auction. Our Manheim lot and the auction are different buttons."),
+        ('Saved with your name', 'The car moves and drops off Check these first. Every move is logged with your name and the time.'),
+        ('Move several at once', 'Tick the cars, then tap one place in the bar at the bottom. Handy when a whole row is on the Manheim lot.'),
+        ('Somewhere else?', 'At a vendor or another place: open Somewhere else, pick or type it, and tap Save.'),
+        ('Find a car fast', "Type a stock number, the last 6 of the VIN, a make or a color. All cars in stock shows every car, to fix one that's wrong."),
+        ("From any car's page too", 'Open a car from your list. Under Where it is, tap where it really is.'),
+        ('Managers: Cars > Fix locations', 'Owners and managers have the same page on the dashboard.'),
+    ],
 }
 
 
@@ -325,6 +386,13 @@ def page_link(kind: str) -> str:
             f"{escape(v['covers'])}</span></span></a>")
 
 
+def slim_link(kind: str, what: str = "this page") -> str:
+    """One line, for pages where a card would be too much (every car page, every to-do page)."""
+    return (f"<p class=vidline style='margin:6px 0 10px;font-size:14px'><a href='{path(kind)}' target=_blank rel=noopener "
+            f"style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; How {escape(what)} works</a> "
+            f"<span style='color:#666'>({escape(VIDEOS[kind]['length'])} video)</span></p>")
+
+
 def guide_html(kind: str) -> str:
     """The step-by-step guide that goes with a video."""
     items = "".join(f"<li><b>{escape(t)}.</b> {escape(c)}</li>" for t, c in GUIDE[kind])
@@ -335,13 +403,16 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = ["team", "process", "billing", "costs", "maildesk", *MONEY, "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
+    kinds = (["team", "process", *PAGES, "billing", "costs", "maildesk", *MONEY, "vendors"] if both else
+             [kind_for(p)] + (["process", "mylist", "carpage", "fixloc"] if kind_for(p) == "team" else []))
     if not both and j is not None and kind_for(p) == "team":
         from . import arbitration, carmoney, costs, dealjacket, inbox, salearb
         if costs.can_edit_costs(j, p):
             kinds += ["billing", "costs"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
+        if (p.role or "").lower() in ("owner", "manager"):
+            kinds.append("board")
         if arbitration.handles(j, p):
             kinds.append("purchasearb")
         if salearb.handles(j, p):

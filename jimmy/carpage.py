@@ -326,6 +326,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
          f"{''.join(f' <small style=font-weight:400>· {escape(x)}</small>' for x in (car.color,) if x)}</h1>"
          f"<p>Stock {escape(car.stock)} · VIN {escape(car.vin or '?')} · {escape(car.status)}"
          f"</p></header><main>"]
+    if getattr(viewer, "kind", "") != "vendor":  # the page's own video (Marc, Dec 21: "all pages should have a video")
+        from . import training
+        h.append(training.slim_link("carpage", "the car page"))
 
     # ---- status
     h.append(f"<div class=card>{badge}<div class=kv style='margin-top:10px'>"

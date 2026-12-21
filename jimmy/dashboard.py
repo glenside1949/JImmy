@@ -1137,7 +1137,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         from . import procloc
         snap, u = need(req)
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
-        page_ = board.render(j, view, me=me(u))
+        from . import training
+        page_ = board.render(j, view, me=me(u)).replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
     @app.get("/dashboard/locations", response_class=H)
