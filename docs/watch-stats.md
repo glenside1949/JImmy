@@ -26,10 +26,16 @@ their video yet" (vendors: vendor video, team: team video, less than half, all t
 latest plays (or one person's / one video's). The page's own training video is `videostats`
 (scripts/training-video/pages.py `videos`, scenes.py `VIDEOSTATS`).
 
-## Next: YouTube stats (not built)
-The training videos are also going up unlisted on Glenside's YouTube channel. Plan: once `jimmy/youtube.py`
-(the YouTube upload work) is merged, a nightly import calls the YouTube Analytics API
-(`reports.query`, `dimensions=video`, metrics `views, estimatedMinutesWatched, averageViewDuration,
-averageViewPercentage`) for each live and retired copy (`youtube.current` / `youtube_videos`), using
-`youtube.access_token(j)` (scope `yt-analytics.readonly`, same Google sign-in). Those numbers are totals per
-video per day: YouTube never says who watched. They'd show as a YouTube column per video on this page.
+## YouTube's numbers (Dec 21)
+The training videos are also on Glenside's YouTube channel (`jimmy/youtube.py` uploads them). Each night
+(`python -m jimmy.cli backup`, after YouTube publishing) `watchstats.youtube_import` asks the YouTube Analytics
+API (`youtubeanalytics.googleapis.com/v2/reports`, `ids=channel==MINE`, `dimensions=day`,
+`filters=video==<id>`, metrics `views, estimatedMinutesWatched, averageViewDuration, averageViewPercentage`)
+for every live and retired copy in `youtube_videos`, using the owner's YouTube sign-in
+(`youtube.access_token`, scope `yt-analytics.readonly`). The first run reaches back 120 days, later runs the
+last 7 days (YouTube is usually 2-3 days behind). One row per copy per day in `youtube_stats`, updated in
+place. Each call is counted with `youtube.spend(j, 1)`.
+
+The page adds YouTube views, time and average watched per video (all copies of a video added together) and a
+"YouTube views" tile, plus "Bring in YouTube numbers now" (owners). YouTube never says who watched. Nothing
+shows until an owner connects YouTube on Settings.
