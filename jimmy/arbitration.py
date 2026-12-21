@@ -895,8 +895,8 @@ def stats(j: "Jimmy", snap: Snapshot, days: int | None = None) -> dict:
         lost = [r for r in rs if r["status"] == DENIED]
         closed = [r for r in rs if r["status"] not in OPEN]
         asked = [r for r in closed if r["requested"]]
-        spans = [((_closed_on(j, r) or today) - s).days for r in rs if (s := _started(j, r))]
-        open_spans = [(today - s).days for r in rs if r["status"] in OPEN and (s := _started(j, r))]
+        spans = [max(0, ((_closed_on(j, r) or today) - s).days) for r in rs if (s := _started(j, r))]
+        open_spans = [max(0, (today - s).days) for r in rs if r["status"] in OPEN and (s := _started(j, r))]
         return {
             "cars": len(rs), "open": sum(r["status"] in OPEN for r in rs), "won": len(won), "denied": len(lost),
             "withdrawn": sum(r["status"] == WITHDRAWN for r in rs),
@@ -949,7 +949,7 @@ def stats_html(j: "Jimmy", snap: Snapshot, days: int | None) -> str:
                       f"<td class=num>{_pct(v['win_rate'])}</td><td class=num>"
                       f"{_days(v['avg_days'])}</td></tr>"
                       for k, v in items)
-        return (f"<div style='overflow-x:auto'><table class=stat><tr><th>{title}</th><th class=num>Cars</th>"
+        return (f"<div style='overflow-x:auto'><table class='stat'><tr><th>{title}</th><th class=num>Cars</th>"
                 f"<th class=num>Open</th><th class=num>Requested</th><th class=num>Received</th>"
                 f"<th class=num>Win rate</th><th class=num>Avg days</th></tr>{trs}</table></div>")
     return (f"<div class=card><div style='display:flex;justify-content:space-between;align-items:center;gap:8px;"
@@ -1027,10 +1027,10 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -
            "item at the top of their list until the date submitted is in. A date submitted moves it to Submitted; a date "
            "or amount received moves it to Received.</p></div>")
     hs = handlers(j, snap)
-    duty = ("<p style='margin:8px 0 0;font-size:14px'><b>Arbitration duty:</b> "
+    duty = ("<p style='margin:8px 0 0;font-size:14px'><b>Purchase ARB role:</b> "
             + (escape(", ".join(x.name for x in hs)) if hs else
                "<b style='color:#c62828'>nobody yet</b>, so new cars go to whoever bought them")
-            + ". <a href='/dashboard/people'>Set it on Settings &gt; People</a> (tick Arbitration).</p>")
+            + ". <a href='/dashboard/people'>Set it on Settings &gt; People</a> (tick Purchase ARB).</p>")
     top = top[:-len("</div>")] + duty + "</div>"
     sec_open = (f"<div class=card><h3 style='margin-top:0'>Open ({len(open_)})</h3>"
                 + ("".join(item(r) for r in open_) or "<p>No cars waiting on arbitration.</p>") + "</div>")
@@ -1084,7 +1084,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -
     from . import arbimport
     body = (f"<style>{CSS}</style><div class=arb>{fl}{stats_html(j, snap, days)}{top}{sec_open}{sec_k}{add}{arbimport.card_html()}{sec_closed}</div>"
             f"{EV_ASSETS}")
-    return page("Purchase ARB", "Glenside Auto Sales · arbitrations on cars we bought · owners and managers", body)
+    return page("Purchase ARB", "Glenside Auto Sales · arbitrations on cars we bought · owners, managers and the Purchase ARB role", body)
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
