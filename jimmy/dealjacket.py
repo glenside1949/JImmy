@@ -10,7 +10,8 @@ Kintone, so it works in read-only mode.
 One row per sale (a car re-run after an undone sale has two):
 * expected = what we should be paid: sold price minus the auction's fees.
 * received = the payments recorded for it (receipts, statements, typed by hand).
-* owed = expected - received. The car is on the list while owed is over $0; at $0 its deal jacket is closed
+* owed = expected - received + NextGear unapplied funds still held for us (Marc, Dec 21: unapplied funds count as
+  owed, until someone taps "Unapplied funds received" or Kintone's export no longer shows them). The car is on the list while owed is over $0; at $0 its deal jacket is closed
   (dated, logged). A payment voided later reopens it.
 
 Where the sales come from:
@@ -24,15 +25,21 @@ Where the sales come from:
   the list with no money owed.
 
 Where the money comes from:
-* Manheim payment receipts and NextGear statements (PDF, photo, CSV or Excel), dropped on the page. Claude reads each
+* Manheim's "Seller Payment Remittance Detail with Pricing" CSV is read directly (no Claude): one line per car,
+  Sub-Total = what the car paid (an AR Deduct is Manheim keeping money for something else, noted on the payment),
+  matched by VIN and sold date. Payment # + invoice # make a line unique, so overlapping reports never double count.
+  Arbitration rows (Buyer bought / Buyer withdrew) are money for that VIN like any other line.
+* The NextGear Exportable Inventory is handed to Auction & NextGear (statements.py); it shows which sold cars are
+  still floored ("still on NextGear") or have dropped off (paid off). It has no unapplied funds.
+* Other payment papers (PDF, photo, CSV or Excel), dropped on the page: Claude reads each
   car's line (VIN or stock, amount, date, check/ETF number, NextGear unapplied funds); Jimmy matches the car by
   VIN (full or last 6/8), else stock number. A line for a car not on the list waits under "Needs a car" to be matched
   by hand or marked "Not ours". The same file twice is refused; the same amount for the same car within 7 days
   (say the Manheim receipt and then the NextGear statement for one floored car) is counted once.
 * Record a payment by hand on the car's row (check, ETF, other), or change what we expect (a price adjustment).
 
-Unapplied funds (NextGear's leftover after it pays itself off) are shown beside each car and totalled, but are not
-part of "owed": the Kintone list doesn't count them either.
+Unapplied funds (NextGear's leftover after it pays itself off) are shown beside each car, totalled, and counted in
+owed (Marc, Dec 21).
 
 Hints on each row: the Manheim invoice status (did the buyer pay Manheim), and for floored cars whether the car is
 still on the newest NextGear report or has dropped off it (paid off).
@@ -213,9 +220,11 @@ def sales(j: "Jimmy", status: str | None = None, sale_id: int | None = None, car
         r["payments"] = pays.get(r["id"], [])
         live = [p for p in r["payments"] if p["status"] == "active"]
         r["received"] = round(sum(p["amount"] or 0 for p in live), 2)
-        r["owed"] = 0.0 if r["status"] in ("undone", "void") else round((r["expected"] or 0) - r["received"], 2)
         r["fees"] = None if r["sold_price"] is None or r["expected"] is None else round(r["sold_price"] - r["expected"], 2)
-        r["unapplied_total"] = round((r["unapplied"] or 0) + sum(p["unapplied"] or 0 for p in live), 2)
+        # NextGear unapplied funds still held for us count as owed (Marc, Dec 21) until marked received
+        r["unapplied_total"] = round(max(0.0, (r["unapplied"] or 0) + sum(p["unapplied"] or 0 for p in live)), 2)
+        r["owed"] = 0.0 if r["status"] in ("undone", "void") else \
+            round((r["expected"] or 0) - r["received"] + r["unapplied_total"], 2)
     return rows
 
 
@@ -320,12 +329,12 @@ def _same_sale(rows: list[dict], vin: str, stock: str, sold: str, days: int = SA
 
 def _add_payment(j: "Jimmy", sale_id: int | None, *, amount: float | None, kind: str, by: str, paid_date: str = "",
                  unapplied: float | None = None, reference: str = "", vin: str = "", stock: str = "",
-                 description: str = "", file_id: int | None = None, note: str = "") -> int:
+                 description: str = "", file_id: int | None = None, note: str = "", status: str = "active") -> int:
     with j.db.engine.begin() as c:
         return c.execute(insert(dj_payments).values(
             sale_id=sale_id, ts=j.now(), paid_date=paid_date[:10], amount=amount, unapplied=unapplied, kind=kind[:20],
             reference=(reference or "")[:120], vin=vin[:32], stock=stock[:64], description=(description or "")[:300],
-            file_id=file_id, by=by[:200], note=(note or "")[:500], status="active")).inserted_primary_key[0]
+            file_id=file_id, by=by[:200], note=(note or "")[:500], status=status)).inserted_primary_key[0]
 
 
 def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> str:
@@ -366,8 +375,11 @@ def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: byt
         if cur is None:
             continue
         fill = {k: r[k] for k in ("title_in", "purchase_type", "source", "buyer", "ymm") if r[k] and not cur[k]}
-        if r["unapplied"] is not None and cur["unapplied"] is None:
+        if r["unapplied"] and cur["unapplied"] is None:
             fill["unapplied"] = r["unapplied"]
+        elif not r["unapplied"] and cur["unapplied"] and cur["unapplied_total"] > 0:
+            unapplied_received(j, cur["id"], by, r["got_paid"])  # Kintone no longer shows unapplied funds
+            paid += 1
         if r["notes"] and r["notes"] not in (cur["notes"] or ""):
             fill["notes"] = ((cur["notes"] or "") + "\n" + r["notes"]).strip()[:4000]
         if car and not cur["car_id"]:
@@ -385,7 +397,9 @@ def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: byt
         c.execute(update(dj_files).where(dj_files.c.id == fid).values(matched=added))
     j.db.log("deal_jacket_kintone_import", person=by, actor=by, filename=filename, rows=len(rows), added=added,
              came_in_closed=closed, filled=filled, paid_in_kintone=paid)
-    msg = f"Kintone {filename}: {len(rows)} cars. {added} added ({added - closed} still owed, {closed} already paid)."
+    now = {x["id"]: x for x in sales(j)}
+    still = sum(1 for x in now.values() if x["status"] == "open")
+    msg = f"Kintone {filename}: {len(rows)} cars. {added} added. {still} cars on the list still owe money."
     if filled or paid:
         msg += f" {filled} already here got new details" + (f"; {paid} now paid in Kintone were closed" if paid else "") + "."
     return msg
@@ -438,7 +452,9 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
 
 
 # ---- payment receipts and NextGear statements ---------------------------------------------------
-def _match(j: "Jimmy", vin: str, stock: str, when: str) -> dict | None:
+def _match(j: "Jimmy", vin: str, stock: str, when: str, sold: str = "") -> dict | None:
+    """The sale a payment is for: by VIN (full, or last 6-8 if only one car has it), else stock number. A car sold
+    twice: the sale with the same sold date, else the open one sold last before the payment."""
     v, st = _vin(vin), _stock(stock)
     if not v and not st:
         return None
@@ -454,13 +470,15 @@ def _match(j: "Jimmy", vin: str, stock: str, when: str) -> dict | None:
         hits = [s for s in every if _stock(s["stock"]) == st]
     if not hits:
         return None
+    sd = _date(sold)
+    if sd:
+        near = [s for s in hits if _date(s["sold_date"] or "") and abs((_date(s["sold_date"]) - sd).days) <= 3]
+        if near:
+            return min(near, key=lambda s: abs((_date(s["sold_date"]) - sd).days))
     live = [s for s in hits if s["status"] in ("open", "closed")] or hits
-    d = _date(when)
-    opn = [s for s in live if s["status"] == "open"]
-    pool = opn or live
-    if d:
-        before = [s for s in pool if s["sold_date"] and s["sold_date"] <= when]
-        pool = before or pool
+    pool = [s for s in live if s["status"] == "open"] or live
+    if when:
+        pool = [s for s in pool if s["sold_date"] and s["sold_date"] <= when] or pool
     return max(pool, key=lambda s: s["sold_date"] or "")
 
 
@@ -505,12 +523,131 @@ def _media(filename: str, blob: bytes) -> str:
     return "image/jpeg"
 
 
+def _same_ref(j: "Jimmy", reference: str, vin: str, amount: float) -> bool:
+    """The same Manheim payment line (payment # / invoice #) already in, from an overlapping report."""
+    if not reference:
+        return False
+    with j.db.engine.begin() as c:
+        rows = c.execute(select(dj_payments.c.amount).where(dj_payments.c.reference == reference[:120],
+                                                            dj_payments.c.vin == vin[:32],
+                                                            dj_payments.c.status != "void")).all()
+    return any(abs((r.amount or 0) - amount) < 0.005 for r in rows)
+
+
+def load_lines(j: "Jimmy", by: str, filename: str, blob: bytes, ctype: str, ext: str, source: str, reference: str,
+               lines: list[dict], note: str = "") -> str:
+    """Keep the paper, then take each car's payment off what it owes. A line: vin, stock, amount, paid_date,
+    sold_date, unapplied, reference, description, kind (Manheim / NextGear / Other)."""
+    sha = hashlib.sha256(blob).hexdigest()
+    key = f"dealjacket/{j.now():%Y-%m}/{sha[:24]}.{ext}"
+    j.photo_store.put(key, blob, ctype)
+    with j.db.engine.begin() as c:
+        fid = c.execute(insert(dj_files).values(
+            ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=ctype, source=source,
+            reference=reference[:120], lines=len(lines), by=by, note=note[:500])).inserted_primary_key[0]
+    matched = waiting = dup = closed = arbs = 0
+    for ln in lines:
+        amt, vin, stock = ln["amount"], _vin(ln.get("vin")), str(ln.get("stock") or "").strip()
+        ref = str(ln.get("reference") or reference or "")
+        if _same_ref(j, ref, vin, amt):
+            dup += 1
+            continue
+        s = _match(j, vin, stock, ln.get("paid_date") or "", ln.get("sold_date") or "")
+        if s is not None and not ln.get("reference") and _counted(s, amt, ln.get("paid_date") or ""):
+            dup += 1
+            continue
+        # arbitration money for a car that isn't a sale on this list (Buyer withdrew / Buyer bought on a re-run):
+        # kept and shown under "Arbitration money from Manheim", not asked about
+        arb_only = s is None and bool(ln.get("arb"))
+        _add_payment(j, s["id"] if s else None, amount=amt, kind=ln.get("kind") or "Other", by=by,
+                     paid_date=ln.get("paid_date") or "", unapplied=ln.get("unapplied"), reference=ref, vin=vin,
+                     stock=stock, description=str(ln.get("description") or ""), file_id=fid, note=ln.get("note") or "",
+                     status="arb" if arb_only else "active")
+        if arb_only:
+            arbs += 1
+            continue
+        if s is None:
+            waiting += 1
+            continue
+        matched += 1
+        if _refresh(j, s["id"], by) == "closed":
+            closed += 1
+    with j.db.engine.begin() as c:
+        c.execute(update(dj_files).where(dj_files.c.id == fid).values(matched=matched))
+    j.db.log("deal_jacket_receipt", person=by, actor=by, file_id=fid, filename=filename, source=source,
+             lines=len(lines), matched=matched, waiting=waiting, duplicates=dup, closed=closed, arbitration=arbs)
+    msg = f"{filename}: {len(lines)} car payments. {matched} matched"
+    msg += f", {closed} deal jackets now at $0" if closed else ""
+    msg += f", {dup} already counted" if dup else ""
+    msg += f", {arbs} arbitration payments for cars not on the list" if arbs else ""
+    msg += f", {waiting} need a car (below)" if waiting else ""
+    return msg + "."
+
+
+# ---- Manheim "Seller Payment Remittance Detail with Pricing" (CSV) -----------------------------------
+def is_remittance(blob: bytes) -> bool:
+    head = _norm(_text(blob[:4000]))
+    return "payment amount" in head and "payment" in head and "vin" in head.split() and "sub total" in head
+
+
+def parse_remittance(blob: bytes) -> list[dict]:
+    """One line per car payment. Sub-Total is what the car paid us; AR Deduct is Manheim keeping money we owe it for
+    something else, so the car still counts as paid the Sub-Total (the deduction goes in the note). Total rows
+    are skipped. Rows with an Arb Status (Buyer bought / Buyer withdrew) are arbitration money for that VIN."""
+    rows = list(csv.reader(io.StringIO(_text(blob))))
+    hi = next((i for i, r in enumerate(rows) if "vin" in [_norm(x) for x in r]
+               and any(_norm(x) == "payment amount" for x in r)), None)
+    if hi is None:
+        return []
+    names = [_norm(x) for x in rows[hi]]
+
+    def col(r: list[str], *opts: str) -> str:
+        for o in opts:
+            if o in names and names.index(o) < len(r):
+                return r[names.index(o)].strip()
+        return ""
+
+    out = []
+    for r in rows[hi + 1:]:
+        vin = _vin(col(r, "vin"))
+        if len(vin) < 11:
+            continue
+        sub, pay, ar = _num(col(r, "sub total").replace("(", "-").replace(")", "")), \
+            _num(col(r, "payment amount").replace("(", "-").replace(")", "")), \
+            _num(col(r, "ar deduct").replace("(", "-").replace(")", ""))
+        amt = sub if sub is not None else pay
+        if amt is None:
+            continue
+        arb = col(r, "arb status")
+        ptype = col(r, "payment type")
+        note = []
+        if ar:
+            note.append(f"Manheim kept {_m(abs(ar))} (AR deduct) from this payment")
+        if arb:
+            note.append(f"Arbitration: {arb.title()}")
+        ymm = " ".join(x for x in (col(r, "year"), col(r, "make"), col(r, "model"), col(r, "trim")) if x)
+        out.append({
+            "vin": vin, "stock": "", "amount": amt, "paid_date": _iso(col(r, "payment date")),
+            "sold_date": _iso(col(r, "sold date")), "unapplied": None,
+            "reference": f"Manheim payment {col(r, 'payment')} / invoice {col(r, 'invoice')}".strip(),
+            "description": f"{ymm} · {ptype} · {col(r, 'sale location').title()}".strip(" ·")[:300],
+            "kind": "NextGear" if re.search(r"floor|nextgear|ngc|payoff", ptype, re.I) else "Manheim",
+            "note": "; ".join(note), "arb": arb,
+        })
+    return out
+
+
 def read_receipt(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> str:
     sha = hashlib.sha256(blob).hexdigest()
     with j.db.engine.begin() as c:
         old = c.execute(select(dj_files).where(dj_files.c.sha == sha)).first()
     if old:
         return f"{filename}: already uploaded {_d(_row(old)['ts'].date())} by {_row(old)['by']}. Nothing changed."
+    if blob[:2] != b"PK" and is_remittance(blob):
+        lines = parse_remittance(blob)
+        if not lines:
+            return f"{filename}: no car payments found on it. Nothing changed."
+        return "Manheim " + load_lines(j, by, filename, blob, "text/csv", "csv", "manheim", "", lines)
     try:
         conv = _as_text(filename, blob)
         if conv is None:
@@ -522,53 +659,27 @@ def read_receipt(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes
     except Exception as e:  # noqa: BLE001
         j.db.log("deal_jacket_read_failed", person=by, filename=filename, error=repr(e)[:500])
         return f"{filename}: Jimmy couldn't read it ({str(e)[:120]}). Nothing changed."
-    lines = [ln for ln in reading.get("lines") or [] if ln.get("kind") == "payment" and _num(ln.get("amount"))]
     src = reading.get("source") or "other"
+    kind = {"manheim": "Manheim", "nextgear": "NextGear"}.get(src, "Other")
+    lines = []
+    for ln in reading.get("lines") or []:
+        amt = _num(ln.get("amount"))
+        if ln.get("kind") != "payment" or not amt:
+            continue
+        lines.append({"vin": ln.get("vin") or "", "stock": ln.get("stock") or "", "amount": amt,
+                      "paid_date": _iso(ln.get("paid_date")) or _iso(reading.get("doc_date")), "sold_date": "",
+                      "unapplied": _num(ln.get("unapplied_funds")), "reference": str(ln.get("reference") or ""),
+                      "description": str(ln.get("description") or ""), "kind": kind})
     if not lines:
         j.db.log("deal_jacket_receipt_empty", person=by, filename=filename, notes=reading.get("notes", ""))
         return f"{filename}: no car payments found on it. Nothing changed." + (
             f" ({reading['notes'][:150]})" if reading.get("notes") else "")
-    ext = {"application/pdf": "pdf", "image/png": "png", "text/csv": "csv"}.get(_media(filename, blob), "jpg")
-    if conv is not None:
-        ext = "xlsx" if blob[:2] == b"PK" else "csv"
-    key = f"dealjacket/{j.now():%Y-%m}/{sha[:24]}.{ext}"
+    ext = "xlsx" if blob[:2] == b"PK" else "csv" if conv is not None else \
+        {"application/pdf": "pdf", "image/png": "png"}.get(_media(filename, blob), "jpg")
     ctype0 = {"pdf": "application/pdf", "png": "image/png", "csv": "text/csv", "jpg": "image/jpeg",
               "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}[ext]
-    j.photo_store.put(key, blob, ctype0)
-    kind = {"manheim": "Manheim", "nextgear": "NextGear"}.get(src, "Other")
-    with j.db.engine.begin() as c:
-        fid = c.execute(insert(dj_files).values(
-            ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=ctype0, source=src,
-            reference=(reading.get("reference") or "")[:120], lines=len(lines), by=by,
-            note=(reading.get("notes") or "")[:500])).inserted_primary_key[0]
-    matched = waiting = dup = closed = 0
-    for ln in lines:
-        amt = _num(ln.get("amount"))
-        when = _iso(ln.get("paid_date")) or _iso(reading.get("doc_date"))
-        vin, stock = _vin(ln.get("vin")), str(ln.get("stock") or "").strip()
-        s = _match(j, vin, stock, when)
-        if s is not None and _counted(s, amt, when):
-            dup += 1
-            continue
-        _add_payment(j, s["id"] if s else None, amount=amt, kind=kind, by=by, paid_date=when,
-                     unapplied=_num(ln.get("unapplied_funds")),
-                     reference=str(ln.get("reference") or reading.get("reference") or ""), vin=vin, stock=stock,
-                     description=str(ln.get("description") or ""), file_id=fid)
-        if s is None:
-            waiting += 1
-            continue
-        matched += 1
-        if _refresh(j, s["id"], by) == "closed":
-            closed += 1
-    with j.db.engine.begin() as c:
-        c.execute(update(dj_files).where(dj_files.c.id == fid).values(matched=matched))
-    j.db.log("deal_jacket_receipt", person=by, actor=by, file_id=fid, filename=filename, source=src, lines=len(lines),
-             matched=matched, waiting=waiting, duplicates=dup, closed=closed)
-    msg = f"{filename} ({kind}): {len(lines)} car payments. {matched} matched"
-    msg += f", {closed} deal jackets now at $0" if closed else ""
-    msg += f", {dup} already counted" if dup else ""
-    msg += f", {waiting} need a car (below)" if waiting else ""
-    return msg + "."
+    return f"{kind} " + load_lines(j, by, filename, blob, ctype0, ext, src, str(reading.get("reference") or ""),
+                                   lines, str(reading.get("notes") or ""))
 
 
 def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> str:
@@ -619,9 +730,25 @@ def record_payment(j: "Jimmy", sale_id: int, by: str, amount: str, kind: str, pa
 
 def pay_rest(j: "Jimmy", sale_id: int, by: str, kind: str, paid_date: str, reference: str) -> str:
     s = sale(j, sale_id)
-    if s is None or s["owed"] <= 0:
-        return "Nothing owed on that one."
-    return record_payment(j, sale_id, by, str(s["owed"]), kind, paid_date, reference, "Paid in full")
+    rest = 0.0 if s is None else round(s["owed"] - s["unapplied_total"], 2)
+    if s is None or rest <= 0:
+        return "Nothing owed on that one (besides any NextGear unapplied funds)."
+    return record_payment(j, sale_id, by, str(rest), kind, paid_date, reference, "Paid in full")
+
+
+def unapplied_received(j: "Jimmy", sale_id: int, by: str, paid_date: str) -> str:
+    """NextGear released the unapplied funds to us: they stop counting as owed."""
+    s = sale(j, sale_id)
+    if s is None or s["unapplied_total"] <= 0:
+        return "No unapplied funds on that one."
+    when = _iso(paid_date) or j.today().isoformat()
+    _add_payment(j, sale_id, amount=0.0, unapplied=-s["unapplied_total"], kind="NextGear", by=by, paid_date=when,
+                 note=f"Unapplied funds {_m(s['unapplied_total'])} received from NextGear")
+    j.db.log("deal_jacket_unapplied_received", car_id=s["car_id"] or None, actor=by, person=by, sale=sale_id,
+             stock=s["stock"])
+    st = _refresh(j, sale_id, by)
+    return f"Unapplied funds {_m(s['unapplied_total'])} received for {s['stock'] or s['vin'][-6:]}." + (
+        " Owed is $0: deal jacket closed." if st == "closed" else "")
 
 
 def set_expected(j: "Jimmy", sale_id: int, by: str, amount: str, why: str) -> str:
@@ -721,8 +848,9 @@ def _hint(s: dict, ms: dict, cur: set, ever: set) -> str:
 CSS = (".dj td,.dj th{padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top;font-size:14px;text-align:left}"
        ".dj .num{text-align:right;white-space:nowrap}.dj .warn{color:#c62828;font-weight:600}.dj small{color:#666}"
        ".dj .tiles{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}.dj .tile{background:#f5f6f8;border-radius:10px;"
-       "padding:10px 14px;min-width:150px}.dj .tile b{display:block;font-size:22px}.dj input[type=text],.dj select"
-       "{padding:5px;font-size:14px}.dj details{margin:6px 0}.dj .tabs a{margin-right:14px}")
+       "padding:10px 14px;min-width:150px}.dj .tile b{display:block;font-size:22px}.dj input[type=text],.dj input[type=date],"
+       ".dj select{padding:6px 8px;font-size:15px;width:auto;display:inline-block;margin:2px 0}"
+       ".dj form button{margin:2px 0}.dj details{margin:6px 0}.dj .tabs a{margin-right:14px}")
 
 
 def _carcell(j: "Jimmy", snap: Snapshot, s: dict) -> str:
@@ -748,12 +876,12 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
     opn = [s for s in every if s["status"] == "open"]
     owed = sum(s["owed"] for s in opn)
     late = [s for s in opn if (_days(j, s) or 0) > 7]
-    unap = sum(s["unapplied_total"] for s in every if s["status"] in ("open", "closed"))
+    unap = sum(s["unapplied_total"] for s in opn)
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     tiles = (f"<div class=tiles><div class=tile>Owed to us<b>{_m(owed)}</b></div>"
              f"<div class=tile>Cars waiting<b>{len(opn)}</b></div>"
              f"<div class=tile>Sold over 7 days ago<b>{len(late)}</b><small>{_m(sum(s['owed'] for s in late))}</small></div>"
-             f"<div class=tile>Unapplied funds at NextGear<b>{_m(unap)}</b><small>not counted in owed</small></div></div>")
+             f"<div class=tile>Unapplied funds at NextGear<b>{_m(unap)}</b><small>included in owed</small></div></div>")
     up = ("<div class='card dj'><form method=post action=/dashboard/dealjacket/upload enctype=multipart/form-data>"
           "<p style='margin-top:0'><b>Upload Manheim payment receipts and NextGear statements</b> (PDF, photo, CSV or "
           "Excel, several at once).</p><p><input type=file name=file multiple "
@@ -774,6 +902,18 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
         sec_un = (f"<h2>Needs a car ({len(un)})</h2><div class='card dj'><p class=muted style='margin-top:0'>Payment lines "
                   "Jimmy couldn't match to a sold car on the list. Type the stock number or VIN.</p><table><tr><th>On the "
                   f"paper</th><th>Paid</th><th class=num>Amount</th><th></th></tr>{rows}</table></div>")
+    with j.db.engine.begin() as c:
+        arb = [_row(r) for r in c.execute(select(dj_payments).where(dj_payments.c.status == "arb")
+                                          .order_by(dj_payments.c.paid_date.desc()).limit(30))]
+    if arb:
+        rows = "".join(
+            f"<tr><td>..{escape((p['vin'] or '')[-8:])}<br><small>{escape(p['description'] or '')}</small></td>"
+            f"<td>{_d(p['paid_date'])}</td><td>{escape(p['note'] or '')}</td><td class=num>{_m(p['amount'])}</td></tr>"
+            for p in arb)
+        sec_un += (f"<h2>Arbitration money from Manheim ({len(arb)})</h2><div class='card dj'><p class=muted "
+                   "style='margin-top:0'>Manheim paid us for an arbitration on a car that isn't a sale on this list. "
+                   "Kept for the record; nothing to do here.</p><table><tr><th>Car</th><th>Paid</th><th>What</th>"
+                   f"<th class=num>Amount</th></tr>{rows}</table></div>")
     qq = _norm(q)
     pool = {"open": opn, "closed": [s for s in every if s["status"] == "closed"],
             "undone": [s for s in every if s["status"] == "undone"]}.get(show, opn)
@@ -855,7 +995,10 @@ def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str) -> str:
              "placeholder='check / ETF #' size=12> <input type=text name=note placeholder='note' size=20> "
              "<button>Save</button></p></form>"
              + (f"<form method=post action={base}/rest><p style='margin:0'><input type=hidden name=kind value=Other>"
-                f"<button>Paid in full ({_m(s['owed'])})</button></p></form>" if s["owed"] > 0 else "")
+                f"<button>Paid in full ({_m(s['owed'] - s['unapplied_total'])})</button></p></form>"
+                if s["owed"] - s["unapplied_total"] > 0.004 else "")
+             + (f"<form method=post action={base}/unapplied><p style='margin:6px 0 0'><button>Unapplied funds received "
+                f"from NextGear ({_m(s['unapplied_total'])})</button></p></form>" if s["unapplied_total"] > 0 else "")
              + f"</div><h2>Change what we expect</h2><div class='card dj'><form method=post action={base}/expected><p>"
              f"<input type=text name=amount value='{'' if s['expected'] is None else f"{s['expected']:.2f}"}' size=10> <input type=text name=why "
              "placeholder='why (price adjustment, fee ...)' size=30> <button>Save</button></p></form></div>"
@@ -963,6 +1106,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
                                  f.get("reference", ""), f.get("note", ""))
         elif what == "rest":
             msg = pay_rest(j, sid, u.name, f.get("kind", "Other"), f.get("paid_date", ""), f.get("reference", ""))
+        elif what == "unapplied":
+            msg = unapplied_received(j, sid, u.name, f.get("paid_date", ""))
         elif what == "expected":
             msg = set_expected(j, sid, u.name, f.get("amount", ""), f.get("why", ""))
         elif what == "note":
