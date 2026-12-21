@@ -265,16 +265,48 @@ def add_from_kintone(j: "Jimmy", snap: Snapshot, car: Car, by: str) -> bool:
         "notes": [("Kevin ARB notes", k["followup"])]}, "Kintone ARB field") == "added"
 
 
-def merge_kintone(j: "Jimmy", snap: Snapshot, car: Car, by: str, k: dict, source: str) -> str:
+OLD = "arbcar:"  # + car id "stock:<STOCK>": a car no longer in Kintone's open cars (sold), as the ARB report described it
+
+
+def old_car(j: "Jimmy", car_id: str) -> dict | None:
+    """Year/make/model/source/buyer saved for an arbitration on a car that isn't in Kintone's open cars."""
+    v = j.db.get(OLD + car_id) if car_id else None
+    try:
+        return json.loads(v) if v else None
+    except ValueError:
+        return None
+
+
+def car_facts(j: "Jimmy", snap: Snapshot, car_id: str) -> dict:
+    c = snap.car(car_id)
+    if c is not None:
+        return {"stock": c.stock, "year": c.year, "make": c.make, "model": c.model, "source": c.source or "",
+                "buyer": c.buyer or "", "live": True}
+    return {**(old_car(j, car_id) or {"stock": car_id.removeprefix("stock:")}), "live": False}
+
+
+def merge_kintone(j: "Jimmy", snap: Snapshot, car: Car | None, by: str, k: dict, source: str,
+                  car_id: str = "") -> str:
     """Bring one car's Kintone Purchase ARB info onto the list without a text and without losing anything typed
     in Jimmy. k: on (requested date, ISO), adjust (amount or None), reason (ARB notes), done (completion date,
-    ISO), notes [(label, text)]. A car not on the list is added; a car already on it only gets blanks filled
-    and notes it doesn't have yet. Returns "added", "updated" or "same"."""
+    ISO), notes [(label, text)], and for a completed claim optionally outcome (Received/Denied/Withdrawn) and
+    received (amount). car None = a sold car kept by car_id ("stock:<STOCK>"). A car not on the list is added; a
+    car already on it only gets blanks filled and notes it doesn't have yet; a closed one is never reopened or
+    changed. Returns "added", "updated" or "same"."""
     reason = (k.get("reason") or "").strip()
-    r = for_car(j, car.id)
+    cid = car.id if car is not None else car_id
+    r = for_car(j, cid)
     added = r is None
     if added:
-        aid, _ = flag(j, snap, car, by, reason or "Purchase ARB requested in Kintone", source, tell=False)
+        if car is not None:
+            aid, _ = flag(j, snap, car, by, reason or "Purchase ARB requested in Kintone", source, tell=False)
+        else:
+            now = j.now()
+            with j.db.engine.begin() as c:
+                aid = c.execute(insert(arbitrations).values(
+                    ts=now, car_id=cid, flagged_by=by, source=source, reason=reason or "Purchase ARB requested in Kintone",
+                    status=TO_SUBMIT, notes="[]", assigned_to="", updated=now, updated_by=by)).inserted_primary_key[0]
+            j.db.log("arb_flagged", car_id=cid, person=by, actor=by, arbitration=aid, reason=reason, source=source)
         r = get(j, aid)
     elif reason and reason != (r["reason"] or "").strip():
         k = {**k, "notes": [("ARB notes", reason)] + list(k.get("notes") or [])}
@@ -287,16 +319,23 @@ def merge_kintone(j: "Jimmy", snap: Snapshot, car: Car, by: str, k: dict, source
             have.add(text)
             lines.append(f"{label} (Kintone): {text}")
     done = k.get("done") or ""
-    if done and f"Purchase ARB completed in Kintone on {_d(done)}" not in have:
-        lines.append(f"Purchase ARB completed in Kintone on {_d(done)}")
     form = {f: "" if r[f] is None else str(r[f]) for f in ("submitted_on", "requested", "received", "received_on")}
     form.update(status=r["status"], assigned_to=r["assigned_to"] or "", reason=r["reason"] or "")
     if not form["submitted_on"] and k.get("on"):
         form["submitted_on"] = k["on"]
     if not form["requested"] and k.get("adjust") is not None:
         form["requested"] = str(k["adjust"])
-    if done and not form["received_on"] and r["status"] in OPEN:
-        form["received_on"] = done
+    if done and r["status"] in OPEN:
+        out = k.get("outcome") or RECEIVED
+        if not form["received_on"]:
+            form["received_on"] = done
+        if out != RECEIVED:
+            form["status"] = out
+        elif k.get("received") is not None and not form["received"]:
+            form["received"] = str(k["received"])
+        why = f" ({k['why']})" if k.get("why") else ""
+        lines.append(f"Purchase ARB completed in Kintone on {_d(done)}: {out}"
+                     + (f" {_m(k['received'])}" if out == RECEIVED and k.get("received") is not None else "") + why)
     changed = update(j, r["id"], by, form) == "Saved."
     for x in lines:
         add_note(j, r["id"], by, x)
@@ -888,8 +927,6 @@ def stats(j: "Jimmy", snap: Snapshot, days: int | None = None) -> dict:
     closed), or to today while open."""
     today = j.today()
     rs = [r for r in rows(j) if days is None or ((_started(j, r) or today) >= today.fromordinal(today.toordinal() - days))]
-    cars = {c.id: c for c in snap.cars}
-
     def calc(rs: list[dict]) -> dict:
         won = [r for r in rs if r["status"] == RECEIVED]
         lost = [r for r in rs if r["status"] == DENIED]
@@ -912,9 +949,9 @@ def stats(j: "Jimmy", snap: Snapshot, days: int | None = None) -> dict:
     by_src: dict[str, list[dict]] = {}
     by_buyer: dict[str, list[dict]] = {}
     for r in rs:
-        c = cars.get(r["car_id"])
-        by_src.setdefault((c.source if c else "") or "Unknown", []).append(r)
-        by_buyer.setdefault((c.buyer if c else "") or "Unknown", []).append(r)
+        f = car_facts(j, snap, r["car_id"])
+        by_src.setdefault(f.get("source") or "Unknown", []).append(r)
+        by_buyer.setdefault(f.get("buyer") or "Unknown", []).append(r)
     order = lambda d: sorted(((k, calc(v)) for k, v in d.items()), key=lambda x: (-x[1]["cars"], x[0]))  # noqa: E731
     return {"all": calc(rs), "by_source": order(by_src), "by_buyer": order(by_buyer), "days": days}
 
@@ -971,7 +1008,10 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -
     def carcell(r: dict) -> str:
         c = cars.get(r["car_id"])
         if c is None:
-            return f"<b>{escape(r['car_id'])}</b> <small>(not in Kintone)</small>"
+            f = car_facts(j, snap, r["car_id"])
+            return (f"<b>{escape(f.get('stock') or r['car_id'])}</b> <small>{escape(' '.join(x for x in (f.get('year'), f.get('make'), f.get('model')) if x))}"
+                    f"<br>{escape(f.get('source') or '')}{' · bought by ' + escape(f['buyer']) if f.get('buyer') else ''}"
+                    " · <i>sold (not in Kintone's open cars)</i></small>")
         return (f"<a href='{escape(carpage.path(j.cfg, c))}#arbitration'><b>{escape(c.stock or c.vin[-6:])}</b></a> "
                 f"<small>{escape(f'{c.year} {c.make} {c.model}')}<br>{escape(c.source or '')}"
                 f"{' · bought by ' + escape(c.buyer) if c.buyer else ''}</small>")
