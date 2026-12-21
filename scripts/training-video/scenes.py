@@ -870,3 +870,132 @@ STATEMENTS = dict(
  dict(card=True, t="Every day, both files", s="Cars > Auction & NextGear",
       vo="That's Auction and NextGear. Every day, both files. Thanks!"),
 ])
+
+AUCTIONSHEET = dict(
+ title="The auction sheet", tag="Auction sheet",
+ scenes=[
+ dict(card=True, t="The auction sheet", s="The owners' sheet for the next sale, emailed the night before",
+      vo="Here's the auction sheet: the owners' sheet for the next sale, with what each car cost us. It takes about a minute."),
+ dict(shot="as_top", hl=[0], t="Reports, then Auction sheet",
+      c="The totals for the sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale cutoff, to the owners unless you change the list.",
+      vo="Open Reports, then Auction sheet. At the top are the totals for the sale. Jimmy emails it, with a PDF, at eight PM on the cutoff day, to the owners, unless you change the list."),
+ dict(shot="as_cols", hl=[0, 1], t="Every car, every number",
+      c="Run #, days in stock, CR, the car, source and buyer, paid, ARB, recon, estimates, principal, Floor and title status.",
+      vo="Every car going to the sale, with its run number, days in stock, CR, source and buyer, what we paid, ARB, recon, estimates, principal, floor, and title status. Floor is what we paid, less ARB, plus recon and estimates."),
+ dict(shot="as_pdf", hl=[0, 1], t="Download it, or look ahead",
+      c="Download the PDF any time. Next sale shows the sheet for the sale after.",
+      vo="Download the PDF any time. Next sale shows the sheet for the sale after this one."),
+ dict(shot="as_email", hl=[0, 1], t="Email it now, or change who gets it",
+      c="Email this sheet to me now sends it right away. Who gets it, and where each column comes from, is in Settings.",
+      vo="Email this sheet to me now sends it to you right away. Who gets it, and where each column comes from, is under Settings, Auction sheet and Ask Jimmy."),
+ dict(card=True, t="Every car's numbers, before the sale", s="Reports > Auction sheet",
+      vo="That's the auction sheet. Every car's numbers, before the sale. Thanks!"),
+])
+
+DAYSPLIT = dict(
+ title="Where the days go", tag="Where the days go",
+ scenes=[
+ dict(card=True, t="Where the days go", s="What each car spent its days waiting on",
+      vo="Here's Where the days go. It shows what each car spent its days waiting on, from purchase to sale. It takes about a minute."),
+ dict(shot="wd_top", hl=[0], t="Reports, then Where the days go",
+      c="Every day from purchase to sale goes in one bucket: what the car was waiting on. If two overlap, the one holding it up most wins.",
+      vo="Open Reports, then Where the days go. Every calendar day from purchase to sale goes in one bucket: what the car was waiting on that day. When two overlap, the one holding the car up most wins. Pick thirty, sixty, ninety, or a hundred eighty days."),
+ dict(shot="wd_avg", hl=[0], t="The average sold car",
+      c="How many days the average sold car waited on each thing. It fills in as cars bought since Jimmy started sell.",
+      vo="The average sold car shows how many days went to each bucket, like approvals, parts, or the body shop. Cars bought before Jimmy started have thin history, so this fills in as newer cars sell."),
+ dict(shot="wd_sold", hl=[0], t="Each sold car",
+      c="Every sold car, its days, its split, and where most of its days went.",
+      vo="Below that, every sold car: its days, the split, and where most of its days went."),
+ dict(shot="wd_stock", hl=[0, 1], t="Cars in stock now",
+      c="Each car in stock so far, longest first, and what it's waiting on today.",
+      vo="And every car in stock right now, longest first, with its days so far, and what it's waiting on today. That's where to push."),
+ dict(card=True, t="Find the days, cut the days", s="Reports > Where the days go",
+      vo="That's Where the days go. Find where the days go, and cut them. Thanks!"),
+])
+
+LOCSTATS = dict(
+ title="Locations", tag="Locations",
+ scenes=[
+ dict(card=True, t="Locations", s="How each of our locations is doing",
+      vo="Here's Locations. It compares how each of our locations is doing. It takes about a minute."),
+ dict(shot="lo_top", hl=[0], t="Reports, then Locations",
+      c="Each car belongs to the location that checked it in: Manheim, Wyandotte Road or Salem.",
+      vo="Open Reports, then Locations. Each car belongs to the location that checked it in: Manheim, Wyandotte Road, or Salem."),
+ dict(shot="lo_cols", hl=[0, 1], t="Side by side",
+      c="In stock, off track, at risk, days in stock, sold, days to sale, days to check-in, recon per car, and sold on the first run date. A star marks the best.",
+      vo="Side by side: cars in stock, off track, and at risk, days in stock, cars sold, days from purchase to sale, and to check-in, recon dollars per car, and how many sold on their first run date. A star marks the best location in each column. Tap a location to see its cars on the recon board."),
+ dict(shot="lo_period", hl=[0], t="Pick a period",
+      c="Sold counts cars sold or gone in the period you pick: 30, 60, 90 or 180 days.",
+      vo="Sold counts the cars sold, or gone, in the period you pick: thirty, sixty, ninety, or a hundred eighty days."),
+ dict(card=True, t="Learn from the best location", s="Reports > Locations",
+      vo="That's Locations. See which location does it best, and learn from it. Thanks!"),
+])
+
+SCORECARD = dict(
+ title="The vendor scorecard", tag="Vendor scorecard",
+ scenes=[
+ dict(card=True, t="The vendor scorecard", s="How each vendor is doing, and what to do about it",
+      vo="Here's the vendor scorecard. It shows how each vendor is doing, and what to do about it. It takes about a minute and a half."),
+ dict(shot="v_top", hl=[0, 1], t="Reports, then Vendor scorecard",
+      c="Pick a period. Spend, cars at vendors now, cars past their target, and what that's costing us.",
+      vo="Open Reports, then Vendor scorecard. Pick a period. At the top: what we spent, cars at vendors now, cars past their target, and what that's costing us."),
+ dict(shot="v_type", hl=[0, 1], t="Grouped by type",
+      c="Mechanical, Body, Detail and the rest, each with its vendors.",
+      vo="Vendors are grouped by type: mechanical, body, detail, and so on."),
+ dict(shot="v_score", hl=[0, 1], t="Score and cars there now",
+      c="Each vendor's score, spend, turnaround and on time. Cars there now show their days and how far past target.",
+      vo="Each vendor gets a score, with its spend, turnaround, and on time rate. Cars there now shows each car, how many days it's been there, and how far past target."),
+ dict(shot="v_todo", hl=[0], t="What to do",
+      c="Jimmy says what to do: call them today, send fewer jobs until they catch up, or wait for more history.",
+      vo="And what to do. Call them today. Send fewer jobs there until they catch up. Or, too early to judge."),
+ dict(shot="v_badges", hl=[0], t="Paperwork at a glance",
+      c="Badges show text consent, the vendor agreement and the insurance certificate.",
+      vo="The badges show each vendor's paperwork: text consent, the vendor agreement, and the insurance certificate."),
+ dict(card=True, t="Send work where it moves", s="Reports > Vendor scorecard",
+      vo="That's the vendor scorecard. Send the work where it moves. Thanks!"),
+])
+
+ASKPAGE = dict(
+ title="Ask Jimmy", tag="Ask Jimmy",
+ scenes=[
+ dict(card=True, t="Ask Jimmy", s="Questions and reports from Jimmy's records, in plain words",
+      vo="Here's Ask Jimmy. Ask a question in plain words, and Jimmy answers from his records. It takes about a minute and a half."),
+ dict(shot="ak_top", hl=[0], t="Reports, then Ask Jimmy",
+      c="Type it, or tap the mic and say it, then tap Ask Jimmy. Jimmy only reads: he can't change anything or text anyone.",
+      vo="Open Reports, then Ask Jimmy. Type your question, or tap the mic and say it, then tap Ask Jimmy. Jimmy only reads. He can't change anything, or text anyone."),
+ dict(shot="ak_answer", hl=[0, 1], t="The answer",
+      c="A short answer first, then the details, with what it cost.",
+      vo="You get a short answer first, then the details, like every car in Friday's run with its open steps."),
+ dict(shot="ak_starter", hl=[0, 1], t="Starter reports",
+      c="Ready-made questions. Tap Ask now, or Schedule it.",
+      vo="Starter reports are ready-made questions, like Friday run readiness, or aging cars. Tap Ask now, or Schedule it."),
+ dict(shot="ak_sched", hl=[0], t="Get it every week",
+      c="Pick the day and time, and email or text. Jimmy sends it on schedule.",
+      vo="To get it every week, pick the day and time, and email or text, and save. You can also text or email Jimmy a question that starts with the word Ask."),
+ dict(shot="ak_spend", hl=[0], t="AI spend",
+      c="Owners see the month's AI spend against the cap, and who has Prompt Permission.",
+      vo="Owners see this month's AI spend against the cap, and who has Prompt Permission to use Ask Jimmy."),
+ dict(card=True, t="Just ask", s="Reports > Ask Jimmy",
+      vo="That's Ask Jimmy. If you want to know, just ask. Thanks!"),
+])
+
+BUILDER = dict(
+ title="The report builder", tag="Report builder",
+ scenes=[
+ dict(card=True, t="The report builder", s="Say what report you want, and when",
+      vo="Here's the report builder. Tell Jimmy what report you want, and when, and he emails it to you. It takes about a minute."),
+ dict(shot="rb_top", hl=[0], t="Reports, then Report builder",
+      c="Say what you want, when, and PDF or CSV. Type it or tap the mic, then Build my report.",
+      vo="Open Reports, then Report builder. Say what you want, when, and PDF or CSV. Type it, or tap the mic and say it, then tap Build my report."),
+ dict(shot="rb_examples", hl=[0], t="Start from an example",
+      c="Tap an example to put it in the box, and change it if you like.",
+      vo="Not sure how to say it? Tap an example to put it in the box, and change it if you like."),
+ dict(shot="rb_report", hl=[0], t="Check it, then save",
+      c="Jimmy shows the report's name, what's in it, when it runs and the file type. Fix anything, then save.",
+      vo="Jimmy sets up the report, with its name, what's in it, when it runs, and the file type. Fix anything you like, and save."),
+ dict(shot="rb_mine", hl=[0], t="My reports",
+      c="Every report you've built, when it runs next, and its files.",
+      vo="My reports lists every report you've built, when it runs next, and its past files."),
+ dict(card=True, t="The report you want, when you want it", s="Reports > Report builder",
+      vo="That's the report builder. The report you want, when you want it. Thanks!"),
+])

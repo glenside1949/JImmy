@@ -633,6 +633,11 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
            "#e3f2fd": "#eceef1", "#0d47a1": "#2b2f36"}
 
 
+# Pages whose training video card adapt() puts at the top of <main> (the rest add theirs where they render)
+PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
+               "/ask": "ask", "/reports/builder": "builder"}
+
+
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     """Point a page's links at the dashboard and add the nav bar under its header."""
     from . import board, todo
@@ -648,6 +653,8 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = html.replace(f"/t/{me}", "/dashboard/my")
     html = re.sub(r"(?<=['\"])/car/", "/dashboard/car/", html)
     html = cardify(html)
+    if active in PAGE_VIDEOS and "class=vidlink" not in html:  # each page's own training video (Marc, Dec 21)
+        html = _vid(html, PAGE_VIDEOS[active])
     for old, new in RECOLOR.items():  # navy blue pages -> the dashboard's charcoal + red look
         html = html.replace(old, new)
     from . import onboarding  # the dashboard's first-time walkthrough replaces a to-do page's (Dec 16)

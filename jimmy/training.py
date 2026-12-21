@@ -159,10 +159,35 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "short": "Auction & NextGear", "length": "1 min", "who": "Glenside's owners and billing office",
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                    "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, and each car's numbers."},
+    'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
+           "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "The sale's totals, the 8 PM email and PDF, every car's numbers and Floor, the next sale, and who gets it."},
+    'days': {"label": 'Where the days go', "for": 'For owners and managers', "title": 'Where the days go',
+           "short": 'Where the days go', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'One bucket per day, the average sold car, each sold car, and what each car in stock is waiting on today.'},
+    'locations': {"label": 'Locations', "for": 'For owners and managers', "title": 'Locations',
+           "short": 'Locations', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'Which location a car belongs to, each location side by side, the best in each column, and picking a period.'},
+    'scorecard': {"label": 'Vendor scorecard', "for": 'For owners and managers', "title": 'The vendor scorecard',
+           "short": 'Vendor scorecard', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Spend and cars past target, vendors by type, score and turnaround, what to do, and each vendor's paperwork."},
+    'ask': {"label": 'Ask Jimmy', "for": 'For people with Prompt Permission', "title": 'Ask Jimmy',
+           "short": 'Ask Jimmy', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'Asking in plain words, the answer, starter reports, scheduling a report, and AI spend.'},
+    'builder': {"label": 'Report builder', "for": 'For people with Prompt Permission', "title": 'The report builder',
+           "short": 'Report builder', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'Saying what report you want and when, examples, checking it, and My reports.'},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops")  # page videos for the whole team (Dec 21)
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops",
+         "auctionsheet", "days", "locations", "scorecard", "ask", "builder")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -445,6 +470,43 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
         ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
     ],
+    'auctionsheet': [
+        ('Reports, then Auction sheet', 'The totals for the sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale cutoff, to the owners unless you change the list.'),
+        ('Every car, every number', 'Run #, days in stock, CR, the car, source and buyer, paid, ARB, recon, estimates, principal, Floor and title status.'),
+        ('Download it, or look ahead', 'Download the PDF any time. Next sale shows the sheet for the sale after.'),
+        ('Email it now, or change who gets it', 'Email this sheet to me now sends it right away. Who gets it, and where each column comes from, is in Settings.'),
+    ],
+    'days': [
+        ('Reports, then Where the days go', 'Every day from purchase to sale goes in one bucket: what the car was waiting on. If two overlap, the one holding it up most wins.'),
+        ('The average sold car', 'How many days the average sold car waited on each thing. It fills in as cars bought since Jimmy started sell.'),
+        ('Each sold car', 'Every sold car, its days, its split, and where most of its days went.'),
+        ('Cars in stock now', "Each car in stock so far, longest first, and what it's waiting on today."),
+    ],
+    'locations': [
+        ('Reports, then Locations', 'Each car belongs to the location that checked it in: Manheim, Wyandotte Road or Salem.'),
+        ('Side by side', 'In stock, off track, at risk, days in stock, sold, days to sale, days to check-in, recon per car, and sold on the first run date. A star marks the best.'),
+        ('Pick a period', 'Sold counts cars sold or gone in the period you pick: 30, 60, 90 or 180 days.'),
+    ],
+    'scorecard': [
+        ('Reports, then Vendor scorecard', "Pick a period. Spend, cars at vendors now, cars past their target, and what that's costing us."),
+        ('Grouped by type', 'Mechanical, Body, Detail and the rest, each with its vendors.'),
+        ('Score and cars there now', "Each vendor's score, spend, turnaround and on time. Cars there now show their days and how far past target."),
+        ('What to do', 'Jimmy says what to do: call them today, send fewer jobs until they catch up, or wait for more history.'),
+        ('Paperwork at a glance', 'Badges show text consent, the vendor agreement and the insurance certificate.'),
+    ],
+    'ask': [
+        ('Reports, then Ask Jimmy', "Type it, or tap the mic and say it, then tap Ask Jimmy. Jimmy only reads: he can't change anything or text anyone."),
+        ('The answer', 'A short answer first, then the details, with what it cost.'),
+        ('Starter reports', 'Ready-made questions. Tap Ask now, or Schedule it.'),
+        ('Get it every week', 'Pick the day and time, and email or text. Jimmy sends it on schedule.'),
+        ('AI spend', "Owners see the month's AI spend against the cap, and who has Prompt Permission."),
+    ],
+    'builder': [
+        ('Reports, then Report builder', 'Say what you want, when, and PDF or CSV. Type it or tap the mic, then Build my report.'),
+        ('Start from an example', 'Tap an example to put it in the box, and change it if you like.'),
+        ('Check it, then save', "Jimmy shows the report's name, what's in it, when it runs and the file type. Fix anything, then save."),
+        ('My reports', "Every report you've built, when it runs next, and its files."),
+    ],
 }
 
 
@@ -532,9 +594,12 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "people", "map", "underwater", "crdrops"]
+            kinds += ["board", "people", "map", "underwater", "crdrops", "days", "locations", "scorecard"]
             if (p.role or "").lower() == "owner":
-                kinds.append("ownerhome")
+                kinds += ["ownerhome", "auctionsheet"]
+        from . import askjimmy
+        if askjimmy.has_permission(j, p):
+            kinds += ["ask", "builder"]
         if arbitration.handles(j, p):
             kinds.append("purchasearb")
         if salearb.handles(j, p):

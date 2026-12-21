@@ -476,6 +476,8 @@ def test_auction_people_costs_invoices_show_their_video(site):
     for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/people", "people"),
                        ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices"), ("/dashboard/home", "ownerhome"),
                        ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"),
-                       ("/dashboard/statements", "statements")):
+                       ("/dashboard/statements", "statements"), ("/dashboard/auction-sheet", "auctionsheet"),
+                       ("/dashboard/days", "days"), ("/dashboard/locations", "locations"), ("/dashboard/vendors", "scorecard"),
+                       ("/dashboard/ask", "ask"), ("/dashboard/reports/builder", "builder")):
         r = c.get(path)
         assert r.status_code == 200 and f"/training/{kind}" in r.text, path

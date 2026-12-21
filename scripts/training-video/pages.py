@@ -180,8 +180,8 @@ def dump():
     save("x_board", get("/dashboard", MARC), desk=True, top=True)
     for pg in os.environ.get("PAGES", "auction costs bills people").split():
         h = get("/dashboard/" + pg, MARC)
-        save("y_" + pg, h, desk=True, top=True)
-        open(f"html/full_{pg}.html", "w").write(h)
+        save("y_" + pg.replace("/", "_"), h, desk=True, top=True)
+        open(f"html/full_{pg.replace('/', '_')}.html", "w").write(h)
 
 
 def fixloc():
@@ -367,7 +367,83 @@ def statements_():
          hl=["#auctionmoney ~ .card"])
 
 
-print(WHICH, {"home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
+def report_sample():
+    """Processing locations for the cars in stock (Locations), and Ask Jimmy / Report builder runs with sample answers."""
+    os.environ["JIMMY_ASK_FAKE"] = "1"
+    from jimmy import askjimmy as AJ
+    from jimmy import procloc
+    from jimmy import reportbuilder as RB
+    LOCS = ["Manheim", "Manheim", "Wyandotte Road", "Manheim", "Salem"]
+    for i, x in enumerate(c_ for c_ in snap().cars if c_.status == "IN STOCK"):
+        procloc.stamp(j, x, LOCS[i % len(LOCS)], "Marc Rubino", "check-in", force=True)
+    s_ = snap()
+    marc = s_.person("Marc Rubino")
+    AJ.set_cap(j, marc, "100")
+    run = AJ.ask(j, marc, "Which cars could miss Friday's sale?", "web")
+    rid, _, _ = RB.create(j, s_, marc, "Every Monday at 8am, a PDF of cars in stock over 21 days with holding cost")
+    return run.run_id, rid
+
+
+def auctionsheet_():
+    A_ = "/dashboard/auction-sheet"
+    save("as_top", get(A_, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("as_cols", get(A_, MARC), desk=True, top=True, hl=["table.rt tr:first-child", "table.rt tr:nth-child(3)"])
+    save("as_pdf", get(A_, MARC), desk=True, top=True, hl=["a.btn[href*='.pdf']", "a[href*='sale=']:not(.btn)"])
+    save("as_email", get(A_, MARC), desk=True, top=True, hl=["form[action='/dashboard/auction-sheet'] button",
+                                                         "main a[href*='/dashboard/settings']"])
+
+
+def days_():
+    D = "/dashboard/days"
+    save("wd_top", get(D, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("wd_avg", get(D, MARC), desk=True, at="#h-average-sold-car-last-days", off=80,
+         hl=[card("average-sold-car-last-days")])
+    save("wd_sold", get(D, MARC), desk=True, at="#h-each-sold-car", off=80, hl=[card("each-sold-car") + " tr:nth-child(2)"])
+    save("wd_stock", get(D, MARC), desk=True, at="#h-in-stock-now", off=80,
+         hl=[card("in-stock-now") + " p, " + card("in-stock-now") + " div:not(.card)", card("in-stock-now") + " tr:nth-child(2)"])
+
+
+def locations_():
+    report_sample()
+    L = "/dashboard/locations"
+    save("lo_top", get(L, MARC), desk=True, top=True, hl=["table.rt"])
+    save("lo_cols", get(L, MARC), desk=True, top=True, hl=["table.rt tr:first-child", "table.rt tr:nth-child(2) td:first-child"])
+    save("lo_period", get(L, MARC), desk=True, top=True, hl=[".chips"])
+
+
+def vendors_():
+    V = "/dashboard/vendors"
+    save("v_top", get(V, MARC), desk=True, top=True, hl=[".per", ".k"])
+    save("v_type", get(V, MARC), desk=True, top=True, hl=["#h-mechanical", "#h-mechanical + table tr:nth-child(2)"])
+    save("v_score", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(2)",
+                                                       "#h-mechanical + table tr:nth-child(2) td:nth-child(6)"])
+    save("v_todo", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(8)"])
+    save("v_badges", get(V, MARC), desk=True, at="#h-body", off=80, hl=["#h-body + table tr:nth-child(3) td:first-child"])
+
+
+def ask_():
+    run_id, _ = report_sample()
+    K = "/dashboard/ask"
+    save("ak_top", get(K, MARC), desk=True, top=True, type={"textarea[name=prompt]": "Which cars could miss Friday's sale?"},
+         hl=["form.askf:first-of-type"])
+    save("ak_answer", get(f"/dashboard/ask/run/{run_id}", MARC), desk=True, top=True, hl=["main .q", "main .answer"])
+    save("ak_starter", get(K, MARC), desk=True, at="#h-starter-reports", off=80, hl=[".tpls .tpl:nth-child(1)", ".tpls"])
+    save("ak_sched", get(K + "/new?t=friday", MARC), desk=True, top=True, hl=["main form"])
+    save("ak_spend", get(K, MARC), desk=True, at="#h-ai-spend", off=300, hl=[card("ai-spend")])
+
+
+def builder_():
+    _, rid = report_sample()
+    B_ = "/dashboard/reports/builder"
+    save("rb_top", get(B_, MARC), desk=True, top=True,
+         type={"#rbtext": "Every Monday at 8am, a PDF of cars in stock over 21 days with holding cost"}, hl=["form.rbf"])
+    save("rb_examples", get(B_, MARC), desk=True, top=True, hl=["button.ex"])
+    save("rb_report", get(f"{B_}/{rid}", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("rb_mine", get(B_, MARC), desk=True, at="#h-my-reports", off=200, hl=["#h-my-reports + .tw"])
+
+
+print(WHICH, {"auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
+                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
                 "auction": auction_, "people": people_, "dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))
