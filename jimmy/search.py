@@ -499,11 +499,8 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         ltype = LOC_TYPES.get(str((place or {}).get("type", "")).lower(), "")
         if loc == j.cfg.auction_location:
             ltype = "Auction"
-        ch = {"current_location": loc, "location_since": j.now(), "location_source": f"set by {p.name} on car page"}
-        if ltype:
-            ch["location_type"] = ltype
-        j.db.log("location_change", car_id=car.id, old=car.current_location, new=loc, source=ch["location_source"])
-        write_car(j, car, ch, p.name, why)
+        from . import fixloc
+        fixloc.set_location(j, car, loc, ltype, p.name, "on car page")
         done.append(f"location {loc}")
     return ("Saved: " + ", ".join(done) + ". Logged with your name.") if done else "Nothing changed."
 

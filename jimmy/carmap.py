@@ -50,6 +50,18 @@ def _match(locs: list[dict], name: str) -> dict | None:
     return None
 
 
+def place_for(j: "Jimmy", locs: list[dict], name: str) -> dict | None:
+    """_match, then our own lots by their other names ("Manheim lot" = the sheet's "Glenside lot")."""
+    got = _match(locs, name)
+    if got is not None:
+        return got
+    from . import roles
+    own = roles.match_location(j, name)
+    if not own:
+        return None
+    return next((x for x in locs if roles.match_location(j, x.get("name") or "") == own), None)
+
+
 def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
     locs = [x for x in locations(j) if x.get("lat") is not None]
     places: dict[str, dict] = {}
@@ -68,7 +80,7 @@ def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
                 "step": f"{step.type}{' at ' + step.vendor if step and step.vendor else ''}" if step else f"Ready, next: {j.cfg.auction_location}",
                 "why": c.off_track_reason if c.off_track == "Yes" else ""}
         fresh_gps = c.gps_lat is not None and c.gps_at and (not c.location_since or c.gps_at > c.location_since)
-        place = _match(locs, c.current_location)
+        place = place_for(j, locs, c.current_location)
         if place and not fresh_gps:
             places[place["name"]]["cars"].append(item)
         elif c.gps_lat is not None:
