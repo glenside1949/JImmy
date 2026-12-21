@@ -28,8 +28,8 @@ Financial impact, per claim (the car's total is the sum):
 * Holding cost while back: days from the buyback to the resale (or today, if the car is still in stock) x the
   daily cost per car (config: $20 overhead + $7 interest).
 
-Page: Cars > Sale arbitrations (/dashboard/salearb), owners and managers (Billing can look). Owners, managers
-and the Arbitration duty edit. Car page: a "Sale arbitrations" card for the team, never vendors. A Pending claim
+Page: Cars > Sales ARB (Marc, Dec 21: "labelled Purchase ARB & Sales ARB") (/dashboard/salearb), owners and managers (Billing can look). Owners, managers
+and the Arbitration duty edit. Car page: a "Sales ARB" card for the team, never vendors. A Pending claim
 sits on the assignee's list ("Sale arbitration"); nobody gets a text. Everything is in Jimmy's own database
 (table sale_arbitrations, events sarb_*), so it works in read-only mode and is in the nightly backup. Nothing is
 written to Kintone.
@@ -623,9 +623,9 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
         detail = (f"A buyer arbitrated it{' from the ' + _date_txt(r['sale_on']) + ' sale' if r['sale_on'] else ''}"
                   f"{' (' + r['reason_type'] + ')' if r['reason_type'] else ''}"
                   f"{': ' + (r['reason'] or '')[:140] if r['reason'] else ''}. Answer the claim, then set the outcome "
-                  "on Sale arbitrations.")
+                  "on Sales ARB.")
         out.append(todo.Task(f"sarb:{r['id']}", "Sale arbitration", label, detail,
-                             [("open", "Open Sale arbitrations")], href=f"/dashboard/salearb#s{r['id']}", urgent=True))
+                             [("open", "Open Sales ARB")], href=f"/dashboard/salearb#s{r['id']}", urgent=True))
     return out
 
 
@@ -703,10 +703,10 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
         f"<td>{escape(r['reason_type'] or '')}</td><td class=num><b>{_m(im['total'])}</b><br><small>"
         f"{escape(_impact_line(im))}</small></td></tr>" for r, im in ims)
     total = sum(im["total"] for _, im in ims)
-    link = ("<p style='margin:8px 0 0'><a href='/dashboard/salearb#v" + escape(_vin(car.vin)) + "'>Open Sale arbitrations</a></p>"
+    link = ("<p style='margin:8px 0 0'><a href='/dashboard/salearb#v" + escape(_vin(car.vin)) + "'>Open Sales ARB</a></p>"
             if viewer is not None and getattr(viewer, "kind", "") == "team" and (viewer.role or "").lower() in
             ("owner", "manager", "billing") else "")
-    return (f"<h2 id=salearb>Sale arbitrations</h2><div class='card sarb' style='border-left:4px solid #c62828'>"
+    return (f"<h2 id=salearb>Sales ARB</h2><div class='card sarb' style='border-left:4px solid #c62828'>"
             f"<style>{CSS}</style><p style='margin-top:0'>Arbitrated <b>{len(rs)}</b> time{'s' if len(rs) != 1 else ''} "
             f"after we sold it. Cost so far: <b>{_m(total)}</b>.</p><div class=scroll><table><tr><th>Sale</th>"
             f"<th>Outcome</th><th>Why</th><th class=num>Cost</th></tr>{trs}</table></div>{link}</div>")
@@ -885,11 +885,11 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None) -> str:
               f"{escape(str(last.get('on', ''))[:10])}: {last.get('cars', 0)} cars, {last.get('added', 0)} new claims, "
               f"{last.get('changed', 0)} updated.</p>" if last else "") + "</div>") if p is None or can_import(p) else ""
     body = (f"<style>{CSS}</style><div class=sarb>{fl}{top}{month_card}{breakdown}{cars_sec}{add}{imp}{dl}</div>")
-    return page("Sale arbitrations", "Glenside Auto Sales · cars a buyer arbitrated after we sold them", body)
+    return page("Sales ARB", "Glenside Auto Sales · cars a buyer arbitrated after we sold them, and what they cost", body)
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Sale arbitrations, and its Kintone export upload."""
+    """Dashboard: Cars > Sales ARB, and its Kintone export upload."""
     from fastapi.responses import HTMLResponse, Response
 
     from .dashboard import adapt

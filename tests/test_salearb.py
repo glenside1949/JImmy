@@ -106,7 +106,7 @@ def test_page_log_a_claim_and_the_list(site):  # noqa: F811
     cid = _car(j)
     sign_in(j, c, "boss@example.com")
     r = c.get("/dashboard/salearb")
-    assert r.status_code == 200 and "Sale arbitrations" in r.text and "No sale arbitrations yet" in r.text
+    assert r.status_code == 200 and "Sales ARB" in r.text and "No sale arbitrations yet" in r.text
     r = c.post("/dashboard/salearb", data={"action": "add", "car": "5001", "sale_on": "2026-12-18", "sale_price": "14800",
                                            "reason_type": "Mechanical", "reason": "Trans slips"})
     assert r.status_code == 200 and "is on the list" in r.text

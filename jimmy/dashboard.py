@@ -78,7 +78,7 @@ MENU = [
     ("Home", [("/home", "Owner home", True)]),
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/auction", "Auction list", False),
               ("/underwater", "Underwater", False), ("/arbitration", "Arbitration", False),
-              ("/salearb", "Sale arbitrations", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
+              ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
               ("/crdrops", "CR drops", False),
               ("/bills", "Invoices", False), ("/emails", "Mail Desk", False), ("/costs", "Costs", False),
               ("/statements", "Auction & NextGear", False)]),  # Owners + Billing only (statements.py)
@@ -1463,7 +1463,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbitration.register(app, j, need, go, edited)
     from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
-    from . import salearb  # Cars > Sale arbitrations: cars a buyer arbitrated after we sold them (Dec 21)
+    from . import salearb  # Cars > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
     salearb.register(app, j, need, go, edited)
     from . import inbox  # Cars > Mail Desk: emails about our cars that aren't invoices (Dec 19)
     inbox.register(app, j, need, go, edited)
