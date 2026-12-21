@@ -991,7 +991,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, ip_ua: Any) -> None:
     from fastapi import HTTPException
     from fastapi.responses import HTMLResponse, Response
 
-    from .dashboard import adapt
+    from .dashboard import _vid, adapt
 
     def sender(req: Request):
         snap, u = need(req)
@@ -1019,7 +1019,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, ip_ua: Any) -> None:
     @app.get("/dashboard/consent", response_class=HTMLResponse)
     def consent_list(req: Request, msg: str = "", bad: int = 0) -> str:
         snap, u = sender(req)
-        return adapt(j, list_page(j, snap, u.owner, msg, bool(bad)), u, "/consent")
+        return adapt(j, _vid(list_page(j, snap, u.owner, msg, bool(bad)), 'consentpage'), u, "/consent")
 
     @app.get("/dashboard/consent/view", response_class=HTMLResponse)
     def consent_view(req: Request, who: str = "", msg: str = "", bad: int = 0) -> str:

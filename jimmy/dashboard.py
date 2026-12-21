@@ -633,6 +633,12 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
            "#e3f2fd": "#eceef1", "#0d47a1": "#2b2f36"}
 
 
+# Pages whose training video card adapt() puts at the top of <main> (the rest add theirs where they render)
+PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
+               "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
+               "/activity": "history", "/help": "helppage", "/about": "about"}
+
+
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     """Point a page's links at the dashboard and add the nav bar under its header."""
     from . import board, todo
@@ -648,6 +654,8 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = html.replace(f"/t/{me}", "/dashboard/my")
     html = re.sub(r"(?<=['\"])/car/", "/dashboard/car/", html)
     html = cardify(html)
+    if active in PAGE_VIDEOS and "class=vidlink" not in html:  # each page's own training video (Marc, Dec 21)
+        html = _vid(html, PAGE_VIDEOS[active])
     for old, new in RECOLOR.items():  # navy blue pages -> the dashboard's charcoal + red look
         html = html.replace(old, new)
     from . import onboarding  # the dashboard's first-time walkthrough replaces a to-do page's (Dec 16)
@@ -720,6 +728,11 @@ font-size:13px;padding:6px 10px}small,.muted{color:#666}code{font-size:12px;word
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#eef1f5}
 .tag.late{background:#ffebee;color:#c62828}"""
 
+
+def _vid(html: str, kind: str) -> str:
+    """Put a page's training video card at the top of its <main> (Marc, Dec 21: every page gets a video)."""
+    from . import training
+    return html.replace("<main>", "<main>" + training.page_link(kind), 1)
 
 def page(title: str, sub: str, body: str) -> str:
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -1137,7 +1150,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         from . import procloc
         snap, u = need(req)
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
-        page_ = board.render(j, view, me=me(u))
+        from . import training
+        page_ = board.render(j, view, me=me(u)).replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
     @app.get("/dashboard/locations", response_class=H)
@@ -1151,7 +1165,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def owner_home(req: Request) -> str:
         from . import owner
         snap, u = need(req, owner=True)
-        return adapt(j, owner.render(j, snap), u, "/home")
+        return adapt(j, _vid(owner.render(j, snap), "ownerhome"), u, "/home")
 
     @app.get("/dashboard/activity", response_class=H)
     def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",
@@ -1287,7 +1301,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/map", response_class=H)
     def inv_map(req: Request) -> str:
         snap, u = need(req)
-        return adapt(j, carmap.render(j, snap), u, "/map")
+        from . import training
+        line = training.slim_link("map", "the map").replace("<p ", "<span ", 1).replace("</p>", "</span>")
+        return adapt(j, carmap.render(j, snap).replace("<div class=bar>", "<div class=bar>" + line, 1), u, "/map")
 
     @app.get("/dashboard/vendors", response_class=H)
     def vendors(req: Request, days: int = 90) -> str:
@@ -1298,8 +1314,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/people", response_class=H)
     def people_get(req: Request, msg: str = "", bad: int = 0, role: str = "", loc: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad),
-                                         role_f=role, loc_f=loc), u, "/people")
+        from . import training
+        page_ = people.render(j, snap, u.person, f"/t/{me(u)}", msg, owner=u.owner, bad=bool(bad), role_f=role, loc_f=loc)
+        return adapt(j, page_.replace("<main>", "<main>" + training.page_link("people"), 1), u, "/people")
 
     @app.post("/dashboard/people")
     async def people_post(req: Request) -> Response:
@@ -1392,7 +1409,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = date.fromisoformat(sale) if sale else None
         except ValueError:
             day = None
-        return adapt(j, auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard"), u, "/auction")
+        from . import training
+        page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard")
+        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + "</div>", 1)
+        return adapt(j, page_, u, "/auction")
 
     @app.get("/dashboard/auction/videos.csv")
     def auction_videos_csv(req: Request, sale: str = "") -> Response:
@@ -1541,7 +1561,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def underwater_get(req: Request, msg: str = "") -> str:
         from . import underwater
         snap, u = need(req)
-        return adapt(j, underwater.render(j, snap, msg), u, "/underwater")
+        return adapt(j, _vid(underwater.render(j, snap, msg), "underwater"), u, "/underwater")
 
     @app.post("/dashboard/underwater")
     async def underwater_post(req: Request) -> Response:
@@ -1583,7 +1603,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def settings_home(req: Request, msg: str = "") -> str:
         from . import settingshome
         snap, u = need(req)
-        return adapt(j, settingshome.home(j, snap, u, here_of(req), msg), u, "/settings")
+        return adapt(j, _vid(settingshome.home(j, snap, u, here_of(req), msg), "settings"), u, "/settings")
 
     @app.get("/dashboard/pilot", response_class=H)
     def pilot_page(req: Request, msg: str = "") -> str:

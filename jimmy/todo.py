@@ -963,6 +963,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     from . import training as _training  # the video link at the top (Marc, Dec 16)
     html.append(_training.top_link(p))
     if p.kind == "team":
+        html.append(_training.slim_link("mylist", "your list").replace("margin:6px 0 10px", "margin:0 0 10px;text-align:center"))
+    if p.kind == "team":
         from . import cover
         html.append(cover.banner(j, p))
     else:  # vendors: proof of insurance, until a current certificate is on file (agreement.py)

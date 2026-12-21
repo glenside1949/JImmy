@@ -805,6 +805,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         top = ("<div class=card><p style='margin:0'><a href='/dashboard/costs/kintone'><b>Bring over Kintone costs</b></a>"
                " · the Vehicle Costing boxes from before the cutoff, for cars in stock or pending</p></div>"
                if getattr(u, "owner", False) else "")
+        from . import training
+        top = training.page_link("costspage") + top
         return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", top + body(snap, msg, month)),
                      u, "/costs")
 

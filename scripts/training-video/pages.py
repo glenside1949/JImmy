@@ -1,0 +1,526 @@
+"""Page-by-page training videos (Marc, Dec 21: "all pages should have a video"). One short video per page,
+filmed from the same fictional sample as the team and process videos (mockup.py + dashboard_mock.py, stock
+number = last 6 of the VIN), without a server: the whole app runs in-process and each page is saved as HTML.
+
+Run from an empty work folder for each video:
+    PYTHONPATH=$R python $S/pages.py fixloc && node $S/maildesk.js     # html/ -> shots/ + meta.json
+Words in scenes.py (FIXLOC, CARPAGE, BOARD, MYLIST ...).
+"""
+import base64
+import json
+import os
+import re
+import sys
+
+os.environ["JIMMY_ASK_FAKE"] = "1"
+os.environ.pop("ANTHROPIC_API_KEY", None)
+from jimmy import cover, mockup  # noqa: E402
+
+for t in mockup.TEAM:
+    if t["name"] == "Dee Detail":
+        t["role"] = "Staff"
+cover.set_cover = lambda *a, **k: None
+for c in mockup.CARS:  # Glenside's stock number is always the last 6 of the VIN (Marc, Dec 15)
+    c["stock"] = str(250000 + int(c["stock"]))
+    c["vin"] = "1HGCV1F3" + "0KA" + c["stock"]
+from jimmy.dashboard_mock import sample  # noqa: E402
+
+keep = sample()
+j = keep["j"]
+for car in j.k.cars:  # the dashboard sample's extra cars too
+    if len(car.stock) == 4:
+        car.stock = "25" + car.stock
+        car.vin = car.vin[:-6] + car.stock
+j.ask_sync = True
+import jimmy.wiring as w  # noqa: E402
+
+w.build = lambda *a, **k: j
+import jimmy.app as A  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from jimmy import carpage, dashboard, onboarding, todo  # noqa: E402
+from jimmy.dashboard import cookie_for  # noqa: E402
+
+WHICH = sys.argv[1] if len(sys.argv) > 1 else "fixloc"
+R = os.environ.get("R") or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+j.cfg.public_base_url = "https://jimmy.glensideauto.com"
+j.cfg.read_only = False
+snap0 = j.k.snapshot()
+for p in list(snap0.team) + list(snap0.vendors):
+    for kind in ("team", "vendors", "dashboard"):
+        onboarding.mark_done(j, kind, p.name)
+c = TestClient(A.app, base_url="https://testserver", follow_redirects=True)
+os.makedirs("html", exist_ok=True)
+plan = {}
+PHONE = re.compile(r"\(?\b\d{3}\)?[ .-]\d{3}-\d{4}\b")
+LOGO = "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(R, "jimmy", "static", "jimmy.jpg"), "rb").read()).decode()
+
+
+def snap():
+    return j.k.snapshot()
+
+
+def code(name):
+    return todo.code(j.cfg, name, j.db)
+
+
+def clean(html):
+    html = html.replace("src='/jimmy.jpg'", f"src='{LOGO}'").replace('src="/jimmy.jpg"', f'src="{LOGO}"')
+    for f in os.listdir(os.path.join(R, "jimmy", "static", "training")):  # video posters on the pages
+        if f.endswith(".jpg"):
+            data = base64.b64encode(open(os.path.join(R, "jimmy", "static", "training", f), "rb").read()).decode()
+            html = html.replace(f"/training/{f}", "data:image/jpeg;base64," + data)
+    # every section heading gets an id (#h-where-it-is), so a scene can point at it
+    html = re.sub(r"<h2>([^<]+)", lambda m: f"<h2 id=h-{re.sub(r'[^a-z]+', '-', m.group(1).lower()).strip('-')}>{m.group(1)}",
+                  html)
+    html = re.sub(r"<h3( [^>]*)?>([^<]+)", lambda m: f"<h3 id=h-{re.sub(r'[^a-z]+', '-', m.group(2).lower()).strip('-')}"
+                  f"{m.group(1) or ''}>{m.group(2)}", html)
+    return PHONE.sub("Jimmy", html)  # Marc: no phone numbers in the videos
+
+
+def get(path, who=None):
+    """A page: who = an email (dashboard sign-in) or None (a to-do page link needs no sign-in)."""
+    c.cookies.clear()
+    if who:
+        c.cookies.set(dashboard.COOKIE, cookie_for(j, who))
+    r = c.get(path)
+    assert r.status_code == 200, (path, r.status_code, r.text[:300])
+    return clean(r.text)
+
+
+def post(path, data, who=None):
+    c.cookies.clear()
+    if who:
+        c.cookies.set(dashboard.COOKIE, cookie_for(j, who))
+    return c.post(path, data=data)
+
+
+def save(name, html, desk=False, **how):
+    """Phone shots are filmed as the screen looks after scrolling to `at` (view), so sticky bars stay put."""
+    open(f"html/{name}.html", "w").write(html)
+    if not desk:
+        how = {"view": True, "off": 150, **how}
+    plan[name] = dict(desk=desk, **how)
+
+
+def carp(stock, me=""):
+    car = next(x for x in snap().cars if x.stock == stock)
+    return carpage.path(j.cfg, car) + (f"?me={me}" if me else "")
+
+
+MARC, BEN = "marc@example.com", "ben@example.com"
+
+
+def money_sample():
+    """Purchase prices and MMRs (Underwater), incoming and sale CRs (CR drops), and a Manheim sales file plus a
+    NextGear inventory file (Auction & NextGear), all made up."""
+    import io
+
+    import openpyxl
+
+    from jimmy import crdrop, statements
+    cars = {x.stock: x for x in j.k.cars}
+    PRICE = {"254901": (14200, 13100), "254902": (16900, 17800), "254903": (12400, 11650), "254904": (21800, 22900),
+             "254905": (15300, 15900), "254906": (9800, 8900), "254907": (11900, 12600), "254908": (13600, 14100),
+             "254909": (18200, 18900), "254910": (10400, 11200), "254911": (8600, 9400), "254912": (17900, 18600)}
+    for st, (price, mmr) in PRICE.items():
+        if st in cars:
+            cars[st].purchase_price, cars[st].mmr = float(price), float(mmr)
+    CR = {"254911": ("4.2", "3.6"), "254912": ("3.9", "3.1"), "254905": ("4.0", "")}
+    for st, (inc, sale) in CR.items():
+        if st in cars:
+            cars[st].purchase = {**(cars[st].purchase or {}), "cr_score": inc, **({"cr_sale": sale} if sale else {})}
+    for x in snap().cars:
+        crdrop.check(j, snap(), x, tell=False)
+    head = ["VIN", "Year", "Make", "Model", "Trim", "Sale Date", "Lane", "Run", "Channel", "Title Status", "PSI Status",
+            "Arbitration Status", "Buyer Dealership", "Buyer Contact Name", "Sale Price", "Sell Fee",
+            "Sale Invoice Balance", "Other Charges", "Other Charges Balance", "Total Vehicle Balance",
+            "Sale Invoice Status", "Sale Invoice Paid Date"]
+    import csv
+    b = io.StringIO()
+    w_ = csv.writer(b)
+    w_.writerow(head)
+    sold = [("254911", "2017", "Ford", "Fusion", "SE", "9400", "Lakeside Motors", "Paid", "12/16/2026"),
+            ("254912", "2019", "Mazda", "CX-5", "Touring", "18350", "Valley Auto Group", "Unpaid", "")]
+    for st, y, mk, md, tr, price, buyer, inv, paid in sold:
+        bal = "0" if inv == "Paid" else price
+        w_.writerow([cars[st].vin, y, mk, md, tr, "2026/12/11 11:20:00 AM", "4", "112", "In-Lane", "Received",
+                     "", "", buyer, "(sample)", price, "245", bal, "0", "0", bal, inv, paid])
+    print(statements.upload(j, snap(), "Ben Catanese", "Sales.csv", b.getvalue().encode()))
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Exportable Inventory"
+    for r in (["Exportable Inventory"], ["Date Run:  12/14/2026 07:40 AM            Floorplan Status - Approved  "],
+              ["Disclaimer**"], [], ["000000 - Glenside Auto Sales"],
+              ["Flooring Date", "Days on Floor", "Last Paid", "Floorplan Status", "Vehicle Status", "Vehicle Description",
+               "Odometer", "VIN", "Stock #", "Title Status", "Due Date", "Source", "Principal + One Day Loan", "Fee",
+               "Interest ", "Collateral Protection", "Other", "Total"]):
+        ws.append(r)
+    for st, desc, fl, days, prin in (("254904", "2017 Chevrolet Malibu", "11/30/2026", 14, 21800.0),
+                                     ("254909", "2019 Subaru Outback", "12/02/2026", 12, 18200.0),
+                                     ("254912", "2019 Mazda CX-5", "12/01/2026", 13, 17900.0)):
+        if st in cars:
+            ws.append([fl, days, "", "Approved", "In Stock", desc, 52000.0, cars[st].vin, st, "Auction", "01/29/2027",
+                       "Manheim Pennsylvania", prin, 40.0, round(prin * 0.0003 * days, 2), 0.0, 0.0,
+                       round(prin + 40 + prin * 0.0003 * days, 2)])
+    b2 = io.BytesIO()
+    wb.save(b2)
+    print(statements.upload(j, snap(), "Ben Catanese", "Exportable Inventory.xlsx", b2.getvalue()))
+
+
+def dump():
+    """Every page of the sample, full length, to look at before writing a video."""
+    if os.environ.get("MONEY"):
+        money_sample()
+    dan = code("Dan Driver")
+    save("x_mylist", get(f"/t/{dan}"))
+    save("x_fixloc", get(f"/t/{dan}/locations"))
+    save("x_car", get(carp("254902", dan)))
+    save("x_dcar", get("/dashboard" + carp("254902"), MARC), desk=True, top=True)
+    save("x_board", get("/dashboard", MARC), desk=True, top=True)
+    for pg in os.environ.get("PAGES", "auction costs bills people").split():
+        h = get("/dashboard/" + pg, MARC)
+        save("y_" + pg.replace("/", "_"), h, desk=True, top=True)
+        open(f"html/full_{pg.replace('/', '_')}.html", "w").write(h)
+
+
+def fixloc():
+    from jimmy import fixloc as F
+    OLD = ["MAA Lane 12", "Glenside", "VW storage", "Keystone Collision", "Glenside lot", "MAA"]
+    for i, car in enumerate(j.k.cars[:9]):  # what came over from Kintone's Vehicle Location
+        car.current_location, car.location_source = OLD[i % len(OLD)], "Kintone import"
+    dan = code("Dan Driver")
+    base = f"/t/{dan}/locations"
+    save("fl_link", get(f"/t/{dan}"), at="a[href$='/locations']", hl=["p:has(> a[href$='/locations'])"])
+    save("fl_page", get(base), top=True, hl=[".fl-tabs a.on", ".fl-car:first-of-type"])
+    first = snap().cars[0]
+    save("fl_tap", get(base), at=f"#r{first.id}", hl=[f"#r{first.id} .now", f"#r{first.id} button.go"])
+    post(base, {"one": f"{first.id}|lot:Manheim", "show": "check"})
+    msg = f"Moved stock {first.stock} to Manheim lot. Saved with your name."
+    from urllib.parse import quote
+    save("fl_moved", get(base + "?msg=" + quote(msg)), top=True, hl=[".fl-flash"])
+    ids = [x.id for x in F.cars(snap(), "check")][:3]
+    save("fl_bulk", get(base), at=f"#r{ids[0]}", tick=[f"input[value='{x}']" for x in ids],
+         hl=[f"#r{ids[0]} input[type=checkbox]", "#flbulk"])
+    save("fl_else", get(base), at=f"#r{ids[0]}", open=[f"#r{ids[0]} details"],
+         type={f"#r{ids[0]} input[list=flplaces]": "Keystone Collision"},
+         hl=[f"#r{ids[0]} details"])
+    save("fl_search", get(base + "?show=all"), top=True, type={"#flq": "camry"},
+         hl=["#flq", ".fl-tabs a.on"])
+    car = next(x for x in snap().cars if x.id == ids[1])
+    save("fl_car", get(carp(car.stock, dan)), at="#move", hl=["#move"])
+    save("fl_dash", get("/dashboard/locations/fix", MARC), desk=True, top=True, hl=[".fl-tabs", ".fl-car:first-of-type"])
+
+
+def carpage_():
+    joey = code("Joey")
+    car = "254901"
+    from jimmy import costs as C
+    c0 = next(x for x in snap().cars if x.stock == car)
+    C.add(j, c0, "Ben Catanese", {"kind": "Parts", "paid_by": C.CREDIT_CARD, "paid_to": "Auto Parts Plus", "amount": "64.10",
+                                  "on": "2026-12-14", "note": "Wiper blades"}, receipt=(open(os.path.join(R, "jimmy", "static", "jimmy.jpg"), "rb").read(), "image/jpeg"),
+          source="costs page")
+    path = carp(car, joey)
+    teamasks_ask = {"action": "comment", "me": joey, "text": "@Dan please take it to Keystone Collision tomorrow morning",
+                    "due": "2026-12-15"}
+    save("cp_top", get(path), top=True, off=0, hl=[".card:first-of-type"])
+    save("cp_days", get(path), at="#h-where-the-days-went", hl=["#h-where-the-days-went ~ .card"])
+    save("cp_where", get(path), at="#h-where-it-is", hl=["#h-where-it-is + .card"])
+    save("cp_notes", get(path), at="[id^=h-team-notes]", type={"textarea[placeholder^='Add a note']": teamasks_ask["text"]},
+         hl=["textarea[placeholder^='Add a note']"])
+    save("cp_steps", get(path), at="[id^=h-recon-steps]", hl=["[id^=h-recon-steps] + .card", "[id^=h-recon-steps] ~ .card.last, [id^=h-recon-steps] + .card + .card"])
+    save("cp_hist", get(path), at="#history", hl=["#history + .card"])
+    d = "/dashboard" + carp(car)
+    save("cp_desk", get(d, MARC), desk=True, top=True, hl=[".card:first-of-type", "details:has(> summary)"])
+    save("cp_costs", get(d, MARC), desk=True, at="#costs", hl=["#costs + *"])
+    save("cp_find", get("/dashboard/search?q=white+camry", MARC), desk=True, top=True, hl=["form.srch", "main a[href*='/car/']"])
+
+
+def board_():
+    save("b_top", get("/dashboard", MARC), desk=True, top=True, hl=[".k", "form.srch"])
+    save("b_loc", get("/dashboard", MARC), desk=True, top=True, hl=["a.tag[href*='loc=Manheim']", ".k"])
+    save("b_cols", get("/dashboard", MARC), desk=True, at=".cols-h", hl=[".col-h", ".col-m.att"])
+    save("b_card", get("/dashboard", MARC), desk=True, at=".cols-h", hl=["a.ccard", "a.ccard .tags"])
+    save("b_more", get("/dashboard", MARC), desk=True, at="#waiting", hl=["#waiting"])
+    joey = code("Joey")
+    save("b_phone", get(f"/t/{joey}/board"), top=True, off=0, hl=[".k", "a.ccard"])
+
+
+def mylist_():
+    dan = code("Dan Driver")
+    base = f"/t/{dan}"
+    H = "#h-do-these-in-order-top-first"
+    save("m_top", get(base), top=True, off=0, hl=["body > div:first-child, header", "form[role=search], form.srch"])
+    save("m_next", get(base), top=True, off=0, hl=[".next, .donext, div:has(> .lbl)"])
+    save("m_order", get(base), at=H, off=60, hl=[H, f"{H} ~ .card"])
+    save("m_item", get(base), at=f"{H} ~ .card", off=60,
+         type={f"{H} ~ .card textarea": "Yes, I'll take it Thursday morning with the others"},
+         hl=[f"{H} ~ .card textarea"])
+    save("m_moves", get(base), at=f"{H} ~ .card ~ .card", off=60,
+         hl=[f"{H} ~ .card ~ .card button", f"{H} ~ .card ~ .card .why"])
+    save("m_ask", get(base), at="details.card:not(#help)", off=200, open=["details.card:not(#help)"],
+         hl=["details.card:not(#help)"])
+    save("m_help", get(base), at="#help", off=200, open=["#help"], hl=["#help"])
+    save("m_links", get(base), at="a[href$='/locations']", off=300, hl=["a[href$='/locations']", "a[href*='/auction']"])
+
+
+def auction_():
+    A_ = "/dashboard/auction"
+    save("a_top", get(A_, MARC), desk=True, top=True, hl=["a[href*='videos.csv']"])
+    save("a_cols", get(A_, MARC), desk=True, top=True, hl=["table tr:first-child", "table tr:nth-child(2)"])
+    save("a_ready", get(A_, MARC), desk=True, top=True, hl=["table tr:nth-child(2) td:nth-child(9)", "table tr:nth-child(2) td:nth-child(12)"])
+    save("a_notready", get(A_, MARC), desk=True, at="table tr:nth-child(4)", hl=["table tr:nth-child(4) td:nth-child(9)", "table tr:nth-child(4) td:nth-child(10)"])
+    save("a_print", get(A_, MARC), desk=True, top=True, hl=["button.print"])
+    dan = code("Dan Driver")
+    save("a_link", get(f"/t/{dan}"), at="a[href*='/auction']", off=300, hl=["a[href*='/auction']"])
+    save("a_phone", get(f"/t/{dan}/auction"), top=True, off=0, hl=["table tr:nth-child(2), .acar"])
+
+
+def people_():
+    P = "/dashboard/people"
+
+    def page(path=P):
+        h = get(path, MARC)
+        return re.sub(r"<div class=n>([A-Za-z]+)", lambda m: f"<div class=n id=p-{m.group(1).lower()}>{m.group(1)}", h)
+    save("pe_top", page(), desk=True, top=True, hl=["details[open] summary, details:first-of-type summary", "table.sm tr:nth-child(3)"])
+    save("pe_roles", page(), desk=True, at="table.sm", hl=["table.sm tr:nth-child(4)", "table.sm tr:nth-child(4) td:nth-child(3)"])
+    save("pe_filter", page(), desk=True, at="#filter", off=120, hl=["#filter", ".goal"])
+    save("pe_card", page(), desk=True, at="#p-joey", off=60, hl=["div:has(> #p-joey)", "div:has(> #p-joey) .chips"])
+    save("pe_edit", page(), desk=True, at="#p-joey", off=60, open=["div:has(> #p-joey) details"],
+         hl=["div:has(> #p-joey) form.ctf .cg", "div:has(> #p-joey) table.rt"])
+    save("pe_consent", page(), desk=True, at="#p-dan", off=60, hl=["div:has(> #p-dan) .ct:nth-of-type(2), div:has(> #p-dan) .cbadge",
+                                                                   "div:has(> #p-dan) button"])
+    save("pe_add", page(), desk=True, at="details.addp", off=60, open=["details.addp"], hl=["details.addp"])
+    save("pe_locs", page(), desk=True, at="h3", off=60, open=["details"], hl=["form:has(input[value=roles_locations])", "form:has(input[value=roles_dept_types])"])
+
+
+def card(h):
+    """The card (or box) a heading id sits in."""
+    return f"*:has(> #h-{h})"
+
+
+def home_():
+    money_sample()
+    H = "/dashboard/home"
+    T = ".tiles .tile:nth-child({})".format
+    save("o_top", get(H, MARC), desk=True, top=True, hl=[T(1)])
+    save("o_tiles", get(H, MARC), desk=True, top=True, hl=[T(2), T(3)])
+    save("o_money", get(H, MARC), desk=True, top=True, hl=[T(4), T(5), T(6)])
+    save("o_speed", get(H, MARC), desk=True, top=True, hl=[T(7), T(8)])
+    save("o_chart", get(H, MARC), desk=True, at="#h-days-from-purchase-to-sale-by-week", off=80,
+         hl=[card("days-from-purchase-to-sale-by-week")])
+    save("o_stage", get(H, MARC), desk=True, at="#h-cars-in-recon-by-stage", off=80,
+         hl=[card("cars-in-recon-by-stage"), card("next-sale-fri")])
+    save("o_hold", get(H, MARC), desk=True, at="#h-holding-cost-to-date", off=80,
+         hl=[card("holding-cost-to-date"), card("recon-spend-and-approvals")])
+    save("o_approve", get(H, MARC), desk=True, at="#h-approval-speed-last-days", off=80,
+         hl=[card("approval-speed-last-days")])
+    save("o_people", get(H, MARC), desk=True, at="#h-vendors-last-days", off=80,
+         hl=[card("vendors-last-days"), card("team-open-items-by-person")])
+    save("o_goals", get(H, MARC), desk=True, at="#h-weekly-partner-scorecard", off=80,
+         hl=[card("weekly-partner-scorecard"), card("goals")])
+
+
+def map_():
+    M = "/dashboard/map"
+    save("mp_top", get(M, MARC), desk=True, top=True, wait=4000, hl=["#map"])
+    save("mp_bar", get(M, MARC), desk=True, top=True, wait=4000, hl=[".bar label:nth-of-type(1)", ".bar .legend"])
+    save("mp_pin", get(M, MARC), desk=True, top=True, wait=4000,
+         js="document.querySelectorAll('.leaflet-marker-icon')[0].click()", hl=[".leaflet-popup"])
+    save("mp_off", get(M, MARC), desk=True, top=True, wait=4000, hl=[".bar label:nth-of-type(4)", "#f_status"])
+    save("mp_side", get(M, MARC), desk=True, at="#side", off=420, wait=4000, hl=["#side"])
+
+
+def underwater_():
+    money_sample()
+    U = "/dashboard/underwater"
+    save("u_top", get(U, MARC), desk=True, top=True, hl=["main > p:first-of-type, main .card:first-of-type"])
+    save("u_under", get(U, MARC), desk=True, at="#h-underwater", off=80,
+         hl=[card("underwater") + " tr:nth-child(2)", card("underwater") + " tr:nth-child(2) td:last-child"])
+    save("u_above", get(U, MARC), desk=True, at="#h-above-water", off=80, hl=[card("above-water")])
+    save("u_cant", get(U, MARC), desk=True, at="#h-can-t-tell-yet", off=80, hl=[card("can-t-tell-yet")])
+    save("u_enter", get(U, MARC), desk=True, at="#h-enter-mmrs-at-purchase", off=80,
+         type={"textarea": "254913, 13900\n254914, 15250"}, hl=[card("enter-mmrs-at-purchase")])
+
+
+def crdrops_():
+    money_sample()
+    C = "/dashboard/crdrops"
+    save("cr_top", get(C, MARC), desk=True, top=True, hl=["main .card:first-of-type"])
+    save("cr_open", get(C, MARC), desk=True, at="#h-open", off=80, hl=[card("open") + " details:first-of-type summary"])
+    save("cr_work", get(C, MARC), desk=True, at="#h-open", off=80,
+         type={card("open") + " textarea": "Called the auction, sent before photos of the bumper."},
+         hl=[card("open") + " select", card("open") + " textarea"])
+    save("cr_type", get(C, MARC), desk=True, at="#h-type-a-sale-cr", off=200,
+         hl=[card("type-a-sale-cr")])
+    save("cr_car", get(carp("254912", code("Rob Florig"))), at="#crdrop", off=150,
+         hl=["#crdrop + .card, #crdrop ~ .card"])
+
+
+def statements_():
+    money_sample()
+    S_ = "/dashboard/statements"
+    save("st_top", get(S_, MARC), desk=True, top=True, hl=["main .stm:first-of-type p:first-of-type"])
+    save("st_upload", get(S_, MARC), desk=True, top=True, hl=["main .stm:first-of-type form"])
+    save("st_files", get(S_, MARC), desk=True, top=True, hl=["main .stm:nth-of-type(2) table"])
+    save("st_car", get("/dashboard" + carp("254912"), MARC), desk=True, at="#auctionmoney", off=80,
+         hl=["#auctionmoney ~ .card"])
+
+
+def report_sample():
+    """Processing locations for the cars in stock (Locations), and Ask Jimmy / Report builder runs with sample answers."""
+    os.environ["JIMMY_ASK_FAKE"] = "1"
+    from jimmy import askjimmy as AJ
+    from jimmy import procloc
+    from jimmy import reportbuilder as RB
+    LOCS = ["Manheim", "Manheim", "Wyandotte Road", "Manheim", "Salem"]
+    for i, x in enumerate(c_ for c_ in snap().cars if c_.status == "IN STOCK"):
+        procloc.stamp(j, x, LOCS[i % len(LOCS)], "Marc Rubino", "check-in", force=True)
+    s_ = snap()
+    marc = s_.person("Marc Rubino")
+    AJ.set_cap(j, marc, "100")
+    run = AJ.ask(j, marc, "Which cars could miss Friday's sale?", "web")
+    rid, _, _ = RB.create(j, s_, marc, "Every Monday at 8am, a PDF of cars in stock over 21 days with holding cost")
+    return run.run_id, rid
+
+
+def auctionsheet_():
+    A_ = "/dashboard/auction-sheet"
+    save("as_top", get(A_, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("as_cols", get(A_, MARC), desk=True, top=True, hl=["table.rt tr:first-child", "table.rt tr:nth-child(3)"])
+    save("as_pdf", get(A_, MARC), desk=True, top=True, hl=["a.btn[href*='.pdf']", "a[href*='sale=']:not(.btn)"])
+    save("as_email", get(A_, MARC), desk=True, top=True, hl=["form[action='/dashboard/auction-sheet'] button",
+                                                         "main a[href*='/dashboard/settings']"])
+
+
+def days_():
+    D = "/dashboard/days"
+    save("wd_top", get(D, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("wd_avg", get(D, MARC), desk=True, at="#h-average-sold-car-last-days", off=80,
+         hl=[card("average-sold-car-last-days")])
+    save("wd_sold", get(D, MARC), desk=True, at="#h-each-sold-car", off=80, hl=[card("each-sold-car") + " tr:nth-child(2)"])
+    save("wd_stock", get(D, MARC), desk=True, at="#h-in-stock-now", off=80,
+         hl=[card("in-stock-now") + " p, " + card("in-stock-now") + " div:not(.card)", card("in-stock-now") + " tr:nth-child(2)"])
+
+
+def locations_():
+    report_sample()
+    L = "/dashboard/locations"
+    save("lo_top", get(L, MARC), desk=True, top=True, hl=["table.rt"])
+    save("lo_cols", get(L, MARC), desk=True, top=True, hl=["table.rt tr:first-child", "table.rt tr:nth-child(2) td:first-child"])
+    save("lo_period", get(L, MARC), desk=True, top=True, hl=[".chips"])
+
+
+def vendors_():
+    V = "/dashboard/vendors"
+    save("v_top", get(V, MARC), desk=True, top=True, hl=[".per", ".k"])
+    save("v_type", get(V, MARC), desk=True, top=True, hl=["#h-mechanical", "#h-mechanical + table tr:nth-child(2)"])
+    save("v_score", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(2)",
+                                                       "#h-mechanical + table tr:nth-child(2) td:nth-child(6)"])
+    save("v_todo", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(8)"])
+    save("v_badges", get(V, MARC), desk=True, at="#h-body", off=80, hl=["#h-body + table tr:nth-child(3) td:first-child"])
+
+
+def ask_():
+    run_id, _ = report_sample()
+    K = "/dashboard/ask"
+    save("ak_top", get(K, MARC), desk=True, top=True, type={"textarea[name=prompt]": "Which cars could miss Friday's sale?"},
+         hl=["form.askf:first-of-type"])
+    save("ak_answer", get(f"/dashboard/ask/run/{run_id}", MARC), desk=True, top=True, hl=["main .q", "main .answer"])
+    save("ak_starter", get(K, MARC), desk=True, at="#h-starter-reports", off=80, hl=[".tpls .tpl:nth-child(1)", ".tpls"])
+    save("ak_sched", get(K + "/new?t=friday", MARC), desk=True, top=True, hl=["main form"])
+    save("ak_spend", get(K, MARC), desk=True, at="#h-ai-spend", off=300, hl=[card("ai-spend")])
+
+
+def builder_():
+    _, rid = report_sample()
+    B_ = "/dashboard/reports/builder"
+    save("rb_top", get(B_, MARC), desk=True, top=True,
+         type={"#rbtext": "Every Monday at 8am, a PDF of cars in stock over 21 days with holding cost"}, hl=["form.rbf"])
+    save("rb_examples", get(B_, MARC), desk=True, top=True, hl=["button.ex"])
+    save("rb_report", get(f"{B_}/{rid}", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("rb_mine", get(B_, MARC), desk=True, at="#h-my-reports", off=200, hl=["#h-my-reports + .tw"])
+
+
+def asks_():
+    K = "/dashboard/asks"
+    save("k_top", get(K, MARC), desk=True, top=True, hl=["main > p.muted", "table.rt"])
+    save("k_row", get(K, MARC), desk=True, top=True, hl=["table.rt tr:nth-child(2) td:nth-child(4)",
+                                                     "table.rt tr:nth-child(2) td:nth-child(5)"])
+    save("k_who", get(K, MARC), desk=True, top=True, hl=["table.rt tr:nth-child(2) td:nth-child(1)",
+                                                     "table.rt tr:nth-child(2) td:nth-child(3)"])
+    jo = code("Joey")
+    save("k_list", get(f"/t/{jo}"), at="details.card:not(#help)", off=200, open=["details.card:not(#help)"],
+         hl=["details.card:not(#help)"])
+
+
+def cover_():
+    C = "/dashboard/cover"
+    save("cv_top", get(C, MARC), desk=True, top=True, hl=["#h-out-now", "#h-out-now + p"])
+    save("cv_who", get(C, MARC), desk=True, top=True, select={"select[name=absent]": "Joey", "select[name=cover]": "Ben Catanese"},
+         hl=["select[name=absent]", "select[name=cover]"])
+    save("cv_kind", get(C, MARC), desk=True, top=True, select={"select[name=absent]": "Joey", "select[name=cover]": "Ben Catanese"},
+         hl=["div.kind"])
+    save("cv_dates", get(C, MARC), desk=True, top=True, select={"select[name=absent]": "Joey", "select[name=cover]": "Ben Catanese"},
+         type={"input[name=note]": "Vacation"}, hl=["main form div.row", "main form button"])
+
+
+def settings_():
+    S_ = "/dashboard/settings"
+    save("se_top", get(S_, MARC), desk=True, top=True, hl=["label.ssearch"])
+    save("se_launch", get(S_, MARC), desk=True, top=True, hl=["details.slaunch summary", "details.slaunch ol li:nth-child(1)"])
+    save("se_groups", get(S_, MARC), desk=True, at="div.sgrid", off=80, hl=["#g-people", "#g-vendors", "#g-connections"])
+    save("se_search", get(S_, MARC), desk=True, top=True, type={"label.ssearch input": "consent"}, hl=["label.ssearch"])
+    save("se_adv", get(S_, MARC), desk=True, at="p.sadv", off=500, hl=["#g-security", "p.sadv"])
+
+
+def consent_():
+    C = "/dashboard/consent"
+    save("tc_top", get(C, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("tc_send", get(C, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(2)"])
+    save("tc_only", get(C, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(3)"])
+    save("tc_table", get(C, MARC), desk=True, at="div.tw", off=80, hl=["table.rt tr:nth-child(2)",
+                                                                   "table.rt tr:nth-child(2) td:last-child"])
+
+
+def agreement_():
+    A_ = "/dashboard/agreement"
+    save("va_top", get(A_, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) > p:first-child, main > .card:nth-of-type(1)"])
+    save("va_approve", get(A_, MARC), desk=True, top=True, hl=["main p.bad", "a.btn"])
+    save("va_invite", get(A_, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) > p:nth-of-type(2)", "table.rt tr:nth-child(2) td:last-child"])
+    save("va_table", get(A_, MARC), desk=True, top=True, hl=["table.rt tr:first-child", "table.rt tr:nth-child(2)"])
+    save("va_csv", get(A_, MARC), desk=True, top=True, hl=["a[href$='.csv']"])
+
+
+def activity_():
+    H_ = "/dashboard/activity"
+    save("hl_top", get(H_, MARC), desk=True, top=True, hl=["form.lsearch"])
+    save("hl_kind", get(H_, MARC), desk=True, top=True, hl=["form.lsearch select:nth-of-type(1)", "form.lsearch select:nth-of-type(2)"])
+    save("hl_say", get(H_, MARC), desk=True, top=True, type={"form.lsearch input[name=hq]": "keystone estimate last week"},
+         hl=["form.lsearch .microw:first-of-type", "p.lnote:first-of-type"])
+    save("hl_rows", get(H_, MARC), desk=True, at="div.tw", off=80, hl=["table.rt tr:first-child", "table.rt tr:nth-child(2)"])
+
+
+def help_():
+    H_ = "/dashboard/help"
+    save("hp_top", get(H_, MARC), desk=True, top=True, type={"#helpq": "How do I cover for someone who is out?"},
+         hl=["form.helpf .microw"])
+    save("hp_sugg", get(H_, MARC), desk=True, top=True, hl=["div.sugg"])
+    save("hp_videos", get(H_, MARC), desk=True, at="#videos", off=80, hl=["#h-training-videos", "#videos > div > a:first-child"])
+    save("hp_phone", get(f"/t/{code('Dan Driver')}"), at="#help", off=200, open=["#help"], hl=["#help"])
+
+
+def about_():
+    A_ = "/dashboard/about"
+    save("ab_top", get(A_, MARC), desk=True, top=True, hl=["main > p.card", "#videos"])
+    save("ab_lead", get(A_, MARC), desk=True, top=True, hl=["div.lead", "section#how"])
+    save("ab_chips", get(A_, MARC), desk=True, at="div.ov > div.chips", off=200, hl=["div.ov > div.chips"])
+    save("ab_feature", get(A_, MARC), desk=True, at="#everyone", off=80, hl=["#your-own-to-do-page", "#one-morning-text"])
+
+
+print(WHICH, {"asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+                "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
+                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
+                "auction": auction_, "people": people_, "dump": dump, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
+json.dump(plan, open("plan.json", "w"), indent=1)
+print("shots:", list(plan))

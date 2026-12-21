@@ -13,6 +13,8 @@ const fs = require('fs');
     const p = await ctx.newPage();
     let html = fs.readFileSync(`html/${name}.html`, 'utf8').replace(/https:\/\/jimmy\.example\.com/g, '');
     await p.setContent(html, { waitUntil: 'load' });
+    if (how.wait) await p.waitForTimeout(how.wait);
+    if (how.js) { await p.evaluate(how.js); await p.waitForTimeout(600); }
     await p.evaluate(() => {  // no first-visit tour, no broken avatar
       document.querySelectorAll('body *').forEach(e => {
         const s = getComputedStyle(e);
@@ -26,15 +28,16 @@ const fs = require('fs');
     for (const [sel, v] of Object.entries(how.select || {})) await p.selectOption(sel, v);
     for (const [sel, v] of Object.entries(how.type || {})) await p.fill(sel, v);
     for (const [sel, f] of Object.entries(how.files || {})) await p.setInputFiles(sel, f);
-    if (how.at) await p.evaluate(sel => { const e = document.querySelector(sel); if (e) window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 90); }, how.at);
+    if (how.at) await p.evaluate(([sel, off]) => { const e = document.querySelector(sel); if (e) window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - off); }, [how.at, how.off || 90]);
     if (how.top) await p.evaluate(() => window.scrollTo(0, 0));
     await p.waitForTimeout(150);
     const boxes = await p.evaluate(([sels, full]) => sels.map(sel => {
       const e = document.querySelector(sel); if (!e) return [0, 0, 0, 0];
       const r = e.getBoundingClientRect();
       return [r.left, r.top + (full ? window.scrollY : 0), r.width, r.height];
-    }), [how.hl || [], !desk]);
-    await p.screenshot({ path: `shots/${name}.png`, fullPage: !desk });
+    }), [how.hl || [], !desk && !how.view]);
+    // view: a phone screen as it is after scrolling (sticky bars stay put), not the whole page
+    await p.screenshot({ path: `shots/${name}.png`, fullPage: !desk && !how.view });
     meta[name] = { desk: !!desk, boxes };
     await ctx.close();
     console.log(name, JSON.stringify(boxes));

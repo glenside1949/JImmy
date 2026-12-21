@@ -235,6 +235,8 @@ def body(j: "Jimmy", snap: "Snapshot", p: "Person", action: str, here: str, show
     h.append("<p style='margin:4px 0'>Tap where each car <b>really</b> is right now. Your Manheim lot and "
              f"{escape(j.cfg.auction_location)} are different buttons. To move several at once, tick them and "
              "use the bar at the bottom. Every move is saved with your name.</p>")
+    from . import training
+    h.append(training.page_link("fixloc"))
     sep = "&" if "?" in here else "?"
     h.append("<div class=fl-top><input type=search id=flq placeholder='Find: stock, last 6 of VIN, make, color, place' "
              "autocomplete=off><div class=fl-tabs>"
