@@ -319,3 +319,30 @@ def test_learns_from_past_and_can_handle_a_trusted_sender_alone(make):
     assert I.rows(j)[0]["status"] == I.NEW
     assert I.auto_share(j) != "0%"
     assert "a person again" in I.act(j, snap, ben, {"id": str(I.rows(j)[0]["id"]), "action": "untrust"})
+
+
+def test_owner_forward_goes_to_mail_desk_in_read_only_mode(make):
+    # Marc, Dec 21: an owner (Prompt Permission) forwarded an email to jimmy@ and it never reached the
+    # Mail Desk: read-only mode answered it as an Ask Jimmy question instead
+    j = make(read_only=True)
+    fwd = ("Please handle\n\n---------- Forwarded message ---------\nFrom: Ace Transport <dispatch@ace.example>\n"
+           "Date: Mon\nSubject: pickup\n\nStock 4810 needs to be picked up at Jim's Body Shop.")
+    _in(j, _email("Fwd: pickup", fwd, sender="marc@example.com", name="Marc Rubino"))
+    rs = I.rows(j)
+    assert len(rs) == 1 and rs[0]["sender"] == "Marc Rubino" and rs[0]["car_ids"] == ["c4"]
+    assert "forwarded" in rs[0]["why"]
+
+
+def test_owner_forward_goes_to_mail_desk_when_live(make):
+    j = make()
+    fwd = ("FW: see below\n\nFrom: Ace Transport <dispatch@ace.example>\nSent: Monday\nSubject: pickup\n\n"
+           "Stock 4810 needs to be picked up at Jim's Body Shop.")
+    out = _in(j, _email("FW: pickup", fwd, sender="marc@example.com", name="Marc Rubino"))
+    assert out and "Mail Desk" in out[0]
+    assert I.rows(j)[0]["why"] == "forwarded by Marc Rubino"
+
+
+def test_owner_ask_by_email_in_read_only_is_still_an_ask(make):
+    j = make(read_only=True)
+    _in(j, _email("question", "Ask how many cars are in recon?", sender="marc@example.com", name="Marc Rubino"))
+    assert I.rows(j) == []
