@@ -372,6 +372,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))
+    # cars Jimmy flagged as may need pulling from this week's run: Rob decides (jimmy/pulled.py, Dec 21)
+    from . import pulled
+    out.extend(pulled.tasks(j, snap, p))
     # forwarded invoices with cars Jimmy couldn't match, and bills over the estimate (jimmy/bills.py)
     from . import bills
     out.extend(bills.tasks(j, snap, p))

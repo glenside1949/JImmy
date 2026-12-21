@@ -378,18 +378,29 @@ def page(j: "Jimmy", stock: str) -> tuple[int, str]:
     return 200, (head + f"<title>{escape(title)}</title>{og}{css}</head><body>{top}<main>"
                  f"<h1>{escape(title)}</h1>"
                  f"<p class=sub>Stock {escape(r['stock'])}{' · VIN ' + escape(r['vin']) if r.get('vin') else ''}"
-                 f"{' · filmed ' + when if when else ''}</p>{player(r)}</main>{FOOTER}</body></html>")
+                 f"{' · filmed ' + when if when else ''}</p>{player(r)}{_yt_line(j, r)}</main>{FOOTER}</body></html>")
+
+
+def _yt_line(j: "Jimmy", r: dict) -> str:
+    """The car's YouTube copy, when one was saved (Cars > Auction list > Walkaround videos for YouTube)."""
+    from . import walkyt
+    y = walkyt.link_for(j, r.get("car_id") or "")
+    return (f"<p class=sub style='margin-top:12px'>Also on YouTube: <a style='color:#ff8a8a' href='{escape(y)}' "
+            f"target=_blank rel=noopener>{escape(y)}</a></p>" if y else "")
 
 
 # ---- export (Marc: "I would just need the URLs to be able to export") ------------------
 def csv_for(j: "Jimmy", cars: list[Car]) -> str:
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Video name", "Walkaround video"])
+    from . import walkyt
+    w.writerow(["Stock", "VIN", "Year", "Make", "Model", "Color", "Miles", "Video name", "Walkaround video", "YouTube"])
+    yts = walkyt.links(j)
     for c in cars:
         link = link_for(j, c)
+        y = yts.get(c.id)
         w.writerow([c.stock, c.vin, c.year, c.make, c.model, c.color, c.miles if c.miles is not None else "",
-                    name_for(c) if link else "", link])
+                    name_for(c) if link else "", link, f"https://youtu.be/{y['video_id']}" if y else ""])
     return out.getvalue()
 
 
