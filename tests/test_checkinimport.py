@@ -210,3 +210,19 @@ def test_checked_in_in_kintone_live_never_needs_checkin(make):
     assert car not in I.waiting(j, snap, I.CHECKIN)
     car0.purchase = {"checkin_date": "2026-12-01"}
     assert not I.needs_checkin(j, K.apply(j.db, j.k.snapshot()).car(cid))
+
+
+def test_ignore_kintone_arb_request(make):
+    j = make()
+    cid = _new_car(j)
+    next(c for c in j.k.cars if c.id == cid).purchase = {"arb_requested": "12/14/2026", "arb_notes": "rear diff"}
+    snap = j.k.snapshot()
+    ben = snap.person("Ben Catanese")
+    assert "Kintone says ARB requested (1)" in A.render(j, snap) and "kintone_ignore" in A.render(j, snap)
+    assert "Kintone's ARB request ignored" in A.act(j, snap, ben, {"action": "kintone_ignore", "car_id": cid})
+    page = A.render(j, snap)
+    assert "Kintone says ARB requested (0)" in page and "Ignored (1)" in page
+    assert A.act(j, snap, ben, {"action": "kintone_all"}) == "Added 0 cars from Kintone."
+    assert "rear diff" not in A.car_section(j, snap.car(cid), ben, "/car/x/y")
+    A.act(j, snap, ben, {"action": "kintone_unignore", "car_id": cid})
+    assert "Kintone says ARB requested (1)" in A.render(j, snap)
