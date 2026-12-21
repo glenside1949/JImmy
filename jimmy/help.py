@@ -145,6 +145,14 @@ FAQ = [
      "3. Save. It works right away and is in the History log.\n\n"
      "Owners change everyone except Owners and Admins; only an Admin changes those. Vendors aren't on People: "
      "they're on the Vendors list."),
+    ("move car where is location wrong fix locations change update", "How do I change where a car is?",
+     "Anyone on the team can, no manager needed (vendors can't).\n\n"
+     "- **By text:** text Jimmy the stock number and the place, like \"Move stock B96936 to C&H Quality Car Care\" "
+     "or \"Move 4821 to Manheim lot\". Use a vendor's name as it is on Jimmy's list, one of our lots, or Manheim "
+     "Auto Auction. Don't start it with Help.\n"
+     "- **On your Jimmy list:** tap **Fix car locations**, then one tap per car (tick several to move them together).\n"
+     "- **On the car page:** the **Where it is** box.\n\n"
+     "Every move is saved with your name. Our Manheim lot and Manheim Auto Auction are different places."),
     ("processing location locations checked in salem wyandotte manheim", "What is a car's processing location?",
      "It's the Glenside location that checked the car in, picked in the **Checked in at** box on the check-in "
      "inspection. It stays with the car, even while it's at a vendor. Parts and in-house work for the car go to "

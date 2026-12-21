@@ -903,6 +903,11 @@ class Jimmy:
             hint = help_.HELP_HINT if help_.can_use(p) else ""  # team members can ask a how-to question (help.py)
             return self._reply_raw(channel, from_addr, p.name if p else from_addr,
                                    T.help_text(self.cfg.support_line) + hint)
+        if not media and p is not None and p.kind == "team":  # "Move stock B96936 to C&H Quality Car Care" (fixloc.py)
+            from . import fixloc
+            moved = fixloc.text_move(self, snap, p, body)
+            if moved is not None:
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: {moved}", p)
         if not media and help_.question_in(body) is not None:  # "Help how do I ...": how-to answers, any team member
             from . import askjimmy
             helper = p if help_.can_use(p) else askjimmy.bootstrap_owner(self, from_addr)
