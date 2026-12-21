@@ -4,7 +4,7 @@ from datetime import date
 from pypdf import PdfReader
 import io
 
-from jimmy import auctionsheet
+from jimmy import auction, auctionsheet, pulled
 from jimmy.models import Person
 
 
@@ -37,7 +37,7 @@ def test_columns_order_and_numbers(make, clock):
     assert [x["run"] for x in sh.rows] == [str(i) for i in range(1, len(sh.rows) + 1)]
 
 
-def test_cars_for_later_sales_are_left_off_and_makes_grouped(make, clock):
+def test_same_cars_as_the_auction_list_and_makes_grouped(make, clock):
     clock.set(2026, 12, 17, 20)
     j = make()
     snap = _setup(j)
@@ -47,7 +47,13 @@ def test_cars_for_later_sales_are_left_off_and_makes_grouped(make, clock):
     none = snap.cars[2]
     none.target_sale = None
     ids = [c.id for c in auctionsheet.cars_for(snap, sale)]
-    assert later.id not in ids and none.id in ids
+    assert later.id not in ids and none.id not in ids  # no Target Run Date: not on this sale
+    missed = snap.cars[3]
+    missed.target_sale = date(2026, 12, 11)
+    ids = [c.id for c in auctionsheet.cars_for(snap, sale)]
+    assert missed.id not in ids and ids
+    assert sorted(ids) == sorted(c.id for c in auction.cars_for(snap, sale))
+    none.target_sale = sale
     snap.cars[0].make, snap.cars[2].make = "Volkswagen", "Chevy"
     makes = [auctionsheet._make(c.make) for c in auctionsheet.cars_for(snap, sale)]
     order = [m for m in auctionsheet.MAKE_ORDER if m in makes]
@@ -137,3 +143,37 @@ def test_read_only_sends_unless_owner_said_wait(make, clock):
     assert auctionsheet.tick(j) == 0
     j.db.put(auctionsheet.KEY_READ_ONLY, "1")
     assert auctionsheet.tick(j) > 0  # allowed later the same night: still goes out
+
+
+def test_holiday_tuesday_sale_matches_the_auction_list_through_sale_day(make, clock):
+    j = make()
+    snap = _setup(j)
+    for c in snap.cars:
+        c.target_sale = None
+    snap.cars[0].target_sale = date(2026, 12, 22)
+    snap.cars[1].target_sale = date(2026, 12, 25)  # still on the moved Friday
+    snap.cars[2].target_sale = date(2026, 12, 29)
+    want = {snap.cars[0].id, snap.cars[1].id}
+    for day, hour in ((21, 20), (22, 9)):  # cutoff night, then sale day itself
+        clock.set(2026, 12, day, hour)
+        sh = auctionsheet.build(j, snap)
+        assert sh.sale == auction.sale_for(j) == date(2026, 12, 22)
+        assert {r["_car"] for r in sh.rows} == want == {c.id for c in auction.cars_for(snap, sh.sale)}
+    clock.set(2026, 12, 23, 9)
+    assert auctionsheet.sale_for(j) == auction.sale_for(j) == date(2026, 12, 29)
+
+
+def test_pulled_car_stays_on_the_sheet_marked_pulled(make, clock):
+    clock.set(2026, 12, 17, 20)
+    j = make()
+    snap = _setup(j)
+    sale = date(2026, 12, 18)
+    before = len(auctionsheet.build(j, snap, sale).rows)
+    pulled.pull(j, snap, snap.car("c1"), sale, "Title or paperwork", "", "Sam Manager", "by hand", tell=False)
+    sh = auctionsheet.build(j, snap, sale)
+    r = next(r for r in sh.rows if r["_car"] == "c1")
+    assert len(sh.rows) == before and r["sold"] == "PULLED"
+    assert "(1 PULLED from this run)" in auctionsheet.summary(sh)
+    assert "PULLED: Title or paperwork" in auctionsheet.html_table(sh)
+    text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(auctionsheet.pdf(sh, j.cfg))).pages)
+    assert "PULLED" in text

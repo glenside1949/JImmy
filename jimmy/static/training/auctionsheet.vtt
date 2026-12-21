@@ -6,38 +6,47 @@ Here's the auction sheet: the owners' sheet for the next sale, with what each ca
 00:00:05.790 --> 00:00:07.241
 It takes about a minute.
 
-00:00:08.341 --> 00:00:10.695
+00:00:08.341 --> 00:00:10.625
 Open Reports, then Auction sheet.
 
-00:00:10.695 --> 00:00:13.478
-At the top are the totals for the sale.
+00:00:10.625 --> 00:00:16.647
+It has the same cars as the auction list: every car whose target run date is this sale.
 
-00:00:13.478 --> 00:00:20.757
-Jimmy emails it, with a PDF, at eight PM on the cutoff day, to the owners, unless you change the list.
+00:00:16.647 --> 00:00:19.762
+If a car is missing, set its target run date.
 
-00:00:21.857 --> 00:00:33.736
+00:00:19.762 --> 00:00:27.861
+Jimmy emails the sheet, with a PDF, at eight PM the night before the sale, to the owners, unless you change the list.
+
+00:00:28.961 --> 00:00:40.840
 Every car going to the sale, with its run number, days in stock, CR, source and buyer, what we paid, ARB, recon, estimates, principal, floor, and title status.
 
-00:00:33.736 --> 00:00:38.070
+00:00:40.840 --> 00:00:45.174
 Floor is what we paid, less ARB, plus recon and estimates.
 
-00:00:39.170 --> 00:00:40.966
+00:00:46.274 --> 00:00:53.150
+A car pulled from this run stays on the sheet, marked pulled in red under sold price, with the reason.
+
+00:00:53.150 --> 00:00:58.071
+The top line counts them, so the sheet and the auction list always match.
+
+00:00:59.171 --> 00:01:00.967
 Download the PDF any time.
 
-00:00:40.966 --> 00:00:44.695
+00:01:00.967 --> 00:01:04.697
 Next sale shows the sheet for the sale after this one.
 
-00:00:45.795 --> 00:00:49.142
+00:01:05.797 --> 00:01:09.144
 Email this sheet to me now sends it to you right away.
 
-00:00:49.142 --> 00:00:54.969
+00:01:09.144 --> 00:01:14.970
 Who gets it, and where each column comes from, is under Settings, Auction sheet and Ask Jimmy.
 
-00:00:56.069 --> 00:00:57.615
+00:01:16.070 --> 00:01:17.616
 That's the auction sheet.
 
-00:00:57.615 --> 00:00:59.902
+00:01:17.616 --> 00:01:19.904
 Every car's numbers, before the sale.
 
-00:00:59.902 --> 00:01:00.335
+00:01:19.904 --> 00:01:20.337
 Thanks!

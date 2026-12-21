@@ -1453,7 +1453,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = None
         sheet = auctionsheet.build(j, snap, day)
         flash = f"<p class=flash>{escape(msg)}</p>" if msg else ""
-        return adapt(j, page(sheet.title, "Glenside Auto Sales · emailed Thursdays at 8 PM",
+        return adapt(j, page(sheet.title, "Glenside Auto Sales · emailed at 8 PM the night before each sale",
                              flash + auctionsheet.page_body(j, snap, sheet, u.owner)), u, "/auction-sheet")
 
     @app.get("/dashboard/auction-sheet.pdf")

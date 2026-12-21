@@ -22,11 +22,13 @@ PREVIEW_HOUR, FINAL_HOUR = 12, 17
 
 
 def sale_for(j: "Jimmy", today: date | None = None) -> date:
-    """The next sale on or after today."""
-    return j.friday_for(today or j.today())
+    """The next sale on or after today: today's own list stays up all through sale day."""
+    today = today or j.today()
+    return today if salecal.is_sale_day(today, j) else j.friday_for(today)
 
 
 def cars_for(snap: Snapshot, sale: date) -> list[Car]:
+    """The cars on this sale's run: the one rule for the auction list, the auction sheet, Owner home and the TV."""
     return sorted([c for c in snap.cars if c.status in (IN_STOCK, PENDING) and salecal.effective(c.target_sale) == sale],
                   key=lambda c: (not ready(c), c.stock))
 
