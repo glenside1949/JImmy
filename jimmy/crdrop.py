@@ -433,7 +433,9 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
     sale, src = sale_cr(j, car)
     r = for_car(j, car.id)
     edit = base.startswith("/dashboard") and can_edit(j, viewer)
-    if inc is None and sale is None and r is None and not edit:
+    from . import crtrack
+    track = crtrack.car_line(j, car)  # is its CR ready for the run? (Office > CR tracker)
+    if inc is None and sale is None and r is None and not edit and not track:
         return ""
     drop = round(inc - sale, 1) if inc is not None and sale is not None else None
     kv = [("Incoming CR", f"<b style='font-size:18px'>{inc:g}</b>" if inc is not None else "<span class=muted>none</span>"),
@@ -441,6 +443,8 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
                        if sale is not None else "<span class=muted>not in yet</span>"))]
     if drop is not None and drop > 0:
         kv.append(("Drop", f"<b style='color:#c62828'>down {drop:.1f}</b> · about {_m(est_cost(j, drop))}"))
+    if track:
+        kv.insert(0, ("CR for the run", track))
     if r is not None:
         kv += [("Fight", _badge(r["status"])), ("Assigned to", escape(r["assigned_to"] or "")),
                ("Disputed", _d(r["disputed_on"])),

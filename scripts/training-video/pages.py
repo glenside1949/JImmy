@@ -365,6 +365,47 @@ def crdrops_():
          hl=["#crdrop + .card, #crdrop ~ .card"])
 
 
+def seed_crs():
+    """Kintone CRs for the sample cars: some good, some missing, old or marked FIX, and one that ran and didn't sell."""
+    from datetime import timedelta
+
+    from jimmy import pulled as PR
+    from jimmy.models import LOC_LOT
+    today, sale = j.today(), PR.current_sale(j)
+    nxt = j.friday_for(sale + timedelta(days=1))
+    PLAN = [("4.7", 2, ""), ("", None, ""), ("4.6", 9, ""), ("3.8", 3, "FIX-CR"), ("4.9", 1, ""), ("4.4", 41, ""),
+            ("4.5", 5, "NEW CR"), ("", None, ""), ("4.8", 6, ""), ("4.2", 12, "BW-RSTK"), ("3.4", 4, "")]
+    cars = [x for x in j.k.cars if x.status == "IN STOCK"]
+    for i, x in enumerate(cars):
+        cr, days, note = PLAN[i % len(PLAN)]
+        x.purchase = {k: v for k, v in (x.purchase or {}).items() if not k.startswith("run_cr")}
+        if cr:
+            x.purchase.update(run_cr=cr, run_cr_date=(today - timedelta(days=days)).isoformat())
+        if note:
+            x.purchase["run_cr_notes"] = note
+        x.purchase_date = min(x.purchase_date or today, today - timedelta(days=(days or 0) + 6))
+        x.target_sale = None if i % 9 == 8 else nxt if i % 4 == 3 else sale
+        if not x.current_location:
+            x.current_location, x.location_type = "Main lot", LOC_LOT
+    j.db.put(PR.LIST_KEY + (sale - timedelta(days=7)).isoformat(), json.dumps([cars[2].id]))  # ran last week
+    return cars
+
+
+def crtracker_():
+    cars = seed_crs()
+    C, NAV = "/dashboard/crs", "main .crt "
+    opened = lambda h, n: h.replace("<details><summary>Update", "<details open><summary>Update", n)  # noqa: E731
+    save("ct_top", get(C, MARC), desk=True, at=".hero", off=80, hl=[".hero", ".tiles"])
+    save("ct_first", get(C, MARC), desk=True, at="#h-work-these-first", off=80, hl=[NAV + ".tw"])
+    save("ct_log", opened(get(C, MARC), 1), desk=True, at="#h-work-these-first", off=80,
+         type={NAV + "details[open] input[name=cr]": "4.7"}, hl=[NAV + "details[open] form"])
+    save("ct_decide", opened(get(C + "/list?status=decide", MARC), 1), desk=True, at=NAV + ".tw", off=260,
+         hl=[NAV + "td:nth-child(3)", NAV + "details[open] form:nth-of-type(2)"])
+    save("ct_runs", get(C, MARC), desk=True, at="#h-by-run", off=80, hl=["#h-by-run ~ .run", NAV + ".two"])
+    save("ct_list", get(C + "/list", MARC), desk=True, top=True, hl=[NAV + ".card:first-of-type", NAV + ".tw"])
+    save("ct_car", get("/dashboard" + carp(cars[0].stock), MARC), desk=True, at="#crdrop", off=80, hl=["#crdrop + .card"])
+
+
 def statements_():
     money_sample()
     S_ = "/dashboard/statements"
@@ -629,7 +670,7 @@ def pulled_():
 
 print(WHICH, {"videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
-                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
+                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "statements": statements_,
                 "auction": auction_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

@@ -21,7 +21,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "vendors"):
+    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "crtracker", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
         assert f"{training.path(kind)}.mp4" in r.text and f"{training.path(kind)}.vtt" in r.text
@@ -69,7 +69,7 @@ def test_voice_says_vin_as_a_word():
                     ("dealjacket", sc.DEALJACKET), ("mylist", sc.MYLIST), ("carpage", sc.CARPAGE), ("board", sc.BOARD),
                     ("fixloc", sc.FIXLOC), ("auction", sc.AUCTION), ("people", sc.PEOPLE), ("costspage", sc.COSTSPAGE),
                     ("invoices", sc.INVOICES), ("ownerhome", sc.OWNERHOME), ("map", sc.CARMAP),
-                    ("underwater", sc.UNDERWATER), ("crdrops", sc.CRDROPS), ("statements", sc.STATEMENTS),
+                    ("underwater", sc.UNDERWATER), ("crdrops", sc.CRDROPS), ("crtracker", sc.CRTRACKER), ("statements", sc.STATEMENTS),
                     ("auctionsheet", sc.AUCTIONSHEET), ("days", sc.DAYSPLIT), ("locations", sc.LOCSTATS),
                     ("scorecard", sc.SCORECARD), ("ask", sc.ASKPAGE), ("builder", sc.BUILDER),
                     ("teamasks", sc.TEAMASKS), ("covering", sc.COVERING), ("settings", sc.SETTINGSHOME),

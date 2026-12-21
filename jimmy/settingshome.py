@@ -104,6 +104,8 @@ GROUPS = [
              "ask jimmy claude cap budget spend prompt permission reports"),
         Item("Daily Manheim and NextGear upload: who", "/dashboard/settings/reports#statements",
              "manheim nextgear upload daily sales remittance floor plan principal payoff billing task"),
+        Item("CR tracker: when a CR is too old", "/dashboard/settings/reports#crtrack",
+             "cr tracker condition report old age days redo new cr run list"),
         Item("CR drops: dollars per 0.1 lower", "/dashboard/settings/reports#crdrops",
              "cr condition report grade drop downgrade lower sale cr dispute fight rob dollars"),
     ]),
@@ -419,9 +421,9 @@ def _approvals(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from . import askpage, auctionsheet
-    from . import crdrop, statements
+    from . import crdrop, crtrack, statements
     return (auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
-            + statements.settings_card(j, snap) + crdrop.settings_card(j))
+            + statements.settings_card(j, snap) + crtrack.settings_card(j) + crdrop.settings_card(j))
 
 
 def _videos(j: "Jimmy", snap: Snapshot, here: str) -> str:

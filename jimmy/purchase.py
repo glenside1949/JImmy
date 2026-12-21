@@ -34,6 +34,12 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     ("cr_sale", "Sale CR", False, ("sale cr", "selling cr", "outgoing cr", "resale cr", "auction cr", "sale cr grade",
                                    "sale condition grade"), ("report", "note", "photo", "incoming", "date")),
     ("cr_report", "CR report", True, ("incoming cr report", "cr report", "condition report"), ()),
+    # the CR the car runs on, for the CR tracker (crtrack.py, Marc Dec 21): Kintone's plain CR / CR Date / CR Notes,
+    # filled in when the car is graded for the sale. Not the Incoming CR. Shown only on the tracker.
+    ("run_cr", "CR (for the sale)", False, ("cr", "current cr", "latest cr"),
+     ("incoming", "sale", "selling", "report", "note", "date", "photo", "arb", "drop", "status", "by", "fee")),
+    ("run_cr_date", "CR date", False, ("cr date", "date of cr"), ("incoming", "note")),
+    ("run_cr_notes", "CR notes", False, ("cr notes", "cr note"), ("incoming",)),
     ("carfax", "Carfax", True, ("incoming carfax", "carfax report", "carfax"), ("note",)),
     ("carfax_notes", "Carfax notes", False, ("carfax notes", "carfax note"), ()),
     ("last_service", "Last service", False, ("last service date", "last service"), ()),
