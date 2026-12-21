@@ -67,6 +67,12 @@ def _page_error_alert(path: str, error: str) -> None:
 
 install_error_pages(app, jimmy.db.log, _page_error_alert)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
 
+try:  # once: remove the final checks half saved by the Dec 21 'recon_steps' crash
+    from . import inspections as _insp
+    _insp.undo_half_saved(jimmy)
+except Exception as _e:  # noqa: BLE001
+    jimmy.db.log("half_saved_cleanup_failed", error=repr(_e)[:300])
+
 
 @app.middleware("http")
 async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
