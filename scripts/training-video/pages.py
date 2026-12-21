@@ -243,10 +243,12 @@ def carpage_():
 
 
 def board_():
+    seed_pulls()  # the Pulled from this week's run tile and card (PR 169)
     save("b_top", get("/dashboard", MARC), desk=True, top=True, hl=[".k", "form.srch"])
     save("b_loc", get("/dashboard", MARC), desk=True, top=True, hl=["a.tag[href*='loc=Manheim']", ".k"])
     save("b_cols", get("/dashboard", MARC), desk=True, at=".cols-h", hl=[".col-h", ".col-m.att"])
     save("b_card", get("/dashboard", MARC), desk=True, at=".cols-h", hl=["a.ccard", "a.ccard .tags"])
+    save("b_pulled", get("/dashboard", MARC), desk=True, at="#pulled", off=160, hl=[".pr-tile", "#pulled"])
     save("b_more", get("/dashboard", MARC), desk=True, at="#waiting", hl=["#waiting"])
     joey = code("Joey")
     save("b_phone", get(f"/t/{joey}/board"), top=True, off=0, hl=[".k", "a.ccard"])
@@ -524,9 +526,8 @@ def about_():
     save("ab_feature", get(A_, MARC), desk=True, at="#everyone", off=80, hl=["#your-own-to-do-page", "#one-morning-text"])
 
 
-def pulled_():
-    """Recon board's Pulled from this week's run card, the reason on the car's tile, the auction list and
-    Reports > Pulled from run (Marc, Dec 21)."""
+def seed_pulls():
+    """Sample cars pulled from this week's run (and two from last week, for the report). Returns the first."""
     from datetime import date, timedelta
     from jimmy import pulled as PR
     from jimmy.models import IN_STOCK, LOC_AUCTION
@@ -554,6 +555,14 @@ def pulled_():
              "where": "", "at_auction": False, "manheim": PR.TOLD_NA if k == 0 else PR.TOLD_YES, "manheim_by": who,
              "manheim_ts": j.now().isoformat(), "new_run": ""}
         PR._put(j, r)
+    return a
+
+
+def pulled_():
+    """Recon board's Pulled from this week's run card, the reason on the car's tile, the auction list and
+    Reports > Pulled from run (Marc, Dec 21)."""
+    from jimmy import pulled as PR
+    a = seed_pulls()
     B = "/dashboard"
     save("pr_tile", get(B, MARC), desk=True, top=True, hl=[".pr-tile"])
     save("pr_card", get(B, MARC), desk=True, at="#pulled", off=60, hl=["#pulled .pr-row .why", "#pulled .pr-told.no"])

@@ -424,6 +424,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Pick a location', 'All locations, or just one lot.'),
         ('Cars by step', 'One column per step: how many cars, how many need attention, the open work in dollars, and a bar of on track, at risk and off track.'),
         ('Each car card', 'Stock number, car, vendor or person, status, days in this step and in stock, and the run date. A check mark means on track. Tap it to open the car.'),
+        ("Pulled from this week's run", "A car taken off this week's sale shows in red: the reason, who pulled it, its new run date, and whether Manheim was told. Tap Manheim told once they know."),
         ('Below the columns', "Cars waiting for an inspection, team asks that are overdue, who's covering for whom, and cars by run date."),
         ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
     ],
