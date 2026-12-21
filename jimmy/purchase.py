@@ -44,8 +44,14 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
                                                         "preexisting"), ()),
     ("checkin_photos", "Check-in photos", True, ("checkin photos", "checkin photo", "checkin pictures"), ()),
     ("arb_requested", "Purchase ARB requested", False, ("purchase arb requested", "arb requested", "arbitration requested",
-                                                       "purchase arb"), ("note",)),
-    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ()),
+                                                       "purchase arb"), ("note", "completion", "complete", "adjustment")),
+    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ("kevin",)),
+    # the rest of Kintone's Purchase ARB fields (Marc, Dec 21: "cars that we already have a purchase arb in kintone"):
+    # also shown only with arbitration
+    ("arb_adjust", "Requested adjustment", False, ("requested adjustment", "arb adjustment"), ()),
+    ("arb_followup", "Kevin ARB notes", False, ("kevin arb notes", "arb follow up notes", "arb update notes"), ()),
+    ("arb_done", "Purchase ARB completion date", False, ("purchase arb completion date", "arb completion date",
+                                                         "arb completed", "arb complete date"), ()),
     # Kintone's own Vehicle Location (Marc, Dec 20: "import the locations ... might as well use the api"):
     # used as the car's location where Jimmy has none, once an owner turns it on (checkinimport.live_locations)
     # Kintone's Check In Date (Marc, Dec 20: a car checked in in Kintone must not need a check-in in Jimmy)

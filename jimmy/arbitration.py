@@ -206,15 +206,22 @@ def kintone_arb(car: Car) -> dict[str, Any]:
         adj = _money(str(p.get("arb_adjust") or ""))
     except ValueError:
         adj = None
+    try:
+        done = _date(str(p.get("arb_done") or ""))
+    except ValueError:
+        done = ""
     return {"requested": req, "on": on, "notes": str(p.get("arb_notes") or "").strip(), "adjust": adj,
-            "adjust_text": str(p.get("arb_adjust") or "").strip()}
+            "adjust_text": str(p.get("arb_adjust") or "").strip(),
+            "followup": str(p.get("arb_followup") or "").strip(), "done": done}
 
 
 def kintone_kv(car: Car) -> str:
     k = kintone_arb(car)
     rows = [("Purchase ARB requested", escape(_d(k["on"]) if k["on"] else k["requested"])),
             ("Purchase ARB notes", f"<span style='white-space:pre-wrap'>{escape(k['notes'])}</span>" if k["notes"] else ""),
-            ("Requested adjustment", _m(k["adjust"]) if k["adjust"] is not None else escape(k["adjust_text"]))]
+            ("Requested adjustment", _m(k["adjust"]) if k["adjust"] is not None else escape(k["adjust_text"])),
+            ("Kevin ARB notes", f"<span style='white-space:pre-wrap'>{escape(k['followup'])}</span>" if k["followup"] else ""),
+            ("Purchase ARB completed", escape(_d(k["done"])) if k["done"] else "")]
     body = "".join(f"<b>{a}</b><span>{b}</span>" for a, b in rows if b)
     return (f"<div class=kv style='margin-top:6px;padding-top:6px;border-top:1px dashed #ddd'>"
             f"<b style='grid-column:1/-1;color:#555'>From Kintone</b>{body}</div>") if body else ""
@@ -250,13 +257,50 @@ def flag(j: "Jimmy", snap: Snapshot, car: Car, by: str, reason: str, source: str
 
 def add_from_kintone(j: "Jimmy", snap: Snapshot, car: Car, by: str) -> bool:
     """Put a car whose Kintone Purchase ARB Requested is filled on the list, with its requested date as
-    date submitted, its ARB notes as the reason and its Requested Adjustment as amount requested. No text:
-    it was already requested. False when it was already on the list."""
+    date submitted, its ARB notes as the reason, its Requested Adjustment as amount requested and Kevin's
+    ARB notes as a note. No text: it was already requested. False when it was already on the list."""
     k = kintone_arb(car)
-    aid, new = flag(j, snap, car, by, k["notes"] or "Purchase ARB requested in Kintone", "Kintone ARB field", tell=False)
-    if new and (k["on"] or k["adjust"] is not None):
-        update(j, aid, by, {"submitted_on": k["on"], "requested": "" if k["adjust"] is None else str(k["adjust"])})
-    return new
+    return merge_kintone(j, snap, car, by, {
+        "on": k["on"], "adjust": k["adjust"], "reason": k["notes"], "done": k["done"],
+        "notes": [("Kevin ARB notes", k["followup"])]}, "Kintone ARB field") == "added"
+
+
+def merge_kintone(j: "Jimmy", snap: Snapshot, car: Car, by: str, k: dict, source: str) -> str:
+    """Bring one car's Kintone Purchase ARB info onto the list without a text and without losing anything typed
+    in Jimmy. k: on (requested date, ISO), adjust (amount or None), reason (ARB notes), done (completion date,
+    ISO), notes [(label, text)]. A car not on the list is added; a car already on it only gets blanks filled
+    and notes it doesn't have yet. Returns "added", "updated" or "same"."""
+    reason = (k.get("reason") or "").strip()
+    r = for_car(j, car.id)
+    added = r is None
+    if added:
+        aid, _ = flag(j, snap, car, by, reason or "Purchase ARB requested in Kintone", source, tell=False)
+        r = get(j, aid)
+    elif reason and reason != (r["reason"] or "").strip():
+        k = {**k, "notes": [("ARB notes", reason)] + list(k.get("notes") or [])}
+    have = {(n.get("text") or "").strip() for n in r["notes"]} | {(r["reason"] or "").strip()}
+    have |= {t.split("(Kintone): ", 1)[1] for t in have if "(Kintone): " in t}
+    lines: list[str] = []
+    for label, text in k.get("notes") or []:
+        text = (text or "").strip()
+        if text and text not in have:  # the same text under two columns (or already a note): once
+            have.add(text)
+            lines.append(f"{label} (Kintone): {text}")
+    done = k.get("done") or ""
+    if done and f"Purchase ARB completed in Kintone on {_d(done)}" not in have:
+        lines.append(f"Purchase ARB completed in Kintone on {_d(done)}")
+    form = {f: "" if r[f] is None else str(r[f]) for f in ("submitted_on", "requested", "received", "received_on")}
+    form.update(status=r["status"], assigned_to=r["assigned_to"] or "", reason=r["reason"] or "")
+    if not form["submitted_on"] and k.get("on"):
+        form["submitted_on"] = k["on"]
+    if not form["requested"] and k.get("adjust") is not None:
+        form["requested"] = str(k["adjust"])
+    if done and not form["received_on"] and r["status"] in OPEN:
+        form["received_on"] = done
+    changed = update(j, r["id"], by, form) == "Saved."
+    for x in lines:
+        add_note(j, r["id"], by, x)
+    return "added" if added else "updated" if changed or lines else "same"
 
 
 def submitter(j: "Jimmy", snap: Snapshot, car: Car) -> Person | None:
@@ -942,7 +986,9 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                         "Photos stay sharp for the auction.")
            + "<button>Put it on the list</button></form></div>")
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    body = f"<style>{CSS}</style><div class=arb>{fl}{top}{sec_open}{sec_k}{add}{sec_closed}</div>{EV_ASSETS}"
+    from . import arbimport
+    body = (f"<style>{CSS}</style><div class=arb>{fl}{top}{sec_open}{sec_k}{add}{arbimport.card_html()}{sec_closed}</div>"
+            f"{EV_ASSETS}")
     return page("Arbitration", "Glenside Auto Sales · owners and managers", body)
 
 

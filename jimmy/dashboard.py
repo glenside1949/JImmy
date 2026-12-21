@@ -1460,6 +1460,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     bills.register(app, j, need, go, edited)
     from . import arbitration  # Cars > Arbitration (owners and managers)
     arbitration.register(app, j, need, go, edited)
+    from . import arbimport  # Cars > Arbitration: bring in a Kintone Purchase ARB report (Dec 21)
+    arbimport.register(app, j, need, go, edited)
     from . import crdrop  # Cars > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
     from . import inbox  # Cars > Mail Desk: emails about our cars that aren't invoices (Dec 19)
