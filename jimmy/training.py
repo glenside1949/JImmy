@@ -19,6 +19,10 @@ Short videos with a voiceover and captions, made from Jimmy's real pages with ma
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, job statuses, replying to texts, the first-time tour). About 3.5 minutes.
+* /training/purchasearb, /training/salesarb, /training/carmoney, /training/dealjacket  One per money page (Marc,
+                     Dec 21: "make videos for each of the pages", "all pages should have a video"): Cars > Purchase ARB,
+                     Cars > Sales ARB, the car page's Purchase and floor plan card, Cars > Deal Jacket Closing. Each page
+                     shows its own video at the top (page_link). Filmed by scripts/training-video/moneypages.py.
 
 The pages are public (no names, no data) so a link can be texted or emailed to anyone. Files live in
 jimmy/static/training/ (<kind>.mp4, .vtt captions, .jpg poster). To remake them after the pages change, see
@@ -71,7 +75,31 @@ VIDEOS: dict[str, dict[str, str]] = {
                  "covers": "Emails about our cars that aren't invoices: Jimmy's read and the cars it found, fixing what's wrong, suggestions and "
                            "telling Jimmy what to do, sending an email to someone or tagging them, keeping it open until it's resolved, "
                            "and how Jimmy learns to handle a sender's emails on its own."},
+    # Marc, Dec 21: "make videos for each of the pages" (and "all pages should have a video"): one per money page,
+    # shown on the page itself (page_link) and on Help for the people who can open that page.
+    "purchasearb": {"label": "Purchase ARB", "for": "For owners, managers and the Purchase ARB role", "title": "Purchase ARB: arbitrating cars we bought",
+                    "short": "Purchase ARB", "length": "2½ min", "who": "Glenside's Purchase ARB team",
+                    "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                    "covers": "The numbers at the top, the Purchase ARB role, cars flagged at check-in, submitting and following up, "
+                              "money received, cars Kintone marked for ARB, bringing in Kintone's ARB report, and stats by auction and buyer."},
+    "salesarb": {"label": "Sales ARB", "for": "For owners, managers and the Sale ARB role", "title": "Sales ARB: cars a buyer arbitrated after we sold them",
+                 "short": "Sales ARB", "length": "2½ min", "who": "Glenside's Sale ARB team",
+                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                 "covers": "What sale arbitrations cost us, the Sale ARB role, bringing in Kintone's export, cost by month and reason, "
+                           "each car's cost, filling in buybacks, repairs and resales, logging a claim and picking its outcome."},
+    "carmoney": {"label": "Purchase and floor plan", "for": "For owners and billing", "title": "Purchase and floor plan on each car",
+                 "short": "Purchase and floor plan", "length": "1½ min", "who": "Glenside's owners and billing office",
+                 "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                 "covers": "The car page card: purchase price, Cash or Floorplan, dates paid and floored, principal, Int & Fees, where each "
+                           "number comes from, fixing one, and the buyer's order and title."},
+    "dealjacket": {"label": "Deal Jacket Closing", "for": "For owners and billing", "title": "Deal Jacket Closing: money owed on sold cars",
+                   "short": "Deal Jacket Closing", "length": "2½ min", "who": "Glenside's owners and billing office",
+                   "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                   "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
+                             "(not owed), matching a payment, recording one by hand, and closing at $0."},
 }
+# Which videos go with which dashboard page (shown on the page: page_link)
+MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -190,6 +218,53 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Less and less work for people', 'The top of the Mail Desk shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
         ("On every car's page", 'Each car shows the emails about it, and a note in Team notes.'),
     ],
+    'purchasearb': [
+        ('The numbers at the top', 'Cars open, dollars still requested, dollars received, win rate, how much of what we asked for came back, and days open. Last 90 days or all time.'),
+        ('One person runs it', 'Tick Purchase ARB for them on Settings > People. They can sign in to this page only. With nobody ticked, new cars go to whoever bought them.'),
+        ('Flagged at check-in, it lands here', 'The inspector ticks Arbitrate this car, says why and adds photos. It shows as To submit, and the Purchase ARB person gets a text and a to-do at the top of their list.'),
+        ('Submit it, then type the date and amount', 'File the claim with the auction. Then type the date submitted and the amount requested, add a note, and press Save.'),
+        ('It moves to Submitted', 'The date moves it along. Every note is kept with who wrote it. Nothing back in 7 days? A Follow up arbitration to-do comes up.'),
+        ('Money back? Type it in', 'Type the amount and date received and it moves to Received. Denied or Withdrawn close it by hand.'),
+        ('Kintone says ARB requested', "Cars with Purchase ARB Requested in Kintone that aren't on the list yet. Press Add to the list or Add all, or Ignore one that doesn't need it. Nobody gets a text."),
+        ('Bring in a Kintone ARB report', 'Upload the Purchase ARB view from Kintone as a CSV. Each car comes in with its dates, notes and adjustment. Upload it again any time: nothing comes in twice.'),
+        ('Which auctions and buyers it comes from', 'Open By auction and by buyer to see where arbitrations come from, how much came back, and how often we win.'),
+        ("On the car's page too", 'The team sees the Arbitration card on the car, with its photos and notes. Vendors never see it.'),
+    ],
+    'salesarb': [
+        ('What sale arbitrations cost us', 'Claims and cost over the last 12 months, cost per claim, cars back in stock and what they cost to hold each day, and pending claims.'),
+        ('One person works the claims', 'Tick Sale ARB for them on Settings > People. They can sign in to this page only. A pending claim sits on their list until it has an outcome. No texts.'),
+        ("Bring in Kintone's export", 'Upload an Inventory export from Kintone (CSV) with the Arbitration columns. Cars that sold since stay on the page. Upload again to update: anything typed in Jimmy is never overwritten.'),
+        ('By month, why, where we bought it, outcome', 'See which months, which reasons, which auctions we bought from, and which outcomes cost us the most.'),
+        ('Costliest cars first', 'Each car shows its total and every claim: undone sale charges, repairs after it came back, a lower resale price, and holding cost at $27 a day.'),
+        ("Fill in what Kintone doesn't know", "Bought back on, repairs after, resold on and resale price. Leave Repairs blank and Jimmy adds the car's cost lines from the return to the resale."),
+        ('A new claim? Log it', 'Stock number or VIN, the sale, the buyer, the claim number and why. It goes on the list as Pending.'),
+        ('Pending claims sit on top', "Open and ready to work, with who it's assigned to."),
+        ('Pick the outcome', 'Buyer withdrew (car back), price adjustment (sale stands), denied, or the buyer dropped the claim. Type the adjustment or charges, add a note, and Save.'),
+        ("On the car's page too", 'The Sales ARB card shows every claim on the car and what it cost. Team only, never vendors.'),
+    ],
+    'carmoney': [
+        ("On every car's page", 'Purchase price, Cash or Floorplan, date we paid, date floored, principal, and Int & Fees. Only Owners and Billing see this card.'),
+        ('Each number says where it came from', 'Typed in Jimmy wins, then the newest NextGear report, then Kintone. Cash or Floorplan is worked out when nobody typed it, and says so.'),
+        ('A cash car', 'Paid and never floored: Jimmy calls it Cash, and the floor plan lines just say cash car.'),
+        ('Missing or wrong? Fix or fill in', 'Open Fix or fill in, type the right value, and Save. Leave a box blank to use Kintone or NextGear.'),
+        ('Saved, with who typed it', 'The card shows it was typed in Jimmy, by whom and when. Nothing is written back to Kintone.'),
+        ("Add the buyer's order and the title", "Pick a photo or PDF under Buyer's order or Title and press Upload. More than one is fine, like the title's front and back."),
+        ('The paperwork stays with the car', 'Tap one to open it full size.'),
+        ('Wrong file? Remove it with a reason', "Removing a file needs a reason, and it stays in the car's history."),
+    ],
+    'dealjacket': [
+        ("Start from Kintone's Owed list", "Owners and Billing open Cars > Deal Jacket Closing. Upload Kintone's sold-cars list (CSV) once. Cars at $0 come in closed. Upload it again any time: nothing comes in twice."),
+        ("What we're owed, at a glance", 'Owed to us, cars waiting, cars sold over 7 days ago, and NextGear unapplied funds, shown on their own and not counted in owed.'),
+        ('Every sold car that still owes', "Sold for, the auction's fees, received, owed, unapplied funds, title turned in, and whether the buyer paid Manheim or the car is still on NextGear."),
+        ('Upload the Manheim payment receipts', "Drop in Manheim's Seller Payment Remittance report, NextGear statements, PDFs or photos. Several at once is fine."),
+        ('Jimmy takes each payment off', "Jimmy finds each car's payment and takes it off what's owed. The same file twice is refused, and the same payment on two papers is counted once."),
+        ('Unapplied funds are not owed', "NextGear's leftover after a payoff shows beside the car and in the total, but never keeps a car on the list."),
+        ("A payment Jimmy couldn't match", 'It waits under Needs a car. Type the stock number or VIN and press Match, or press Not ours.'),
+        ('Open a car to see its payments', "What it sold for, the fees, what we should be paid, what came in and what's still owed, with every payment and its paper."),
+        ('Record a payment by hand', "A check or ETF that isn't on a paper: type the amount, how, the date and the number, and Save. Or press Paid in full. A wrong payment can be voided."),
+        ('At $0 the deal jacket closes', 'The car drops off the Owed list and moves to Closed, with the date. Undone sales have their own tab.'),
+        ("On the car's page too", "Owners and Billing see what the car's sale still owes, right on its page."),
+    ],
 }
 
 
@@ -238,6 +313,18 @@ def help_line(p: "Person") -> str:
             f"Watch the {escape(VIDEOS[k]['length'])} video</a>.</p>")
 
 
+def page_link(kind: str) -> str:
+    """A small "watch how this page works" card at the top of a dashboard page (Marc, Dec 21: "put the videos on
+    the pages"). Opens the video page (player + step-by-step guide) in a new tab."""
+    v = VIDEOS[kind]
+    return (f"<a class=vidlink href='{path(kind)}' target=_blank rel=noopener style='display:flex;gap:12px;align-items:center;"
+            "text-decoration:none;color:inherit;background:#fff;border:1px solid #e1e4e8;border-radius:10px;padding:8px 12px;"
+            f"margin:0 0 12px;max-width:640px'><img src='{path(kind)}.jpg' alt='' style='width:120px;height:auto;"
+            "border-radius:6px;flex:none'><span><b style='color:#c62828'>&#9654; Watch how this page works</b> "
+            f"<span style='color:#666'>({escape(v['length'])} video)</span><br><span style='font-size:13px;color:#555'>"
+            f"{escape(v['covers'])}</span></span></a>")
+
+
 def guide_html(kind: str) -> str:
     """The step-by-step guide that goes with a video."""
     items = "".join(f"<li><b>{escape(t)}.</b> {escape(c)}</li>" for t, c in GUIDE[kind])
@@ -248,13 +335,21 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = ["team", "process", "billing", "costs", "maildesk", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
+    kinds = ["team", "process", "billing", "costs", "maildesk", *MONEY, "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
     if not both and j is not None and kind_for(p) == "team":
-        from . import costs, inbox
+        from . import arbitration, carmoney, costs, dealjacket, inbox, salearb
         if costs.can_edit_costs(j, p):
             kinds += ["billing", "costs"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
+        if arbitration.handles(j, p):
+            kinds.append("purchasearb")
+        if salearb.handles(j, p):
+            kinds.append("salesarb")
+        if carmoney.can_see(j, p):
+            kinds.append("carmoney")
+        if dealjacket.can_see(j, p):
+            kinds.append("dealjacket")
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
@@ -322,7 +417,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Mail Desk, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Mail Desk, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 

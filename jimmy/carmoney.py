@@ -452,7 +452,8 @@ def car_section(j: "Jimmy", car: "Car", base: str, viewer: Any, me: str, flash: 
                 "<div style='grid-column:span 2'><button>Save</button></div></form></details>")
     docs_html = "".join(_doc_html(j, car, k, base, suffix, hidden, edit) for k, _ in DOCS)
     return (f"<h2 id=money>Purchase and floor plan</h2><div class='card mny'><style>{CSS}</style>{fl}"
-            "<p class=muted style='margin:0 0 6px'>Owners and Billing only.</p>"
+            "<p class=muted style='margin:0 0 6px'>Owners and Billing only. <a href='/training/carmoney' target=_blank "
+            "rel=noopener style='color:#c62828;font-weight:600'>&#9654; Watch how this card works</a> (1½ min video)</p>"
             f"<div class=kv>{''.join(rows)}</div>{form}<h3>Paperwork</h3><div class=docs>{docs_html}</div></div>")
 
 
