@@ -475,8 +475,10 @@ def car_purchase_file(c: str, vin: str, item: str, idx: int, me: str = "") -> Re
     """CR report, Carfax or a check-in photo, downloaded from Kintone with Jimmy's token (purchase.py).
     Same rule as the car page's purchase info: vendors can't open them."""
     from . import purchase
+    from . import carmoney
     snap, car = _car(c, vin)
-    if not purchase.visible(_viewer(snap, me)):
+    v = _viewer(snap, me)
+    if not purchase.visible(v) or (item in purchase.MONEY_KEYS and not carmoney.can_see(jimmy, v)):
         raise HTTPException(403)
     return purchase.response(purchase.file_for(jimmy, car, item, idx))
 
@@ -537,6 +539,8 @@ from . import inbox as _inbox  # noqa: E402  /t/<code>/emails: incoming emails f
 _inbox.register_staff(app, jimmy)
 from . import costs as _costs  # noqa: E402
 _costs.register_staff(app, jimmy)
+from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card (Owners and Billing)
+_carmoney.register_staff(app, jimmy, _car, _viewer)
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)
