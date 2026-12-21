@@ -83,6 +83,7 @@ out = json.dumps({"bea": todo.code(j.cfg, "Bea Billing", j.db), "dash": cookie_f
     }
     const boxes = [];
     for (const h of hls) { try { boxes.push(await box(h)); } catch (e) { console.log('no box', name, String(h)); } }
+    await p.evaluate(() => window.scrollTo(0, 0));  // the pinned "Back to my list" bar stays at the top of the shot
     await p.screenshot({ path: `shots/${name}.png`, fullPage: true });
     const H = await p.evaluate(() => document.documentElement.scrollHeight);
     meta[name] = { boxes, focus: boxes[0] ? boxes[0][1] : 0, height: H };

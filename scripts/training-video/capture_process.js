@@ -88,6 +88,7 @@ out = json.dumps(codes)
     await p.waitForLoadState('networkidle');
     const boxes = [];
     for (const h of hls) { try { boxes.push(await box(h)); } catch (e) { console.log('no box', name, String(h)); } }
+    await p.evaluate(() => window.scrollTo(0, 0));  // the pinned "Back to my list" bar stays at the top of the shot
     await p.screenshot({ path: `shots/${name}.png`, fullPage: true });
     const H = await p.evaluate(() => document.documentElement.scrollHeight);
     meta[name] = { boxes, focus: boxes[0] ? boxes[0][1] : 0, height: H };
@@ -110,6 +111,7 @@ out = json.dumps(codes)
   await f.locator('textarea[name=d_glass]').fill('Windshield chip low on the passenger side, starting to run');
   await f.locator('input[name=p_glass]').setInputFiles([M('before1.jpg')]);
   await pick(f, 'parts', 'Yes');
+  await f.locator('textarea[name=parts_notes]').fill('Second key, floor mats').catch(e => console.log('parts notes?', e.message));
   await f.locator('textarea[name=notes]').fill('Missing second key. Needs floor mats.');
   // not what we bought: arbitrate it (Marc, Dec 15)
   await f.locator('input[name=arb]').check();
@@ -120,7 +122,7 @@ out = json.dumps(codes)
   await f.locator('select[name=checkin_loc]').selectOption('Salem');
   await shot('p_checkin_loc', [f.locator('select[name=checkin_loc]'), f.locator('label:has-text("Checked in at")')]);
   await shot('p_checkin_form', [f.locator('.ic[data-label="Body Damage"]'), f.locator('.ic[data-label="Glass"]')]);
-  await shot('p_checkin_save', [f.locator('button.save'), f.locator('.ic:has-text("Parts needed?")')]);
+  await shot('p_checkin_save', [f.locator('button.save'), f.locator('.ic:has-text("Parts needed?")')]);  // with Which parts?
   await submit(f.locator('button.save'));
   await shot('p_checkin_saved', [p.locator('#iflash, .flash').first()]);
   await shot('p_arb_card', [p.locator('h2#arbitration + div.card')]);
@@ -158,7 +160,7 @@ out = json.dumps(codes)
 
   // 3. estimate with before photos over $1,000 (Keystone, Camry 254902): a second quote comes first
   await p.goto(page('Keystone Collision'));
-  const cam = card('stock 254902, VIN').first();
+  const cam = card('stock 254902, Body work').first();
   await cam.locator('summary:has-text("Send estimate")').click();
   await cam.locator('input[name=amount]').fill('1450');
   await cam.locator('input[name=note]').fill('Front bumper and fender repair, blend and paint');
@@ -176,7 +178,7 @@ out = A.receive(j, s, s.person("Route 309 Body Works"), car, st, 1290, "Front bu
 
   // 4. completed photos (Keystone, Escape 254903 is approved)
   await p.goto(page('Keystone Collision'));
-  const esc = card('stock 254903, VIN').first();
+  const esc = card('stock 254903, Body work').first();
   await esc.locator('summary:has-text("Done")').click();
   await esc.locator('input[name=files]').first().setInputFiles([M('after1.jpg'), M('after2.jpg')]).catch(e => console.log('nofiles', e.message));
   await shot('p_done', [esc.locator('button[value=done]'), esc]);
