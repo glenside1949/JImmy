@@ -105,3 +105,13 @@ sample plays (named and not known) and saves the page:
 
     PYTHONPATH=$R python $S/pages.py videos && node $S/maildesk.js
     python $S/voice.py videostats && python $S/compose.py videostats && python $S/vtt.py videostats
+
+## Dec 21 notes
+
+- The vendor job card (PR 117) says "stock 254901, Body work" and keeps Waiting on something under Something else; the
+  capture scripts look for those. Shots scroll back to the top before the full-page screenshot, so the pinned
+  "Back to my list" bar (PR 158) stays at the top instead of floating over the form.
+- A scene's fixed `pan` that no longer shows its ringed boxes (the page grew) falls back to panning from the first
+  ringed box to the last (`compose.py`), so a longer page doesn't film empty space.
+- Moving a car by text (PR 160) is in the team video (`s_movetext`, `phones.js`) and Fix car locations (`fl_text`, the
+  real reply from `fixloc.text_move`).

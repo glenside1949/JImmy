@@ -712,6 +712,8 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         if r["status"] in (DONE, DISMISSED):
             return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
         from . import arbmail
+        if ((r["reading"] or {}).get("arb_done") or {}).get("checked_by"):
+            return "Already checked."
         return arbmail.check(j, p, r) if what == "arb_ok" else arbmail.undo(j, p, r)
     if what in ("arb_sale", "arb_purchase"):  # "Put it on Sales ARB / Purchase ARB" (arbmail.py)
         if r["status"] in (DONE, DISMISSED):
@@ -994,6 +996,9 @@ def arb_box(rd: dict, post_to: str, idf: str) -> str:
     if done:
         from . import arbmail
         href = arbmail.page_href(done["side"], done["id"]) if done.get("id") else ""
+        if done.get("checked_by"):
+            return (f"<p class='arbq done'><b>Checked by {escape(done['checked_by'])}:</b> {escape(done.get('text') or '')}"
+                    + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "") + "</p>")
         return (f"<form method=post action='{post_to}' class='arbq done'>{idf}<b>Jimmy did this. Check it:</b> "
                 f"{escape(done.get('text') or '')}"
                 + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "")

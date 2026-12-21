@@ -43,15 +43,15 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "3 min",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "3½ min",
              "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-             "covers": "The first-time tour, the morning link, your list in order, how your roles and locations bring you your work, checking items off, when a vendor is waiting on us, asking a teammate, and Help."},
+             "covers": "The first-time tour, the morning link, your list in order, how your roles and locations bring you your work, checking items off, when a vendor is waiting on us, moving a car by text, asking a teammate, and Help."},
     "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "3½ min",
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
                           "final invoices, and replying to Jimmy's texts."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "8½ min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "9 min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "One car from the check-in inspection (where it's checked in, and flagging it for arbitration) to the Manheim auction: "
                           "roles by location and who gets the work, recon steps, vendors, driver "
@@ -239,6 +239,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Answered', 'It goes back to them, and drops off your list.'),
         ('A vendor is waiting on us', 'When a vendor is stuck waiting on Glenside (keys, a title, an answer), the manager gets a text right away. No answer in 2 working hours? A reminder. After 4, the owner hears.'),
         ('Check it off', 'Finished a job? Tap Done. It disappears and the next one moves up.'),
+        ('Moved a car? Text Jimmy', 'Text the stock number and where the car is, like "Move 254903 to Keystone Collision". Saved with your name. Or tap Fix car locations on your list.'),
         ('Not what we bought? Flag it', 'On the check-in inspection, tick Arbitrate this car, say why, and add photos or a short video of the problem. It goes on the Arbitration list and to the person with the Arbitration role.'),
         ('Ask a teammate', 'Pick the person, type what you need, add the stock number (always the last 6 of the VIN), and tap Send. It lands at the top of their list.'),
         ('Need help? Just ask', 'Open Need help, ask in your own words, and tap Ask.'),
@@ -257,7 +258,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Send your estimate first', "Tap Send estimate. Enter the total and the work, then add the estimate and a few BEFORE photos. Photos straight from your phone's camera are fine, iPhone too."),
         ('Wait for approval', 'No work until Glenside approves the estimate.'),
         ('Approval comes in writing', 'Any change to the job needs a new approval before the extra work.'),
-        ('Tell us where the job stands', "Tap Car's here or Working on it. Waiting on something? Say what: a part and the date it arrives, or something you need from Glenside."),
+        ('Tell us where the job stands', "Tap Car's here or Working on it. Waiting on something? Open Something else and say what: a part and the date it arrives, or something you need from Glenside."),
         ('Waiting on us? We hear about it', 'You can text it too. Waiting on Glenside goes straight to your Glenside contact, and Jimmy keeps after it until you have an answer.'),
         ('Finished? Add completed photos', 'Open the car, add your completed photos, and tap Done.'),
         ('Send your final invoice', 'Tap Send final invoice on the car, email it to jimmy@glensideauto.com, or text a photo of it to Jimmy. Put the stock number (last 6 of the VIN) on it.'),
@@ -268,7 +269,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
-        ('Parts, notes, save', "Parts needed? Yes puts a Parts task on the list of whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
+        ('Parts, notes, save', "Parts needed? Tap Yes and say which parts: it goes on a Parts task for whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
         ('Each Fail becomes a recon step', 'With the vendor, your notes and your photos, so the vendor sees exactly what you saw.'),
         ("Work goes to that location's people", "This car was checked in at Salem, so its parts went to Kevin, who has Parts at Salem. Detail goes the same way, and any step can be given to an in-house person at the car's location."),
         ('Roles by location, on People', 'Owners give each person one or more roles on Settings > People, for All locations or for some. Filter People by role or by location.'),
@@ -287,7 +288,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Which location does it best?', 'Reports > Locations puts our locations side by side: in stock, off track, days in stock, days to sale, days to check-in, recon dollars per car, and cars sold on their first run date.'),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for its final check, on the list of whoever has Check In / Final Check at its location.'),
-        ('Same form, plus the walkaround video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step and marks the car off track.'),
+        ('Same form, plus the walkaround video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step, marks the car off track, and saves without the video.'),
         ('Ready for the Manheim run', "The video's link goes on the car page, in Kintone and on the auction list."),
         ('Buyers watch it at the sale', 'One public link per car: jimmy.glensideauto.com/v/ and the stock number. No sign-in, any phone or computer. Named Glenside Auto Sales - VIN - Year - Make - Model.'),
         ("Thursday's auction list", "A preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
@@ -344,6 +345,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Less and less work for people', 'The top of the Mail Desk shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
         ('Arbitration emails: check what Jimmy did', "Jimmy puts arbitration emails on Sales ARB or Purchase ARB by itself, then waits for a person. Open it, then press Checked: it's right, or Wrong: remove it."),
         ('Not sure? You pick the page', "When Jimmy isn't sure which car or which way it goes, it says why. Check the car and tap Put it on Sales ARB or Put it on Purchase ARB."),
+        ('Texts with a screenshot and several asks', 'A teammate texts jimmy a screenshot and two or three asks. Jimmy puts the arbitration on its page for you to check, and each other ask gets its own tick-box.'),
         ("On every car's page", 'Each car shows the emails about it, and a note in Team notes.'),
     ],
     'purchasearb': [
@@ -434,6 +436,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Somewhere else?', 'At a vendor or another place: open Somewhere else, pick or type it, and tap Save.'),
         ('Find a car fast', "Type a stock number, the last 6 of the VIN, a make or a color. All cars in stock shows every car, to fix one that's wrong."),
         ("From any car's page too", 'Open a car from your list. Under Where it is, tap where it really is.'),
+        ('Or text Jimmy', "Text the stock number and where the car is, like \"Move 254904 to Keystone Collision\". Our lots, the auction, vendors and Jimmy's list of places work."),
         ('Managers: Cars > Fix locations', 'Owners and managers have the same page on the dashboard.'),
     ],
     'auction': [
