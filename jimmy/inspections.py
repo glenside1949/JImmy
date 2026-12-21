@@ -7,7 +7,8 @@ Fluids, Wheels and Detail, each Pass or Fail with details and photos, plus
 Parts (Yes/No) and Inventory Review Notes.
 
 Rules kept from the Kintone form:
-* Every Fail needs details, and a photo unless the car isn't here.
+* Every Fail needs details. Body Damage, PDR, Glass and Wheels Fails also need a photo unless the car
+  isn't here; the other photos are optional (Dec 21).
 * A major mechanical issue goes to the buyer, who decides whether the car goes
   back (Jimmy texts them; it counts as urgent).
 
@@ -66,6 +67,9 @@ LABEL = dict(CATEGORIES)
 # where new steps go in the car's list: parts first, detail last
 STEP_RANK = {"parts": 0, "detail": 2}
 MAX_PHOTOS = 12  # per category
+# a Fail here needs a photo (damage you can see); the rest are optional (Marc's inspector, Dec 21:
+# "body work yes, detail doesn't need a photo")
+PHOTO_REQUIRED = {"body", "pdr", "glass", "wheels"}
 
 inspections = Table(
     "inspections",
@@ -280,7 +284,7 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
         elif r == "fail":
             if not form.get(f"d_{key}", "").strip():
                 errs.append(f"{label}: say what failed")
-            if not absent and not files.get(f"p_{key}"):
+            if not absent and key in PHOTO_REQUIRED and not files.get(f"p_{key}"):
                 errs.append(f"{label}: add a photo (or tick 'The car isn't here')")
     if form.get("parts") not in ("Yes", "No"):
         errs.append("Parts: pick Yes or No")
@@ -426,8 +430,8 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
         for k in keys:
             results[k].update(vendor=pick, step_id=sid)
     if form.get("parts") == "Yes":
-        parts_note = f"Parts needed ({tag.lower()} {fmt_date(j.today())}, {p.name})" + (
-            f": {form.get('notes', '').strip()}" if form.get("notes", "").strip() else "")
+        which = form.get("parts_notes", "").strip()[:2000] or form.get("notes", "").strip()
+        parts_note = f"Parts needed ({tag.lower()} {fmt_date(j.today())}, {p.name})" + (f": {which}" if which else "")
         existing = next((s for s in car.open_steps() if s.type == "Parts"), None)
         if existing is not None:
             j._write_step(car, existing, {"notes": (existing.notes + "\n" if existing.notes else "") + parts_note},
@@ -479,6 +483,7 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     j._write_car(car, changes, p.name, f"{kind} inspection")
     j.db.log("inspection_saved", car_id=car.id, person=p.name, actor=p.name, kind=kind, inspection=iid,
              outcome="fail" if fails else "pass", fails=[LABEL[k] for k in fails], parts=form.get("parts"),
+             parts_notes=form.get("parts_notes", "").strip()[:2000],
              car_present=not absent, photos=n_photos, steps_added=made, video=video, major_mechanical=major,
              results=results, notes=form.get("notes", "").strip()[:4000],
              arbitrate=form.get("arb_reason", "").strip()[:2000] if kind == CHECKIN and form.get("arb") == "1" else "")  # the full record, for the nightly backup
@@ -554,6 +559,7 @@ function paint(){f.querySelectorAll('.ic').forEach(function(ic){var v=(ic.queryS
 ic.classList.toggle('failing',v=='fail');ic.querySelectorAll('.pf label').forEach(function(l){
 l.classList.toggle('on',l.querySelector('input').checked)})});
 f.querySelectorAll('.pf2 label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
+var py=f.querySelector('input[name=parts][value=Yes]'),pn=f.querySelector('.pnotes');if(py&&pn)pn.style.display=py.checked?'block':'none';
 var ab=f.querySelector('input[name=arb]'),aw=f.querySelector('.arbwhy');if(ab&&aw)aw.style.display=ab.checked?'block':'none';
 var mm=f.querySelector('.majr');if(mm){var mf=f.querySelector('input[name=r_mechanical][value=fail]');mm.style.display=mf&&mf.checked?'block':'none'}}
 f.addEventListener('change',paint);paint();
@@ -561,7 +567,7 @@ f.addEventListener('submit',function(e){var bad=[],abs=f.querySelector('input[na
 f.querySelectorAll('.ic').forEach(function(ic){var n=ic.dataset.label,v=(ic.querySelector('input[type=radio]:checked')||{}).value;
 if(!v){bad.push(n+': pick Pass or Fail');return}if(v!='fail')return;
 if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
-if(!abs&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
+if(!abs&&ic.dataset.photo&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
 if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
 var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('textarea[name=arb_reason]').value.trim())bad.push('Arbitration: say why we are arbitrating it');
 var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');var anyF=!!f.querySelector('.ic input[type=radio][value=fail]:checked:not([name=parts])');if(vu&&!vu.value&&!vid.value.trim()){if(!anyF)bad.push('Walkaround video: record or pick the video (not needed if something fails)')}
@@ -581,7 +587,8 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
          f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=kind value='{kind}'>"
          "<label class=lb style='font-weight:400'><input type=checkbox name=car_absent value=1 style='width:auto'> "
          "The car isn't here (photos not required)</label>"
-         "<div class=rule>Every Fail needs details, and a photo unless the car isn't here.</div>"]
+         "<div class=rule>Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo "
+         "(unless the car isn't here); other photos are optional.</div>"]
     # what was known at purchase: light, CR, Carfax, pre-existing conditions (Marc, Dec 14)
     from . import purchase
     h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
@@ -607,11 +614,11 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
         sel = "".join(f"<option value='{escape(v)}'{' selected' if v == pick else ''}>{escape(lbl)}</option>"
                       for v, lbl in opts)
         typ = step_type(j, key)
-        h.append(f"<div class=ic data-label='{escape(label)}'><div class=ich><b>{escape(label)}</b><span class=pf>"
+        h.append(f"<div class=ic data-label='{escape(label)}'{' data-photo=1' if key in PHOTO_REQUIRED else ''}><div class=ich><b>{escape(label)}</b><span class=pf>"
                  + _radio(f"r_{key}", "pass", "Pass") + _radio(f"r_{key}", "fail", "Fail") + "</span></div>"
                  f"<div class=icf><label>{escape(label)} details</label>"
                  f"<textarea name=d_{key} rows=2 placeholder='What failed (type or tap the mic)'></textarea>"
-                 f"<label>{escape(label)} photos</label><input type=file name=p_{key} accept='image/*' multiple>")
+                 f"<label>{escape(label)} photos{' (required)' if key in PHOTO_REQUIRED else ' (optional)'}</label><input type=file name=p_{key} accept='image/*' multiple>")
         if key == "mechanical":
             h.append("<label class='lb majr' style='font-weight:400;color:#c62828'><input type=checkbox name=major_mech "
                      "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>")
@@ -626,7 +633,10 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                   if parts_by else "Yes puts a Parts task on the list of whoever has Parts at this car's location.")
     h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
              "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
-             + f"</span></div><div class=note>{parts_note}</div></div>"
+             + f"</span></div><div class=note>{parts_note}</div>"
+             "<div class=pnotes style='display:none'><label class=lb>Which parts?</label><textarea name=parts_notes rows=2 "
+             "placeholder='Part, side, part number if you have it (type or tap the mic)'></textarea>"
+             "<div class=note>Goes on the Parts task.</div></div></div>"
              "<label class=lb>Inventory Review Notes</label><textarea name=notes rows=3 "
              "placeholder='Anything else the team should know (type or tap the mic)'></textarea>"
              "<div class=ierr></div>"
