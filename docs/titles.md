@@ -34,6 +34,8 @@ blank are without. PENDING in Kintone counts as sold.
 **Edits stay in Jimmy.** Nothing is written to Kintone. When Kintone later changes a box someone typed over, the cell
 shows Kintone's value with "Use it". Two people changing the same box: the second one is told, and nothing is overwritten.
 
+The auction sheet and Cost review show the status typed here in place of Kintone's.
+
 Owed can't be typed: it's Deal Jacket Closing's number when the car is there, else Net Sold For - ETF or Check -
 Floorplan Payoff - Unapplied Funds (Kintone's own sum). A Title Turned In date sets a blank or NO status to YES.
 

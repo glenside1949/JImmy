@@ -47,8 +47,8 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "approvals (up to their limit), costs, notes, people's focus, covering for someone.",
      "Open Owner home, the History log or Owner settings; change anyone's roles, phone or email."),
     ("Billing", False,
-     "Sign in to the dashboard; see every car, its full history, invoices and costs; add and void costs; write "
-     "notes and answer team asks.",
+     "Sign in to the dashboard; see every car, its full history, invoices and costs; add and void costs; do the "
+     "cost review before each sale (Office > Cost review); write notes and answer team asks.",
      "Edit cars or steps, approve estimates, move cars, or change people or settings."),
     ("Check In / Final Check", True,
      "Do check-in inspections on newly stocked cars and final checks before the Manheim run, at their locations "

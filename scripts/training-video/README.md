@@ -106,6 +106,11 @@ sample plays (named and not known) and saves the page:
     PYTHONPATH=$R python $S/pages.py videos && node $S/maildesk.js
     python $S/voice.py videostats && python $S/compose.py videostats && python $S/vtt.py videostats
 
+## Cost review (Dec 21)
+
+`pages.py costreview` puts seven sample cars with cost boxes on Friday's sale and signs Bea Billing in on Thursday 12/17;
+words in `scenes.py` COSTREVIEW.
+
 ## Dec 21 notes
 
 - The vendor job card (PR 117) says "stock 254901, Body work" and keeps Waiting on something under Something else; the

@@ -153,3 +153,44 @@ def test_page_owners_and_billing_only(site):
     assert "B33651" in c.get("/dashboard/dealjacket?show=closed").text
     car = next((x for x in j.k.snapshot().cars if x.vin), None)
     assert D.car_section(j, car, roles["manager"]) == "" and D.car_section(j, car, None) == ""
+
+
+NHEAD = ('"Date Floored","Date We Paid","YEAR","MAKE","MODEL & TRIM","Stock Number","PURCHASE TYPE","Source","Sold Date",'
+         '"Net Sold For","ETF or Check","Floorplan Payoff","Unapplied Funds","Sold/Title Notes (Diane)","Title Status","Owed"\n')
+
+
+def test_kintone_owed_export_with_net_sold_for(make):
+    """Marc's Dec 21 "Owed" export: stock numbers only, Net Sold For, Floorplan Payoff, Title Status."""
+    j = make()
+    snap = j.k.snapshot()
+    blob = (NHEAD
+            + '"","","2015","CHEVROLET","EXPRESS 3500","281377","CASH","TOM SAWYER","11/13/2026","14740","","","","","NO","14740"\n'
+            + '"10/21/2026","12/14/2026","2018","FORD","EXPLORER BASE","B14912","FLOORED","MANHEIM","12/11/2026","9680","",'
+              '"9660","0","waiting on title","VALIDATED","20"\n').encode()
+    msg = D.upload(j, snap, "Marc Rubino", "Inventory_owed.csv", blob)
+    assert "2 cars. 2 added. 2 cars on the list still owe money" in msg, msg
+    by = {s["stock"]: s for s in D.sales(j)}
+    assert by["281377"]["owed"] == 14740.0 and by["281377"]["title_status"] == "NO"
+    b = by["B14912"]
+    assert b["expected"] == 9680.0 and b["received"] == 9660.0 and b["owed"] == 20.0 and b["unapplied_total"] == 0
+    assert "floor plan payoff $9,660.00" in b["payments"][0]["note"] and "waiting on title" in b["notes"]
+    # next week's export: B14912 paid, 281377's title validated
+    again = (NHEAD
+             + '"","","2015","CHEVROLET","EXPRESS 3500","281377","CASH","TOM SAWYER","11/13/2026","14740","","","","","VALIDATED","14740"\n'
+             + '"","","2018","FORD","EXPLORER BASE","B14912","FLOORED","MANHEIM","12/11/2026","9680","","9660","","","VALIDATED","0"\n'
+             ).encode()
+    D.upload(j, snap, "Marc Rubino", "Inventory_owed2.csv", again)
+    by = {s["stock"]: s for s in D.sales(j)}
+    assert by["B14912"]["status"] == "closed" and by["281377"]["title_status"] == "VALIDATED"
+    assert len(D.sales(j)) == 2
+
+
+def test_stock_only_list_and_vin_list_are_the_same_cars(make):
+    j = make()
+    snap = j.k.snapshot()
+    D.upload(j, snap, "Marc Rubino", "owed.csv", (NHEAD + '"","","2012","FORD","E-150","B33651","CASH","TOM SAWYER",'
+                                                  '"11/06/2026","11965","","","","","VALIDATED","11965"\n').encode())
+    msg = D.upload(j, snap, "Marc Rubino", "Inventory.csv", (KHEAD + _k("B33651", V1, "12250", "11/06/2026", "11965")).encode())
+    assert "0 added" in msg, msg
+    [s] = D.sales(j)
+    assert s["vin"] == V1 and s["owed"] == 11965.0

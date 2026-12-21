@@ -200,6 +200,11 @@ def edits(j: "Jimmy") -> dict[tuple[str, str], dict]:
     return {k: r for k, r in out.items() if r["status"] == "active"}
 
 
+def typed_status(j: "Jimmy") -> dict[str, str]:
+    """VIN -> the Title Status typed here. The auction sheet and Cost review show it in place of Kintone's."""
+    return {vin: r["value"] or "" for (vin, k), r in edits(j).items() if k == "title_status"}
+
+
 def _shared(j: "Jimmy") -> dict[tuple[str, str], dict]:
     """The Purchase and floor plan card's typed values, all cars at once: (car id, field) -> newest row."""
     t = carmoney.car_money

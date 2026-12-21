@@ -85,6 +85,7 @@ dj_sales = Table(
     Column("expected", Float),  # what we should be paid (sold price - fees)
     Column("unapplied", Float),  # NextGear unapplied funds left for us
     Column("title_in", String(10)),  # Title Turned In
+    Column("title_status", String(60)),  # Kintone Title Status (VALIDATED, NO, PROBLEM ...)
     Column("notes", Text),
     Column("origin", String(20)),  # kintone / manheim
     Column("manheim_ts", String(19)),  # the Manheim sale it came from / was matched to
@@ -270,7 +271,8 @@ KCOLS = {
     "ptype": ("purchase type",), "source": ("source",), "buyer": ("buyer",),
     "sold_price": ("sold price", "sale price"), "sold_date": ("sold date", "sale date"),
     "title_in": ("title turned in",), "etf": ("etf or check",), "unapplied": ("unapplied funds",),
-    "owed": ("owed",), "got_paid": ("date we got paid",), "notes": ("deal jacket notes",),
+    "owed": ("owed",), "got_paid": ("date we got paid",), "notes": ("deal jacket notes", "sold title notes diane"),
+    "net": ("net sold for",), "payoff": ("floorplan payoff",), "title_status": ("title status",),
 }
 
 
@@ -285,7 +287,8 @@ def _text(blob: bytes) -> str:
 
 def is_kintone_list(blob: bytes) -> bool:
     head = _norm(_text(blob[:3000]).splitlines()[0] if blob else "")
-    return "owed" in head.split() and "sold price" in head and ("stock number" in head or "vin" in head.split())
+    return "owed" in head.split() and ("sold price" in head or "net sold for" in head) and (
+        "stock number" in head or "vin" in head.split())
 
 
 def parse_kintone(blob: bytes) -> list[dict]:
@@ -312,6 +315,8 @@ def parse_kintone(blob: bytes) -> list[dict]:
             "sold_date": _iso(g.get("sold_date")), "title_in": _iso(g.get("title_in")),
             "etf": _num(g.get("etf")), "unapplied": _num(g.get("unapplied")), "owed": _num(g.get("owed")),
             "got_paid": _iso(g.get("got_paid")), "notes": (g.get("notes") or "").strip()[:2000],
+            "net": _num(g.get("net")), "payoff": _num(g.get("payoff")),
+            "title_status": (g.get("title_status") or "").strip()[:60],
         })
     return out
 
@@ -319,7 +324,9 @@ def parse_kintone(blob: bytes) -> list[dict]:
 def _same_sale(rows: list[dict], vin: str, stock: str, sold: str, days: int = SAME_SALE_DAYS) -> dict | None:
     d = _date(sold)
     for r in rows:
-        if (vin and len(vin) >= 11 and r["vin"] == vin) or (not vin and stock and _stock(r["stock"]) == _stock(stock)):
+        both = bool(vin) and len(vin) >= 11 and len(r.get("vin") or "") >= 11
+        same = r["vin"] == vin if both else bool(stock) and _stock(r.get("stock") or "") == _stock(stock)
+        if same:
             rd = _date(r["sold_date"] or "")
             if d is None or rd is None or abs((rd - d).days) <= days:
                 return r
@@ -354,16 +361,29 @@ def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: byt
         old = _same_sale(have, r["vin"], r["stock"], r["sold_date"])
         if old is None:
             owed = r["owed"]
-            expected = owed if owed and owed > 0 else (r["etf"] or r["sold_price"] or 0.0)
+            # The "Owed" export with Net Sold For (Dec 21): we expect the net; what Kintone already shows as paid
+            # (floor plan payoff, ETF/check) comes in as one "Paid before Jimmy" payment so owed matches Kintone.
+            before = round(r["net"] - owed, 2) if r["net"] is not None and owed is not None else 0.0
+            if r["net"] is not None:
+                expected = r["net"]
+            else:
+                expected = owed if owed and owed > 0 else (r["etf"] or r["sold_price"] or 0.0)
             with j.db.engine.begin() as c:
                 sid = c.execute(insert(dj_sales).values(
                     vin=r["vin"], stock=r["stock"], car_id=car.id if car else "", ymm=r["ymm"],
                     purchase_type=r["purchase_type"], source=r["source"], buyer=r["buyer"], sold_date=r["sold_date"],
-                    sold_price=r["sold_price"], expected=expected, unapplied=r["unapplied"], title_in=r["title_in"],
+                    sold_price=r["sold_price"] if r["sold_price"] is not None else r["net"], expected=expected,
+                    unapplied=r["unapplied"] or None, title_in=r["title_in"], title_status=r["title_status"],
                     notes=r["notes"], origin="kintone", status="open", created=j.now(), updated=j.now(),
                 )).inserted_primary_key[0]
             have.append({"id": sid, "vin": r["vin"], "stock": r["stock"], "sold_date": r["sold_date"]})
-            if not (owed and owed > 0):
+            if r["net"] is not None and before > 0.004:
+                how = "; ".join(x for x in (f"floor plan payoff {_m(r['payoff'])}" if r["payoff"] else "",
+                                            f"ETF/check {_m(r['etf'])}" if r["etf"] else "") if x)
+                _add_payment(j, sid, amount=before, kind="Kintone", by=by, paid_date=r["got_paid"], file_id=fid,
+                             note="Paid before Jimmy (Kintone)" + (f": {how}" if how else ""))
+                closed += 1 if not (owed and owed > 0) else 0
+            elif not (owed and owed > 0):
                 _add_payment(j, sid, amount=expected, kind="Kintone", by=by, paid_date=r["got_paid"], file_id=fid,
                              note="Paid before Jimmy (Kintone shows Owed $0)")
                 closed += 1
@@ -374,6 +394,8 @@ def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: byt
         if cur is None:
             continue
         fill = {k: r[k] for k in ("title_in", "purchase_type", "source", "buyer", "ymm") if r[k] and not cur[k]}
+        if r["title_status"] and r["title_status"] != (cur["title_status"] or ""):
+            fill["title_status"] = r["title_status"]
         if r["unapplied"] and cur["unapplied"] is None:
             fill["unapplied"] = r["unapplied"]
         elif not r["unapplied"] and cur["unapplied"] and cur["unapplied_total"] > 0:
@@ -383,6 +405,8 @@ def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: byt
             fill["notes"] = ((cur["notes"] or "") + "\n" + r["notes"]).strip()[:4000]
         if car and not cur["car_id"]:
             fill["car_id"] = car.id
+        if r["vin"] and not cur["vin"]:
+            fill["vin"] = r["vin"]
         if fill:
             with j.db.engine.begin() as c:
                 c.execute(update(dj_sales).where(dj_sales.c.id == cur["id"]).values(**fill, updated=j.now()))
@@ -416,8 +440,9 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
         have = [_row(r) for r in c.execute(select(dj_sales))]
     n = 0
     for m in sorted(ms, key=lambda x: x["sale_ts"]):
+        car = next((c for c in snap.cars if _vin(c.vin) == m["vin"]), None)
         old = next((r for r in have if r["manheim_ts"] == m["sale_ts"] and r["vin"] == m["vin"]), None) \
-            or _same_sale([r for r in have if not r["manheim_ts"]], m["vin"], "", m["sale_date"])
+            or _same_sale([r for r in have if not r["manheim_ts"]], m["vin"], car.stock if car else "", m["sale_date"])
         if m["arb_status"] == statements.UNDONE:
             if old and old["status"] != "undone":
                 with j.db.engine.begin() as c:
@@ -430,10 +455,10 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
         if old:
             if not old["manheim_ts"]:
                 with j.db.engine.begin() as c:
-                    c.execute(update(dj_sales).where(dj_sales.c.id == old["id"]).values(manheim_ts=m["sale_ts"]))
+                    c.execute(update(dj_sales).where(dj_sales.c.id == old["id"]).values(
+                        manheim_ts=m["sale_ts"], vin=old.get("vin") or m["vin"]))
                 old["manheim_ts"] = m["sale_ts"]
             continue
-        car = next((c for c in snap.cars if _vin(c.vin) == m["vin"]), None)
         fees = (m["sell_fee"] or 0) + (m["other_charges"] or 0) + (m["extra_charges"] or 0)
         expected = round((m["sale_price"] or 0) - fees, 2)
         with j.db.engine.begin() as c:
@@ -863,6 +888,17 @@ def _carcell(j: "Jimmy", snap: Snapshot, s: dict) -> str:
     return f"<a href='{link}'><b>{label}</b></a><br><small>{sub}{vin}{carl}</small>"
 
 
+def _title(s: dict) -> str:
+    """Title column: turned-in date, else Kintone's Title Status (red when not validated), else 'no title'."""
+    st = (s.get("title_status") or "").strip()
+    d = _d(s["title_in"])
+    if st:
+        bad = st.upper() not in ("VALIDATED", "YES")
+        tag = f"<small class='{'warn' if bad and s['status'] == 'open' else ''}'>{escape(st.title())}</small>"
+        return f"{d}<br>{tag}" if d else tag
+    return d or ("<small class=warn>no title</small>" if s["status"] == "open" else "")
+
+
 def _days(j: "Jimmy", s: dict) -> int | None:
     d = _date(s["sold_date"] or "")
     return (j.today() - d).days if d else None
@@ -943,11 +979,11 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
             f"<td class=num>{_m(s['received'])}</td>"
             f"<td class=num><b>{_m(s['owed'])}</b>{'<br><small>' + state + '</small>' if state else ''}</td>"
             f"<td class=num>{_m(s['unapplied_total']) if s['unapplied_total'] else ''}</td>"
-            f"<td>{_d(s['title_in']) or '<small class=warn>no title</small>' if s['status'] == 'open' else _d(s['title_in'])}</td>"
+            f"<td>{_title(s)}</td>"
             f"<td>{_hint(s, ms, cur, ever)}</td></tr>")
     table = (f"<h2>Sold cars</h2><div class='card dj'>{tabs}<table><tr><th>Car</th><th>Sold</th><th>Bought</th>"
              "<th class=num>Sold for</th><th class=num>Received</th><th class=num>Owed</th><th class=num>Unapplied"
-             f"</th><th>Title in</th><th>Manheim / NextGear</th></tr>{''.join(rows) or '<tr><td colspan=9>Nothing here.</td></tr>'}"
+             f"</th><th>Title</th><th>Manheim / NextGear</th></tr>{''.join(rows) or '<tr><td colspan=9>Nothing here.</td></tr>'}"
              "</table></div>")
     with j.db.engine.begin() as c:
         fs = [_row(r) for r in c.execute(select(dj_files).order_by(dj_files.c.id.desc()).limit(15))]
@@ -972,7 +1008,8 @@ def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str) -> str:
             f"We should be paid <b>{_m(s['expected'])}</b>. Received <b>{_m(s['received'])}</b>. "
             f"Owed <b>{_m(s['owed'])}</b>. {status}.</p>"
             f"<p>Bought: {escape(s['purchase_type'] or '?')} from {escape(s['source'] or '?')} ({escape(s['buyer'] or '?')}). "
-            f"Title turned in: {_d(s['title_in']) or 'not yet'}. Unapplied funds at NextGear: {_m(s['unapplied_total']) or '$0.00'}."
+            f"Title turned in: {_d(s['title_in']) or 'not yet'}"
+            f"{(', Kintone title status ' + escape(s['title_status'])) if s.get('title_status') else ''}. Unapplied funds at NextGear: {_m(s['unapplied_total']) or '$0.00'}."
             f"</p>{_hint(s, ms, cur, ever)}</div>")
     pays = "".join(
         f"<tr style='{'text-decoration:line-through;color:#999' if p['status'] != 'active' else ''}'>"

@@ -204,3 +204,20 @@ def test_kintone_trouble_still_shows_the_page(make):
     page = T.render(j, j.k.snapshot())
     assert "couldn&#x27;t be read" in page or "couldn't be read" in page
     assert "Kintone 520" in page
+
+
+def test_typed_status_shows_on_the_auction_sheet_and_cost_review(make, clock):
+    from jimmy import auctionsheet, costreview
+    j = make()
+    sale = date(2026, 12, 29)
+    add_car(j, 1, target_sale=sale, details={"Title_Status": "NO"}, purchase={"title_status": "NO"})
+    j.db.put(auctionsheet.KEY_FIELD + "title", "Title_Status")
+
+    def seen():
+        snap = j.k.snapshot()
+        row = next(r for r in auctionsheet.build(j, snap, sale).rows if r["_car"] == "t1")
+        f = costreview.figures(j, snap, [snap.car("t1")])["t1"]
+        return row["title"], f.title, costreview._title_in(f)
+    assert seen() == ("NO", "NO", False)
+    assert edit(j, 1, "title_status", "VALIDATED")["ok"]
+    assert seen() == ("VALIDATED", "VALIDATED", True)
