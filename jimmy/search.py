@@ -487,8 +487,9 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         d = _date(form["target_sale"])
         if d is False:
             return "That Target Run Date isn't a date."
-        if d is not None and d.weekday() != 4:
-            return "Target Run Date has to be a Friday (sale day)."
+        from . import salecal
+        if d is not None and salecal.bad_target(d, j):
+            return salecal.bad_target(d, j)
         if d != car.target_sale:
             write_car(j, car, {"target_sale": d}, p.name, why)
             done.append(f"Target Run Date {fmt_date(d) if d else 'cleared'}")

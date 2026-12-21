@@ -150,7 +150,7 @@ def _sample_type(j: "Jimmy", p: "Person") -> str:
 def sample_snapshot(j: "Jimmy", snap: Snapshot, p: "Person") -> Snapshot:
     """The real people with made-up cars: one of this vendor's jobs in each state a vendor card can be in."""
     today = j.today()
-    fri = today + timedelta(days=(4 - today.weekday()) % 7 or 7)
+    fri = j.friday_for(today + timedelta(days=1))
     typ = _sample_type(j, p)
     states = [
         dict(status=SCHEDULED, estimate_status=EST_AWAITING, notes="Front bumper scuff, driver door ding"),
