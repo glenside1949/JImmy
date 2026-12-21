@@ -958,7 +958,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
         f"<td>{escape(f['by'] or '')}</td></tr>" for f in fs)
     sec_f = (f"<h2>Recent uploads</h2><div class='card dj'><table><tr><th>When</th><th>File</th><th>From</th>"
              f"<th class=num>Lines</th><th class=num>Matched</th><th>By</th></tr>{files}</table></div>") if fs else ""
-    return f"<style>{CSS}</style>{fl}<div class=dj>{tiles}</div>{up}{sec_un}{table}{sec_f}"
+    from . import training
+    return f"<style>{CSS}</style>{fl}{training.page_link('dealjacket')}<div class=dj>{tiles}</div>{up}{sec_un}{table}{sec_f}"
 
 
 def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str) -> str:

@@ -21,7 +21,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "costs", "maildesk", "vendors"):
+    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
         assert f"/training/{kind}.mp4" in r.text and f"/training/{kind}.vtt" in r.text
@@ -36,7 +36,7 @@ def test_pages_and_files_are_public(site):
     both = c.get("/training")
     assert both.status_code == 200 and "Team training" in both.text and "Vendor training" in both.text
     assert "/training/team.mp4" in both.text and "/training/vendors.mp4" in both.text
-    assert both.text.count("Step-by-step guide") == 6
+    assert both.text.count("Step-by-step guide") == len(training.VIDEOS)
     assert "Billing training" in both.text and "/training/billing.mp4" in both.text
     assert "Car process" in both.text and "/training/process.mp4" in both.text
     # vendors' page doesn't point them at the team-only car process video
@@ -46,7 +46,7 @@ def test_pages_and_files_are_public(site):
 
 def test_voice_says_vin_as_a_word():
     """Marc, Dec 15: the voice says VIN as one word, not V-I-N. The voiceover text writes it "vin"."""
-    import importlib.util, pathlib
+    import importlib.util, pathlib, re
     f = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "training-video" / "scenes.py"
     spec = importlib.util.spec_from_file_location("scenes", f)
     sc = importlib.util.module_from_spec(spec)
@@ -58,8 +58,14 @@ def test_voice_says_vin_as_a_word():
     assert training.GUIDE["maildesk"] == [(s["t"], s["c"]) for s in sc.MAILDESK["scenes"] if not s.get("card")]
     assert not any("VIN" in s["vo"] for s in sc.MAILDESK["scenes"])
     assert training.GUIDE["costs"] == [(s["t"], s["c"]) for s in sc.KINTONECOSTS["scenes"] if not s.get("card")]
+    # the money pages (Marc, Dec 21: "all pages should have a video")
+    for kind, v in (("purchasearb", sc.PURCHASEARB), ("salesarb", sc.SALESARB), ("carmoney", sc.CARMONEY),
+                    ("dealjacket", sc.DEALJACKET)):
+        assert training.GUIDE[kind] == [(s["t"], s["c"]) for s in v["scenes"] if not s.get("card")]
+        assert not any("VIN" in s["vo"] for s in v["scenes"])
+        for s in v["scenes"]:
+            assert not re.search(r"\d{3}[-. )]+\d{3}-\d{4}", s["vo"] + s.get("c", "") + s.get("s", ""))
     # no phone numbers in the billing video's words (Marc, Dec 15)
-    import re
     for s in sc.BILLING["scenes"] + sc.KINTONECOSTS["scenes"]:
         assert not re.search(r"\d{3}[-. )]+\d{3}-\d{4}", s["vo"] + s.get("c", "") + s.get("s", ""))
         assert sc.PH not in s["vo"] and sc.JN not in s["vo"]
@@ -115,3 +121,15 @@ def test_billing_people_get_the_kintone_costs_video(site):
     assert "/training/costs" in training.section(ben, j=j) and "/training/billing" in training.section(ben, j=j)
     assert "/training/costs" not in training.section(dan, j=j)
     assert "/training/costs" in training.section(dan, both=True)
+
+
+def test_money_pages_show_their_video(site):
+    """Marc, Dec 21: "put the videos on the pages". Each money page links its own video."""
+    from jimmy import arbitration, dealjacket, salearb
+    j, _ = site
+    snap = j.k.snapshot()
+    assert "/training/purchasearb" in arbitration.render(j, snap)
+    assert "/training/salesarb" in salearb.render(j, snap)
+    assert "/training/dealjacket" in dealjacket.render_body(j, snap, "")
+    link = training.page_link("dealjacket")
+    assert "Watch how this page works" in link and "/training/dealjacket.jpg" in link
