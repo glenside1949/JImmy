@@ -209,6 +209,12 @@ def fixloc():
          hl=["#flq", ".fl-tabs a.on"])
     car = next(x for x in snap().cars if x.id == ids[1])
     save("fl_car", get(carp(car.stock, dan)), at="#move", hl=["#move"])
+    # or by text (PR 160): the reply is the real one from fixloc.text_move
+    from jimmy.ask_mock import phone_html
+    s0 = snap(); dan_p = next(x for x in s0.team if x.name == "Dan Driver")
+    ask = f"Move {next(x for x in s0.cars if x.id == ids[2]).stock} to Keystone Collision"
+    got = F.text_move(j, s0, dan_p, ask)
+    save("fl_text", phone_html(j, [("me", ask), ("them", f"Jimmy at Glenside Auto Sales: {got}")], "Text message"), top=True)
     save("fl_dash", get("/dashboard/locations/fix", MARC), desk=True, top=True, hl=[".fl-tabs", ".fl-car:first-of-type"])
 
 

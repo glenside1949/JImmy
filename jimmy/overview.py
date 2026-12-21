@@ -81,7 +81,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Check-in inspection", "Every newly stocked car waits on the list of whoever has Check In / Final Check at "
          "its location. On a phone at the car: "
          "Body, PDR, Glass, Upholstery, Mechanical, Fluids, Wheels and Detail, each Pass or Fail. Every Fail needs "
-         "details and a photo. The form opens with what we knew at purchase (light, CR, Carfax, pre-existing "
+         "details; Body, PDR, Glass and Wheels Fails also need a photo. The form opens with what we knew at purchase (light, CR, Carfax, pre-existing "
          "conditions, check-in photos). Checked in at records which of our locations processes the car.", "The car's page", ""),
         ("Each Fail becomes a recon step", "With Jimmy's vendor pick, the notes and the photos, so the vendor sees exactly "
          "what the inspector saw. Parts needed puts a Parts task on the list of whoever has Parts at the car's location. "

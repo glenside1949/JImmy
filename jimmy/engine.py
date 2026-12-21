@@ -808,14 +808,24 @@ class Jimmy:
             self._email = None
 
     def _inbox(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str, why: str,
-               status: str = "new", result: str = "") -> int | None:
+               status: str = "new", result: str = "", media: list[tuple[bytes, str]] | None = None,
+               text_ok: bool = False) -> int | None:
         """An email that isn't an invoice and that Jimmy didn't fully handle: Office > Mail Desk
-        (jimmy/inbox.py, Marc Dec 19) for a person to check. Texts never go there."""
+        (jimmy/inbox.py, Marc Dec 19) for a person to check. Texts only with text_ok: a teammate's text Jimmy
+        can't act on, or a picture that isn't a bill (Marc, Dec 21: Danny's arbitration screenshot with two tasks)."""
+        email = getattr(self, "_email", None)
         if channel != "email":
-            return None
+            if not (text_ok and channel == "sms" and p is not None and p.kind == "team"):
+                return None
+            from .util import fmt_time
+            ext = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "application/pdf": "pdf"}
+            email = {"message_id": "", "from_addr": from_addr, "from_name": p.name,
+                     "subject": f"Text from {p.name}, {fmt_time(self.cfg, self.now())}", "text": body,
+                     "files": [{"name": f"picture-{i + 1}.{ext.get(c, 'bin')}", "ctype": c, "blob": b}
+                               for i, (b, c) in enumerate(media or [])]}
         from . import inbox
         try:
-            return inbox.file(self, snap, email=getattr(self, "_email", None), from_addr=from_addr, body=body,
+            return inbox.file(self, snap, email=email, from_addr=from_addr, body=body,
                               sender=p, why=why, status=status, result=result)
         except Exception as e:  # noqa: BLE001  never lose the reply path over the inbox
             self.db.log("inbox_file_failed", from_addr=from_addr[:200], error=repr(e)[:300])
@@ -1011,8 +1021,18 @@ class Jimmy:
         est_docs: list[tuple[bytes, str]] = []
         if media and p.kind == "team":  # a team member forwarding paperwork (jimmy/bills.py)
             got = self._bills_intake(snap, p, channel, from_addr, body, media)
-            if self._not_bills() and self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice"):
-                got.append("It's on the Mail Desk for the office to check.")
+            if self._not_bills():  # a screenshot or paper that isn't a bill, maybe with tasks: a person looks
+                keep = [m for m, r in zip(media, self._bill_results) if r.get("status") == "not_a_bill"] or media
+                eid = self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice", media=keep,
+                                  text_ok=True)
+                if eid is not None:
+                    from . import inbox
+                    row = inbox.get(self, eid) or {}
+                    got = [x for x in got if "doesn't look like an invoice" not in x]
+                    if (row.get("reading") or {}).get("arb_done"):
+                        got.append(row["result"] + " It's on the Mail Desk for someone to check off.")
+                    else:
+                        got.append("It's on the Mail Desk for the office to check.")
             return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
         for blob, ctype in media:
             try:
@@ -1067,9 +1087,9 @@ class Jimmy:
         replies: list[str] = []
         if self._not_bills():
             needs_human.append("an attachment that isn't an invoice")
-        if needs_human and channel == "email" and \
+        if needs_human and (channel == "email" or (channel == "sms" and p.kind == "team")) and \
                 self._inbox(snap, p, channel, from_addr, body, "Jimmy couldn't fully read it",
-                            result="; ".join(done_lines)) is not None:
+                            result="; ".join(done_lines), media=media, text_ok=True) is not None:
             needs_human = []  # on Office > Mail Desk instead of a text to the manager (inbox.py)
             if not done_lines:
                 replies += self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: thanks, Glenside's office will "

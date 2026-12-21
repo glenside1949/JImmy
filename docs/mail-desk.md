@@ -66,6 +66,15 @@ checked yet" on its page:
 - A teammate who forwarded it gets "got it. Sales ARB new claim: ... It's on the Mail Desk for someone to check off."
 Code: `jimmy/arbmail.py`, tests `tests/test_arbmail.py`. Nothing is texted or written to Kintone; works in read-only.
 
+## Team texts (Dec 21)
+Marc, Dec 21 (Danny texted a Manheim "Past purchases" screenshot, "This has been arbed take out of inventory please
+someone send a bill for $200 for Trans Exotic"): a teammate's text with a picture that isn't a bill, or a text Jimmy
+can't act on, lands on the Mail Desk too (picture kept), instead of a "couldn't read" text to a manager. Vendor texts
+are unchanged. The arbitration reader also reads the picture (Claude sees the screenshot) and knows "arbed"; a Manheim
+"Past purchases" page with "Arbitration - Buyer Withdrew" = we returned a car we bought (Purchase ARB). Every other ask
+in the message becomes its own suggestion (one per task, e.g. Billing: add the $200 charge), and checking the
+arbitration off leaves the email open until those are ticked or it's Resolved.
+
 ## How-to video
 Public page /training/maildesk: the 3-minute Mail Desk video with the step-by-step guide under it. Linked at the
 top of the Mail Desk page and in Help (Training videos) for anyone who can check the Mail Desk.

@@ -270,6 +270,10 @@ Rules:
   nothing needs doing (a newsletter, an ad, a plain FYI).
 - If you are shown how the team handled earlier emails from this sender, learn from it: when this email is the same
   kind, suggest what they did (same people or roles, same kind of ask, same wording style), first.
+- One message can ask for several things ("this was arbed, take it out of inventory, and send a bill for $200 for
+  the transporter"): make ONE suggestion PER task, each to the role that does it (Billing for charges and bills), so
+  none gets lost. An arbitration itself is put on Purchase ARB / Sales ARB separately: don't make a suggestion for
+  recording it, only for the other tasks.
 - Never invent cars, people or roles. Never suggest paying, approving or buying anything."""
 EMAIL_SCHEMA = {
     "type": "object",
@@ -303,6 +307,11 @@ Glenside BUYS cars at auctions and from dealers, and SELLS them at Manheim Auto 
 - side "purchase": GLENSIDE is arbitrating a car it BOUGHT, against the seller: "your arbitration claim", "we received
   your claim", "the seller agreed to an adjustment of $500 to you", "your claim was denied", "return the vehicle to the seller".
 - "unsure" when you can't tell which way it goes.
+The message may be a teammate's short text ("This has been arbed, take out of inventory") with a screenshot. Read the
+screenshot too: a Manheim account page listing "Past purchases" shows cars GLENSIDE BOUGHT, so "Arbitration - Buyer
+Withdrew" there means Glenside (the buyer) returned the car to the seller: side "purchase", event "sale_undone". On
+Glenside's selling pages ("sold", "seller"), "Buyer Withdrew" is side "sale", event "sale_undone". "Arbed" = arbitrated.
+Take the VIN from the screenshot when the words don't give one.
 Fill in:
 - is_arbitration: false for anything that isn't about an arbitration or claim on a car.
 - vin (17 characters, as written, or ""), stock ("" if none), car = year make model as written.
@@ -495,11 +504,15 @@ class ClaudeBrain:
                   f"<instruction>\n{instruction[:2000]}\n</instruction>")
         return self._call([{"type": "text", "text": prompt}], PLAN_SCHEMA, PLAN_SYSTEM, effort="low")
 
-    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date) -> dict:
-        """An email that mentions an arbitration (jimmy/arbmail.py): which side, which car, what happened."""
-        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nEmail from {sender}.\n"
+    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date,
+                         images: list[tuple[bytes, str]] | None = None) -> dict:
+        """An email or text that mentions an arbitration (jimmy/arbmail.py): which side, which car, what happened.
+        images: its screenshots/PDFs (a Manheim page shows the VIN and the arbitration status)."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nMessage from {sender}"
+                  f"{' with ' + str(len(images)) + ' picture(s) attached (above)' if images else ''}.\n"
                   f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
-        return self._call([{"type": "text", "text": prompt}], ARB_SCHEMA, ARB_SYSTEM, effort="low")
+        blocks = [self._media_block(b, c) for b, c in (images or [])[:3]]
+        return self._call(blocks + [{"type": "text", "text": prompt}], ARB_SCHEMA, ARB_SYSTEM, effort="low")
 
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         block = self._media_block(image, media_type)
@@ -556,6 +569,14 @@ class FakeBrain:
         sugg = [{"label": "Ask the drivers to get these cars", "to_people": [], "to_roles": ["Driver"],
                  "text": f"Please get {', '.join(stocks) or 'the cars in this email'}: {subject}", "due": "today",
                  "stocks": stocks}] if drive else []
+        bill = re.search(r"bill for \$\s?([\d,]+)(?: for ([^.]+))?", t, re.I)
+        if bill:  # one suggestion per task (Marc, Dec 21)
+            sugg.append({"label": f"Billing: add the ${bill.group(1)} charge", "to_people": [], "to_roles": ["Billing"],
+                         "text": f"Add a ${bill.group(1)} charge{' for ' + bill.group(2).strip() if bill.group(2) else ''}.",
+                         "due": "today", "stocks": stocks})
+        if re.search(r"out of\s+inventory", low):
+            sugg.append({"label": "Take the car out of inventory in Kintone", "to_people": [], "to_roles": ["Manager"],
+                         "text": "Take the car out of inventory in Kintone.", "due": "today", "stocks": stocks})
         for p in past or []:  # learned: do what people did last time
             for a in p.get("actions") or []:
                 if a.get("kind") == "ask" and not sugg:
@@ -567,8 +588,9 @@ class FakeBrain:
                 "unmatched": [], "urgent": "urgent" in low or "today" in low, "urgent_why": "says today" if "today" in low else "",
                 "suggestions": sugg}
 
-    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date) -> dict:
-        """No AI: the words auction arbitration emails use."""
+    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date,
+                         images: list[tuple[bytes, str]] | None = None) -> dict:
+        """No AI: the words auction arbitration emails use (pictures aren't read)."""
         t = f"{subject}\n{text}"
         low = t.lower()
         sale = re.search(r"being arbitrated|buyer (has )?(filed|arbitrated)|keep (this|it) sold|buyer bought|"
