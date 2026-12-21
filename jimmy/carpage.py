@@ -157,6 +157,15 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
             text = f"Arbitration: {_say(int(d.get('photos') or 0), bool(d.get('video')))} added ({who})"
         elif kind == "arb_note":
             text = f"Arbitration note ({who}): {str(d.get('text', ''))[:120]}"
+        elif kind == "purchase_money_saved":
+            from .carmoney import LABEL as _ML
+            text = "Purchase and floor plan: " + ", ".join(_ML.get(f, f) for f in d.get("fields") or []) + f" updated ({who})"
+        elif kind in ("purchase_doc_added", "purchase_doc_removed"):
+            from .carmoney import DOC_LABEL as _DL
+            text = (f"{_DL.get(d.get('doc', ''), 'Paperwork')} {'uploaded' if kind.endswith('added') else 'removed'} "
+                    f"({who})")
+        elif kind == "purchase_doc_opened":
+            continue
         elif kind == "major_mechanical":
             text = f"Major mechanical issue sent to {e['person'] or 'the buyer'}: {d.get('details', '')[:120]}"
         else:
@@ -346,6 +355,11 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- purchase info from Kintone's Purchase Type section (Marc, Dec 14); never for vendors
     from . import purchase
     h.append(purchase.car_card(car, base, viewer))
+    # ---- purchase and floor plan money + buyer's order and title (Marc, Dec 21): Owners and Billing only
+    from . import carmoney
+    money_flash = flash[len("Purchase: "):] if flash.startswith("Purchase: ") else ""
+    flash = "" if money_flash else flash
+    h.append(carmoney.car_section(j, car, base, viewer, me, money_flash))
     if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):
         h.append(f"<p class=flash id=iflash>{escape(flash)}</p>")
         flash = ""
@@ -359,6 +373,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- arbitration: the car isn't what we thought we bought (Marc, Dec 15); team only
     from . import arbitration
     h.append(arbitration.car_section(j, car, viewer, base, me))
+    # ---- sale arbitrations: a buyer arbitrated it after we sold it, and what that cost (Dec 21); team only
+    from . import salearb
+    h.append(salearb.car_section(j, car, viewer, base, me))
 
     # ---- CR: the grade we bought it on vs the grade it's selling with (Marc, Dec 18); team only
     from . import crdrop
