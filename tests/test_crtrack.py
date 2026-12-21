@@ -162,3 +162,24 @@ def test_works_read_only(site):  # noqa: F811
     j.cfg.read_only = True
     c.post("/dashboard/crs", data={"car": car.id, "action": "skip"})
     assert _row(j, car).status == T.SKIP
+
+
+def test_rob_gets_one_item_for_the_next_run(make):
+    j = make()
+    team = _fake(j).team
+    team += [Person(id="t20", name="Rob Owner", kind="team", mobile="717-555-0220", role="Owner"),
+             Person(id="t21", name="Cory Manager", kind="team", role="Manager")]
+    a, b = _car(j, "81"), _car(j, "82", cr="4.7", on="2026-12-10")
+    later = _car(j, "83", target=date(2027, 1, 8))
+    from jimmy import priority, todo
+    snap = j.k.snapshot()
+    rob, cory = snap.person("Rob Owner"), snap.person("Cory Manager")
+    got = [t for t in todo.team_tasks(j, snap, rob) if t.id == "crs:next"]
+    assert len(got) == 1 and a.stock in got[0].detail and b.stock not in got[0].detail and later.stock not in got[0].detail
+    assert "Fri 12/18" in got[0].title and got[0].href.endswith("status=todo&run=2026-12-18")
+    assert priority.score(j, snap, got[0]).dollars > 0
+    assert "Open the CR tracker" in todo.render(j, snap, rob, "/t/x")
+    assert not T.tasks(j, snap, cory)
+    assert "Not saved" in T.save_settings(j, snap, "Boss", {"max_days": "30", "manager": "Nobody"})
+    T.save_settings(j, snap, "Boss", {"max_days": "30", "manager": "Cory Manager"})
+    assert T.tasks(j, snap, cory) and not T.tasks(j, snap, rob)

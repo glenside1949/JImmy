@@ -31,6 +31,12 @@ A CR date in the future (a typo) is flagged and never beats a real one.
 run lists Jimmy has kept since Dec 21 (`runlist:<sale>`); pulled cars don't count. CR still good holds until the car
 runs again or passes the age limit. Redo clears when a newer CR comes in.
 
+## Who gets them done
+
+Rob manages the CRs for now (Marc, Dec 21). One item on his daily list, "CRs for the <sale> run", names every car on the
+next run without a good CR, and goes away as they get one. No extra text. An owner can pick someone else on the same
+settings card.
+
 ## Where things are kept
 
 Jimmy's database only (kv `crt:<car id>`), logged as `cr_tracker`. Nothing is written to Kintone and no texts are sent.

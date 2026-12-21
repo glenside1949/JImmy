@@ -24,6 +24,10 @@ Everything else is "Not on a run": a car needs no CR until it's on a run list.
 Which sales a car ran in comes from the run lists Jimmy keeps for each sale (pulled.py, kv runlist:<sale>, from
 Dec 21 on) and from a Target Run Date that has passed; pulled cars don't count as having run.
 
+Who gets them done (Marc, Dec 21: "rob manages it for now"): the person picked in Settings, else an active Owner named
+Rob, else the escalation owner. They get ONE item on their daily list, "CRs for the <sale> run", with every car on the
+next run that still needs one. It has no button to clear it: it goes away when the cars have good CRs.
+
 Kept in Jimmy's own database (kv "crt:<car id>"), logged (event cr_tracker), nothing is written to Kintone, no texts.
 Works in read-only mode. Owners, managers and CR Disputes change things; Billing looks; vendors never see it.
 """
@@ -53,6 +57,7 @@ if TYPE_CHECKING:  # pragma: no cover
 KEY = "crt:"  # + car id -> {"logs": [{"cr","date","by","on"}], "mark": {"kind","sig","why","by","on"}}
 KEY_DAYS = "setting:crtrack:max_days"
 DEFAULT_DAYS = 30
+KEY_WHO = "setting:crtrack:manager"  # name; blank = Rob (see manager())
 
 NEED, REDO, DECIDE, GOOD, SKIP, OFF = "need", "redo", "decide", "good", "skip", "off"
 STATUSES = (NEED, REDO, DECIDE, GOOD, SKIP, OFF)
@@ -296,6 +301,39 @@ def act(j: "Jimmy", snap: "Snapshot", p: Any, form: dict[str, str]) -> str:
     j.db.log("cr_tracker", car_id=car.id, person=p.name, actor=p.name, action=act_, why=why, cr=form.get("cr", ""),
              cr_date=form.get("date", ""))
     return msg
+
+
+# ---- the daily list ------------------------------------------------------------------------------
+def manager(j: "Jimmy", snap: "Snapshot") -> Any:
+    from . import pulled
+    p = snap.person(j.db.get(KEY_WHO) or "")
+    if p is not None and p.kind == "team" and p.contact_status != "Inactive" and can_edit(j, p):
+        return p
+    return pulled.decider(j, snap)
+
+
+def next_todo(j: "Jimmy", snap: "Snapshot") -> tuple[date | None, list[Row]]:
+    """The next run and its cars without a good CR."""
+    on = [r for r in Tracker(j).rows(snap) if r.run]
+    sale = min((r.run for r in on), default=None)
+    return sale, [r for r in on if r.run == sale and r.status in TODO]
+
+
+def tasks(j: "Jimmy", snap: "Snapshot", p: Any, show: int = 40) -> list:
+    who = manager(j, snap)
+    if who is None or who.name != p.name:
+        return []
+    from . import todo
+    sale, rs = next_todo(j, snap)
+    if not rs:
+        return []
+    lines = [f"{r.car.label}: {LABEL[r.status]} ({r.why})" for r in rs[:show]]
+    more = f"\n...and {len(rs) - show} more" if len(rs) > show else ""
+    n = len(rs)
+    return [todo.Task("crs:next", "CRs to get done",
+                      f"CRs for the {salecal.label(sale)} run: {n} car{'s' if n != 1 else ''}",
+                      "Each car drops off once it has a good CR.\n" + "\n".join(lines) + more,
+                      [("open", "Open the CR tracker")], href=url(status="todo", run=sale.isoformat()), urgent=True)]
 
 
 # ---- drilling down -----------------------------------------------------------------------------
@@ -567,20 +605,30 @@ def _st_inline(s: str) -> str:
 
 
 # ---- settings and routes -------------------------------------------------------------------------
-def settings_card(j: "Jimmy") -> str:
+def settings_card(j: "Jimmy", snap: "Snapshot") -> str:
+    cur, now = j.db.get(KEY_WHO) or "", manager(j, snap)
+    opts = "".join(f"<option{' selected' if p.name == cur else ''}>{escape(p.name)}</option>"
+                   for p in sorted(snap.team, key=lambda p: p.name) if p.contact_status != "Inactive" and can_edit(j, p))
     return ("<div class=card id=crtrack><h3 style='margin-top:0'>CR tracker</h3>"
             "<p>A car on a run whose CR is older than this shows as Redo CR on Office &gt; CR tracker.</p>"
             "<form method=post action='/dashboard/crs/settings'><label>Redo a CR after this many days<br>"
             f"<input name=max_days inputmode=numeric value='{max_days(j)}' style='width:90px'></label>"
+            "<p><label>Who gets the CRs done (cars that need one are on their daily list)<br><select name=manager>"
+            f"<option value=''>Automatic{' (' + escape(now.name) + ')' if now and not cur else ''}</option>{opts}</select></label></p>"
             "<p><button>Save</button></p></form><p><a href='/dashboard/crs'>Open CR tracker</a></p></div>")
 
 
-def save_settings(j: "Jimmy", by: str, form: dict[str, str]) -> str:
+def save_settings(j: "Jimmy", snap: "Snapshot", by: str, form: dict[str, str]) -> str:
     v = str(form.get("max_days", "")).strip()
     if not v.isdigit() or not 1 <= int(v) <= 365:
         return "Not saved: type a number of days from 1 to 365."
+    who = str(form.get("manager", "")).strip()
+    p = snap.person(who) if who else None
+    if who and (p is None or not can_edit(j, p)):
+        return "Not saved: pick an owner, a manager or someone with CR Disputes."
     j.db.put(KEY_DAYS, v)
-    j.db.log("cr_tracker_settings", person=by, actor=by, max_days=int(v))
+    j.db.put(KEY_WHO, who)
+    j.db.log("cr_tracker_settings", person=by, actor=by, max_days=int(v), manager=who)
     return "Saved CR tracker settings."
 
 
@@ -626,7 +674,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
 
     @app.post("/dashboard/crs/settings")
     async def crt_settings(req: Request) -> Response:
-        _snap, u = need(req, owner=True)
+        snap, u = need(req, owner=True)
         form = {k: str(v) for k, v in (await req.form()).items()}
         edited(u, "cr tracker", {"action": "settings", **form}, req)
-        return RedirectResponse(f"/dashboard/settings/reports?msg={quote(save_settings(j, u.name, form))}#crtrack", status_code=303)
+        return RedirectResponse(f"/dashboard/settings/reports?msg={quote(save_settings(j, snap, u.name, form))}#crtrack", status_code=303)
