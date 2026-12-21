@@ -87,6 +87,7 @@ MENU = [
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
+                 ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False)]),
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
@@ -638,7 +639,8 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
 # Pages whose training video card adapt() puts at the top of <main> (the rest add theirs where they render)
 PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
-               "/activity": "history", "/help": "helppage", "/about": "about"}
+               "/activity": "history", "/help": "helppage", "/about": "about",
+               "/pulled": "pulled"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1148,12 +1150,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     # -- pages --
     @app.get("/dashboard", response_class=H)
-    def overview(req: Request, loc: str = "") -> str:
+    def overview(req: Request, loc: str = "", msg: str = "") -> str:
         from . import procloc
         snap, u = need(req)
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
         from . import training
-        page_ = board.render(j, view, me=me(u)).replace("<main>", "<main>" + training.page_link("board"), 1)
+        page_ = board.render(j, view, me=me(u), msg=msg).replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
     @app.get("/dashboard/locations", response_class=H)
@@ -1538,6 +1540,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     costs.register(app, j, need, go, edited)
     from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
     fixloc.register(app, j, need, edited)
+    from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
+    pulled.register(app, j, need, go, edited)
     from . import kintonecosts  # Office > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
     kintonecosts.register(app, j, need, go, edited)
     from . import statements  # Office > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)

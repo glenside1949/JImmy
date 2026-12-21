@@ -92,6 +92,11 @@ VIDEOS: dict[str, dict[str, str]] = {
               "ask": "Questions? Text Jimmy HELP and your question.",
               "covers": "The numbers at the top, picking a location, cars by step, each car card, what's below the columns, "
                         "and the board on a phone."},
+    "pulled": {"label": "Pulled from run", "for": "For owners and managers", "title": "Cars pulled from the run",
+               "short": "Pulled from run", "length": "2 min", "who": "Glenside's owners and managers",
+               "ask": "Questions? Text Jimmy HELP and your question.",
+               "covers": "The red tile and card on the recon board, telling Manheim, what Jimmy flags by itself, the reason "
+                         "on the car's tile, pulling a car by hand, the auction list, and every week in Reports."},
     "fixloc": {"label": "Fix car locations", "for": "For the Glenside team", "title": "Fix car locations",
                "short": "Fix car locations", "length": "2 min", "who": "Glenside employees",
                "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -220,7 +225,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
-         "consentpage", "agreementpage", "history", "helppage", "about")  # one video per page (Dec 21)
+         "consentpage", "agreementpage", "history", "helppage", "about", "pulled")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -414,6 +419,17 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Each car card', 'Stock number, car, vendor or person, status, days in this step and in stock, and the run date. A check mark means on track. Tap it to open the car.'),
         ('Below the columns', "Cars waiting for an inspection, team asks that are overdue, who's covering for whom, and cars by run date."),
         ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
+    ],
+    'pulled': [
+        ("Pulled from this week's run", "On the recon board, a red tile counts the cars pulled from this sale's run, with the reasons, and how many Manheim hasn't been told about."),
+        ('Each pulled car, and why', 'The card lists each car: the reason, who pulled it and when, where it is now, its new run date, and whether Manheim was told.'),
+        ('Tell Manheim, then tap', "Red means Manheim still has it on the run. Call them, then tap Manheim told. Wasn't on their run? Tap that instead."),
+        ('Jimmy flags some by itself', 'A failed final check at the auction or after the cutoff, a run date moved off this sale, and cars not ready at the 6 PM cutoff.'),
+        ("The reason is on the car's tile", "In Cars by step, a pulled car's tile says which run it came off and why."),
+        ('Pull a car by hand', 'Type the stock number or last 6 of the VIN, pick why, say what happened, and pick the new run date. Tap Pull it.'),
+        ('On the auction list too', "The car's row says PULLED and why, and Jimmy won't set up its drive to Manheim."),
+        ('Every week, in Reports', 'The board starts over the day after each sale. Reports, then Pulled from run keeps every week: why cars get pulled, and each car.'),
+        ('On your phone', 'Managers see the same card on the board from their own Jimmy list.'),
     ],
     'fixloc': [
         ('From your own Jimmy list', 'Tap Fix car locations near the bottom of your list. Everyone on the team can move cars. No sign-in.'),
@@ -677,7 +693,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "people", "map", "underwater", "crdrops", "days", "locations", "scorecard", "teamasks",
+            kinds += ["board", "pulled", "people", "map", "underwater", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
                 kinds += ["ownerhome", "auctionsheet", "settings", "history"]

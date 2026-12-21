@@ -232,6 +232,11 @@ class Jimmy:
                 crdrop.sync(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("crdrop_sync_failed", error=repr(e)[:500])
+            try:  # cars taken off this sale's run: flagged on the recon board (pulled.py)
+                from . import pulled
+                pulled.watch(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("pulled_watch_failed", error=repr(e)[:500])
             if self.cfg.read_only:
                 # JIMMY_READ_ONLY=1: cars are copied in above; no chasing, writing or sending (consent links aside).
                 res.skipped = "read-only mode: cars copied in, nothing written or sent"
