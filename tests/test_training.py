@@ -68,7 +68,7 @@ def test_voice_says_vin_as_a_word():
                     ("scorecard", sc.SCORECARD), ("ask", sc.ASKPAGE), ("builder", sc.BUILDER),
                     ("teamasks", sc.TEAMASKS), ("covering", sc.COVERING), ("settings", sc.SETTINGSHOME),
                     ("consentpage", sc.CONSENTPAGE), ("agreementpage", sc.AGREEMENTPAGE), ("history", sc.HISTORYLOG),
-                    ("helppage", sc.HELPPAGE), ("about", sc.ABOUTPAGE)):
+                    ("helppage", sc.HELPPAGE), ("about", sc.ABOUTPAGE), ("videostats", sc.VIDEOSTATS)):
         assert training.GUIDE[kind] == [(s["t"], s["c"]) for s in v["scenes"] if not s.get("card")]
         assert not any("VIN" in s["vo"] for s in v["scenes"])
         for s in v["scenes"]:

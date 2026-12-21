@@ -97,3 +97,11 @@ fresh sample server, then `compose.py costspage invoices` in that folder.
 After a new video's poster is in `jimmy/static/training`, film its page again so the page shows its own video card.
 
 `python $S/pages.py dump` saves every page of the sample, full length, to look at before writing a new video.
+
+## Training video views (Dec 21)
+
+Reports > Training video views (`jimmy/watchstats.py`), words in `scenes.py` VIDEOSTATS. `pages.py videos` adds
+sample plays (named and not known) and saves the page:
+
+    PYTHONPATH=$R python $S/pages.py videos && node $S/maildesk.js
+    python $S/voice.py videostats && python $S/compose.py videostats && python $S/vtt.py videostats

@@ -215,12 +215,17 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'What Jimmy does', "length": '1 min', "who": 'Everyone at Glenside',
            "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
            "covers": 'What Jimmy is for, the team and vendor versions, jumping to a part, and every feature in one line.'},
+    # Marc, Dec 21: watch stats on the videos Jimmy hosts, under Reports (watchstats.py)
+    'videostats': {"label": 'Training video views', "for": 'For owners', "title": 'Training video views',
+           "short": 'Training video views', "length": '1½ min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Who watched which training video and how much, who hasn't watched theirs yet, and how Jimmy knows who watched."},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
-         "consentpage", "agreementpage", "history", "helppage", "about")  # one video per page (Dec 21)
+         "consentpage", "agreementpage", "history", "helppage", "about", "videostats")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -595,6 +600,14 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Jump to a part', 'How it runs, how everyone uses it, a car from check-in to the auction, vendors, team tools, owners, and safety.'),
         ('Every feature, one line each', 'Each feature says what it does and where to find it.'),
     ],
+    'videostats': [
+        ('Reports, then Training video views', 'Plays, people who watched, how many watched to the end, and time watched. Pick a period. Owners only.'),
+        ("Haven't watched their video yet", "Vendors who haven't watched the vendor video, and team members who haven't watched the team video. Tap a name to see their plays."),
+        ('By video', 'Page opens, plays, people, plays by someone not known, watched to the end, and the average watched. Tap a video to see who watched it.'),
+        ('By person', 'Each person, the videos they played, and how much of each.'),
+        ("One person's plays", 'When, which video, how much, phone or computer, and how Jimmy knew who it was.'),
+        ('How Jimmy knows who watched', "Signed in to the dashboard, or opened their own Jimmy list or welcome email link on that phone. Skipping ahead doesn't count. No outside trackers."),
+    ],
 }
 
 
@@ -685,7 +698,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds += ["board", "people", "map", "underwater", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet", "settings", "history"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]
