@@ -28,7 +28,7 @@ Financial impact, per claim (the car's total is the sum):
 * Holding cost while back: days from the buyback to the resale (or today, if the car is still in stock) x the
   daily cost per car (config: $20 overhead + $7 interest).
 
-Page: Cars > Sales ARB (Marc, Dec 21: "labelled Purchase ARB & Sales ARB") (/dashboard/salearb), owners and managers (Billing can look). Owners, managers
+Page: Office > Sales ARB (Marc, Dec 21: "labelled Purchase ARB & Sales ARB") (/dashboard/salearb), owners and managers (Billing can look). Owners, managers
 and the Sale ARB role (People) edit; Sale ARB people can sign in to this page only. Car page: a "Sales ARB" card for the team, never vendors. A Pending claim
 sits on the assignee's list (Sale ARB role, else the escalation owner) ("Sale arbitration"); nobody gets a text. Everything is in Jimmy's own database
 (table sale_arbitrations, events sarb_*), so it works in read-only mode and is in the nightly backup. Nothing is
@@ -1084,7 +1084,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Sales ARB, and its Kintone export upload."""
+    """Dashboard: Office > Sales ARB, and its Kintone export upload."""
     from fastapi.responses import HTMLResponse, Response
 
     from .dashboard import adapt

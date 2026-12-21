@@ -271,7 +271,7 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
                    + (f"<div style='margin-top:6px'><b style='font-size:14px;color:#555'>Check-in photos</b>{pics}</div>"
                       if pics else ""))
     # Purchase ARB Requested / Notes / Requested Adjustment show only with arbitration (Marc, Dec 17):
-    # the car's Arbitration card and Cars > Purchase ARB (arbitration.kintone_kv).
+    # the car's Arbitration card and Office > Purchase ARB (arbitration.kintone_kv).
     if not out:
         return "" if compact else "<p class=muted>Nothing in the Purchase Type fields in Kintone for this car yet.</p>"
     return "".join(out)

@@ -21,7 +21,7 @@ history before. Then the arb fields are on the arb task list view"):
   inspection form, on the car's Inspections block ("Check-in inspection: Imported", with "Re-do this
   check-in in Jimmy" for inspectors) and at the bottom of the car page's Purchase info card.
 * The three ARB fields show only with arbitration: the car's Arbitration card and the "Kintone says
-  ARB requested" list on Cars > Purchase ARB, where "Add to the list" carries the requested date (as
+  ARB requested" list on Office > Purchase ARB, where "Add to the list" carries the requested date (as
   date submitted), the notes and the requested adjustment (as amount requested).
 * Board cards say "Imported check-in" until a check-in is done in Jimmy.
 
@@ -449,7 +449,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str) -> str:
              "Carfax Notes, Check In Notes) and its recon step rows, and shows them as a read-only <b>History before Jimmy</b> on the check-in "
              "inspection and the car page. "
              "Purchase ARB Requested, Purchase ARB Notes and Requested Adjustment show only with arbitration "
-             "(the car's Arbitration card and Cars &gt; Purchase ARB).</p>"
+             "(the car's Arbitration card and Office &gt; Purchase ARB).</p>"
              "<p class=muted>The history stays after Kintone is cleaned up. A car with a check-in date or notes counts as "
              "checked in and is marked \"Imported check-in\" until someone re-does its check-in in Jimmy. "
              "Nothing is written to Kintone. Uploading a newer export updates those cars.</p>"

@@ -11,7 +11,7 @@ Car, Type (Transport, Parts, Service, Body, PDR, Detail, Other), Paid by (Credit
 ## Where to add one
 
 - **Car page > Costs > Add a cost.** People who can edit costs, opening the car from their own list.
-- **Costs page:** dashboard Cars > Costs, or the "Costs" link at the bottom of the person's own list (`/t/<code>/costs`). Six-row quick entry for a stack of receipts. A receipt for several cars: one row per car, attach it once, tick "same receipt as the row above".
+- **Costs page:** dashboard Office > Costs, or the "Costs" link at the bottom of the person's own list (`/t/<code>/costs`). Six-row quick entry for a stack of receipts. A receipt for several cars: one row per car, attach it once, tick "same receipt as the row above".
 - **Forwarded receipts:** anything texted to (717) 899-9707 or emailed to jimmy@glensideauto.com since the cutoff, filed to a car and not part of a vendor's recon step, is listed on the Costs page with one button to add it as a cost.
 
 ## No match yet (Marc, Dec 17)
@@ -41,7 +41,7 @@ Screenshots: `docs/screenshots/costs/`.
 
 ## Bringing over the Kintone boxes (Dec 21)
 
-Cars > Costs > **Bring over Kintone costs** (`/dashboard/costs/kintone`, owners). For every car in stock or
+Office > Costs > **Bring over Kintone costs** (`/dashboard/costs/kintone`, owners). For every car in stock or
 pending, each Kintone Vehicle Costing box with money in it (Transport, Parts, Service, Body, PDR, Detail,
 Other, Credit Card) becomes one cost line, dated the day before the cutoff, in the same box. Paid to = the
 vendor field Kintone keeps next to that box (e.g. "Transport Vendor"), or "Kintone (before Jimmy)". Preview

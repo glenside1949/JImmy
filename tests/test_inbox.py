@@ -1,4 +1,4 @@
-"""Emails that aren't invoices go to Cars > Mail Desk for a person (Marc, Dec 19)."""
+"""Emails that aren't invoices go to Office > Mail Desk for a person (Marc, Dec 19)."""
 import base64
 
 from jimmy import carpage, inbox as I, priority, teamasks, todo

@@ -1,7 +1,7 @@
 """Bring a Kintone "Purchase ARB" report onto the Arbitration list (Marc, Dec 21: "I also have cars that we
 already have a purchase arb in kintone. We need to bring in this data").
 
-Cars > Purchase ARB > "Bring in a Kintone ARB report" (owners, managers and the Purchase ARB role). Upload the CSV Kintone exports
+Office > Purchase ARB > "Bring in a Kintone ARB report" (owners, managers and the Purchase ARB role). Upload the CSV Kintone exports
 from the Inventory app's Purchase ARB view: one row per car, found by VIN if the file has one, else by stock
 number (leading zeros don't matter). For each car:
 
