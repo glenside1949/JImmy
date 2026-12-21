@@ -200,6 +200,8 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.dollars = round(size)
             sc.why = f"The lower CR costs about {_m(size)} at the sale"
             return sc
+        elif t.id.startswith("costreview:"):
+            sc.why = "The auction sheet goes out at 8 PM with these Floors"
         elif t.id.startswith("billflag:"):
             sc.why = "Jimmy never approves a bill; you decide"
         if size:
@@ -257,12 +259,12 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
         # by dollars per hour of the person's time.
         # A forwarded bill Jimmy couldn't finish filing counts like a teammate's ask (Marc, Dec 14:
         # "a to-do to somebody ... they have to figure it out").
-        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:")) else 1 if t.waiting else 2
+        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "costreview:")) else 1 if t.waiting else 2
         rest = (-s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
-        t._key = (not t.actions, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
-        t._board_key = (not t.actions,) + rest  # on the recon board everything competes on dollars per hour
+        t._key = (not t.to_do, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
+        t._board_key = (not t.to_do,) + rest  # on the recon board everything competes on dollars per hour
     tasks.sort(key=lambda t: t._key)
-    for i, t in enumerate([t for t in tasks if t.actions], 1):
+    for i, t in enumerate([t for t in tasks if t.to_do], 1):
         t.rank = i
     return tasks
 

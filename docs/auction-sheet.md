@@ -20,8 +20,8 @@ PAID, Date We Paid, ARB, Total Recon, Estimates, Principal, Floor, Title Status,
 - DAYS = sale date minus In Stock.
 - CR, PAID, Date We Paid, ARB, Total Recon, Estimates, Principal, Title Status come from the Inventory
   field with that name. Jimmy finds each by name; owners can pick the right field under "Where each
-  column comes from" on the page. Total Recon and Estimates fall back to Jimmy's own recon numbers
-  when there's no such field.
+  column comes from" on the page. PAID, Total Recon, Estimates and Floor are the Cost review's numbers since
+  Dec 21 (docs/cost-review.md): a price typed in Jimmy wins, and a car with no price shows NO PRICE.
 - Floor = PAID - ARB + Total Recon + Estimates (checked against all 122 rows of the 12/11 sheet).
 
 **Which cars:** exactly the auction list's cars (`auction.cars_for`): IN STOCK and PENDING cars whose Target

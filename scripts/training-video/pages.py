@@ -627,7 +627,78 @@ def pulled_():
     save("pr_phone", get(f"/t/{code('Joey')}/board"), at="#pulled", off=80, hl=["#pulled"])
 
 
-print(WHICH, {"videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+def costreview_():
+    """Office > Cost review (Marc, Dec 21): Bea Billing checks Friday's cars on Thursday afternoon."""
+    from datetime import date
+
+    from jimmy import costreview as CR, costs as C, kintonecosts
+    from jimmy.models import Person
+    keep["at"](17, 13, 10)  # Thursday, the day before the sale
+    j.k.team.append(Person(id="t20", name="Bea Billing", kind="team", role="Billing", mobile="717-555-0220",
+                           email="bea@example.com", tags={"Billing": ["All"]}))
+    for kind in ("team", "dashboard"):
+        onboarding.mark_done(j, kind, "Bea Billing")
+    F = ("PURCHASE_PRICE", "TRANSPORT", "PARTS", "SERVICE", "BODY", "PDR", "DETAIL", "OTHER", "Credit_Card", "Estimates", "Title_Status")
+    ROWS = [("14200", "150", "402", "45", "", "", "230", "37.50", "23.60", "", "YES"),
+            ("16900", "225", "", "880", "", "", "", "", "", "355", "YES"),
+            ("", "150", "", "", "", "", "230", "37.50", "", "", "YES"),
+            ("21800", "330", "", "125", "650", "", "300", "", "", "355", "NO"),
+            ("15300", "85", "65", "", "", "175", "", "", "", "", "YES"),
+            ("9800", "150", "", "535", "", "", "275", "37.50", "116.40", "", "YES"),
+            ("11900", "250", "", "", "", "", "", "", "", "", "BANK")]
+    sale = date(2026, 12, 18)
+    cars = [x for x in j.k.cars if x.status == "IN STOCK" and x.stock][:len(ROWS)]
+    for x in j.k.cars:
+        x.target_sale = sale if x in cars else (None if x.target_sale == sale else x.target_sale)
+        x.details = {}
+    for x, r in zip(cars, ROWS):
+        x.details = dict(zip(F, r))
+        x.steps = [s for s in x.steps if not s.is_open]
+    kintonecosts.run(j, snap(), "Ben Catanese")
+    bea = snap().person("Bea Billing")
+    from jimmy import auctionsheet
+    order = [x for x in auctionsheet.cars_for(snap(), sale)]
+    priced = [x for x in order if x.details.get("PURCHASE_PRICE")]
+
+    def do(car, a, **f):
+        print(car.stock, a, CR.act(j, snap(), bea, sale, {"car": car.id, "action": a, **f}))
+
+    def tick(car):
+        f = CR.figures(j, snap(), [car])[car.id]
+        do(car, "review", floor=f"{f.floor:.2f}")
+    P, BEA = "/dashboard/costreview", "bea@example.com"
+    a, b = priced[0], priced[1]
+    ra, rb = f"[id='r{a.id}']", f"[id='r{b.id}']"
+    noprice = next(x for x in order if not x.details.get("PURCHASE_PRICE"))
+    rn = f"[id='r{noprice.id}']"
+    save("cv_todo", get(f"/t/{code('Bea Billing')}"), at="a[href='/dashboard/costreview']", off=330,
+         hl=["a[href='/dashboard/costreview']"])
+    save("cv_top", get(P, BEA), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
+    save("cv_car", get(P, BEA), desk=True, at=ra, off=190, hl=[ra])
+    save("cv_lines", get(P, BEA), desk=True, at=ra, off=190, open=[f"{ra} + tr td > details"], hl=[f"{ra} + tr .ln"])
+    save("cv_price", get(P, BEA), desk=True, at=rn, off=250, type={f"{rn} input[name=purchase_price]": "12,400"},
+         hl=[f"{rn} td:nth-child(3)", f"{rn} td:nth-last-child(3)"])
+    save("cv_add", get(P, BEA), desk=True, at=ra, off=190, type={f"{ra} + tr .e:last-child input[name=amount]": "200",
+         f"{ra} + tr .e:last-child input[name=note]": "Bumper touch-up, no bill yet"},
+         select={f"{ra} + tr .e:last-child select": "Body"}, hl=[f"{ra} + tr .e:last-child"])
+    do(a, "add", amount="200", kind="Body", note="Bumper touch-up, no bill yet")
+    save("cv_floor", get(P, BEA), desk=True, at=ra, off=190, hl=[f"{ra} td:nth-last-child(4)", f"{ra} td:nth-last-child(3)"])
+    tick(a)
+    do(noprice, "price", purchase_price="12,400")
+    tick(b)
+    save("cv_tick", get(P, BEA), desk=True, top=True, hl=[f"{ra} td:last-child", ".crst div:first-child"])
+    keep["at"](17, 14, 30)
+    print(C.add(j, a, "Bea Billing", {"kind": "Body", "paid_by": "Vendor bill", "amount": "215", "paid_to": "Ace Body",
+                                      "note": "Bumper touch-up"}))
+    save("cv_bill", get(P, BEA), desk=True, at=ra, off=190, hl=[f"{ra} + tr .e.bill", f"{ra} td:last-child"])
+    save("cv_chips", get(P + "?show=title", BEA), desk=True, top=True, hl=[".crch"])
+    e = CR.figures(j, snap(), [a])[a.id].ests[0]
+    do(a, "billed", key=e["key"])
+    tick(a)
+    save("cv_sheet", get("/dashboard/auction-sheet", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) p:first-child", "table.rt"])
+
+
+print(WHICH, {"costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
                 "auction": auction_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
