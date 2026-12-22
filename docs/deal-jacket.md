@@ -27,6 +27,9 @@ and a card on the car page. Owners and Billing. Code: `jimmy/dealjacket.py`. Tab
 | Manheim Sales export / NextGear Exportable Inventory | Handed to Auction & NextGear. Sales not on the list are added; Buyer withdrew = undone sale (off the list). Rows show "still on NextGear" / "off NextGear (paid off)". |
 | Anything else (PDF, photo, CSV, Excel) | Claude reads each car's payment line; matched by VIN (full or last 6-8) or stock; unmatched lines wait under "Needs a car". |
 
+| Manheim **Payment History** (Excel) | Credits go on the car's sale by VIN, whatever the sale date. A small credit that isn't the sale's money is kept on the car as other money. Charges (our checks, floor plan purchases) are kept, never counted. |
+| NextGear **Disbursement Detail** (Excel) | Unapplied funds sent to our bank (one total, no VINs) and floor plan advances. Never sale money. |
+
 The same file twice is refused. The same amount for the same car within 7 days is counted once.
 
 ## By hand (car's page)
@@ -47,3 +50,29 @@ Each sale is its own deal jacket. The undone sale owes nothing and leaves the li
 expected amount, even a week later. A Kintone row is paired with the Manheim sale closest to its sold date. A Manheim
 remittance line for the undone sale's date never counts toward the resale (it goes under arbitration money, or
 "Needs a car").
+
+## Matching a sale's money, every week (Dec 22)
+
+Marc: "Ideally between these two reports they equal the money due from the sale import. These payments might also be from
+previous sales where the title was held up so they should be put on all cars", and "a process, not a one time thing".
+Then: "At the top of the deal jacket closing should be a tile of each sale that has an open amount due. It would show sale
+date, cars sold, amount due from sale." Code: `jimmy/paymatch.py`. Each tile filters the list on the same page to that
+sale (`?sale=YYYY-MM-DD`). A tile goes away once the sale is fully paid. Undone and removed sales don't count. "On file"
+instead of "sold" means only Kintone's Owed cars are in Jimmy for that day, not the whole sale.
+
+1. After the auction and each weekday: upload the Manheim Sales export, Manheim Payment History, NextGear Exportable
+   Inventory, and NextGear Disbursement Detail when they sent money. Either upload box takes all of them. The daily to-do
+   asks for the first three and says which date to export from. Overlap is fine.
+2. Each payment lands on its car's sale, old sales too, and shows on the car page. A sale stays open until it's $0.
+3. A sale's list shows due = paid to us + paid to NextGear + still due, and why each car waits
+   (title absent, still on NextGear, payment report not uploaded ...).
+
+Floored cars: Manheim pays NextGear, and no report lists it by car. On the Sales export they have no Sell fee (true for
+every floored car and no cash car in the December files). Jimmy settles one as "paid to NextGear" once Manheim shows it
+PAID and a NextGear inventory run after the sale day no longer has it. The note says it was worked out; a real payment
+line replaces it; voiding it keeps the sale open. Cars from Kintone's Owed list are never settled this way.
+
+Due = Manheim's balance while unpaid, else price minus sell fee. The $37.50-type other charges are billed apart. A floored
+car is due its full price, because the fee isn't on the file. "Left over" is an estimate from the last NextGear payoff.
+
+A payment on both the Payment History and the remittance report has the same payment # and invoice #, so it counts once.

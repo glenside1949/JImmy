@@ -83,7 +83,7 @@ def test_manheim_sales_update_never_double(make):
 
 def test_unknown_files_are_refused(make):
     j = make()
-    assert "doesn't look like either" in S.upload(j, j.k.snapshot(), "Marc Rubino", "notes.csv", b"a,b\n1,2\n")
+    assert "doesn't look like any of them" in S.upload(j, j.k.snapshot(), "Marc Rubino", "notes.csv", b"a,b\n1,2\n")
 
 
 def test_nextgear_principal_and_payoff(make):
@@ -118,7 +118,7 @@ def test_nextgear_principal_and_payoff(make):
     assert a.details["principal_code"] == 20000.0
 
 
-def test_daily_task_weekdays_until_both_files(make, clock):
+def test_daily_task_weekdays_until_all_files(make, clock):
     from jimmy.models import Person
     j = make()
     k = j.k
@@ -131,15 +131,18 @@ def test_daily_task_weekdays_until_both_files(make, clock):
     assert [p.name for p in S.assignees(j, snap)] == ["Bev Billing"]
     clock.set(2027, 1, 4, 9)  # Monday 9 AM ET
     t = S.tasks(j, snap, bev)
-    assert len(t) == 1 and "Manheim sales and NextGear inventory" in t[0].detail and not t[0].urgent
+    assert len(t) == 1 and "Manheim sales, Manheim Payment History and NextGear inventory" in t[0].detail and not t[0].urgent
     assert any(x.id == t[0].id for x in todo.team_tasks(j, snap, bev))
     a, _ = _cars(j)
     S.upload(j, snap, "Bev Billing", "s.csv", _csv(_row(a.vin)))
-    assert "Still needed: NextGear inventory" in S.tasks(j, snap, bev)[0].detail
+    assert "Still needed: Manheim Payment History and NextGear inventory" in S.tasks(j, snap, bev)[0].detail
     clock.set(2027, 1, 4, 12)  # noon ET: urgent, and one text
     assert S.tasks(j, snap, bev)[0].urgent
     assert S.nudge(j, snap) == 1 and S.nudge(j, snap) == 0
     S.upload(j, snap, "Bev Billing", "n.xlsx", _xlsx([(a.vin, a.stock, 1.0, "In Stock")]))
+    assert "Still needed: Manheim Payment History." in S.tasks(j, snap, bev)[0].detail
+    from tests.test_paymatch import HIST
+    S.upload(j, snap, "Bev Billing", "Payment_History.xlsx", HIST)
     assert S.tasks(j, snap, bev) == []
     clock.set(2027, 1, 5, 9)  # Tuesday: back, until "No files today"
     t = S.tasks(j, snap, bev)

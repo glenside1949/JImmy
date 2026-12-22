@@ -119,7 +119,10 @@ NOTES = {
                 "sum(dj_payments.amount where status='active')",
     "dj_payments": "payments received for dj_sales (sale_id; NULL = a receipt line not matched to a car yet): paid_date, "
                    "amount, unapplied, kind (Manheim, NextGear, ETF, Check, Kintone = paid before Jimmy, Other), reference, "
-                   "file_id, status active/void/notours (always filter status='active')",
+                   "file_id, status active/void/notours, or money that is NOT a sale's: arb (other Manheim credit), out (we paid "
+                   "Manheim, or NextGear paid it for a car we bought), advance (NextGear loan on a car), withdrawal (NextGear "
+                   "unapplied funds to our bank, no car). For sale money always filter status='active'. kind NextGear + "
+                   "reference 'Manheim paid the floor plan' = worked out for a floored car, not on a report",
     "cost_estimates": "estimates Billing put on a car on Office > Cost review for costs with no bill yet: car_id, kind, amount, "
                       "note, added_by, status active/removed/billed (filter status='active'). ref 'kintone' or 'step:...' with a "
                       "status other than active = that Kintone or vendor estimate no longer counts",

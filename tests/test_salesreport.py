@@ -102,7 +102,7 @@ def test_resale_a_week_later_is_its_own_deal_jacket(make):
     D.upload(j, snap, "Marc", "m.csv", _csv(_row(car.vin, when="2026/12/18 02:00:00 PM", arb="Buyer withdrew"),
                                             _row(car.vin, when="2026/12/25 01:00:00 PM", price="9100.0", other="100.0")))
     got = {s["sold_date"]: (s["status"], s["owed"]) for s in D.sales(j)}
-    assert got == {"2026-12-18": ("undone", 0.0), "2026-12-25": ("open", 9000.0)}
+    assert got == {"2026-12-18": ("undone", 0.0), "2026-12-25": ("open", 9100.0)}
 
 
 def test_kintone_list_with_the_resale_only(make):
@@ -131,7 +131,7 @@ def test_money_for_the_undone_sale_never_counts_on_the_resale(make):
     D.upload(j, snap, "Marc", "r.csv", (RHEAD + _r(car.vin, "12/18/26", "$10,000.00", "$300.00", "$9,700.00",
                                                    arb="BUYER WITHDREW", date="12/22/26")).encode())
     [s] = D.sales(j)
-    assert s["received"] == 0 and s["owed"] == 9000.0
+    assert s["received"] == 0 and s["owed"] == 9100.0
     D.upload(j, snap, "Marc", "r2.csv", (RHEAD + _r(car.vin, "12/25/26", "$9,100.00", "$100.00", "$9,000.00",
                                                     pnum="2", inv="2", date="12/29/26")).encode())
     [s] = D.sales(j)
