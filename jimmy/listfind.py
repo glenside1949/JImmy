@@ -18,8 +18,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from .engine import Jimmy
     from .models import Car, Snapshot
 
-MIN_VENDOR = 4  # a vendor with fewer jobs than this sees them all at a glance: no box
-
 
 def words_for(car: "Car | None", text: str = "", team: bool = True) -> str:
     """The searchable words of one card, lower case. Vendors: only what their card and car already show."""
@@ -98,10 +96,10 @@ def run_label(j: "Jimmy", snap: "Snapshot") -> str:
 
 def bar(j: "Jimmy", snap: "Snapshot", p: Any, base: str, n: int) -> str:
     """The pinned bar on My list: the Find box (filters this list, Find searches every car) and the Run list button.
-    Vendors get only the filter, over their own jobs, once they have a few."""
+    Vendors get only the filter, over their own jobs, whenever they have any (Marc, Dec 22: "every bodys list")."""
     from . import search
     if p.kind != "team":
-        if n < MIN_VENDOR:
+        if not n:
             return ""
         return (f"<style>{search.BOX_CSS}{CSS}</style><div class=lfbar><div class=srch><input type=search id=lfq "
                 "placeholder='Find a car on your list: stock, VIN, model' aria-label='Find a car on your list' "
