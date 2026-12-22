@@ -264,7 +264,7 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     from types import SimpleNamespace as N
     from jimmy.dashboard import MENU, NAV, User, nav, visible
     assert [name for name, _ in MENU] == ["Home", "Cars", "Office", "Reports", "Team", "Settings", "Help"]
-    assert [lbl for _, lbl, _ in dict(MENU)["Cars"]] == ["Recon board", "Map", "Fix locations"]  # Marc, Dec 21
+    assert [lbl for _, lbl, _ in dict(MENU)["Cars"]] == ["Recon board", "Inventory", "Map", "Fix locations"]  # Marc, Dec 21 and 22
     assert ("/auction", "Auction list", False) in dict(MENU)["Office"]
     reports = dict(MENU)["Reports"]
     assert ("/auction-sheet", "Auction sheet", True) in reports  # Marc, Dec 13: auction sheet under Reports

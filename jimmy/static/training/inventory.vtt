@@ -9,77 +9,77 @@ Every car we have in one list, sorted any way you like.
 00:00:05.698 --> 00:00:08.009
 It takes about a minute and a half.
 
-00:00:09.109 --> 00:00:11.141
-Open Office, then Inventory.
+00:00:09.109 --> 00:00:11.036
+Open Cars, then Inventory.
 
-00:00:11.141 --> 00:00:14.698
+00:00:11.036 --> 00:00:14.668
 It's every car in stock or pending, one row each.
 
-00:00:14.698 --> 00:00:19.199
+00:00:14.668 --> 00:00:19.263
 It opens with the car that's been here the longest at the top.
 
-00:00:20.299 --> 00:00:23.090
+00:00:20.363 --> 00:00:23.154
 Click the name of any column to sort by it.
 
-00:00:23.090 --> 00:00:25.686
+00:00:23.154 --> 00:00:25.750
 Here it's purchase price, highest first.
 
-00:00:25.686 --> 00:00:27.828
+00:00:25.750 --> 00:00:27.892
 Click it again to flip the order.
 
-00:00:27.828 --> 00:00:31.073
+00:00:27.892 --> 00:00:31.137
 Cars with nothing in that column go to the bottom.
 
-00:00:32.173 --> 00:00:35.256
+00:00:32.237 --> 00:00:35.320
 Pending cars are sold, and waiting on payment.
 
-00:00:35.256 --> 00:00:39.277
+00:00:35.320 --> 00:00:39.341
 Tick Hide pending, and you see only the cars still in stock.
 
-00:00:40.377 --> 00:00:42.276
+00:00:40.441 --> 00:00:42.340
 Want to see something else?
 
-00:00:42.276 --> 00:00:43.613
+00:00:42.340 --> 00:00:43.677
 Open Choose fields.
 
-00:00:43.613 --> 00:00:47.693
+00:00:43.677 --> 00:00:47.757
 Every field Jimmy has is here, and every field in Kintone.
 
-00:00:47.693 --> 00:00:51.491
+00:00:47.757 --> 00:00:51.555
 Type to find one, tick it, then tap Show these fields.
 
-00:00:52.591 --> 00:00:56.356
+00:00:52.655 --> 00:00:56.420
 To keep that list, type a name, and tap Save as a new view.
 
-00:00:56.356 --> 00:00:59.674
+00:00:56.420 --> 00:00:59.738
 It remembers the fields, the sort, and Hide pending.
 
-00:01:00.774 --> 00:01:03.248
+00:01:00.838 --> 00:01:03.312
 Your view is now a button at the top.
 
-00:01:03.248 --> 00:01:05.521
+00:01:03.312 --> 00:01:05.585
 Everyone who signs in can open it.
 
-00:01:05.521 --> 00:01:09.265
+00:01:05.585 --> 00:01:09.329
 Only the person who made it, or an owner, can change it.
 
-00:01:10.365 --> 00:01:13.658
+00:01:10.429 --> 00:01:13.722
 Prices and costs show only for owners and billing.
 
-00:01:13.658 --> 00:01:17.149
+00:01:13.722 --> 00:01:17.213
 Everyone else sees the same views, without the money.
 
-00:01:18.249 --> 00:01:20.317
+00:01:18.313 --> 00:01:20.381
 On a phone, each car is a card.
 
-00:01:20.317 --> 00:01:22.451
+00:01:20.381 --> 00:01:22.515
 Pick what to sort by at the top.
 
-00:01:23.551 --> 00:01:25.172
+00:01:23.615 --> 00:01:25.236
 That's the inventory page.
 
-00:01:25.172 --> 00:01:27.851
+00:01:25.236 --> 00:01:27.915
 Pick your fields, save your view, and sort.
 
-00:01:27.851 --> 00:01:28.287
+00:01:27.915 --> 00:01:28.351
 Thanks!

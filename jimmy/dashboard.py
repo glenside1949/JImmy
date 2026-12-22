@@ -78,11 +78,11 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office.
-    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
+    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office. Dec 22: Inventory too.
+    ("Cars", [("", "Recon board", False), ("/inventory", "Inventory", False),  # sort by any field, saved views (inventory.py)
+              ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
     ("Office", [("/auction", "Auction list", False),
                 ("/auction/missing", "Not at auction yet", False),  # due at the auction, not there (notthere.py, Dec 21)
-                ("/inventory", "Inventory", False),  # every car, sort by any field, saved views (inventory.py, Dec 22)
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
                 ("/crs", "CR tracker", False),  # every car's CR status before the sale (crtrack.py, Dec 21)
@@ -1621,7 +1621,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     costs.register(app, j, need, go, edited)
     from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
     fixloc.register(app, j, need, edited)
-    from . import inventory  # Office > Inventory: every car, any field as a column, saved views (Dec 22)
+    from . import inventory  # Cars > Inventory: every car, any field as a column, saved views (Dec 22)
     inventory.register(app, j, need, go, edited)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)

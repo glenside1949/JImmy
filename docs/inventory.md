@@ -1,4 +1,4 @@
-# Inventory (Office > Inventory)
+# Inventory (Cars > Inventory)
 
 Marc, Dec 22: an inventory page "where we can sort by days in stock, price, or any of the other fields", "in stock and
 pending only. And the ability to hide pending", and "add any field in the system to the list view. Save it as a view

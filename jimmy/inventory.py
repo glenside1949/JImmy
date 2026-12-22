@@ -1,4 +1,4 @@
-"""Office > Inventory: every car in stock or pending, one row each, sorted by any column (Marc, Dec 22: "an inventory
+"""Cars > Inventory: every car in stock or pending, one row each, sorted by any column (Marc, Dec 22: "an inventory
 page where we can sort by days in stock, price, or any of the other fields that we want to add").
 
 * Cars: Kintone Status IN STOCK and PENDING, nothing else. "Hide pending" leaves only the cars in stock.
@@ -527,7 +527,7 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Office > Inventory."""
+    """Dashboard: Cars > Inventory."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carmoney

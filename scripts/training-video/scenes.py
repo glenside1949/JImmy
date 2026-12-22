@@ -950,9 +950,9 @@ INVENTORY = dict(
  scenes=[
  dict(card=True, t="The inventory page", s="Every car, sorted your way",
       vo="Here's the inventory page. Every car we have in one list, sorted any way you like. It takes about a minute and a half."),
- dict(shot='in_top', hl=[0], t='Office, then Inventory',
+ dict(shot='in_top', hl=[0], t='Cars, then Inventory',
       c="Every car in stock or pending, one row each. It opens with the car that's been here longest at the top.",
-      vo="Open Office, then Inventory. It's every car in stock or pending, one row each. It opens with the car that's been here the longest at the top."),
+      vo="Open Cars, then Inventory. It's every car in stock or pending, one row each. It opens with the car that's been here the longest at the top."),
  dict(shot='in_sort', hl=[0], t='Sort by any column',
       c="Click a column's name to sort by it. Click it again to flip the order.",
       vo="Click the name of any column to sort by it. Here it's purchase price, highest first. Click it again to flip the order. Cars with nothing in that column go to the bottom."),
@@ -974,7 +974,7 @@ INVENTORY = dict(
  dict(shot='in_phone', hl=[0], t='On your phone',
       c='Each car is a card. Pick what to sort by at the top.',
       vo='On a phone, each car is a card. Pick what to sort by at the top.'),
- dict(card=True, t="Every car, your way", s="Office > Inventory",
+ dict(card=True, t="Every car, your way", s="Cars > Inventory",
       vo="That's the inventory page. Pick your fields, save your view, and sort. Thanks!"),
 ])
 

@@ -1,4 +1,4 @@
-"""Office > Inventory (Marc, Dec 22): every car in stock or pending, any field as a column, saved views."""
+"""Cars > Inventory (Marc, Dec 22): every car in stock or pending, any field as a column, saved views."""
 import re
 
 import pytest

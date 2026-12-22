@@ -532,7 +532,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Same list on the phone', 'Drivers tap Picked up and Delivered on their own list, at the car, like every other move.'),
     ],
     'inventory': [
-        ('Office, then Inventory', "Every car in stock or pending, one row each. It opens with the car that's been here longest at the top."),
+        ('Cars, then Inventory', "Every car in stock or pending, one row each. It opens with the car that's been here longest at the top."),
         ('Sort by any column', "Click a column's name to sort by it. Click it again to flip the order."),
         ('Hide pending', 'Tick Hide pending to see only the cars still in stock.'),
         ('Add any field', 'Open Choose fields. Type to find a field, tick it, then tap Show these fields.'),
