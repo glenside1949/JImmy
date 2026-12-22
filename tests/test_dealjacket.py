@@ -194,3 +194,24 @@ def test_stock_only_list_and_vin_list_are_the_same_cars(make):
     assert "0 added" in msg, msg
     [s] = D.sales(j)
     assert s["vin"] == V1 and s["owed"] == 11965.0
+
+
+def test_remove_stays_off_after_reupload(site):
+    j, c, roles = site
+    snap = j.k.snapshot()
+    blob = (NHEAD + '"","","2012","FORD","E-150","B33651","CASH","TOM SAWYER","11/06/2026","11965","","","","","NO","11965"\n'
+            + '"","","2015","CHEVROLET","EXPRESS","281377","CASH","TOM SAWYER","11/13/2026","14740","","","","","NO","14740"\n').encode()
+    D.upload(j, snap, "Marc Rubino", "owed.csv", blob)
+    sid = {s["stock"]: s for s in D.sales(j)}["B33651"]["id"]
+    sign_in(j, c, roles["owner"].email)
+    assert "Say why" in c.post(f"/dashboard/dealjacket/{sid}/remove", data={"why": ""}).text
+    r = c.post(f"/dashboard/dealjacket/{sid}/remove", data={"why": "wrong car"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/dashboard/dealjacket?msg=")
+    assert D.sale(j, sid)["status"] == "void" and D.sale(j, sid)["owed"] == 0
+    assert "B33651" not in c.get("/dashboard/dealjacket").text.split("Sold cars")[1]
+    assert "B33651" in c.get("/dashboard/dealjacket?show=removed").text
+    D.upload(j, snap, "Marc Rubino", "owed again.csv", blob + b"\n")
+    assert D.sale(j, sid)["status"] == "void" and len(D.sales(j)) == 2
+    c.post(f"/dashboard/dealjacket/{sid}/putback")
+    assert D.sale(j, sid)["status"] == "open"
+    assert {"deal_jacket_removed", "deal_jacket_put_back"} <= {e["kind"] for e in j.db.events()}
