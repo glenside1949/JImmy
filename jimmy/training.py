@@ -137,6 +137,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "The sale day and cutoff, walkaround video links, each car's row, ready and not ready, what's still to do, "
                           "printing it, and the drivers' list on a phone."},
+    "notthere": {"label": "Not at auction yet", "for": "For the Glenside team", "title": "Not at the auction yet",
+                 "short": "Not at auction yet", "length": "1 min", "who": "Glenside employees",
+                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                 "covers": "How many cars due for the sale aren't at the auction, where each one is, what's holding it up, and "
+                           "marking the ones that are there."},
     "people": {"label": "People and roles", "for": "For owners and managers", "title": "People and roles",
                "short": "People and roles", "length": "2 min", "who": "Glenside's owners and managers",
                "ask": "Questions? Text Jimmy HELP and your question.",
@@ -243,7 +248,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
@@ -490,6 +495,14 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Print it', 'Print gives a paper copy, with a column for drivers and notes.'),
         ('The team opens it from their list', 'Drivers and the team open it from their own Jimmy list. No sign-in.'),
         ('Same list on the phone', 'Drivers tap Picked up and Delivered on their own list, at the car, like every other move.'),
+    ],
+    'notthere': [
+        ('Office, then Not at auction yet', "The big number is how many cars due for the next sale aren't at Manheim Auto Auction."),
+        ("Why they aren't there", 'Ready, needs a ride. On the way. Still being worked on. Tap one to jump to those cars.'),
+        ('Ready, needs a ride', 'Recon is done. The list is in order of where the cars are, so one trip can get several.'),
+        ('Still being worked on', "What's left on each car, where it is, and when it's due."),
+        ('Already there? Say so', "Tap It's there, or tick several cars and use the red button. It's saved with your name."),
+        ('On your phone too', 'The link is at the bottom of your own Jimmy list, with the count. No sign-in.'),
     ],
     'people': [
         ('Settings, then People', "Roles and permissions shows what each role can and can't do. Owners see this part."),
@@ -761,7 +774,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
     kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
               "vendors"] if both else
-             [kind_for(p)] + (["process", "mylist", "carpage", "fixloc", "auction"] if kind_for(p) == "team" else []))
+             [kind_for(p)] + (["process", "mylist", "carpage", "fixloc", "auction", "notthere"] if kind_for(p) == "team" else []))
     if not both and j is not None and kind_for(p) == "team":
         from . import arbitration, carmoney, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):

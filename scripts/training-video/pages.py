@@ -284,6 +284,39 @@ def auction_():
     save("a_phone", get(f"/t/{dan}/auction"), top=True, off=0, hl=["table tr:nth-child(2), .acar"])
 
 
+def notthere_():
+    """Friday's run on Thursday: some cars at the auction, one on a truck, some ready on our lots, some in recon."""
+    from jimmy import pulled as PR
+    from jimmy.models import LOC_AUCTION, LOC_TRANSIT
+    N_, sale = "/dashboard/auction/missing", PR.current_sale(j)
+    cars = [x for x in j.k.cars if x.status == "IN STOCK"]
+    for x in cars:
+        x.target_sale = sale
+        if (x.current_location or "Unknown") == "Unknown":
+            x.current_location, x.location_type = "Manheim lot", "Lot"
+        x.location_since, x.location_source = j.now(), "driver Dan Driver"
+    done = [x for x in cars if x.steps and not x.open_steps()]
+    for x in cars:  # enough finished cars to fill the page
+        if len(done) >= 7:
+            break
+        if x not in done and x.steps:
+            for s in x.steps:
+                s.status = "Done"
+            x.current_location, x.location_type = ("Wyandotte Road lot" if len(done) % 2 else "Manheim lot"), "Lot"
+            done.append(x)
+    for x in done[:2]:
+        x.current_location, x.location_type = j.cfg.auction_location, LOC_AUCTION
+    done[2].current_location, done[2].location_type = f"In transit to {j.cfg.auction_location}", LOC_TRANSIT
+    save("nt_top", get(N_, MARC), desk=True, top=True, hl=[".nt .hero"])
+    save("nt_why", get(N_, MARC), desk=True, at=".nt .tiles", off=80, hl=[".nt .tiles", ".nt .where"])
+    save("nt_ready", get(N_, MARC), desk=True, at="#nt-ready", off=80, hl=["#nt-ready table"])
+    save("nt_work", get(N_, MARC), desk=True, at="#nt-work", off=80, hl=["#nt-work table"])
+    n = iter(range(99))
+    ticked = re.sub(r"<input type=checkbox name=cars", lambda m: m.group(0) + (" checked" if next(n) < 2 else ""), get(N_, MARC))
+    save("nt_mark", ticked, desk=True, at="#nt-ready", off=80, hl=["#nt-ready tr:nth-child(2) button", "#ntbulk button"])
+    save("nt_phone", get(f"/t/{code('Dan Driver')}"), at="a[href*='/auction/missing']", off=300, hl=["a[href*='/auction/missing']"])
+
+
 def people_():
     P = "/dashboard/people"
 
@@ -792,6 +825,6 @@ def costreview_():
 print(WHICH, {"titles": titles_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "statements": statements_,
-                "auction": auction_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
+                "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

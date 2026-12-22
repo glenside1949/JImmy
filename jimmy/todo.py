@@ -1066,8 +1066,11 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     from . import overview  # "What Jimmy does": every feature in plain words (Dec 16)
     html.append(overview.link_line(p))
     if p.kind == "team":
+        from . import notthere  # cars due at the auction that aren't there yet (Dec 21)
+        away = notthere.link_text(j, snap)
         html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
-                    f"{fmt_date(j.friday_for(j.today()))}</a></p>")
+                    f"{fmt_date(j.friday_for(j.today()))}</a>"
+                    + (f" · <a href='{base}/auction/missing'>{escape(away)}</a>" if away else "") + "</p>")
     from . import onboarding  # first-time walkthrough for the person's role (Dec 16); reopens from #tour
     html.append(onboarding.again_link())
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
