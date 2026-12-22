@@ -6,8 +6,8 @@ Marc, Dec 13: "Thursday night at 8 PM, I would like this list recreated and emai
 **When:** every sale-cutoff day (Thursday, or the working day before a moved holiday sale) at 8 PM Eastern, once per sale. The 15-minute
 `jimmy-reports` cron sends it (the hourly run also checks); a late run still sends until midnight.
 
-**What:** an email with the sheet as a PDF (`MM-DD-YY Auction Sheet.pdf`, letter, header on every
-page) and the same table in the email itself. Each Stock Number links to the car's dashboard page.
+**What:** an email with the sheet as a PDF (`MM-DD-YY Auction Sheet.pdf`, letter landscape, 22 cars a page, header on every
+page, column widths copied from Marc's own printout, no Date We Paid) and the same table in the email itself. Each Stock Number links to the car's dashboard page.
 
 **Who:** owners by default (Team tab owners with an email, plus `JIMMY_OWNER_EMAILS`). Owners change
 the list on the dashboard page **Auction sheet** (`/dashboard/auction-sheet`, owners only). The people

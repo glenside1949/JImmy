@@ -177,3 +177,17 @@ def test_pulled_car_stays_on_the_sheet_marked_pulled(make, clock):
     assert "PULLED: Title or paperwork" in auctionsheet.html_table(sh)
     text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(auctionsheet.pdf(sh, j.cfg))).pages)
     assert "PULLED" in text
+
+
+def test_pdf_is_landscape_with_the_header_on_every_page(make):
+    j = make()
+    sh = auctionsheet.build(j, _setup(j), date(2026, 12, 18))
+    sh.rows = [dict(sh.rows[0], run=str(i), stock=f"S{i:04d}") for i in range(1, 51)]
+    pages = PdfReader(io.BytesIO(auctionsheet.pdf(sh, j.cfg))).pages
+    assert len(pages) == 3  # 22 cars on the first page, like Marc's printout
+    for p in pages:
+        assert p.mediabox.width > p.mediabox.height
+        text = p.extract_text()
+        assert "Run #" in text and "MODEL & TRIM" in text and "Sold Price" in text
+        assert "Date We Paid" not in text
+    assert "S0022" in pages[0].extract_text() and "S0023" not in pages[0].extract_text()

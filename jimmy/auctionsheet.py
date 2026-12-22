@@ -295,7 +295,7 @@ def html_table(sheet: Sheet, base: str | None = None) -> str:
     """Inline styles only, so it looks the same in every email app. Unless base is None,
     each Stock Number links to the car's dashboard page (base + /dashboard/car/...)."""
     th = "style='border:1px solid #999;padding:3px 4px;background:#eef1f5;font-size:11px;white-space:nowrap'"
-    out = [f"<tr>{''.join(f'<th {th}>{escape(lbl)}</th>' for _k, lbl in COLUMNS)}</tr>"]
+    out = [f"<thead><tr>{''.join(f'<th {th}>{escape(lbl)}</th>' for _k, lbl in COLUMNS)}</tr></thead><tbody>"]
     for r in sheet.rows:
         cells = []
         for k, _lbl in COLUMNS:
@@ -311,7 +311,7 @@ def html_table(sheet: Sheet, base: str | None = None) -> str:
                          f"white-space:nowrap'>{v_html}</td>")
         tint = " style='background:#fdecea'" if r.get("_pulled") else ""
         out.append(f"<tr{tint}>{''.join(cells)}</tr>")
-    return f"<table style='border-collapse:collapse;font-family:Arial,sans-serif'>{''.join(out)}</table>"
+    return f"<table style='border-collapse:collapse;font-family:Arial,sans-serif'>{''.join(out)}</tbody></table>"
 
 
 def summary(sheet: Sheet) -> str:
@@ -325,42 +325,50 @@ def summary(sheet: Sheet) -> str:
             + (f" · {len(sheet.announce)} to announce" if sheet.announce else ""))
 
 
+# Widths and the smaller-print columns are measured off Marc's printout of 12/18 (scaled to the page).
+PDF_WIDTHS = {"run": 37, "days": 36, "in_stock": 51, "cr": 19, "year": 31, "make": 83, "model": 173, "miles": 47,
+              "stock": 77, "source": 128, "buyer": 46, "paid": 47, "arb": 41, "recon": 65, "estimates": 56,
+              "principal": 49, "floor": 47, "title": 67, "sold": 89}
+PDF_SMALL = {"in_stock", "cr", "year", "make", "model", "source"}
+
+
 def pdf(sheet: Sheet, cfg: Any = None) -> bytes:
-    """Letter portrait, small print, header row on every page, like last week's sheet."""
+    """Letter landscape laid out like Marc's own printout (Dec 21): 22 cars a page, narrow columns for
+    the short values, wide ones for MODEL & TRIM, Source and Sold Price, header row on every page.
+    Date We Paid isn't on his printout, so it stays on the dashboard and in the email only."""
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.pagesizes import landscape, letter
     from reportlab.lib.units import inch
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     from reportlab.lib.styles import ParagraphStyle
 
     buf = io.BytesIO()
-    margin = 0.25 * inch
-    doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=margin, rightMargin=margin, topMargin=0.35 * inch,
-                            bottomMargin=0.35 * inch, title=sheet.title, author="Jimmy, Glenside Auto Sales")
-    widths = {"run": 17, "days": 18, "in_stock": 32, "cr": 13, "year": 18, "make": 42, "model": 78, "miles": 25,
-              "stock": 32, "source": 58, "buyer": 26, "paid": 28, "date_paid": 32, "arb": 22, "recon": 28,
-              "estimates": 27, "principal": 28, "floor": 28, "title": 22, "sold": 26}
-    scale = (letter[0] - 2 * margin) / sum(widths.values())
-    hs = ParagraphStyle("h", fontName="Helvetica-Bold", fontSize=4.6, leading=5.4, alignment=1)
-    data = [[Paragraph(escape(lbl), hs) for _k, lbl in COLUMNS]]
+    size = landscape(letter)
+    margin = 0.2 * inch
+    cols = [(k, lbl) for k, lbl in COLUMNS if k in PDF_WIDTHS]
+    doc = SimpleDocTemplate(buf, pagesize=size, leftMargin=margin, rightMargin=margin, topMargin=0.2 * inch,
+                            bottomMargin=0.3 * inch, title=sheet.title, author="Jimmy, Glenside Auto Sales")
+    scale = (size[0] - 2 * margin) / sum(PDF_WIDTHS.values())
+    data = [[lbl for _k, lbl in cols]]
     for r in sheet.rows:
-        data.append([r.get(k, "") for k, _ in COLUMNS])
-    t = Table(data, colWidths=[widths[k] * scale for k, _ in COLUMNS], repeatRows=1)
-    style = [("FONT", (0, 0), (-1, -1), "Helvetica", 4.6), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-             ("ALIGN", (0, 1), (-1, -1), "CENTER"), ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#bbbbbb")),
+        data.append([r.get(k, "") for k, _ in cols])
+    t = Table(data, colWidths=[PDF_WIDTHS[k] * scale for k, _ in cols],
+              rowHeights=[22] + [23.2] * len(sheet.rows), repeatRows=1)
+    style = [("FONT", (0, 0), (-1, -1), "Helvetica", 7.2), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#bbbbbb")),
              ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef1f5")),
-             ("TOPPADDING", (0, 0), (-1, -1), 2.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2),
              ("LEFTPADDING", (0, 0), (-1, -1), 1.5), ("RIGHTPADDING", (0, 0), (-1, -1), 1.5)]
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    for i, (k, _) in enumerate(COLUMNS):
-        if k in MONEY:
-            style.append(("ALIGN", (i, 1), (i, -1), "RIGHT"))
-        room = widths[k] * scale - 3
-        for ri, r in enumerate(sheet.rows, 1):  # long model names and sources shrink to fit their cell
-            w = stringWidth(r.get(k, ""), "Helvetica", 4.6)
-            if w > room:
-                style.append(("FONTSIZE", (i, ri), (i, ri), max(3.0, 4.6 * room / w)))
-    sold = [k for k, _ in COLUMNS].index("sold")
+    for i, (k, lbl) in enumerate(cols):  # long model names and sources shrink to fit their cell
+        room = PDF_WIDTHS[k] * scale - 3
+        for ri, text in enumerate([lbl] + [r.get(k, "") for r in sheet.rows]):
+            font = "Helvetica" if ri else "Helvetica-Bold"
+            fs = 6 if k in PDF_SMALL else 7.2 if ri else 6.6
+            w = stringWidth(text, font, fs)
+            fs = max(3.5, fs * room / w) if w > room else fs
+            # leading set so every size of print sits on the same line across the row
+            style.append(("FONT", (i, ri), (i, ri), font, fs, 2 * (fs - 2.6)))
+    sold = [k for k, _ in cols].index("sold")
     for ri, r in enumerate(sheet.rows, 1):
         if r.get("_pulled"):
             style.append(("TEXTCOLOR", (sold, ri), (sold, ri), colors.HexColor("#c62828")))
@@ -381,7 +389,7 @@ def pdf(sheet: Sheet, cfg: Any = None) -> bytes:
     def footer(canvas: Any, doc_: Any) -> None:
         canvas.saveState()
         canvas.setFont("Helvetica", 5.5)
-        canvas.drawRightString(letter[0] - margin, 0.2 * inch, f"{sheet.filename[:-4]} · page {doc_.page}")
+        canvas.drawRightString(size[0] - margin, 0.2 * inch, f"{sheet.filename[:-4]} · page {doc_.page}")
         canvas.restoreState()
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()
@@ -489,6 +497,12 @@ def tick(j: "Jimmy", snap: Snapshot | None = None) -> int:
 
 
 # ---- the dashboard page (/dashboard/auction-sheet) --------------------------------------------
+# Printing the page itself (Cmd+P) also comes out landscape, table only, header on every page.
+PRINT_CSS = ("<style>@page{size:letter landscape;margin:.25in}@media print{.card,.vidlink,.vidline{display:none!important}"
+             ".tw{overflow:visible!important}.tw table{width:100%}.tw thead{display:table-header-group}.tw tr{break-inside:avoid}"
+             ".tw th,.tw td{font-size:7.5px!important;padding:4px 2px!important;white-space:normal!important}}</style>")
+
+
 def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
     to, saved = recipients(j, snap)
     q = f"?sale={sheet.sale.isoformat()}"
@@ -497,7 +511,7 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
     sent_line = ("<span class='tag late'>won't go out while Jimmy is read-only</span>" if ro else
                  f"Jimmy emails it {escape(when)} to <b>{escape(', '.join(to) or 'nobody yet')}</b>"
                  + ("" if saved else " (the owners, until you change the list)"))
-    out = [f"<div class=card><p style='margin-top:0'><b>{escape(summary(sheet))}</b></p><p>{sent_line}.</p>"
+    out = [PRINT_CSS, f"<div class=card><p style='margin-top:0'><b>{escape(summary(sheet))}</b></p><p>{sent_line}.</p>"
            "<p class=muted>Same cars as the <a href='/dashboard/auction'>auction list</a>: every car whose Target Run Date is "
            "this sale. A car missing here needs its Target Run Date set. Costs, estimates and Floors come from the "
            f"<a href='/dashboard/costreview{q}'>Cost review</a>.</p>"
