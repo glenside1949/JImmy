@@ -791,6 +791,40 @@ def set_expected(j: "Jimmy", sale_id: int, by: str, amount: str, why: str) -> st
     return f"{s['stock'] or s['vin'][-6:]}: we now expect {_m(amt)} in total."
 
 
+def remove(j: "Jimmy", sale_id: int, by: str, why: str) -> str:
+    """Take a car off the list (Marc, Dec 21: "i have to remove one after i uploaded it"). It stays off: uploading
+    the Kintone list or a Manheim file again matches the removed sale and never re-adds or reopens it. Put back
+    undoes it."""
+    s = sale(j, sale_id)
+    if s is None:
+        return "That sale isn't on the list."
+    if not why.strip():
+        return "Say why it comes off the list (wrong car, not ours, paid outside Jimmy ...)."
+    if s["status"] == "void":
+        return "Already removed."
+    with j.db.engine.begin() as c:
+        c.execute(update(dj_sales).where(dj_sales.c.id == sale_id).values(
+            status="void", closed_at=j.now(), updated=j.now(),
+            notes=((s["notes"] or "") + f"\n{j.today():%m/%d/%Y} {by}: removed from the list ({why.strip()[:300]})"
+                   ).strip()[:4000]))
+    j.db.log("deal_jacket_removed", car_id=s["car_id"] or None, actor=by, person=by, sale=sale_id, stock=s["stock"],
+             owed=s["owed"], why=why.strip()[:300])
+    return f"{s['stock'] or s['vin'][-6:]} removed from Deal Jacket Closing. It won't come back if the file is uploaded again."
+
+
+def put_back(j: "Jimmy", sale_id: int, by: str) -> str:
+    s = sale(j, sale_id)
+    if s is None or s["status"] != "void":
+        return "That car isn't removed."
+    with j.db.engine.begin() as c:
+        c.execute(update(dj_sales).where(dj_sales.c.id == sale_id).values(
+            status="open", closed_at=None, updated=j.now(),
+            notes=((s["notes"] or "") + f"\n{j.today():%m/%d/%Y} {by}: put back on the list").strip()[:4000]))
+    j.db.log("deal_jacket_put_back", car_id=s["car_id"] or None, actor=by, person=by, sale=sale_id, stock=s["stock"])
+    _refresh(j, sale_id, by)
+    return f"{s['stock'] or s['vin'][-6:]} is back on the list."
+
+
 def add_note(j: "Jimmy", sale_id: int, by: str, note: str) -> str:
     s = sale(j, sale_id)
     if s is None or not note.strip():
@@ -951,7 +985,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
                    f"<th class=num>Amount</th></tr>{rows}</table></div>")
     qq = _norm(q)
     pool = {"open": opn, "closed": [s for s in every if s["status"] == "closed"],
-            "undone": [s for s in every if s["status"] == "undone"]}.get(show, opn)
+            "undone": [s for s in every if s["status"] == "undone"],
+            "removed": [s for s in every if s["status"] == "void"]}.get(show, opn)
     if qq:
         pool = [s for s in every if qq.replace(" ", "") in _vin(s["stock"]).lower() or qq.replace(" ", "") in s["vin"].lower()
                 or qq in _norm(s["ymm"] or "")]
@@ -962,7 +997,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
     tabs = (f"<p class=tabs><a href='?show=open'>{'<b>' if show == 'open' else ''}Owed ({len(opn)})"
             f"{'</b>' if show == 'open' else ''}</a><a href='?show=closed'>{'<b>' if show == 'closed' else ''}Closed"
             f"{'</b>' if show == 'closed' else ''}</a><a href='?show=undone'>{'<b>' if show == 'undone' else ''}Undone sales"
-            f"{'</b>' if show == 'undone' else ''}</a></p><form method=get style='margin:0 0 8px'><input type=hidden "
+            f"{'</b>' if show == 'undone' else ''}</a><a href='?show=removed'>{'<b>' if show == 'removed' else ''}Removed"
+            f"{'</b>' if show == 'removed' else ''}</a></p><form method=get style='margin:0 0 8px'><input type=hidden "
             f"name=show value='{escape(show)}'><input type=text name=q value='{escape(q)}' placeholder='stock, VIN or car'> "
             "<button>Find</button></form>")
     rows = []
@@ -1040,7 +1076,13 @@ def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str) -> str:
              "placeholder='why (price adjustment, fee ...)' size=30> <button>Save</button></p></form></div>"
              f"<h2>Notes</h2><div class='card dj'><p style='white-space:pre-wrap'>{escape(s['notes'] or 'None.')}</p>"
              f"<form method=post action={base}/note><p><input type=text name=note size=50> <button>Add note</button></p>"
-             "</form></div>")
+             "</form></div>"
+             + (f"<h2>Put back on the list</h2><div class='card dj'><form method=post action={base}/putback><p>"
+                "<button>Put back</button></p></form></div>" if s["status"] == "void" else
+                f"<h2>Remove from the list</h2><div class='card dj'><form method=post action={base}/remove><p class=muted "
+                "style='margin-top:0'>For a car that shouldn't be here (wrong car, not ours, settled outside Jimmy). It "
+                "stays off even if the Kintone file is uploaded again; Put back undoes it.</p><p><input type=text "
+                "name=why placeholder='why' size=40> <button>Remove</button></p></form></div>"))
     back = "<p><a href='/dashboard/dealjacket'>Back to Deal Jacket Closing</a></p>"
     return f"<style>{CSS}</style>{fl}{back}{head}{sec_p}{forms}"
 
@@ -1146,6 +1188,12 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             msg = unapplied_received(j, sid, u.name, f.get("paid_date", ""))
         elif what == "expected":
             msg = set_expected(j, sid, u.name, f.get("amount", ""), f.get("why", ""))
+        elif what == "remove":
+            msg = remove(j, sid, u.name, f.get("why", ""))
+            if msg.endswith("uploaded again."):
+                return go("/dashboard/dealjacket", msg)
+        elif what == "putback":
+            msg = put_back(j, sid, u.name)
         elif what == "note":
             msg = add_note(j, sid, u.name, f.get("note", ""))
         else:
