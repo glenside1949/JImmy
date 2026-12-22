@@ -110,7 +110,7 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
 NOTES = {
     # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
     "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
@@ -155,6 +155,11 @@ NOTES = {
                      "not in Kintone), channel, lane, run, buyer, sale_price, sell_fee, other_charges (+ extra_charges), "
                      "sale_invoice_balance, total_balance, invoice_status PAID/UNPAID, arb_status ('' / In progress / "
                      "Buyer withdrew = undone sale / Buyer bought = buyer kept it), title_status. Updated by each upload",
+    "manheim_report": "every column of the same Manheim Sales export (jimmy/salesreport.py), one row per vin + sale_ts: adds "
+                      "year, make, model, trim, exterior_color, interior_color, odometer, odometer_unit, facilitating_location, "
+                      "vehicle_location, pickup_phone, pickup_address1, pickup_address2, pickup_city, pickup_state, pickup_zip, "
+                      "psi_status, seller. sale_ts '' = a charge with no sale. No car_id: join cars_current on vin. Use "
+                      "manheim_sales for money totals",
     "ng_units": "NextGear floor plan from the uploaded Exportable Inventory reports: one row per car per report "
                 "(report_run). current = on the newest report (filter current for today's floor). vin, stock, car_id, "
                 "principal, interest, fee, total, due_date, flooring_date, days_on_floor, last_paid, vehicle_status, "

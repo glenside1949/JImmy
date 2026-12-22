@@ -40,3 +40,10 @@ Stock numbers only, no VINs. Expected = Net Sold For; whatever Kintone already s
 floor plan payoff, ETF/check) comes in as one "Paid before Jimmy (Kintone)" payment, so owed matches Kintone. Title
 Status shows in the Title column (red on an owed car when not VALIDATED/YES). A car is the same sale on both kinds of
 list when the VINs match, or, when either list has no VIN, the stock number matches with sold dates within 10 days.
+
+## Sold, returned, sold again (Dec 22)
+
+Each sale is its own deal jacket. The undone sale owes nothing and leaves the list; the resale is added with its own
+expected amount, even a week later. A Kintone row is paired with the Manheim sale closest to its sold date. A Manheim
+remittance line for the undone sale's date never counts toward the resale (it goes under arbitration money, or
+"Needs a car").

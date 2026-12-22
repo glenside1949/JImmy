@@ -67,6 +67,7 @@ TITLE = "Deal Jacket Closing"
 MAX_BYTES = 25 * 1024 * 1024
 SAME_PAYMENT_DAYS = 7
 SAME_SALE_DAYS = 10  # a Manheim sale within 10 days of a sale already on the list (same VIN) is that sale
+RESALE_DAYS = 3  # after an undone sale, a sale more than 3 days later is the car sold again (weekly sales)
 KINDS = ("ETF", "Check", "Manheim", "NextGear", "Other")
 
 dj_sales = Table(
@@ -358,7 +359,10 @@ def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: byt
     added = closed = filled = paid = 0
     for r in rows:
         car = find_car(snap, r["vin"], r["stock"])
-        old = _same_sale(have, r["vin"], r["stock"], r["sold_date"])
+        # a sale that was undone, then the car sold again days later: Kintone's row is the resale, not the undone sale
+        old = _same_sale([h for h in have if h.get("status") != "undone"], r["vin"], r["stock"], r["sold_date"]) \
+            or _same_sale([h for h in have if h.get("status") == "undone"], r["vin"], r["stock"], r["sold_date"],
+                          days=RESALE_DAYS)
         if old is None:
             owed = r["owed"]
             # The "Owed" export with Net Sold For (Dec 21): we expect the net; what Kintone already shows as paid
@@ -429,6 +433,15 @@ def import_kintone(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: byt
 
 
 # ---- Manheim sales (uploaded on Auction & NextGear) -------------------------------------------------
+def _nearer(r: dict, m: dict, ms: list[dict]) -> bool:
+    """A car sold, returned and sold again: another Manheim sale of this VIN is closer to this row's sold date."""
+    rd, md = _date(r["sold_date"] or ""), _date(m["sale_date"])
+    if rd is None or md is None:
+        return False
+    return any(x["vin"] == m["vin"] and x["sale_ts"] != m["sale_ts"]
+               and abs((_date(x["sale_date"]) - rd).days) < abs((md - rd).days) for x in ms)
+
+
 def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
     """Add Manheim sales that aren't on the list; an undone sale ("Buyer withdrew") leaves the list owing nothing."""
     from . import statements
@@ -442,7 +455,8 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
     for m in sorted(ms, key=lambda x: x["sale_ts"]):
         car = next((c for c in snap.cars if _vin(c.vin) == m["vin"]), None)
         old = next((r for r in have if r["manheim_ts"] == m["sale_ts"] and r["vin"] == m["vin"]), None) \
-            or _same_sale([r for r in have if not r["manheim_ts"]], m["vin"], car.stock if car else "", m["sale_date"])
+            or _same_sale([r for r in have if not r["manheim_ts"] and not _nearer(r, m, ms)], m["vin"],
+                          car.stock if car else "", m["sale_date"])
         if m["arb_status"] == statements.UNDONE:
             if old and old["status"] != "undone":
                 with j.db.engine.begin() as c:
@@ -450,7 +464,7 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
                         status="undone", manheim_ts=m["sale_ts"], closed_at=j.now(), updated=j.now()))
                 j.db.log("deal_jacket_undone", car_id=old["car_id"] or None, sale=old["id"], stock=old["stock"],
                          sale_date=m["sale_date"])
-                old["status"] = "undone"
+                old["status"], old["manheim_ts"] = "undone", m["sale_ts"]
             continue
         if old:
             if not old["manheim_ts"]:
@@ -499,6 +513,10 @@ def _match(j: "Jimmy", vin: str, stock: str, when: str, sold: str = "") -> dict 
         near = [s for s in hits if _date(s["sold_date"] or "") and abs((_date(s["sold_date"]) - sd).days) <= 3]
         if near:
             return min(near, key=lambda s: abs((_date(s["sold_date"]) - sd).days))
+        # money for an earlier sale (undone, not on this list) never counts toward the resale
+        hits = [s for s in hits if not (s["manheim_ts"] and (_date(s["manheim_ts"]) - sd).days > RESALE_DAYS)]
+        if not hits:
+            return None
     live = [s for s in hits if s["status"] in ("open", "closed")] or hits
     pool = [s for s in live if s["status"] == "open"] or live
     if when:
@@ -1034,8 +1052,9 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
     return f"<style>{CSS}</style>{fl}{training.page_link('dealjacket')}<div class=dj>{tiles}</div>{up}{sec_un}{table}{sec_f}"
 
 
-def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str) -> str:
+def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str, viewer: Any = None) -> str:
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+    from . import salesreport
     ms, cur, ever = _hints(j)
     status = {"open": "<span class=warn>Owed</span>", "closed": "Closed (owed $0)", "undone": "Undone sale",
               "void": "Removed"}[s["status"]]
@@ -1084,7 +1103,9 @@ def render_sale(j: "Jimmy", snap: Snapshot, s: dict, flash: str) -> str:
                 "stays off even if the Kintone file is uploaded again; Put back undoes it.</p><p><input type=text "
                 "name=why placeholder='why' size=40> <button>Remove</button></p></form></div>"))
     back = "<p><a href='/dashboard/dealjacket'>Back to Deal Jacket Closing</a></p>"
-    return f"<style>{CSS}</style>{fl}{back}{head}{sec_p}{forms}"
+    car = next((c for c in snap.cars if s["car_id"] and c.id == s["car_id"]), None)
+    report = salesreport.section(j, s["vin"] or (car.vin if car else ""), viewer)  # every sale of this car (Marc, Dec 22)
+    return f"<style>{CSS}</style>{fl}{back}{head}{sec_p}{forms}{report}"
 
 
 def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
@@ -1172,7 +1193,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         if s is None:
             raise HTTPException(404)
         title = f"{TITLE}: {s['stock'] or s['vin'][-6:]}"
-        return adapt(j, page(title, sub(), render_sale(j, snap, s, msg)), u, "/dealjacket")
+        return adapt(j, page(title, sub(), render_sale(j, snap, s, msg, u.person)), u, "/dealjacket")
 
     @app.post("/dashboard/dealjacket/{sid}/{what}")
     async def dj_act(req: Request, sid: int, what: str) -> Response:

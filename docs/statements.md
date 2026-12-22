@@ -43,3 +43,19 @@ Owners: car page card "Manheim and NextGear", and Ask Jimmy over `manheim_sales`
 
 Same file (bytes) twice is refused; the same NextGear Date Run twice is refused. Original files are kept
 (`statements/` in photo storage). Works in read-only mode.
+
+## Every column, on the car (Dec 22)
+
+Marc: "we need all of the rest of the fields added on the car record in a section at the bottom that is minimized unless
+you click it", then "if a car sells, then gets arbitrated, we get it back, then we sell it again. I would like the section
+to be like a table that shows multiple sales."
+
+- The same upload also keeps all 35 columns of the Manheim Sales export in `manheim_report` (`jimmy/salesreport.py`),
+  one row per VIN + sale date and time. A line with only a charge and no sale is kept as "Charge only". Files uploaded
+  before this are read once from the kept originals.
+- Car page, last section, closed until tapped: **Manheim sales report**. One line per sale, newest first, then every
+  field side by side per sale. Also on the car's Deal Jacket Closing page, because a sold car leaves Kintone's open list.
+- Status: **Undone** ("Buyer withdrew", or a Sales ARB claim within 3 days of the sale with the car back), **Resold**
+  (the sale after an undone one), **Sold**; plus "in arbitration" or "buyer kept it". The Sales ARB claim is linked.
+- Found by VIN, so a car that comes back under a new Kintone record keeps its earlier sales.
+- Owners and Billing. Ask Jimmy: Owners only.

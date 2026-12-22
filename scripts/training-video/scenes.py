@@ -1016,6 +1016,9 @@ STATEMENTS = dict(
  dict(shot="st_car", hl=[0], t="Filed on each car",
       c="Owners see each car's NextGear numbers and its Manheim sale on the car page.",
       vo="Everything is filed on each car. Owners see the car's NextGear principal and interest, and its Manheim sale, right on the car page."),
+ dict(shot="st_report", hl=[0], t="The whole report on the car",
+      c="At the bottom of the car page, tap Manheim sales report. Every sale has its own line, an undone sale too, then every field on the report.",
+      vo="At the bottom of the car page, tap Manheim sales report. Every sale has its own line. If a sale was undone and the car sold again, you see both. Below that is every field on the report. Billing sees this too."),
  dict(card=True, t="Every day, both files", s="Office > Auction & NextGear",
       vo="That's Auction and NextGear. Every day, both files. Thanks!"),
 ])
