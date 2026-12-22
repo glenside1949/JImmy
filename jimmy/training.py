@@ -104,12 +104,12 @@ VIDEOS: dict[str, dict[str, str]] = {
     "carpage": {"label": "The car page", "for": "For the Glenside team", "title": "The car page",
                 "short": "The car page", "length": "2 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "Status (In stock, Pending, Sold), team notes and @asks, on track, run date, where the days went, where it is, "
+                "covers": "Status (In stock, Pending, Sold, Voided), team notes and @asks, on track, run date, where the days went, where it is, "
                           "recon steps, history, costs, and finding any car."},
     "pendingsold": {"label": "Pending & sold", "for": "For owners, managers and the Pending & Sold role", "title": "Pending and sold cars",
-                    "short": "Pending & sold", "length": "2 min", "who": "Glenside's owners and managers",
+                    "short": "Pending & sold", "length": "2½ min", "who": "Glenside's owners and managers",
                     "ask": "Questions? Text Jimmy HELP and your question.",
-                    "covers": "Marking a car Pending or Sold on the car page, what changes in Kintone, and the weekly follow-up "
+                    "covers": "Marking a car Pending, Sold or Voided on the car page, what changes in Kintone, and the weekly follow-up "
                               "until it's paid and the title is in."},
     "board": {"label": "Recon board", "for": "For owners and managers", "title": "The recon board",
               "short": "Recon board", "length": "1½ min", "who": "Glenside's owners and managers",
@@ -509,7 +509,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Everything else, at the bottom', 'Fix car locations, the auction list, the training videos and What Jimmy does.'),
     ],
     'carpage': [
-        ('Status, then the notes', "Open a car from your list, the board or Find a car. In stock, Pending or Sold is at the top, with the team's notes below. Owners and managers change it, and Kintone changes too."),
+        ('Status, then the notes', "Open a car from your list, the board or Find a car. In stock, Pending, Sold or Voided is at the top, with the team's notes below. Owners and managers change it, and Kintone changes too."),
         ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
         ('The car at a glance', "Details says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
         ('Where the days went', "How many days it's been in stock, and where the days went. Tap Day by day for each one."),
@@ -521,7 +521,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Find any car', 'Type a stock number, the last 6 of the VIN, or words like white Camry, and tap the car.'),
     ],
     'pendingsold': [
-        ('Set it on the car page', "Open the car. Status is at the top: In stock, Pending or Sold. Pending means it's sold and waiting on payment."),
+        ('Set it on the car page', "Open the car. Status is at the top: In stock, Pending, Sold or Voided. Pending means it's sold and waiting on payment."),
         ('Marking it Sold', 'Tap Sold. Enter the sold date and the sold amount, pick Auction, Retail or Other, and tap Mark it sold.'),
         ('No date or amount yet?', "Nobody can mark a car Sold without both. Put it as Pending until you get them: tap Mark it Pending instead."),
         ('Kintone changes too', "Jimmy changes the Status in Kintone. A sold car leaves the board, the run list and vendors' lists. Don't type Sold as a location."),
@@ -531,6 +531,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Save what you found out', "Tick one car or several, type what you found out, and tap Save follow-up. It goes in each car's notes too."),
         ('When a car comes off', "A sold car comes off by itself when it's owed $0 and the title is in. Finished another way? Say why and take it off."),
         ('The sale fell through?', 'Owners and managers can put it back in stock from here. Kintone changes back too.'),
+        ('Our purchase was undone?', "Tap Voided, say what happened, and tap Mark it voided. It leaves every list and never counts as sold. Its page stays. Don't delete it in Kintone."),
     ],
     'board': [
         ('The numbers at the top', 'Cars in recon, on track, off track, with no run date, and waiting for check-in or the final check. Find a car by stock, VIN or words.'),

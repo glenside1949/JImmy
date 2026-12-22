@@ -73,6 +73,8 @@ class Gone:
 
 def gone_cars(j: "Jimmy", snap: Snapshot) -> list[Gone]:
     live = {c.id for c in snap.cars if c.status in (IN_STOCK, PENDING)}
+    from . import carstatus
+    void = {r["car_id"] for r in carstatus.voided(j).values()}  # our purchase was undone: never a sale
     out: dict[str, Gone] = {}
     try:
         from sqlalchemy import select
@@ -84,7 +86,7 @@ def gone_cars(j: "Jimmy", snap: Snapshot) -> list[Gone]:
         rows = []
     for r in rows:
         cid = r.get("car_id")
-        if not cid or cid in live:
+        if not cid or cid in live or cid in void:
             continue
         if r.get("in_open_list") and str(r.get("status", "")).upper() != "SOLD":
             continue

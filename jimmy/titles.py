@@ -302,6 +302,10 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
              car_id=s["car_id"], stock=s["stock"])
         if not r["base"].get("model"):
             r["base"]["model"] = norm_value("model", s["ymm"])
+    from . import carstatus
+    for vin in carstatus.voided(j):  # our purchase was undone: no title to chase, and never a sale
+        if vin in base and base[vin]["car"] is None:
+            del base[vin]
     ng = {_vin(u["vin"]): u for u in statements.current_units(j)}
     mine, shared = edits(j), _shared(j)
     out = []

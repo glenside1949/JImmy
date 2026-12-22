@@ -829,7 +829,7 @@ def asks_page(j: "Jimmy", snap: Snapshot) -> str:
     for a in sorted(teamasks.asks(j, status="open"), key=lambda a: (a["due_date"] or date.max, a["id"])):
         car = snap.car(a["car_id"]) if a["car_id"] else None
         where = (f"<a href='{escape(carpage.path(j.cfg, car))}'><b>{escape(car.stock)}</b></a><br><small>"
-                 f"{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else "<small>not on a car</small>"
+                 f"{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else teamasks.gone_cell(j, a["car_id"])
         late = a["due_date"] and a["due_date"] < today
         due = (f"<span class='tag{' late' if late else ''}'>{fmt_date(a['due_date'])}"
                f"{' · ' + str((today - a['due_date']).days) + ' days over' if late else ''}</span>") if a["due_date"] else ""
@@ -1309,7 +1309,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         car_ = any_car(snap, c, vin)
         form = await form_of(req)
         if soldcar.is_sold(car_) and form.get("action", "") not in soldcar.ACTIONS:
-            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
+            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(soldcar.view_note(car_))}", status_code=303)
         if u.billing and form.get("action", "") not in BILLING_CAR_ACTIONS:
             return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(BILLING_NO)}", status_code=303)
         edited(u, "car", form, req, car_.id)

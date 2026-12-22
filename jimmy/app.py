@@ -418,7 +418,7 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     if p is None:
         raise HTTPException(403)
     if soldcar.is_sold(car) and form.get("action", "") not in soldcar.ACTIONS:
-        return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
+        return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(soldcar.view_note(car))}", status_code=303)
     msg, anchor = carpage.act(jimmy, snap, car, p, form)
     if form.get("action") == "move_car" and form.get("q"):  # tapped on a Find a car result: back to that search
         return RedirectResponse(f"/t/{quote(me, safe='')}/search?q={quote(form['q'][:200])}&msg={quote(msg[:300])}", status_code=303)

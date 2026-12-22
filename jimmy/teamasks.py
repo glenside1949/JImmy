@@ -287,7 +287,7 @@ def overdue_texts(j: "Jimmy", snap: Snapshot) -> None:
         if p is None or p.kind != "team":
             continue
         car = snap.car(a["car_id"]) if a["car_id"] else None
-        about = f" about {car.label}" if car else ""
+        about = f" about {car.label}" if car else f" about {gone}" if (gone := gone_label(j, a["car_id"])) else ""
         j.db.log("team_ask_overdue_text", car_id=a["car_id"], person=p.name, ask_id=a["id"],
                  due=a["due"], asked_by=a["from_person"])
         j._send(p, f"{T.SIGN}: {a['from_person']} is still waiting on you{about} (was due "
@@ -433,6 +433,22 @@ def waiting_html(j: "Jimmy", snap: Snapshot, p: Person) -> str:
     return "".join(h)
 
 
+def gone_label(j: "Jimmy", car_id: str) -> str:
+    """'C163919 2018 FORD ECOSPORT S' for a car that has left the stock list (sold, voided or deleted in Kintone), from
+    Jimmy's own copy, so an ask about it still says which car. '' when it was never about a car."""
+    if not car_id:
+        return ""
+    from .mirror import cars_current as t
+    with j.db.engine.connect() as c:
+        r = c.execute(select(t.c.stock, t.c.year, t.c.make, t.c.model).where(t.c.car_id == car_id)).first()
+    return " ".join(str(x) for x in r if x) if r else ""
+
+
+def gone_cell(j: "Jimmy", car_id: str) -> str:
+    label = gone_label(j, car_id)
+    return f"{escape(label)}<br><small>not in stock any more</small>" if label else "<small>not on a car</small>"
+
+
 def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
     """Manager dashboard: every ask past its due date."""
     from . import carpage
@@ -444,7 +460,7 @@ def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
     for a in late:
         car = snap.car(a["car_id"]) if a["car_id"] else None
         where = (f"<a href='{escape(carpage.path(j.cfg, car))}{q}'><b>{escape(car.stock)}</b></a>"
-                 f"<br><small>{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else "<small>not on a car</small>"
+                 f"<br><small>{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else gone_cell(j, a["car_id"])
         rows.append(f"<tr><td>{escape(a['to_person'])}</td><td>{escape(a['from_person'])}</td><td>{where}</td>"
                     f"<td>{escape(_short(a['text'], 160))}</td><td>{fmt_date(a['due_date'])}</td>"
                     f"<td>{(today - a['due_date']).days}</td></tr>")

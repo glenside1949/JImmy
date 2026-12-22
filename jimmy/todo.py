@@ -249,7 +249,7 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
         when = (f"Due {fmt_date(due)}" + (f" ({(today - due).days}d overdue)" if due < today else
                                           " (today)" if due == today else "")) if due else ""
         out.append(Task(f"ask:{a['id']}", teamasks.GROUP, f"{a['from_person']} needs you",
-                        "\n".join(filter(None, [a["text"], (car.label if car else ""), when])),
+                        "\n".join(filter(None, [a["text"], (car.label if car else teamasks.gone_label(j, a["car_id"])), when])),
                         [("answer", "Send answer"), ("done", "Done")], form="answer",
                         urgent=bool(due and due <= today)))
     # estimates to approve
