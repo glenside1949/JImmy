@@ -357,7 +357,7 @@ def parse(raw: dict[str, list[list[str]]]) -> tuple[Lists, list[str], list[str]]
                    on_site=r.get("works on site", "").lower() in ("yes", "y", "true"),
                    turnaround_days={k: v for k, v in ta.items() if v},
                    standard_price={t: v for t, v in prices.items() if not types or t in types},
-                   digest_times=r.get("digest times", ""))
+                   step_types=types, digest_times=r.get("digest times", ""))
         L.vendors.append(p)
         L.rows[("Vendors", name.lower())] = i
         seen.add(name.lower())
@@ -595,6 +595,9 @@ class SheetBackedStore:
 
     def add_step(self, car_id: str, values: dict[str, Any]) -> str:
         return self.cars.add_step(car_id, values)
+
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None:
+        self.cars.set_run_numbers(field, numbers)
 
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
         self.cars.attach_invoice(step_id, filename, content, content_type)

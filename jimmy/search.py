@@ -19,6 +19,11 @@ Who sees what:
   pages open view only, since the board link isn't one person. Managers who
   want to edit use the board link on their own list (/t/<code>/board).
 
+Sold cars (Marc, Dec 22: "This car sold at auction today and is not coming up"): a stock number, the last 6
+of a VIN or a full VIN also finds cars sold in the last titles.SOLD_DAYS days, read from Kintone. They show as
+Sold with the date and open their car page, which is view only (soldcar.py). A number that
+isn't one of ours gets "no match", never a lookalike (a search for a sold car once offered a different one).
+
 Every search is logged (who, what they typed, how many cars matched).
 """
 from __future__ import annotations
@@ -332,6 +337,59 @@ def ai_find(j: "Jimmy", snap: Snapshot, q: str) -> list[tuple[Car, str]]:
     return out
 
 
+# ---- sold cars (they've left the snapshot) ---------------------------------------------
+CAR_NUMBER = re.compile(r"[a-z]{0,2}\d{4,8}[a-z]?")  # a stock number: 318251, D04279, 011261A
+
+
+def _ends(stock: str, vin: str, w: str) -> bool:
+    return stock.lower().endswith(w) or (vin or "").lower().endswith(w)
+
+
+def _exact(stock: str, vin: str, w: str) -> bool:
+    """w is this car's stock number, or 6 or more characters from the end of its VIN."""
+    return w == stock.lower() or (len(w) >= 6 and (vin or "").lower().endswith(w))
+
+
+def car_numbers(ws: list[str]) -> list[str]:
+    """The words that can only be a whole stock number or VIN."""
+    return [w for w in ws if len(w) >= 6 and (CAR_NUMBER.fullmatch(w)
+                                              or (len(w) == 17 and w.isalnum() and re.search(r"\d", w)))]
+
+
+def find_sold(j: "Jimmy", snap: Snapshot, ws: list[str], cars: list[Car]) -> tuple[list[dict], bool, str]:
+    """(sold cars these words name, newest sale first; True if one is an exact match; why Kintone couldn't be
+    read). Kintone is only asked when a number isn't a car in stock."""
+    nums = car_numbers(ws)
+    if not cars:  # nothing in stock: the last 4 or 5 of a number may be a sold car
+        nums += [w for w in ws if w not in nums and re.fullmatch(r"\d{4,5}", w)]
+    nums = [w for w in nums if not any(_exact(c.stock, c.vin, w) for c in snap.cars)]
+    if not nums:
+        return [], False, ""
+    from . import titles
+    rows, err = titles._sold_live(j)
+    here = {(c.vin or "").upper() for c in snap.cars if c.vin}
+    rows = [r for r in rows if r["vin"].upper() not in here]  # bought back or returned: it's in stock again
+    exact = [r for r in rows if any(_exact(r["stock"], r["vin"], w) for w in nums)]
+    from . import soldcar  # sold longer ago than the list goes back: ask Kintone for that one car
+    older = [w for w in nums if len(w) >= 6 and not any(_exact(r["stock"], r["vin"], w) for r in exact)][:3]
+    exact += [r for w in older if (r := soldcar.lookup(j, w)) is not None]
+    hits = exact or [r for r in rows if any(_ends(r["stock"], r["vin"], w) for w in nums)]
+    return sorted(hits, key=lambda r: r["sold_date"], reverse=True)[:20], bool(exact), err
+
+
+def sold_card(j: "Jimmy", r: dict, me: str = "") -> str:
+    from . import soldcar
+    ymm = " ".join(x for x in (r["year"], r["make"], r["model"]) if x)
+    try:
+        when = f"{date.fromisoformat(r['sold_date']):%b %-d, %Y}"
+    except ValueError:
+        when = "no date in Kintone"
+    return (f"<div class=card><div class=t><span class='badge'>Sold</span> Stock {escape(r['stock'])} · {escape(ymm)}</div>"
+            f"<div class=vin>VIN {escape(r['vin'] or '?')}</div>"
+            f"<div class=kv><b>Sold</b><span>{escape(when)}</span></div>"
+            f"<a class=open href='{escape(soldcar.path(j.cfg, r['vin'], r['stock']) + (f'?me={me}' if me else ''))}'>Open car page ›</a></div>")
+
+
 # ---- the box -------------------------------------------------------------------------
 BOX_CSS = (".srch{display:flex;gap:6px;align-items:center;margin:10px 0 4px}.srch .microw{flex:1}"
            ".srch input{flex:1;font-size:16px;padding:10px 12px;border-radius:22px;border:1px solid #b8c2cf;margin:0}"
@@ -427,9 +485,16 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
     manager = viewer is None or can_edit(j, viewer)
     pq = parse(q, j.today())
     cars = find(snap, q, today=j.today()) if q.strip() else []
-    guesses: list[tuple[Car, str]] = ai_find(j, snap, q) if q.strip() and not cars else []
+    sold, exact, sold_err = find_sold(j, snap, pq.words, cars)
+    if exact:  # the number is a sold car: no in-stock car that only looks like it
+        nums = car_numbers(pq.words)
+        cars = [c for c in cars if any(_exact(c.stock, c.vin, w) for w in nums)]
+    a_number = bool(car_numbers(pq.words))
+    guesses: list[tuple[Car, str]] = ai_find(j, snap, q) if q.strip() and not (cars or sold or a_number) else []
     j.db.log("car_search", person=who or (viewer.name if viewer else "recon board"), query=q[:200],
-             results=len(cars), ai_results=len(guesses), manager=manager)
+             results=len(cars), sold_results=len(sold), ai_results=len(guesses), manager=manager)
+    if sold_err:
+        j.db.log("car_search_sold_failed", query=q[:200], error=sold_err)
     h = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
          f"<title>Jimmy: find a car</title><style>{CSS}</style></head><body><header>{AVATAR}<h1>Find a car</h1>"
          f"<p>Glenside Auto Sales · {fmt_date(j.today())} · <a href='{escape(back)}'>back</a></p></header><main>",
@@ -440,14 +505,20 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
         h.append("<p class=note>Type or tap the mic and say what you know: a stock number, the last 6 of the VIN, "
                  "a color, make, model or body (truck, SUV), where it was bought, when, a vendor or a location. "
                  "For example “blue Chevy truck from JL Freed last Tuesday”.</p>")
-    elif not cars and not guesses:
+    elif a_number and not cars and not sold:
+        h.append(shell.empty("search", f"No car matches “{q}”",
+                             "It isn't in stock, and Jimmy couldn't check the sold cars in Kintone just now. Try again "
+                             "in a minute." if sold_err else
+                             "It isn't in stock, and it isn't a sold car Jimmy can find. Check the number, or "
+                             "search by year, make and model."))
+    elif not cars and not guesses and not sold:
         h.append(shell.empty("search", f"No car matches “{q}”",
                              "Jimmy couldn't guess one. Try fewer words, the last 6 of the VIN, or the stock "
-                             "number. Sold cars drop off after they leave the inventory."))
-    elif not cars:
+                             "number. A sold car comes up by its stock number or VIN."))
+    elif guesses:
         h.append(f"<p class=note>No exact match for “{escape(q)}”. Jimmy's best guesses from the inventory:</p>")
         h += [result_card(j, c, me, manager, why or "close match", viewer, q) for c, why in guesses]
-    else:
+    elif cars:
         if understood(pq) and (pq.colors or pq.bodies or pq.source or pq.bought):
             h.append(f"<p class=note>Looking for: {escape(understood(pq))}</p>")
         h.append(f"<p class=note>{len(cars)} car{'s' if len(cars) != 1 else ''}"
@@ -456,6 +527,9 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                  + ("" if not manager or me else ". To edit, open the board from your own Jimmy list.")
                  + "</p>")
         h += [result_card(j, c, me, manager, "", viewer, q) for c in cars]
+    if sold:
+        h.append(f"<p class=note>{len(sold)} sold car{'s' if len(sold) != 1 else ''}</p>")
+        h += [sold_card(j, r, me) for r in sold]
     if (cars or guesses) and viewer is not None and me:
         from . import fixloc
         h.append(fixloc.places_list(j))
@@ -502,6 +576,7 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         return "Only managers and owners can edit a car."
     why = f"edited on car page by {p.name}"
     done: list[str] = []
+    then: list[str] = []
     if "target_sale" in form:
         d = _date(form["target_sale"])
         if d is False:
@@ -510,18 +585,22 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         if d is not None and salecal.bad_target(d, j):
             return salecal.bad_target(d, j)
         if d != car.target_sale:
-            write_car(j, car, {"target_sale": d}, p.name, why)
+            from . import runmove
+            then = runmove.redate(j, snap, car, d, p.name, why)  # the unfinished steps move with the date
             done.append(f"Target Run Date {fmt_date(d) if d else 'cleared'}")
     loc = (form.get("location_other") or "").strip() or (form.get("location") or "").strip()
     if loc and loc != car.current_location:
         place = carmap._match(carmap.locations(j), loc)
+        from . import carstatus
+        if place is None and carstatus.looks_like_status(loc):
+            return ("Saved: " + ", ".join(done) + ". " if done else "") + carstatus.NOT_A_PLACE
         ltype = LOC_TYPES.get(str((place or {}).get("type", "")).lower(), "")
         if loc == j.cfg.auction_location:
             ltype = "Auction"
         from . import fixloc
         fixloc.set_location(j, car, loc, ltype, p.name, "on car page")
         done.append(f"location {loc}")
-    return ("Saved: " + ", ".join(done) + ". Logged with your name.") if done else "Nothing changed."
+    return " ".join(["Saved: " + ", ".join(done) + ".", *then, "Logged with your name."]) if done else "Nothing changed."
 
 
 def edit_step(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Any, form: dict[str, str]) -> str:

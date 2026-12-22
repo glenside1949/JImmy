@@ -135,13 +135,17 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
                 + (f": {d.get('reason')}" if d.get("reason") else "")
         elif kind == "steps_reordered":
             text = "Step order changed to " + " → ".join(d.get("order") or []) + (f" by {who}" if who else "")
+        elif kind == "run_date_moved":
+            text = f"Moved from the {_fmt_val(d.get('old'))} run to {_fmt_val(d.get('new'))} by {who}: {d.get('note')}"
         elif kind == "back_on_track":
             text = "Back on track"
         elif kind == "inspection_saved":
             name = "Check-in inspection" if d.get("kind") == "checkin" else "Final inspection"
-            text = (f"{name} {'passed' if d.get('outcome') == 'pass' else 'failed: ' + ', '.join(d.get('fails') or [])}"
+            text = (f"{name} {'passed' if d.get('outcome') == 'pass' else 'saved, waiting for its walkaround video' if d.get('outcome') == 'sending' else 'failed: ' + ', '.join(d.get('fails') or [])}"
                     f" ({who})" + (f", {len(d.get('steps_added') or [])} step(s) added" if d.get("steps_added") else "")
                     + (", walkaround video added" if d.get("video") else ""))
+        elif kind == "final_video_arrived":
+            text = f"Walkaround video arrived: final inspection passed ({who})"
         elif kind == "step_added":
             text = f"Step added: {d.get('type')}" + (f" for {d.get('vendor')}" if d.get("vendor") else "") \
                 + (f" ({who}, from the {str(d.get('source', '')).replace('_', ' ')})" if d.get("source") else "")
@@ -250,12 +254,16 @@ def vehicle_details(j: "Jimmy", car: Car, viewer: Any) -> str:
     except Exception:  # noqa: BLE001
         names = {}
     rows = []
+    from . import carmoney, soldcar
+    no_sale_money = soldcar.is_sold(car) and not carmoney.can_see(j, viewer)
     hidden = getattr(j.cfg, "hidden_fields", set())
     for code, v in car.details.items():
         if code in hidden:
             continue
         label = names.get(code) or code.replace("_", " ").strip().capitalize()
         if not manager and any(m in f"{code} {label}".lower() for m in MONEY):
+            continue
+        if no_sale_money and any(m in f"{code} {label}".lower().replace("_", " ") for m in soldcar.SALE_MONEY):
             continue
         rows.append((label, v))
     rows.sort(key=lambda x: x[0].lower())
@@ -309,10 +317,14 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     """base is this page's own path; photos are served under it. viewer is the
     team member who opened it from their Jimmy list (me = their list code):
     managers and step managers get the vendor and order controls."""
+    from . import soldcar  # a sold car keeps its page, view only (Marc, Dec 22)
+    sold = soldcar.is_sold(car)
     j.db.log("car_page_opened", car_id=car.id)
     today = j.today()
     ymm = escape(" ".join(x for x in (car.year, car.make, car.model) if x))
-    if car.off_track == "Yes":
+    if sold:
+        badge = soldcar.badge(car)
+    elif car.off_track == "Yes":
         badge = f"<span class='badge bad'>Off track{f', {car.days_behind} day' + ('s' if car.days_behind != 1 else '') + ' behind' if car.days_behind else ''}</span>"
     elif not car.target_sale:
         badge = "<span class='badge warn'>No Target Run Date</span>"
@@ -330,27 +342,43 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         from . import training
         h.append(training.slim_link("carpage", "the car page"))
 
-    # ---- status
-    h.append(f"<div class=card>{badge}<div class=kv style='margin-top:10px'>"
+    # ---- In stock / Pending / Sold, then the team's notes (Marc, Dec 22: "at the top of the car page with notes below it")
+    money_flash = flash[len("Purchase: "):] if flash.startswith("Purchase: ") else ""  # shown in that card
+    cost_flash = flash[len("Costs: "):] if flash.startswith("Costs: ") else ""  # shown in the Costs card
+    check_flash = flash if flash.startswith(("Not saved yet", "Check-in saved", "Final check")) else ""  # by the inspection
+    h.append("<a id=notes></a>")
+    if flash and not (money_flash or cost_flash or check_flash):
+        h.append(f"<p class=flash>{escape(flash)}</p>")
+    from . import carstatus, teamasks
+    h.append(carstatus.car_box(j, car, base, viewer, me))
+    h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
+
+    if sold:
+        h.append(f"<p class=note style='font-size:13px;color:#555;margin:6px 4px'>{soldcar.VIEW_ONLY}</p>")
+    top = len(h)  # from here down a sold car's page has no forms
+    # ---- the car's details and whether it's on track
+    h.append(f"<h2>Details</h2><div class=card>{badge}<div class=kv style='margin-top:10px'>"
              f"<b>Target run</b><span>{fmt_date(car.target_sale) if car.target_sale else 'not set'}</span>"
-             f"<b>Projected ready</b><span>{fmt_date(car.est_ready_date) if car.est_ready_date else '?'}</span>")
+             + ("" if sold else
+                f"<b>Projected ready</b><span>{fmt_date(car.est_ready_date) if car.est_ready_date else '?'}</span>"))
     # vehicle details (Marc, Dec 13: color on cards; miles, source and buyer here and in search)
     for k, v in (("Stock #", car.stock), ("VIN", car.vin), ("Color", car.color),
                  ("Miles", f"{car.miles:,}" if car.miles is not None else ""),
                  ("Bought from", car.source), ("Buyer", car.buyer)):
         h.append(f"<b>{k}</b><span>{escape(str(v)) if v else '—'}</span>")
-    if car.off_track == "Yes" and car.off_track_reason:
+    if car.off_track == "Yes" and car.off_track_reason and not sold:
         h.append(f"<b>Why</b><span>{escape(car.off_track_reason)}</span>")
     if car.friday_slips:
         h.append(f"<b>Missed sales</b><span>{car.friday_slips}</span>")
     if car.purchase_date:
-        h.append(f"<b>In stock</b><span>{fmt_date(car.purchase_date)} ({(today - car.purchase_date).days} days ago)</span>")
+        h.append(f"<b>In stock</b><span>{soldcar.in_stock_line(car) if sold else f'{fmt_date(car.purchase_date)} ({(today - car.purchase_date).days} days ago)'}</span>")
     total = sum((s.approved_estimate or 0) for s in car.steps)
     if total:
         h.append(f"<b>Approved recon</b><span>{_m(total)}</span>")
     h.append("</div>")
     h.append(vehicle_details(j, car, viewer))
-    h.append(edit_box(j, car, base, viewer, me))
+    if not sold:
+        h.append(edit_box(j, car, base, viewer, me))
     h.append("</div>")
     from . import knownissues  # known issues not fixed at the final check: disclose at the sale (Marc, Dec 17)
     h.append(knownissues.car_card(j, car, viewer))
@@ -362,14 +390,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(purchase.car_card(car, base, viewer))
     # ---- purchase and floor plan money + buyer's order and title (Marc, Dec 21): Owners and Billing only
     from . import carmoney
-    money_flash = flash[len("Purchase: "):] if flash.startswith("Purchase: ") else ""
-    flash = "" if money_flash else flash
     h.append(carmoney.car_section(j, car, base, viewer, me, money_flash))
-    if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):
-        h.append(f"<p class=flash id=iflash>{escape(flash)}</p>")
-        flash = ""
-    cost_flash = flash[len("Costs: "):] if flash.startswith("Costs: ") else ""  # shown in the Costs card
-    flash = "" if cost_flash else flash
+    if check_flash:
+        h.append(f"<p class=flash id=iflash>{escape(check_flash)}</p>")
 
     # ---- check-in and final inspections (Marc, Dec 11)
     from . import inspections
@@ -396,19 +419,20 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
 
     # ---- location
     pos = position(j, car)
-    h.append("<h2>Where it is</h2><div class=card><div class=kv>"
+    h.append(f"<h2>{'Last known location' if sold else 'Where it is'}</h2><div class=card><div class=kv>"
              f"<b>Location</b><span>{escape(car.current_location or 'Unknown')}"
              f"{' (' + escape(car.location_type) + ')' if car.location_type else ''}</span>")
     if car.location_since:
         h.append(f"<b>Since</b><span>{_when(j, car.location_since)}"
                  f"{' · ' + escape(car.location_source) if car.location_source else ''}</span>")
-    if car.next_destination:
+    if car.next_destination and not sold:
         h.append(f"<b>Next stop</b><span>{escape(car.next_destination)}</span>")
     if car.gps_at:
         h.append(f"<b>Last GPS</b><span>{_when(j, car.gps_at)}{' · ' + escape(car.gps_by) if car.gps_by else ''}</span>")
     h.append("</div>")
     from . import fixloc  # anyone on the team can move the car in one tap (Marc, Dec 21)
-    h.append(fixloc.car_box(j, car, base, viewer, me))
+    if not sold:
+        h.append(fixloc.car_box(j, car, base, viewer, me))
     if pos:
         h.append(f"<div id=map></div><script>var P={json.dumps(pos).replace('</', '<\\/')};"
                  "window.addEventListener('load',function(){var m=document.getElementById('map');"
@@ -428,18 +452,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("</table>")
     h.append("</div>")
 
-    h.append("<a id=notes></a>")
-    if flash:
-        h.append(f"<p class=flash>{escape(flash)}</p>")
-
-    # ---- team notes and asks (Marc, Dec 11)
-    from . import teamasks
-    h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
-
     # ---- recon steps
     h.append(f"<h2>Recon steps ({len([s for s in car.steps if s.status != DONE])} open)</h2>")
     if not car.steps:
-        h.append("<div class=card>Waiting for check-in.</div>")
+        h.append(f"<div class=card>{'No recon steps on record.' if sold else 'Waiting for check-in.'}</div>")
     for s in sorted(car.steps, key=lambda s: s.order):
         late = s.status != DONE and ((s.due and s.due < today) or (s.planned_due and s.due and s.due > s.planned_due))
         cls = "done" if s.status == DONE else ("late" if late else "")
@@ -484,8 +500,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         title = escape(s.type) + (f" at {escape(s.vendor)}" if s.vendor else "")
         h.append(f"<div class='card step {cls}' id='step-{escape(s.id)}'><div class=t>{title}</div><div class=kv style='margin-top:6px'>"
                  + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div>"
-                 + controls(j, snap, car, s, base, viewer, me) + "</div>")
-    if car.steps and viewer is None:
+                 + ("" if sold else controls(j, snap, car, s, base, viewer, me)) + "</div>")
+    if car.steps and viewer is None and not sold:
         h.append("<p style='font-size:12px;color:#777;margin:4px'>Managers: open this car from your Jimmy list "
                  "(or find it with the search box there) to edit it, change a vendor or the step order.</p>")
 
@@ -493,8 +509,13 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     from .transport import last_stop
     ls = last_stop(j, car)
     done = ls["state"] == "At the auction"
-    rows = [("Status", escape(ls["state"]))]
-    if ls["by"]:
+    if sold:  # nothing left to drive
+        rows, done = [("Status", "Sold" + (f" {fmt_date(car.sold_date)}" if car.sold_date else ""))], True
+    else:
+        rows = [("Status", escape(ls["state"]))]
+    if sold:
+        pass
+    elif ls["by"]:
         rows.append(("Drive by", f"{fmt_date(ls['by'])} (sale {fmt_date(ls['sale'])})"))
     else:
         rows.append(("Drive by", "set once the Target Run Date is entered"))
@@ -549,10 +570,12 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                      + "".join(f"<a href='{base}/photo/{p['id']}'><img src='{base}/photo/{p['id']}'></a>" for p in ps)
                      + "</div></div>")
 
+    if sold:
+        h[top:] = [soldcar.view_only("".join(h[top:]))]
     # ---- history
     from . import logsearch
     pq = logsearch.parse(hq, j.today(), htype)
-    hist = history(j, snap, car, limit=80 if pq.empty else 1000)
+    hist = history(j, snap, car, limit=80 if pq.empty and not sold else 1000)
     total = len(hist)
     if not pq.empty:
         hist = [x for x in hist if logsearch.matches(pq, local(j.cfg, x[0]).date() if x[0] else None, x[2], x[1])]
@@ -567,6 +590,11 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                  + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t, _ in hist) + "</ul>")
     else:
         h.append("Nothing matches." if not pq.empty else "Nothing yet.")
+    h.append("</div>")
+
+    # ---- the Manheim post-auction sales report, every field, closed until tapped (Marc, Dec 22): Owners and Billing
+    from . import salesreport
+    h.append(salesreport.section(j, car.vin, viewer))
     from .inspections import JS as INSPECT_JS, OPEN_JS as INSPECT_OPEN_JS
     h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{INSPECT_OPEN_JS}{shell.staff_extras()}</body></html>")
     page = "".join(h)
@@ -597,6 +625,9 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
     elif action == "move_car":
         from . import fixloc
         msg = fixloc.car_act(j, snap, car, p, form)
+    elif action == "car_status":
+        from . import carstatus
+        msg = carstatus.car_act(j, car, p, form)
     elif action == "procloc":
         from . import procloc
         msg = procloc.act(j, car, p, form)
@@ -614,4 +645,5 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
         msg = search.edit_step(j, snap, p, car, s, form)
     else:
         msg = "Unknown action."
-    return msg, ("#notes" if action in ("comment", "answer_ask") else "#move" if action == "move_car" else "")
+    # the message shows at the top of the page, right above Status and the notes
+    return msg, "#notes" if action in ("comment", "answer_ask") else ""

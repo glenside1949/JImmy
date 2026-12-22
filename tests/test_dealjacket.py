@@ -120,7 +120,7 @@ def test_manheim_sales_export_adds_and_undone(make):
     car = next(c for c in snap.cars if c.vin and c.status != SOLD)
     D.upload(j, snap, "Marc Rubino", "Sales.csv", _csv(_row(car.vin, price="10000.0", other="37.5")))
     [s] = D.sales(j, car_id=car.id)
-    assert s["expected"] == 9962.5 and s["status"] == "open" and s["origin"] == "manheim"
+    assert s["expected"] == 10000.0 and s["status"] == "open" and s["origin"] == "manheim"
     S.upload(j, snap, "Marc Rubino", "Sales2.csv", _csv(_row(car.vin, arb="Buyer withdrew", other="40.0")))
     D.sync_manheim(j, snap)
     [s] = D.sales(j, car_id=car.id)

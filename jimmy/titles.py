@@ -646,7 +646,7 @@ def _answer(j: "Jimmy", r: dict, rs: list[dict]) -> dict:
 
 
 def _table(j: "Jimmy", rs: list[dict], sold: bool) -> str:
-    from . import carpage
+    from . import carpage, soldcar
     head = ("<th class=car>Car</th><th>" + ("Since sale" if sold else "Run date") + "</th>"
             + "".join(f"<th>{escape(lbl)}</th>" for _, lbl, *_ in FIELDS) + "<th>Owed</th>")
     trs = []
@@ -654,6 +654,8 @@ def _table(j: "Jimmy", rs: list[dict], sold: bool) -> str:
         name = f"<b>{escape(r['stock'] or r['vin'][-6:])}</b>"
         if r["car"] is not None:
             name = f"<a href='{escape(carpage.path(j.cfg, r['car']), quote=True)}'>{name}</a>"
+        elif r["vin"]:  # sold: its page is still there (soldcar.py)
+            name = f"<a href='{escape(soldcar.path(j.cfg, r['vin'], r['stock']), quote=True)}'>{name}</a>"
         ymm = " ".join(x for x in (r["year"], r["make"], r["vals"]["model"]) if x)
         tds = "".join(f"<td data-f={k} data-k={KIND[k]} data-l='{escape(LABEL[k], quote=True)}' tabindex=0 "
                       f"data-v='{escape(r['vals'][k], quote=True)}'>{cell_html(r, k)}</td>" for k in KIND)

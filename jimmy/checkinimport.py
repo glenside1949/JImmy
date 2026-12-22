@@ -333,6 +333,10 @@ def location_for(snap: Snapshot, text: str) -> tuple[str, str] | None:
         vn = _norm(v.name)
         if vn and (vn == n or vn in n or n in vn):
             return v.name, LOC_VENDOR
+    from .carmap import close_name
+    near = close_name(t, [v.name for v in snap.vendors])  # "South Hampton Collision" = Southampton Collision
+    if near:
+        return near, LOC_VENDOR
     if any(w in n + " " for w in LOT_WORDS):
         return t, LOC_LOT
     return t, LOC_VENDOR

@@ -21,7 +21,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "crtracker", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "costreview", "vendors"):
+    for kind in ("team", "drivers", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold", "mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "crtracker", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "costreview", "teamscore", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
         assert f"{training.path(kind)}.mp4" in r.text and f"{training.path(kind)}.vtt" in r.text
@@ -69,12 +69,12 @@ def test_voice_says_vin_as_a_word():
                     ("dealjacket", sc.DEALJACKET), ("mylist", sc.MYLIST), ("carpage", sc.CARPAGE), ("board", sc.BOARD),
                     ("fixloc", sc.FIXLOC), ("auction", sc.AUCTION), ("notthere", sc.NOTTHERE), ("people", sc.PEOPLE), ("costspage", sc.COSTSPAGE),
                     ("invoices", sc.INVOICES), ("ownerhome", sc.OWNERHOME), ("map", sc.CARMAP),
-                    ("underwater", sc.UNDERWATER), ("crdrops", sc.CRDROPS), ("crtracker", sc.CRTRACKER), ("statements", sc.STATEMENTS),
+                    ("underwater", sc.UNDERWATER), ("crdrops", sc.CRDROPS), ("crtracker", sc.CRTRACKER), ("carreports", sc.CARREPORTS), ("statements", sc.STATEMENTS),
                     ("auctionsheet", sc.AUCTIONSHEET), ("days", sc.DAYSPLIT), ("locations", sc.LOCSTATS),
                     ("scorecard", sc.SCORECARD), ("ask", sc.ASKPAGE), ("builder", sc.BUILDER),
                     ("teamasks", sc.TEAMASKS), ("covering", sc.COVERING), ("settings", sc.SETTINGSHOME),
                     ("consentpage", sc.CONSENTPAGE), ("agreementpage", sc.AGREEMENTPAGE), ("history", sc.HISTORYLOG),
-                    ("helppage", sc.HELPPAGE), ("about", sc.ABOUTPAGE), ("pulled", sc.PULLED), ("videostats", sc.VIDEOSTATS), ("titles", sc.TITLES), ("costreview", sc.COSTREVIEW)):
+                    ("helppage", sc.HELPPAGE), ("about", sc.ABOUTPAGE), ("pulled", sc.PULLED), ("videostats", sc.VIDEOSTATS), ("titles", sc.TITLES), ("drivers", sc.DRIVERS), ("pendingsold", sc.PENDINGSOLD), ("costreview", sc.COSTREVIEW), ("teamscore", sc.TEAMSCORE)):
         assert training.GUIDE[kind] == [(s["t"], s["c"]) for s in v["scenes"] if not s.get("card")]
         assert not any("VIN" in s["vo"] for s in v["scenes"])
         for s in v["scenes"]:
@@ -93,7 +93,24 @@ def test_welcome_links_the_right_video(site):
     _, text, html = welcome.compose(j, vendor)
     assert "https://jimmy.example.com/training/vendors" in text and "/training/vendors.jpg" in html
     _, text, html = welcome.compose(j, staff)
-    assert "https://jimmy.example.com/training/team" in text and "/training/vendors" not in html
+    # a driver gets the driver video (Marc, Dec 22), the rest of the team the team one
+    kind = "drivers" if staff.role == "Driver" else "team"
+    assert f"https://jimmy.example.com/training/{kind}" in text and "/training/vendors" not in html
+    staff.role = "Staff"
+    _, text, html = welcome.compose(j, staff)
+    assert "https://jimmy.example.com/training/team" in text and "/training/drivers" not in html
+
+
+def test_drivers_get_their_own_video(site):
+    """Marc, Dec 22: "I need a video for the drivers as I dont believe theyre using this"."""
+    j, _ = site
+    snap = j.k.snapshot()
+    dan = snap.person("Dan Driver")
+    assert training.kind_for(dan) == "drivers"
+    page = todo.render(j, snap, dan, "/t/x")
+    assert "/training/drivers" in page and "Drivers: find any car, say where it is" in page
+    mine = H.help_page_body(j, dan, "/t/x/help", None)
+    assert "/training/drivers.jpg" in mine and "/training/team.jpg" in mine and "/training/vendors" not in mine
 
 
 def test_to_do_pages_and_help_show_the_video(site):
@@ -159,6 +176,7 @@ def test_team_pages_show_their_video(site):
     car = snap.cars[0]
     assert "/training/carpage" in carpage.render(j, snap, car, carpage.path(j.cfg, car), staff, "x")
     assert "/training/fixloc" in fixloc.body(j, snap, staff, "/t/x/locations", "/t/x/locations")
+    staff.role = "Parts"  # drivers get the driver video there instead
     assert "/training/mylist" in todo.render(j, snap, staff, "/t/x")
     vendor = snap.vendors[0]
     assert "/training/carpage" not in carpage.render(j, snap, car, carpage.path(j.cfg, car), vendor, "")
