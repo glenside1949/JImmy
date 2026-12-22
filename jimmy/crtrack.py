@@ -340,7 +340,7 @@ def board_tile(j: "Jimmy", snap: "Snapshot", signed_in: bool) -> str:
     if signed_in:
         num = f"<a href='{_href(status='todo', run=sale.isoformat())}'>{num}</a>"
     return (f"<div class={'warn' if d['todo'] else 'ok'}>{num}need a CR"
-            f"<small style='display:block;color:#555;font-size:12px;margin-top:2px'>for {escape(salecal.label(sale))}"
+            f"<small style='display:block;color:#555;font-size:12px;margin-top:2px'>for {salecal.short(sale, j)}"
             f"{': ' + d['why'] if d['why'] else ''}</small></div>")
 
 

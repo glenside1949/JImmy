@@ -72,7 +72,7 @@ def test_board_content_and_no_sensitive_data(site):
     snap = j.k.snapshot()
     r = c.get(_path(j))
     html = r.text
-    for words in ("cars in recon", "off track", "ready Fri", "not at auction yet", "waiting on us", "days in stock",
+    for words in ("cars in recon", "off track", "ready 12/18", "not at auction yet", "waiting on us", "days in stock",
                   "days to sale", "Off track", "auction", "Vendors waiting on us", "Top priorities right now"):
         assert words in html, words
     assert "$" not in re.sub(r"<script.*?</script>", "", html, flags=re.S)  # no dollars by default
@@ -126,18 +126,30 @@ def test_not_at_auction_tile_matches_the_recon_board(site):
     snap = j.k.snapshot()
     d = notthere.split(j, snap)
     html = tv.body(j, snap)
-    assert f"<b>{len(d['away'])}</b><span>not at auction yet</span><small>{len(d['due'])} due for Fri 12/18" in html
+    assert f"<b>{len(d['away'])}</b><span>not at auction yet</span><small>{len(d['due'])} due for 12/18" in html
     assert "auction/missing" not in html
     for c in d["due"]:
         j.k.update_car(c.id, {"current_location": j.cfg.auction_location, "location_type": "Auction"})
     assert "<div class='tile good'><b>0</b><span>not at auction yet" in tv.body(j, j.k.snapshot())
 
 
-def test_a_holiday_sale_names_its_real_day(site, clock):
+def test_boards_show_the_sale_by_date_only(site, clock):
+    """Marc, Dec 22: "the sale it today and the board say Friday. It should just have the date"."""
+    from datetime import date
+
+    from jimmy import board
     j, _ = site
-    clock.set(2026, 12, 21, 9)
-    html = tv.body(j, j.k.snapshot())
-    assert "ready Tue 12/22" in html and "Tue 12/22 auction" in html and "Fri 12/22" not in html
+    clock.set(2026, 12, 22, 8)  # the sale moved from Fri 12/25
+    j.k.update_car(j.k.snapshot().cars[0].id, {"target_sale": date(2026, 12, 25)})
+    snap = j.k.snapshot()
+    html = tv.body(j, snap)
+    for words in ("ready 12/22", "due for 12/22", "12/22 auction", "done by Mon 6 PM"):
+        assert words in html, words
+    page = board.render(j, snap, me="x")
+    for words in ("Pulled from the 12/22 run", "due for 12/22", "12/22: 1 car"):
+        assert words in page, words
+    for h in (html, page):
+        assert not re.findall(r"[^<>]{0,40}Fri 12/2[^<>]{0,20}", h) and "12/25" not in h
 
 
 def test_need_a_cr_matches_the_cr_tracker(site):
@@ -148,7 +160,7 @@ def test_need_a_cr_matches_the_cr_tracker(site):
     sale, todo = crtrack.next_todo(j, snap)
     d = crtrack.for_sale(j, snap, pulled.current_sale(j))
     assert d["todo"] == len(todo) > 0 and "no CR" in d["why"]
-    assert f"<b>{d['todo']}</b><span>need a CR</span><small>for Fri 12/18" in tv.body(j, snap)
+    assert f"<b>{d['todo']}</b><span>need a CR</span><small>for 12/18" in tv.body(j, snap)
     shared = board.render(j, snap)
     assert f"<b>{d['todo']}</b>need a CR" in shared and "/dashboard/crs" not in shared  # no sign-in: no link
     sign_in(j, c, "boss@example.com")

@@ -171,7 +171,7 @@ def body(j: "Jimmy", snap: Snapshot) -> str:
     n_off, n_wait = len(d["off"]), len(d["waiting"])
     longest = d["waiting"][0][3] if d["waiting"] else 0.0
     nudge = j.cfg.manager_nudge_hours
-    n_due, n_away, day = len(d["at"]["due"]), len(d["at"]["away"]), salecal.label(sale)  # a holiday sale isn't a Friday
+    n_due, n_away, day = len(d["at"]["due"]), len(d["at"]["away"]), salecal.short(sale, j)  # the date only (Marc, Dec 22)
     tiles = [
         _tile(str(len(d["recon"])), "cars in recon", f"{d['pending']} pending sale" if d["pending"] else "&nbsp;"),
         _tile(str(n_off), "off track", f"{d['risk']} more at risk" if d["risk"] else
