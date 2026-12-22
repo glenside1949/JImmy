@@ -36,7 +36,7 @@ def build(out_dir: str) -> dict:
     f = {f"r_{key}": "pass" for key, _ in I.CATEGORIES}
     f.update(r_body="fail", d_body="Rear bumper cracked on the left corner, RF door dent",
              r_glass="fail", d_glass="Star in the windshield, passenger side", v_body=mockup.V_BODY,
-             v_glass="Bucks Glass Co", parts="No", notes="Only one key", arb="1",
+             v_glass="Bucks Glass Co", due_body="2026-12-11", due_glass="2026-12-10", parts="No", notes="Only one key", arb="1",
              arb_reason="Frame damage at the left rear rail, not announced")
     I.save(j, snap, snap.car("c4942"), snap.person("Nick Inspector"), I.CHECKIN, f, {"p_body": pic, "p_glass": pic})
     for s in k.snapshot().car("c4942").open_steps():

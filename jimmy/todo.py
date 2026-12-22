@@ -298,8 +298,8 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                                     [("arrived", "Arrived")], urgent=late))
             else:
                 due = s.due
-                if due and (due - today).days > 1:
-                    continue  # shows up when it's due tomorrow
+                if due and (due - today).days > 1 and s.status != NOT_SCHEDULED:
+                    continue  # shows up when it's due tomorrow (a new one, like a check-in Fail, shows right away)
                 late = bool(due and due < today)
                 out.append(Task(f"step:{s.id}", dept, f"{dept}: {car.label}",
                                 (f"Due {fmt_date(due)}{' (late)' if late else ''}. " if due else "Ready to start. ")

@@ -106,7 +106,7 @@ def texts(j, suffix):
 def test_one_car_from_check_in_to_the_auction(shop):
     s, j = shop, shop.j
     # check-in: a body Fail with the vendor picked on the form, and a part to order
-    s.inspect("Nick Inspector", I.CHECKIN, {"r_body": "fail", "d_body": "Bumper scuffed", "v_body": BODY, "parts": "Yes",
+    s.inspect("Nick Inspector", I.CHECKIN, {"r_body": "fail", "d_body": "Bumper scuffed", "v_body": BODY, "due_body": "2027-01-06", "parts": "Yes",
                                             "parts_notes": "Second key", "checkin_loc": "Salem"}, ["p_body"])
     assert s.step("BodyShop").vendor == BODY and s.step("BodyShop").status == SCHEDULED
     told = [b for b in texts(j, "5550101") if STOCK in b]
