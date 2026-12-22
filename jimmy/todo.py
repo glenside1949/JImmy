@@ -375,6 +375,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))
+    # cars on the next run without a good CR, one item for whoever manages CRs (jimmy/crtrack.py, Dec 21)
+    from . import crtrack
+    out.extend(crtrack.tasks(j, snap, p))
     # cars Jimmy flagged as may need pulling from this week's run: Rob decides (jimmy/pulled.py, Dec 21)
     from . import pulled
     out.extend(pulled.tasks(j, snap, p))

@@ -165,6 +165,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "ask": "Questions? Text Jimmy HELP and your question.",
                    "covers": "Cost so far vs the MMR at purchase, underwater cars, the cushion on the rest, cars Jimmy can't "
                              "tell yet, and entering MMRs."},
+    "crtracker": {"label": "CR tracker", "for": "For owners, managers and CR Disputes", "title": "The CR tracker",
+                  "short": "The CR tracker", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
+                  "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                  "covers": "Which cars on a run still need a CR or a new one, saving a new CR, cars that didn't sell, and "
+                            "drilling down to lists."},
     "crdrops": {"label": "CR drops", "for": "For owners, managers and CR Disputes", "title": "CR drops",
                 "short": "CR drops", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -238,7 +243,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crdrops",
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
@@ -541,6 +546,15 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ("Can't tell yet", 'Jimmy needs both a purchase price and an MMR at purchase. It never guesses either one.'),
         ('Enter MMRs at purchase', 'One car per line: stock number or vin, then the MMR. Pasting from a spreadsheet works. A 0 clears it.'),
     ],
+    'crtracker': [
+        ('Office, then CR tracker', 'The top line counts the cars ready for the next sale. Each tile is a status: tap it to see those cars.'),
+        ('Work these first', 'Cars on the next run without a good CR, and why: no CR yet, an old one, or a Kintone note that says fix it.'),
+        ('Got a new CR? Save it', 'Tap Update, type the number and the date, and Save new CR. A CR entered in Kintone shows up by itself.'),
+        ("Didn't sell? You decide", "A car that ran and didn't sell shows as Decide on its next run. Tap CR still good, or Redo CR."),
+        ('By run, by number, by age', 'Tap a color or a bar to see just those cars, like the CRs under 3.5 or over 30 days old.'),
+        ('The full list', 'Filter by status and run, search by stock, VIN, note or location, and download it.'),
+        ('On the car page too', "The car's Condition report card says if its CR is ready for the run."),
+    ],
     'crdrops': [
         ('Office, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),
         ('Each drop, biggest first', "Incoming CR, sale CR, how far it dropped and what it costs, and who's fighting it."),
@@ -755,7 +769,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "pulled", "people", "map", "underwater", "crdrops", "days", "locations", "scorecard", "teamasks",
+            kinds += ["board", "pulled", "people", "map", "underwater", "crtracker", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
                 kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats"]

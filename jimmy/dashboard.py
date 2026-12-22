@@ -81,6 +81,7 @@ MENU = [
     ("Office", [("/auction", "Auction list", False),
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
+                ("/crs", "CR tracker", False),  # every car's CR status before the sale (crtrack.py, Dec 21)
                 ("/crdrops", "CR drops", False),
                 ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
@@ -1572,6 +1573,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbitration.register(app, j, need, go, edited)
     from . import arbimport  # Office > Purchase ARB: bring in a Kintone Purchase ARB report (Dec 21)
     arbimport.register(app, j, need, go, edited)
+    from . import crtrack  # Office > CR tracker: which cars on a run need a CR or a new one (Dec 21)
+    crtrack.register(app, j, need, go, edited)
     from . import crdrop  # Office > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)

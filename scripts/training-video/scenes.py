@@ -853,6 +853,36 @@ UNDERWATER = dict(
       vo="That's Underwater. Watch the cushion, and sell the cars before they sink. Thanks!"),
 ])
 
+CRTRACKER = dict(
+ title="CR tracker", tag="CR tracker",
+ scenes=[
+ dict(card=True, t="CR tracker", s="Is every car on the run ready with a good CR?",
+      vo="Here's the CR tracker. Every car on a run needs a condition report before the sale. This page shows which ones have it, and which ones don't. It takes about a minute and a half."),
+ dict(shot="ct_top", hl=[0, 1], t="Office, then CR tracker",
+      c="The top line counts the cars ready for the next sale. Each tile is a status: tap it to see those cars.",
+      vo="Open Office, then CR tracker. The top line shows how many cars are ready for the next sale. Under it, every car in stock is in one of six groups. Tap any tile to see those cars."),
+ dict(shot="ct_first", hl=[0], t="Work these first",
+      c="Cars on the next run without a good CR, and why: no CR yet, an old one, or a Kintone note that says fix it.",
+      vo="Work these first lists the cars on the next run without a good CR, and says why. No CR yet, a CR that's too old, or a note in Kintone that says it needs fixing."),
+ dict(shot="ct_log", hl=[0], t="Got a new CR? Save it",
+      c="Tap Update, type the number and the date, and Save new CR. A CR entered in Kintone shows up by itself.",
+      vo="Got the new CR? Tap Update, type the number and the date, and save. If it's entered in Kintone, it shows up here by itself. The newest one counts."),
+ dict(shot="ct_decide", hl=[0, 1], t="Didn't sell? You decide",
+      c="A car that ran and didn't sell shows as Decide on its next run. Tap CR still good, or Redo CR.",
+      vo="When a car runs and doesn't sell, it shows as Decide once it's on another run. Tap CR still good, or Redo CR. Redo clears by itself when a newer CR comes in."),
+ dict(shot="ct_runs", hl=[0, 1], t="By run, by number, by age",
+      c="Tap a color or a bar to see just those cars, like the CRs under 3.5 or over 30 days old.",
+      vo="Farther down, see each run by status, the CR numbers, and how old the CRs are. Tap a color or a bar to see just those cars."),
+ dict(shot="ct_list", hl=[0, 1], t="The full list",
+      c="Filter by status and run, search by stock, VIN, note or location, and download it.",
+      vo="The list shows every car. Filter it by status and by run, search by stock number, vin, note or location, or download it as a spreadsheet."),
+ dict(shot="ct_car", hl=[0], t="On the car page too",
+      c="The car's Condition report card says if its CR is ready for the run.",
+      vo="It's on the car page too. The condition report card says if the car's CR is ready for the run."),
+ dict(card=True, t="No car runs without a good CR", s="Office > CR tracker",
+      vo="That's the CR tracker. Check it before every sale, so no car runs without a good CR. Thanks!"),
+])
+
 CRDROPS = dict(
  title="CR drops", tag="CR drops",
  scenes=[

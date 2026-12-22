@@ -152,6 +152,11 @@ def _ref(j: "Jimmy", snap: Snapshot, t: "Task") -> tuple[Any, Any, float, bool, 
         r = crdrop.get(j, int(ref)) if ref.isdigit() else None
         car = snap.car(r["car_id"]) if r else None
         size, blocks = float((r or {}).get("est_cost") or 0), False
+    elif kind == "crs":  # CRs for the next run (crtrack.py): one car's cost of missing the sale, needed by its cutoff
+        from . import crtrack
+        sale, rs = crtrack.next_todo(j, snap)
+        if rs:
+            car, need = rs[0].car, j.cutoff_for(sale)
     elif kind == "insp":  # waiting inspection: check-in holds up all recon; final is the last thing before the sale
         cid, _, which = ref.rpartition(":")
         car = snap.car(cid)
