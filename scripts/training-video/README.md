@@ -131,6 +131,7 @@ Office > Titles (`jimmy/titles.py`), words in `scenes.py` TITLES. `pages.py titl
 ## Team scorecard (Dec 22)
 
 Reports > Team scorecard (`jimmy/teamscore.py`), words in `scenes.py` TEAMSCORE. `pages.py teamscore` adds two sample weeks of work.
+Its Not using Jimmy scene, and the vendor scorecard's, come from `usage_sample()`.
 
 ## YouTube (Dec 21)
 

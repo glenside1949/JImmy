@@ -496,8 +496,30 @@ def locations_():
     save("lo_period", get(L, MARC), desk=True, top=True, hl=[".chips"])
 
 
+def usage_sample(kind, never=1, stale=1, cant=0):
+    """Reports > scorecards, "Not using Jimmy" (Marc, Dec 22): most people used it today; the first with work waiting didn't."""
+    from datetime import timedelta
+
+    from jimmy import notusing
+    people = snap().team if kind == "team" else snap().vendors
+    busy = [p for p in people if any(t.to_do and t.group != "Updates" for t in todo.tasks_for(j, snap(), p))]
+    skip = busy[:never + stale + cant]
+    now = j.now()
+    used = {p.name: now - timedelta(minutes=20 + 7 * i) for i, p in enumerate(people) if p not in skip}
+    used.update({p.name: now - timedelta(days=6 + i) for i, p in enumerate(skip[never:never + stale])})
+    sent = {p.name: now - timedelta(hours=5) for p in skip[:never + stale]}
+    # the sample's own setup steps are logged under people's names and the log can't be changed, so answer from here
+    notusing._latest = lambda j_, names: (used, {}, sent)
+    gone = {p.name for p in skip[never + stale:]}
+    for p in j.k.team + j.k.vendors:
+        if p.name in gone:
+            p.email, p.opted_in = "", False
+
+
 def vendors_():
     V = "/dashboard/vendors"
+    usage_sample("vendors", cant=1)
+    save("v_unused", get(V, MARC), desk=True, at="#notusing", off=80, hl=["#notusing"])
     save("v_top", get(V, MARC), desk=True, top=True, hl=[".per", ".k"])
     save("v_type", get(V, MARC), desk=True, top=True, hl=["#h-mechanical", "#h-mechanical + table tr:nth-child(2)"])
     save("v_score", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(2)",
@@ -814,6 +836,8 @@ def teamscore_():
         cx.execute(insert(teamasks.team_asks).values(ts=at(today, 9, 30), from_person="Rob Florig", to_person="Joey",
                                                      text="Did the bumper come in?", status="open"))
     V = "/dashboard/team-scorecard"
+    usage_sample("team", never=2, stale=2)
+    save("ts_unused", get(V, MARC), desk=True, at="#notusing", off=80, hl=["#notusing"])
     save("ts_top", get(V, MARC), desk=True, top=True, hl=[".tiles", ".wkbar"])
     save("ts_details", get(V, MARC), desk=True, at="#details", off=80, hl=["#details", "#checkins"])
     save("ts_finals", get(V, MARC), desk=True, at="#finals", off=80, open=["#finals details"], hl=["#finals > .tw", "#finals details"])

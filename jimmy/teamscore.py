@@ -463,6 +463,9 @@ def page(j: "Jimmy", snap: "Snapshot", week: str = "") -> str:
         tiles += (f"<div class=tile><span class=sm>{label}</span><b>{len(wk)}</b><span class=sm>"
                   + (f"{t} today · " if this else "") + f"{len(d.week(items, 1))} the week before</span></div>")
     h = [f"<style>{CSS}</style><div class=ts><div class=card>{bar}<div class=tiles>{tiles}</div>{thin}</div>"]
+    if this:
+        from . import notusing  # who isn't using Jimmy (Marc, Dec 22)
+        h.append(notusing.card(j, snap, "team"))
 
     h.append(f"<div class=card id=details><h3>Internal details</h3><p class=sm>Details finished by our own people, on the day they were "
              f"marked done.</p>{_by_day(d, d.details, _role(j, snap, 'Internal Detail'))}"

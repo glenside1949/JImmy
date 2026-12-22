@@ -156,10 +156,10 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Paid or not paid", "Jimmy reads whether an invoice is already paid: a PAID stamp, a $0 balance or a card, check or "
          "cash payment. Only unpaid invoices go to Bill.com. Paid ones are added as costs on the car instead. If Jimmy "
          "can't tell, Billing gets a Paid or not? item with two buttons.", "Office > Invoices", "/bills"),
-        ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type.",
+        ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type, plus vendors who aren't using Jimmy.",
          "Reports > Vendor scorecard", "/vendors"),
         ("Team scorecard", "What our own team got done, by person and day: internal details, check-ins, final checks and cars "
-         "moved by drivers, plus each person's average response time. Owners only.", "Reports > Team scorecard",
+         "moved by drivers, plus each person's average response time and who isn't using Jimmy. Owners only.", "Reports > Team scorecard",
          "/team-scorecard"),
     ]),
     ("team", "Team tools", "For managers and staff working the cars every day.", [

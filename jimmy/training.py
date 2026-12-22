@@ -208,7 +208,7 @@ VIDEOS: dict[str, dict[str, str]] = {
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": 'Which location a car belongs to, each location side by side, the best in each column, and picking a period.'},
     'scorecard': {"label": 'Vendor scorecard', "for": 'For owners and managers', "title": 'The vendor scorecard',
-           "short": 'Vendor scorecard', "length": '1 min', "who": "Glenside's owners and managers",
+           "short": 'Vendor scorecard', "length": '1¼ min', "who": "Glenside's owners and managers",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": "Spend and cars past target, vendors by type, score and turnaround, what to do, and each vendor's paperwork."},
     'ask': {"label": 'Ask Jimmy', "for": 'For people with Prompt Permission', "title": 'Ask Jimmy',
@@ -258,7 +258,7 @@ VIDEOS: dict[str, dict[str, str]] = {
            "covers": "Who watched which training video and how much, who hasn't watched theirs yet, and how Jimmy knows who watched."},
     # Marc, Dec 22: our own team's work by day and week (teamscore.py)
     'teamscore': {"label": 'Team scorecard', "for": 'For owners', "title": 'The team scorecard',
-           "short": 'Team scorecard', "length": '1½ min', "who": "Glenside's owners",
+           "short": 'Team scorecard', "length": '2 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": "Internal details, check-ins, final checks and driver moves by person and day, the cars behind each number, "
                      "and how average response time is worked out."},
@@ -650,6 +650,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'scorecard': [
         ('Reports, then Vendor scorecard', "Pick a period. Spend, cars at vendors now, cars past their target, and what that's costing us."),
+        ('Not using Jimmy', "Vendors with work waiting who haven't opened a page, tapped, texted or emailed in 2 working days. See when they last did, what's waiting, and why if Jimmy can't reach them."),
         ('Grouped by type', 'Mechanical, Body, Detail and the rest, each with its vendors.'),
         ('Score and cars there now', "Each vendor's score, spend, turnaround and on time. Cars there now show their days and how far past target."),
         ('What to do', 'Jimmy says what to do: call them today, send fewer jobs until they catch up, or wait for more history.'),
@@ -720,6 +721,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'teamscore': [
         ('Reports, then Team scorecard', 'Internal details, check-ins, final checks and cars moved: this week, today, and the week before. Owners only.'),
+        ('Not using Jimmy', "Our people with work waiting who haven't opened a page, tapped, texted or emailed in 2 working days. See when they last did and what's waiting. Nothing to do isn't a problem."),
         ('Each person, day by day', 'One row per person, one column per day, then the week. An internal detail is one our own people finished, not a vendor.'),
         ('See the cars behind a number', 'Open the line under any table for the cars: when, who, and for checks, passed or failed. Tap a car to open it.'),
         ('Drivers', "Cars moved per driver, by day and week. Below: pickups, deliveries, location updates and last activity. Moves nobody reported to Jimmy aren't here."),
