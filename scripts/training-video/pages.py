@@ -135,7 +135,10 @@ def money_sample():
     head = ["VIN", "Year", "Make", "Model", "Trim", "Sale Date", "Lane", "Run", "Channel", "Title Status", "PSI Status",
             "Arbitration Status", "Buyer Dealership", "Buyer Contact Name", "Sale Price", "Sell Fee",
             "Sale Invoice Balance", "Other Charges", "Other Charges Balance", "Total Vehicle Balance",
-            "Sale Invoice Status", "Sale Invoice Paid Date"]
+            "Sale Invoice Status", "Sale Invoice Paid Date", "Exterior Color", "Interior Color", "Odometer", "Odometer Unit",
+            "Facilitating Location", "Seller Name", "Pickup Location Address1", "Pickup Location City",
+            "Pickup Location State", "Pickup Location Zip Code"]
+    more = ["Gray", "Black", "52000", "mi", "Sample Auction", "Glenside Auto Sales", "100 Sample Road", "Manheim", "PA", "17545"]
     import csv
     b = io.StringIO()
     w_ = csv.writer(b)
@@ -145,7 +148,11 @@ def money_sample():
     for st, y, mk, md, tr, price, buyer, inv, paid in sold:
         bal = "0" if inv == "Paid" else price
         w_.writerow([cars[st].vin, y, mk, md, tr, "2026/12/11 11:20:00 AM", "4", "112", "In-Lane", "Received",
-                     "", "", buyer, "(sample)", price, "245", bal, "0", "0", bal, inv, paid])
+                     "", "", buyer, "(sample)", price, "245", bal, "0", "0", bal, inv, paid, *more])
+    # sold the week before, but the buyer gave it back: two sales on the car's Manheim sales report (Marc, Dec 22)
+    w_.writerow([cars["254912"].vin, "2019", "Mazda", "CX-5", "Touring", "2026/12/04 10:05:00 AM", "4", "98", "In-Lane",
+                 "Received", "", "Buyer withdrew", "Lakeside Motors", "(sample)", "18900", "245", "0", "0", "0", "0", "Paid", "",
+                 *more])
     print(statements.upload(j, snap(), "Ben Catanese", "Sales.csv", b.getvalue().encode()))
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -447,6 +454,8 @@ def statements_():
     save("st_files", get(S_, MARC), desk=True, top=True, hl=["main .stm:nth-of-type(2) table"])
     save("st_car", get("/dashboard" + carp("254912"), MARC), desk=True, at="#auctionmoney", off=80,
          hl=["#auctionmoney ~ .card"])
+    save("st_report", get("/dashboard" + carp("254912"), MARC), desk=True, at="#salesreport", off=80,
+         open=["#salesreport"], hl=["#salesreport .scroll", "#salesreport .scroll:last-of-type tr:nth-child(-n+9)"])
 
 
 def report_sample():

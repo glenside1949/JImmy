@@ -192,9 +192,10 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "covers": "Money at stake, each drop and who fights it, disputing and notes, closing as Raised or Lost, "
                           "typing a sale CR, and the car page."},
     "statements": {"label": "Auction & NextGear", "for": "For owners and billing", "title": "Auction & NextGear files",
-                   "short": "Auction & NextGear", "length": "1 min", "who": "Glenside's owners and billing office",
+                   "short": "Auction & NextGear", "length": "1¼ min", "who": "Glenside's owners and billing office",
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
-                   "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, and each car's numbers."},
+                   "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, each car's numbers, and the whole Manheim "
+                             "sales report on the car, one line per sale."},
     'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
            "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
@@ -609,6 +610,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Upload both files', 'Manheim: the Sales export (CSV). NextGear: the Exportable Inventory (Excel). Several at once is fine.'),
         ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
         ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
+        ('The whole report on the car', 'At the bottom of the car page, tap Manheim sales report. Every sale has its own line, an undone sale too, then every field on the report.'),
     ],
     'costreview': [
         ("It's on your list the day before", 'Billing gets a Cost review item on their Jimmy list the day before each sale. It clears when every car is reviewed.'),

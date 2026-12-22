@@ -376,6 +376,8 @@ def recheck(j: "Jimmy", snap: Snapshot) -> int:
                     c.execute(update(tbl).where(tbl.c.id == rid).values(car_id=car.id))
                     n += 1
     sync_principal(j, snap)
+    from . import salesreport
+    salesreport.backfill(j)
     return n
 
 
@@ -467,7 +469,10 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
             report_date=max(s["sale_date"] for s in parsed) if parsed else run, rows=len(parsed or units),
             uploaded_by=by)).inserted_primary_key[0]
     if kind == "manheim":
+        from . import salesreport
         added, changed, notes = load_manheim(j, snap, fid, by, parsed)
+        salesreport.backfill(j)  # files from before that table existed go in first
+        salesreport.load(j, fid, blob)  # every column, for the car page's sales report section (Marc, Dec 22)
         with j.db.engine.begin() as c:
             c.execute(update(stmt_files).where(stmt_files.c.id == fid).values(added=added, changed=changed))
         j.db.log("statement_uploaded", person=by, actor=by, file_id=fid, source=kind, filename=name,
