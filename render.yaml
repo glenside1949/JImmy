@@ -95,7 +95,7 @@ services:
     name: jimmy-web
     runtime: python
     autoDeployTrigger: "off"   # merges go live only at night via .github/workflows/deploy.yml (Marc, Dec 18)
-    plan: starter
+    plan: 1c-2g        # 1 CPU, 2 GB; Marc moved it up in Render Dec 22. Must match Render, or a sync puts the old size back
     buildCommand: pip install -r requirements.txt && python -m jimmy.cli init-db
     startCommand: uvicorn jimmy.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health

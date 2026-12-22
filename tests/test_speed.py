@@ -213,3 +213,18 @@ def test_arbitration_photos_and_videos_are_one_read_each(make):
     with speed.page():
         assert [(A.photos_of(j, r), A.videos_of(j, r)) for r in rs] == alone
     assert len(seen) == 2
+
+
+def test_a_page_says_how_long_the_database_took(make):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from jimmy import speed
+    j = make()
+    app = FastAPI()
+    speed.install(app)
+    speed.watch_db(j.db.engine)
+
+    @app.get("/x")
+    def x():  # noqa: ANN202
+        return [j.db.get("a"), j.db.get("b")]
+    assert '2 trips' in TestClient(app).get("/x").headers["server-timing"]
