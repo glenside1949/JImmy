@@ -709,6 +709,10 @@ async def people_save(c: str, req: Request) -> Response:
     who = snap.person(str(form.get("who", "")))
     if who is None or who.kind != "team":
         raise HTTPException(404)
+    if form.get("action") == "morning_time":  # managers and owners (Marc, Dec 21)
+        from . import teamtexts
+        msg = teamtexts.set_morning(jimmy, who, p, str(form.get("hour", "")))
+        return RedirectResponse(f"/t/{c}/people?msg={quote(msg)}", status_code=303)
     if form.get("action") == "prompt_perm":  # Ask Jimmy: owners only
         from . import askjimmy
         try:

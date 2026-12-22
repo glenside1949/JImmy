@@ -270,6 +270,8 @@ class Jimmy:
                 except Exception as e:  # noqa: BLE001
                     self.db.log("job_status_tick_failed", error=repr(e)[:500])
                 TT.flush(self, snap)
+            elif TT.early_now(self):  # before texting hours: only a team member's picked morning text (Ben, 7 AM)
+                TT.flush(self, snap, early=True)
             if hasattr(self.k, "write_vendor_stats"):
                 self.k.write_vendor_stats(snap, self.today(), self.now())
         except SendCapReached as e:

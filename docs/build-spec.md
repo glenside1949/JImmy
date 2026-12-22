@@ -171,7 +171,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 
 | What | When | To |
 | --- | --- | --- |
-| Morning link to the to-do page, plus one later only if something new | 8 AM (drivers 8, 11 and 2) | Each team member and vendor |
+| Morning link to the to-do page, plus one later only if something new | 8 AM (drivers 8, 11 and 2); a manager or owner can pick 6 to 11 AM per team member on People | Each team member and vendor |
 | Approval round: every estimate waiting, reply "12Y 13N" | 10 AM, 1 PM, end of day | Approvers |
 | Estimate request with before photos; completed photos when done | When a car reaches a vendor; when they say done | Vendor |
 | Off-track or late alerts, one text each | As it happens | Step manager; Ben at 5 days late |
