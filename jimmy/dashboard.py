@@ -1505,8 +1505,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
 
-    from . import runorder, walkyt
+    from . import runmove, runorder, walkyt
     runorder.register(app, j, need)  # drag or number the cars (Marc, Dec 22)
+    runmove.register(app, j, need)  # move a car to another sale, with a note
     walkyt.register(app, j, need, adapt, go)
 
     @app.get("/dashboard/auction/videos.csv")

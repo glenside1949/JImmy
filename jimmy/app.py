@@ -608,6 +608,8 @@ from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pul
 _pulled.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import runorder as _runorder  # noqa: E402  /t/<code>/auction/order: drag or number the run list
 _runorder.register_staff(app, lambda: jimmy, lambda c: _me(c))
+from . import runmove as _runmove  # noqa: E402  /t/<code>/auction/date: move a car to another sale
+_runmove.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)

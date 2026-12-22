@@ -197,6 +197,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "detail, final check, the sale) to find the bottleneck.", "Reports > Where the days go", "/days"),
         ("Change the run order", "Drag a car or type its new Run # on the run list or the auction sheet. The cars between shift, "
          "Kintone gets the new numbers, and Undo takes it back. Owners and managers.", "Office > Auction list", "/auction"),
+        ("Move a car to another sale", "Tap Change date on the run list, pick the sale and say why. The car moves to that run and its "
+         "unfinished steps get new due dates. Owners and managers.", "Office > Auction list", "/auction"),
         ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",
          "Reports > Auction sheet", "/auction-sheet"),
         ("Ask Jimmy", "Ask questions about the cars and numbers in plain English and get tables back. Save any answer as a "

@@ -162,7 +162,7 @@ CSS = """<style>
 tr.roup>td{box-shadow:inset 0 3px 0 #c62828}tr.rodn>td{box-shadow:inset 0 -3px 0 #c62828}
 .rotip{position:fixed;z-index:3000;pointer-events:none;background:#1f2328;color:#fff;border-radius:8px;padding:6px 10px;font-size:14px;font-weight:600}
 .robar{font-size:14px;margin:0 0 10px;color:#444}.robar button{margin:4px 6px 0 0;padding:4px 10px;font-size:13px;font-weight:600;border-radius:14px;border:1px solid #b8c2cf;background:#fff;color:#333}
-.romsg{position:fixed;z-index:2900;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:92vw;box-sizing:border-box;
+.romsg{position:fixed;z-index:2900;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:92vw;box-sizing:border-box;
 background:#1f2328;color:#fff;border-radius:10px;padding:10px 14px;font-size:15px}.romsg.bad{background:#b3261e}.romsg[hidden]{display:none}
 .romsg button{margin:0 0 0 10px;padding:4px 12px;border-radius:14px;border:1px solid #fff;background:none;color:#fff;font-size:14px;font-weight:600}
 @media (max-width:760px){.ron input{font-size:16px;padding:7px 4px}.rog{padding:9px 14px;margin:-6px 4px -6px -8px;font-size:22px}

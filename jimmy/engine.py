@@ -436,13 +436,14 @@ class Jimmy:
                 end -= timedelta(days=self.cfg.transport_days_between_vendors)
         return plan
 
-    def _friday_target(self, car: Car, snap: Snapshot) -> None:
+    def _friday_target(self, car: Car, snap: Snapshot, tell: bool = True) -> None:
         """Marc, Dec 10: every car gets a Target Run Date at check-in (a person
         enters it in Kintone), all recon is planned backward from it, and any
         car off track shows on the dashboard. Jimmy never sets or moves the
         date. A car with no date, or whose sale passed without it, is off
         track until someone enters one; Jimmy suggests the earliest sale it
-        can still make."""
+        can still make. tell=False: the person moving the date sees it on screen,
+        so nobody is texted (runmove.py)."""
         today = self.today()
         ready, cause = self.est_ready(car, snap)
         target = car.target_sale
@@ -509,8 +510,9 @@ class Jimmy:
             if not self.db.already_sent(k):
                 self.db.mark_sent(k)
                 who = self._owner_of(snap, cause_step) if cause_step else snap.person(self.cfg.escalation_owner)
-                self._send(who, T.off_track(car, target, cutoff, reasons), kind="off_track", cars=[car],
-                           steps=[cause_step] if cause_step else [])
+                if tell:
+                    self._send(who, T.off_track(car, target, cutoff, reasons), kind="off_track", cars=[car],
+                               steps=[cause_step] if cause_step else [])
         elif off == "No" and car.off_track == "Yes":
             self.db.log("back_on_track", car_id=car.id, target=target)
 
