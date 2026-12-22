@@ -12,8 +12,11 @@ Recent reads now stay in memory for a short time:
   the new copy. A change made straight in Kintone shows up within a click or two.
 * Older than STALE: the page waits for a new read, as before.
 
-Anything Jimmy writes to Kintone or the sheet throws the copy away at once, so Jimmy's own
-changes always show on the next page. Only the web service turns this on (app.py); the hourly
+Jimmy's own changes always show on the next page. Dec 22 (vendors and the whole team on Jimmy, "very
+slow to open each screen"): each save used to throw the whole copy away, so after every tap everyone's
+next page read all the open cars from Kintone again. Now the save marks that one car, and the next page
+reads just that car again (Recent.touch). Pages opened at the same moment share one read. A sheet
+write still throws the sheet's copy away. Only the web service turns this on (app.py); the hourly
 run, reports and backup always read Kintone fresh.
 
 Copies are kept as the raw text Kintone / Google sent, and turned back into new objects on
@@ -28,6 +31,7 @@ from typing import Any, Callable
 
 FRESH = 20.0
 STALE = 300.0
+MAX_PATCH = 20  # more written records than this: read everything again
 
 _all: "weakref.WeakSet[Recent]" = weakref.WeakSet()
 
@@ -43,6 +47,8 @@ class Recent:
         self._kept: dict[Any, tuple[float, str]] = {}  # key -> (when read, raw JSON text)
         self._gen = 0  # goes up on every clear, so a read started before a write is not kept
         self._busy: set = set()  # keys being read again in the background
+        self._dirty: dict[Any, set[str]] = {}  # key -> record ids written since the copy was read
+        self._loading: dict[Any, threading.Lock] = {}  # one read at a time per key; the others wait and share it
         self.reads = 0  # trips actually made (for the tests and the speed check)
         _all.add(self)
 
@@ -53,6 +59,16 @@ class Recent:
         with self._lock:
             self._gen += 1
             self._kept.clear()
+            self._dirty.clear()
+
+    def touch(self, key: Any, rec_id: str) -> None:
+        """Record rec_id of this copy was written: read just that one again. Every other copy is dropped."""
+        with self._lock:
+            self._gen += 1
+            self._kept = {k: v for k, v in self._kept.items() if k == key}
+            self._dirty = {k: v for k, v in self._dirty.items() if k == key}
+            if key in self._kept:
+                self._dirty.setdefault(key, set()).add(str(rec_id))
 
     def _read(self, key: Any, load: Callable[[], Any]) -> str:
         with self._lock:
@@ -62,7 +78,32 @@ class Recent:
         with self._lock:
             if gen == self._gen:  # nothing was written meanwhile
                 self._kept[key] = (time.monotonic(), text)
+                self._dirty.pop(key, None)
         return text
+
+    def _patched(self, key: Any, patch: Callable[[Any, set[str]], Any]) -> str | None:
+        """The kept copy with only the written records read again. None = read everything."""
+        with self._lock:
+            gen, kept, ids = self._gen, self._kept.get(key), set(self._dirty.get(key, ()))
+        if kept is None or not ids or len(ids) > MAX_PATCH:
+            return None
+        try:
+            text = json.dumps(patch(json.loads(kept[1]), ids))
+        except Exception:  # noqa: BLE001  (read everything instead; that shows the problem if there is one)
+            return None
+        with self._lock:
+            if gen == self._gen:  # keeps its age: the other records are as old as they were
+                self._kept[key] = (kept[0], text)
+                self._dirty.pop(key, None)
+        return text
+
+    def _ready(self, key: Any) -> tuple[float, str] | None:
+        """The kept copy, when a page may use it as it is."""
+        with self._lock:
+            kept = self._kept.get(key)
+            if kept is None or self._dirty.get(key) or time.monotonic() - kept[0] >= self.stale:
+                return None
+            return kept
 
     def _again(self, key: Any, load: Callable[[], Any]) -> None:
         try:
@@ -73,24 +114,30 @@ class Recent:
             with self._lock:
                 self._busy.discard(key)
 
-    def get(self, key: Any, load: Callable[[], Any]) -> Any:
+    def get(self, key: Any, load: Callable[[], Any], patch: Callable[[Any, set[str]], Any] | None = None) -> Any:
         if not self.on:
             return load()
-        with self._lock:
-            kept = self._kept.get(key)
-        if kept is not None:
-            age = time.monotonic() - kept[0]
-            if age < self.fresh:
-                return json.loads(kept[1])
-            if age < self.stale:
-                with self._lock:
-                    start = key not in self._busy
-                    self._busy.add(key)
-                if start:
-                    threading.Thread(target=self._again, args=(key, load), daemon=True,
-                                     name=f"jimmy-{self.name}-refresh").start()
-                return json.loads(kept[1])
-        return json.loads(self._read(key, load))
+        kept = self._ready(key)
+        if kept is None:
+            with self._lock:
+                one = self._loading.setdefault(key, threading.Lock())
+            with one:
+                kept = self._ready(key)  # someone else read it while this page waited
+                if kept is None:
+                    with self._lock:
+                        have = self._kept.get(key)
+                    text = None
+                    if patch is not None and have is not None and time.monotonic() - have[0] < self.stale:
+                        text = self._patched(key, patch)
+                    return json.loads(text if text is not None else self._read(key, load))
+        if time.monotonic() - kept[0] >= self.fresh:
+            with self._lock:
+                start = key not in self._busy
+                self._busy.add(key)
+            if start:
+                threading.Thread(target=self._again, args=(key, load), daemon=True,
+                                 name=f"jimmy-{self.name}-refresh").start()
+        return json.loads(kept[1])
 
 
 def clear_all() -> None:

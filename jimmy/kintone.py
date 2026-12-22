@@ -355,6 +355,7 @@ class RealKintone:
         self.form_error = ""  # why the form's field list couldn't be read, shown on Owner settings
         self.probe_error = ""  # why the one-record field probe failed (probe_fields)
         self.form_types: dict[str, str] = {}  # field code -> Kintone field type, from the form
+        self._codes_for: tuple[tuple, dict[str, str]] | None = None  # the fields purchase_codes was last worked out from
         self.purchase_codes: dict[str, str] = {}  # purchase item -> field code used on the last read (purchase.py)
         self.file_codes: list[str] = []  # FILE fields on the Inventory app (pickable for purchase files)
         from .speed import Recent
@@ -387,7 +388,7 @@ class RealKintone:
     def refresh_fields(self) -> None:
         """Forget found codes and the form, so the next read picks up new fields and new picks."""
         self._found, self._labels, self.codes, self.sample = {}, None, [], {}
-        self.purchase_codes = {}
+        self.purchase_codes, self._codes_for = {}, None
 
     def labels(self) -> dict[str, str]:
         """Field code -> its name in Kintone, when the token may read the form (best effort)."""
@@ -407,7 +408,23 @@ class RealKintone:
 
     # ---- low level ----------------------------------------------------------
     def _get_all(self, app: str, query: str = "") -> list[dict]:
-        return self.recent.get((self.cfg.kintone_domain, app, query), lambda: self._read_all(app, query))
+        def written_only(recs: list[dict], ids: set[str]) -> list[dict]:
+            """The kept list with just the records Jimmy wrote read again (sold cars drop out)."""
+            these = " or ".join(f'$id = "{int(i)}"' for i in sorted(ids))
+            new = self._read_all(app, f"({query}) and ({these})" if query else f"({these})")
+            out = [r for r in recs if r["$id"]["value"] not in ids] + new
+            return sorted(out, key=lambda r: int(r["$id"]["value"]))
+        return self.recent.get(self._kept_key(app, query), lambda: self._read_all(app, query), written_only)
+
+    def _kept_key(self, app: str, query: str) -> tuple:
+        return (self.cfg.kintone_domain, app, query)
+
+    def _wrote(self, app: str, rec_id: str) -> None:
+        """Jimmy wrote this record: a car is read again by itself, anything else drops the kept copies."""
+        if app and str(app) == str(self.cfg.kintone_car_app) and str(rec_id).isdigit():
+            self.recent.touch(self._kept_key(app, self.OPEN_CAR_QUERY), str(rec_id))
+        else:
+            self.recent.clear()
 
     def _read_all(self, app: str, query: str = "", fields: list[str] | None = None) -> list[dict]:
         only = {f"fields[{i}]": c for i, c in enumerate(fields or [])}
@@ -428,18 +445,18 @@ class RealKintone:
             offset += 500
 
     def _put(self, app: str, rec_id: str, record: dict, revision: str | None = None) -> None:
-        self.recent.clear()
+        self._wrote(app, rec_id)
         body: dict[str, Any] = {"app": app, "id": rec_id, "record": record}
         if revision:
             body["revision"] = revision
         r = self.http.put("/k/v1/record.json", json=body)
-        self.recent.clear()  # (again: a background read may have started during the write)
+        self._wrote(app, rec_id)  # (again: a background read may have started during the write)
         _check(r, f"updating app {app} record {rec_id}")
 
     def _post(self, app: str, record: dict) -> str:
-        self.recent.clear()
         if not app:
-            return ""
+            return ""  # nothing is written, so the kept copies are still right
+        self.recent.clear()
         r = self.http.post("/k/v1/record.json", json={"app": app, "record": record})
         self.recent.clear()
         _check(r, f"adding to app {app}")
@@ -530,6 +547,12 @@ class RealKintone:
         """Where each Purchase Type item is (purchase.find_codes): found once per read by its
         name in Kintone; an owner's pick on Owner settings wins."""
         if not self.purchase_codes:
+            picks = getattr(self.cfg, "purchase_picks", {})
+            sig = (tuple((k, str(f.get("type", ""))) for k, f in rec.items() if isinstance(f, dict)), id(self._labels),
+                   tuple(sorted(picks.items())))
+            if self._labels is not None and self._codes_for and self._codes_for[0] == sig:  # same fields as last time
+                self.purchase_codes = dict(self._codes_for[1])
+                return self.purchase_codes
             try:
                 names = self.labels()
             except Exception:  # noqa: BLE001
@@ -539,7 +562,8 @@ class RealKintone:
                 if isinstance(f, dict) and not k.startswith("$"):
                     types.setdefault(k, str(f.get("type", "")))
             self.file_codes = sorted(c for c, t in types.items() if t == "FILE")
-            self.purchase_codes = purchase.find_codes(types, names, getattr(self.cfg, "purchase_picks", {}))
+            self.purchase_codes = purchase.find_codes(types, names, picks)
+            self._codes_for = ((sig[0], id(self._labels), sig[2]), dict(self.purchase_codes))
         return self.purchase_codes
 
     def download(self, file_key: str) -> tuple[bytes, str] | None:

@@ -84,7 +84,14 @@ def _numeric(snap: Snapshot, code: str) -> bool:
 
 
 def field_codes(j: "Jimmy", snap: Snapshot) -> tuple[dict[str, str], dict[str, str]]:
-    """Box -> Inventory field code ('' when not found), and code -> its name in Kintone."""
+    """Box -> Inventory field code ('' when not found), and code -> its name in Kintone.
+    Worked out once per page (it looks at every field of every car)."""
+    from . import speed
+    boxes, names = speed.memo(("cost_box_codes", id(snap)), lambda: (*_field_codes(j, snap), snap))[:2]
+    return dict(boxes), dict(names)
+
+
+def _field_codes(j: "Jimmy", snap: Snapshot) -> tuple[dict[str, str], dict[str, str]]:
     from .auctionsheet import _score, all_codes
     codes, names = all_codes(j, snap)
     out: dict[str, str] = {}
@@ -97,8 +104,8 @@ def field_codes(j: "Jimmy", snap: Snapshot) -> tuple[dict[str, str], dict[str, s
     for b, (phrases, avoid) in FIELDS.items():
         if b in out:
             continue
-        scored = [(s, c) for c in codes if c not in taken and _numeric(snap, c)
-                  and (s := _score(c, names.get(c, ""), phrases, avoid))]
+        scored = [(s, c) for c in codes if c not in taken
+                  and (s := _score(c, names.get(c, ""), phrases, avoid)) and _numeric(snap, c)]
         out[b] = min(scored)[1] if scored else ""
         if out[b]:
             taken.add(out[b])
