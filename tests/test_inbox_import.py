@@ -118,3 +118,34 @@ def test_photo_with_the_cars_only_in_the_email_is_there_to_check(make):
         j.handle_inbound("email", p.email, text, [(f"photo {mid}".encode(), "image/png")], email=em)
         r = I.rows(j)[0]
         assert r["status"] == status and "c2" in r["car_ids"]
+
+
+def test_an_emailed_answer_with_a_signature_names_the_vendor(make):
+    from jimmy import bills
+    from jimmy.brain import BillLine, BillReading
+    j = make()
+    p = _team(j)
+    j.brain.read_bill = lambda *a, **k: BillReading(doc_type="invoice", total=78.56, lines=[BillLine(car_id="4821", amount=78.56)])
+    j.handle_inbound("email", p.email, "", [(b"bill", "image/png")], email=I.from_postmark(
+        _email("Bill", "", sender=p.email, mid="n1")))
+    assert bills.docs(j)[0]["status"] == "need_vendor"
+    sig = "\n\n*Kevin R. Haslup*\n*Inventory Coordinator*\n*GLENSIDE*\n*Established 1949*\n*m* 813 508 0064\nkevin@glensideauto.com"
+    # a new email about something else isn't the answer
+    j.handle_inbound("email", p.email, "Gate code changed", [], email=I.from_postmark(
+        _email("Gate", "Gate code changed", sender=p.email, mid="n2")))
+    assert bills.docs(j)[0]["status"] == "need_vendor"
+    j.handle_inbound("email", p.email, "Napa" + sig, [], email=I.from_postmark(
+        _email("Re: Glenside Auto Sales", "Napa" + sig, sender=p.email, mid="n3")))
+    assert bills.docs(j)[0]["vendor"] == "Napa"
+
+
+def test_import_skips_one_already_forwarded_by_hand(make, tmp_path):
+    j = make()
+    fwd = ("---------- Forwarded message ---------\nFrom: Kevin Haslup <kevin@g.example>\nDate: Tue, Dec 22\n"
+           "Subject: 2 vehicles transport\n\n2 vehicles transport. Manheim to Salem\n$165 per vehicle.")
+    _in(j, _email("Fwd: 2 vehicles transport", fwd, sender="jimmy@glensideauto.com", mid="f1"))
+    z = _zip(tmp_path, [
+        _msg("2 vehicles transport", "2 vehicles transport. Manheim to Salem\n$165 per vehicle.", "kevin@g.example", "o1"),
+        _msg("2 vehicles transport", "Two different cars, Salem to Manheim", "kevin@g.example", "o2")])
+    got = M.run(j, str(z), "t.zip", "Marc")
+    assert len(got["filed"]) == 1 and got["already"] == 1

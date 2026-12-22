@@ -215,6 +215,10 @@ def is_reply(subject: str) -> bool:
     return bool(RE_RE.match(subject or ""))
 
 
+def first_line(text: str) -> str:
+    return next((x.strip() for x in (text or "").splitlines() if x.strip()), "")
+
+
 def html_to_text(h: str) -> str:
     h = re.sub(r"(?is)<(script|style).*?</\1>", "", h or "")
     h = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>|</li>", "\n", h)
