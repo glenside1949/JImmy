@@ -288,6 +288,8 @@ def status(r: Render) -> int:
         size = (s.get("serviceDetails") or {}).get("plan", "?")  # should match "plan:" in render.yaml
         print(f"{name}: {(d.get('commit') or {}).get('id', '?')[:7]} live since {d.get('finishedAt', '?')}, size {size}")
     print("health:", healthy(tries=1))
+    out = deep_health()[1]
+    print("last backup:", out.get("last_backup") if isinstance(out, dict) else out)
     busy(r)
     return 0
 
