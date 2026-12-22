@@ -267,7 +267,7 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
                        f"</span></div>{_contact_form(j, base, p, snap, editor)}</div>")
             continue
         pr = profile(j, p)
-        n, nu = len(todo.tasks_for(j, snap, p)), 0
+        n, nu = todo.summary(j, snap, p)[0], 0
         duties = [roles.role_label(r) + ("" if v == [roles.ALL] else " · " + " + ".join(v))
                   for r, v in roles.tags(j, p).items() if not ("Admin" in roles.tags(j, p) and r == "Owner")]
         out.append(f"<div class=p><div class=n>{escape(p.name)} <span class=ti>· {escape(pr['title'])}</span></div>"

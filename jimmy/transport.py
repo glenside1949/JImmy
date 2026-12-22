@@ -73,6 +73,15 @@ def _pulled(j: "Jimmy", car: Car, sale: date) -> bool:
     return pulled.is_pulled(j, car.id, sale) is not None
 
 
+def _run_over(j: "Jimmy", car: Car, today: date) -> bool:
+    """The drive to the auction isn't needed now: it's there, has no run date, its sale is over, or it moved to a
+    later sale (that sale's cutoff day makes a new move)."""
+    from . import salecal
+    if car.location_type == LOC_AUCTION or not car.target_sale:
+        return True
+    return salecal.effective(car.target_sale, j) < today or j.cutoff_for(car.target_sale) > today
+
+
 def auction_run_date(j: "Jimmy", car: Car) -> date | None:
     """The day the car is driven to the auction: the sale cutoff day (Thursday)
     before its Target Run Date."""
@@ -116,7 +125,11 @@ def plan(j: "Jimmy", snap: Snapshot) -> None:
                 j.db.update_job(job["id"], status="cancelled")
                 j.db.log("transport_job_cancelled", car_id=car.id, job_id=job["id"], reason="car sold")
             continue
-        if open_jobs:
+        stale = [x for x in open_jobs if x["kind"] == "auction_run" and x["status"] == "open" and _run_over(j, car, today)]
+        for x in stale:  # the ride to a sale that's over, or not this car's any more, leaves every driver's list
+            j.db.update_job(x["id"], status="cancelled")
+            j.db.log("transport_job_cancelled", car_id=car.id, job_id=x["id"], reason="not on this sale's run any more")
+        if len(open_jobs) > len(stale):
             continue
         job = None
         # (a) finished at an off-site vendor and still sitting there
