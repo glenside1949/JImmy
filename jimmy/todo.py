@@ -35,7 +35,8 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 # held team notices that the page already shows as tasks
-COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
+COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge",
+                 "car_reports"}
 
 
 # ---- links -------------------------------------------------------------------
@@ -394,12 +395,18 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # sold cars still without a title, and title follow ups due, for the title clerk (jimmy/titles.py, Dec 21)
     from . import titles
     out.extend(titles.tasks(j, snap, p))
+    # pending and sold cars due for their weekly follow-up, one item (jimmy/carstatus.py, Dec 22)
+    from . import carstatus
+    out.extend(carstatus.tasks(j, snap, p))
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))
     # cars on the next run without a good CR, one item for whoever manages CRs (jimmy/crtrack.py, Dec 21)
     from . import crtrack
     out.extend(crtrack.tasks(j, snap, p))
+    # Carfax and condition reports a person should look at (jimmy/carreports.py, Dec 22)
+    from . import carreports
+    out.extend(carreports.tasks(j, snap, p))
     # cars Jimmy flagged as may need pulling from this week's run: Rob decides (jimmy/pulled.py, Dec 21)
     from . import pulled
     out.extend(pulled.tasks(j, snap, p))
@@ -834,7 +841,7 @@ button{font-size:15px;padding:9px 12px;margin:3px 4px 3px 0;border-radius:8px;bo
 button.go{background:#14365d;color:#fff}input,select{font-size:15px;padding:7px;margin:3px 0;width:100%;box-sizing:border-box}
 .pics img{height:64px;margin:2px;border-radius:4px}.flash{background:#e8f5e9;padding:10px;border-radius:8px}
 .empty{text-align:center;color:#666;padding:40px 0}
-a.btn{display:block;text-align:center;font-size:16px;font-weight:600;padding:11px;margin:6px 0 2px;border-radius:8px;text-decoration:none}
+a.btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;text-align:center;font-size:16px;font-weight:600;padding:11px;margin:6px 0 2px;border-radius:8px;text-decoration:none}
 a.btn.go{background:#14365d;color:#fff}
 summary{font-size:15px;color:#14365d;font-weight:600;padding:6px 0;cursor:pointer}
 .counts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 4px}.counts span{background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;white-space:nowrap}
@@ -858,7 +865,12 @@ def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: in
     from . import blocking
     from .priority import minutes_text
     html: list[str] = []
-    html.append(f"<div class='card{' urgent' if t.urgent else ' waits' if blocking.tag(t, p) else ''}'><div class=tag>"
+    from . import listfind
+    car = _task_car(j, snap, t) if p.kind == "team" or t.id.startswith("step:") else None
+    find = listfind.attrs(car, f"{t.group} {t.title} {t.detail[:300]}", p.kind == "team", t.group)
+    if p.kind != "team":
+        car = None  # (vendors: only for the words above, never a link to the car page)
+    html.append(f"<div class='card{' urgent' if t.urgent else ' waits' if blocking.tag(t, p) else ''}'{find}><div class=tag>"
                 f"{'<b>#' + str(t.rank) + '</b> · ' if t.to_do else ''}{escape(t.group)}"
                 f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
                 f"<div class=t>{escape(t.title)}</div>")
@@ -883,7 +895,6 @@ def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: in
     if t.images:
         html.append("<div class=pics>" + "".join(
             f"<a href='{escape(u)}'><img src='{escape(u)}' alt='the paper'></a>" for u in t.images[:4]) + "</div>")
-    car = _task_car(j, snap, t) if p.kind == "team" else None
     if car is not None and not t.href:
         from . import carpage
         html.append(f"<div style='font-size:13px;margin:2px 0 6px'><a href='{escape(carpage.path(j.cfg, car))}"
@@ -1007,15 +1018,14 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
             f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}{TEAMASK_CSS}</style></head><body>"
             f"<header>{AVATAR}<h1>{escape(p.name)}: today's list</h1><p>Glenside Auto Sales · {fmt_date(j.today())} · "
             f"{len(tasks)} item{'s' if len(tasks) != 1 else ''}</p></header><main>"]
-    if p.kind == "team":  # find any car (vendors only ever see their own cars)
-        from . import search
-        html.append(f"<style>{search.BOX_CSS}</style>" + search.box(f"{base}/search"))
+    from . import listfind  # pinned: filter this list, find any car (team only), the run list (Dec 22)
+    html.append(listfind.bar(j, snap, p, base, len(tasks)))
     if flash:
         html.append(f"<p class=flash>{escape(flash)}</p>")
     from . import training as _training  # the video link at the top (Marc, Dec 16)
     html.append(_training.top_link(p, j))
     if p.kind == "team":
-        html.append(_training.slim_link("mylist", "your list").replace("margin:6px 0 10px", "margin:0 0 10px;text-align:center"))
+        html.append(_training.list_link(p).replace("margin:6px 0 10px", "margin:0 0 10px;text-align:center"))
     if p.kind == "team":
         from . import cover
         html.append(cover.banner(j, p))
@@ -1023,16 +1033,13 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
         from . import agreement
         html.append(agreement.todo_card(j, p, base))
         # where final invoices go is on each Final invoice card (Marc, Dec 17: no wall of text on top)
-    nu = sum(1 for t in tasks if t.urgent)
     if tasks and p.kind == "team":  # vendors: "Start here" already says it (Marc, Dec 17)
-        html.append("<div class=counts>" + (f"<span class=u>{nu} need attention</span>" if nu else "")
-                    + "".join(f"<span>{escape(g)}: {n}</span>" for g, n in
-                              __import__('collections').Counter(t.group for t in tasks).items()) + "</div>")
+        html.append(listfind.chips(tasks))
     if not tasks:
         from . import training as _tr
         html.append(shell.empty("check", "All done", "Nothing on your list right now. Jimmy "
                                 + ("emails" if _tr.email_only(p, j) else "texts") + " you if something new needs you.", good=True))
-    html.append(f"<style>{priority.NEXT_CSS}</style>" + priority.next_html(j, p, tasks))
+    html.append(f"<style>{priority.NEXT_CSS}</style><div class=lflist>" + priority.next_html(j, p, tasks))
     if p.kind == "team":  # their role profile (People page)
         from . import people
         ft = people.focus_text(j, p)
@@ -1078,6 +1085,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
             html.extend(_card(j, snap, p, base, t, len(tasks)))
     if more_open:
         html.append("</details>")
+    html.append("</div>")  # .lflist
     if p.kind == "team":  # asks between teammates (vendors never see these)
         from . import teamasks
         html.append(teamasks.waiting_html(j, snap, p) + teamasks.ask_form(j, snap, p, base))
@@ -1102,17 +1110,17 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     from . import overview  # "What Jimmy does": every feature in plain words (Dec 16)
     html.append(overview.link_line(p))
     if p.kind == "team":
-        from . import notthere  # cars due at the auction that aren't there yet (Dec 21)
+        from . import auction, notthere  # cars due at the auction that aren't there yet (Dec 21)
         away = notthere.link_text(j, snap)
         html.append(f"<p style='text-align:center'><a href='{base}/auction'>Auction list for "
-                    f"{fmt_date(j.friday_for(j.today()))}</a>"
+                    f"{fmt_date(auction.sale_for(j))}</a>"
                     + (f" · <a href='{base}/auction/missing'>{escape(away)}</a>" if away else "") + "</p>")
     from . import onboarding  # first-time walkthrough for the person's role (Dec 16); reopens from #tour
     html.append(onboarding.again_link())
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
                 "This page always has the same address: bookmark it or add it to your home screen. "
                 + ("Replying to Jimmy's emails works too." if training.email_only(p, j) else "Texting Jimmy still works too.")
-                + "</p></main>" + FOOTER + GPS_JS + SPEECH_JS + shell.staff_extras()
+                + "</p></main>" + FOOTER + GPS_JS + SPEECH_JS + listfind.JS + shell.staff_extras()
                 + onboarding.html(j, onboarding.kind_for(p), p.name, f"{base}/tour", mark=not preview,
                                   email=training.email_only(p, j)) + "</body></html>")
     if not preview:

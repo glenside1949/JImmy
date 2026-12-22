@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 from datetime import date, datetime
 from typing import Any, Protocol
 
@@ -153,12 +154,15 @@ class KintoneStore(Protocol):
     def snapshot(self) -> Snapshot: ...
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None: ...
     def update_car(self, car_id: str, changes: dict[str, Any]) -> None: ...
+    def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
+                   clear_sale: bool = False) -> None: ...
     def update_person(self, person: Person, changes: dict[str, Any]) -> None: ...
     def add_message_log(self, row: dict[str, Any]) -> None: ...
     def add_date_change(self, row: dict[str, Any]) -> None: ...
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None: ...
     def reorder_steps(self, car_id: str, step_ids: list[str]) -> None: ...
     def add_step(self, car_id: str, values: dict[str, Any]) -> str: ...
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None: ...
 
 
 def _guard(changes: dict[str, Any]) -> None:
@@ -191,6 +195,11 @@ class FakeKintone:
             cars=copy.deepcopy(self.cars), vendors=copy.deepcopy(self.vendors), team=copy.deepcopy(self.team)
         )
 
+    def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
+        got = [c for c in self.cars if (car_id and c.id == car_id) or (vin and c.vin.upper() == vin.upper())
+               or (stock and c.stock.upper() == stock.upper())]
+        return copy.deepcopy(got[-1]) if got else None
+
     def _step(self, step_id: str) -> Step:
         for c in self.cars:
             for s in c.steps:
@@ -211,6 +220,11 @@ class FakeKintone:
         for k, v in changes.items():
             setattr(c, k, v)
         self.writes.append(("car", car_id, dict(changes)))
+
+    def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
+                   clear_sale: bool = False) -> None:
+        self.update_car(car_id, {"status": status, **({"sold_date": sold_date, "sold_price": sold_price}
+                                                      if sold_date or clear_sale else {})})
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         for p in self.vendors + self.team:
@@ -236,6 +250,13 @@ class FakeKintone:
         for i, s in enumerate(c.steps):
             s.order = i
         self.writes.append(("car", car_id, {"step_order": list(step_ids)}))
+
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None:
+        for c in self.cars:
+            if c.id in numbers:
+                c.details = {k: v for k, v in (c.details or {}).items() if k != field} | (
+                    {field: numbers[c.id]} if numbers[c.id] else {})
+                self.writes.append(("car", c.id, {field: numbers[c.id]}))
 
     def add_step(self, car_id: str, values: dict[str, Any]) -> str:
         """A new Recon Steps row at the end of the car's list. Returns its id."""
@@ -576,60 +597,94 @@ class RealKintone:
             return None
         return r.content, r.headers.get("content-type", "application/octet-stream").split(";")[0]
 
+    def _car(self, r: dict) -> Car:
+        """One Inventory record as a Car, with the recon steps in its own table."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        cid = r["$id"]["value"]
+        car = Car(
+            id=cid,
+            stock=str(self._v(r, self._find_code(r, "stock", cf["stock"]))),
+            vin=str(self._v(r, self._find_code(r, "vin", cf["vin"]))),
+            year=str(self._v(r, self._find_code(r, "year", cf["year"]))),
+            make=str(self._v(r, self._find_code(r, "make", cf["make"]))),
+            model=str(self._v(r, self._find_code(r, "model", cf["model"]))),
+            status=self._v(r, cf["status"], "IN STOCK"),
+            purchase_date=_d(self._v(r, cf["purchase_date"], None)),
+            sold_date=_d(self._v(r, cf["sold_date"], None)),
+            color=str(self._v(r, self._find_code(r, "color", cf.get("color", "color")))),
+            miles=_int(self._v(r, self._find_code(r, "miles", cf.get("miles", "miles")), None)),
+            body=str(self._v(r, cf.get("body", "body_style"))),
+            source=str(self._v(r, self._find_code(r, "source", cf.get("source", "source")))),
+            buyer=str(self._v(r, self._find_code(r, "buyer", cf.get("buyer", "buyer")))),
+            purchase_price=_money(self._v(r, self._find_code(r, "purchase_price",
+                                                             cf.get("purchase_price", "purchase_price")), None)),
+            mmr=_money(self._v(r, self._find_code(r, "mmr", cf.get("mmr", "mmr")), None)),
+            current_location=self._v(r, cf["current_location"]),
+            location_type=self._v(r, cf["location_type"]),
+            location_since=_dt(self._v(r, cf["location_since"], None)),
+            location_source=self._v(r, cf["location_source"]),
+            next_destination=self._v(r, cf["next_destination"]),
+            target_sale=_d(self._v(r, cf["target_sale"], None)),
+            est_ready_date=_d(self._v(r, cf["est_ready_date"], None)),
+            friday_slips=int(self._num(self._v(r, cf["friday_slips"], 0)) or 0),
+            gps_lat=self._num(self._v(r, cf["gps_lat"], None)),
+            gps_lng=self._num(self._v(r, cf["gps_lng"], None)),
+            gps_at=_dt(self._v(r, cf["gps_at"], None)),
+            gps_by=self._v(r, cf["gps_by"]),
+            off_track=self._v(r, cf["off_track"]),
+            off_track_reason=self._v(r, cf["off_track_reason"]),
+            days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
+            jimmy_page=self._v(r, cf["jimmy_page"]),
+            checkin_inspection=str(self._v(r, cf.get("checkin_inspection", "checkin_inspection"))),
+            final_inspection=str(self._v(r, cf.get("final_inspection", "final_inspection"))),
+            walkaround_video=str(self._v(r, cf.get("walkaround_video", "walkaround_video"))),
+        )
+        car.details = self._details(r)
+        car.purchase = purchase.extract(r, self._purchase_codes(r))
+        if not self.cfg.kintone_steps_app:
+            rows = r.get(cf["steps_subtable"], {}).get("value", [])
+            for i, row in enumerate(rows):
+                sid = f"{cid}:{row['id']}"
+                self._step_rows[sid] = (cid, row["id"])
+                car.steps.append(self._step_from(row["value"], sid, cid, i))
+        return car
+
+    def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
+        """One car whatever its status, read by itself: snapshot() only has the cars in stock and pending, so a
+        sold car's page asks for its record here (soldcar.py). The newest record when a car was bought twice. Read only."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        if car_id:
+            if not str(car_id).isdigit():
+                return None
+            query = f'$id = "{car_id}"'
+        else:
+            name, value = ("vin", vin) if vin else ("stock", stock)
+            code = self.used.get(name) or getattr(self.cfg, "field_picks", {}).get(name) or cf[name]
+            if not re.fullmatch(r"[A-Za-z0-9 ./_-]{1,40}", value or ""):
+                return None
+            query = f'{code} = "{value}"'
+        app = self.cfg.kintone_car_app
+        recs = self.recent.get(self._kept_key(app, "one:" + query), lambda: self._read_all(app, query))
+        if not recs:
+            return None
+        rec = max(recs, key=lambda r: int(r["$id"]["value"]))
+        car = self._car(rec)
+        if car.sold_date is None:  # Kintone's Sold Date found by its name, as the Titles page does
+            car.sold_date = _d(self._v(rec, self._items().get("sold_on") or cf["sold_date"], None))
+        if self.cfg.kintone_steps_app:
+            q = f'{self.fm["step"]["car_ref"]} in ("{car.id}")'
+            for i, r in enumerate(self.recent.get(self._kept_key(self.cfg.kintone_steps_app, q),
+                                                  lambda: self._read_all(self.cfg.kintone_steps_app, q))):
+                car.steps.append(self._step_from(r, r["$id"]["value"], car.id, i))
+        return car
+
     def snapshot(self) -> Snapshot:
         self.purchase_codes = {}
         cf, sf = {**self.fm["car"], **CAR_OVERRIDES}, self.fm["step"]
         cars_raw = self._get_all(self.cfg.kintone_car_app, self.OPEN_CAR_QUERY)
         cars: dict[str, Car] = {}
         for r in cars_raw:
-            cid = r["$id"]["value"]
-            car = Car(
-                id=cid,
-                stock=str(self._v(r, self._find_code(r, "stock", cf["stock"]))),
-                vin=str(self._v(r, self._find_code(r, "vin", cf["vin"]))),
-                year=str(self._v(r, self._find_code(r, "year", cf["year"]))),
-                make=str(self._v(r, self._find_code(r, "make", cf["make"]))),
-                model=str(self._v(r, self._find_code(r, "model", cf["model"]))),
-                status=self._v(r, cf["status"], "IN STOCK"),
-                purchase_date=_d(self._v(r, cf["purchase_date"], None)),
-                sold_date=_d(self._v(r, cf["sold_date"], None)),
-                color=str(self._v(r, self._find_code(r, "color", cf.get("color", "color")))),
-                miles=_int(self._v(r, self._find_code(r, "miles", cf.get("miles", "miles")), None)),
-                body=str(self._v(r, cf.get("body", "body_style"))),
-                source=str(self._v(r, self._find_code(r, "source", cf.get("source", "source")))),
-                buyer=str(self._v(r, self._find_code(r, "buyer", cf.get("buyer", "buyer")))),
-                purchase_price=_money(self._v(r, self._find_code(r, "purchase_price",
-                                                                 cf.get("purchase_price", "purchase_price")), None)),
-                mmr=_money(self._v(r, self._find_code(r, "mmr", cf.get("mmr", "mmr")), None)),
-                current_location=self._v(r, cf["current_location"]),
-                location_type=self._v(r, cf["location_type"]),
-                location_since=_dt(self._v(r, cf["location_since"], None)),
-                location_source=self._v(r, cf["location_source"]),
-                next_destination=self._v(r, cf["next_destination"]),
-                target_sale=_d(self._v(r, cf["target_sale"], None)),
-                est_ready_date=_d(self._v(r, cf["est_ready_date"], None)),
-                friday_slips=int(self._num(self._v(r, cf["friday_slips"], 0)) or 0),
-                gps_lat=self._num(self._v(r, cf["gps_lat"], None)),
-                gps_lng=self._num(self._v(r, cf["gps_lng"], None)),
-                gps_at=_dt(self._v(r, cf["gps_at"], None)),
-                gps_by=self._v(r, cf["gps_by"]),
-                off_track=self._v(r, cf["off_track"]),
-                off_track_reason=self._v(r, cf["off_track_reason"]),
-                days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
-                jimmy_page=self._v(r, cf["jimmy_page"]),
-                checkin_inspection=str(self._v(r, cf.get("checkin_inspection", "checkin_inspection"))),
-                final_inspection=str(self._v(r, cf.get("final_inspection", "final_inspection"))),
-                walkaround_video=str(self._v(r, cf.get("walkaround_video", "walkaround_video"))),
-            )
-            car.details = self._details(r)
-            car.purchase = purchase.extract(r, self._purchase_codes(r))
-            cars[cid] = car
-            if not self.cfg.kintone_steps_app:
-                rows = r.get(cf["steps_subtable"], {}).get("value", [])
-                for i, row in enumerate(rows):
-                    sid = f"{cid}:{row['id']}"
-                    self._step_rows[sid] = (cid, row["id"])
-                    car.steps.append(self._step_from(row["value"], sid, cid, i))
+            cars[r["$id"]["value"]] = self._car(r)
         if self.cfg.kintone_steps_app:
             ids = ",".join(f'"{c}"' for c in cars) or '"0"'
             for i, r in enumerate(self._get_all(self.cfg.kintone_steps_app, f"{sf['car_ref']} in ({ids})")):
@@ -642,14 +697,37 @@ class RealKintone:
             if self.cfg.kintone_team_app else []
         return Snapshot(cars=list(cars.values()), vendors=vendors, team=team)
 
+    def _items(self) -> dict[str, str]:
+        """Purchase item -> field code; from the form when no open car has been read yet."""
+        if self.purchase_codes:
+            return dict(self.purchase_codes)
+        names = self.labels()
+        return purchase.find_codes(self.form_types, names, getattr(self.cfg, "purchase_picks", {}))
+
+    def sold_undated(self, since: date) -> list[dict]:
+        """Cars someone set to SOLD in Kintone with no Sold Date, changed since a date. sold_records can't find these.
+        Kintone's own Updated datetime keeps years of old records out; an app without that field gives none."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        items = self._items()
+        self.labels()  # reads the form (field types) once
+        changed = next((c for c, t in self.form_types.items() if t == "UPDATED_TIME"), "")
+        if not changed:
+            return []
+        ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
+                 for k in ("stock", "vin", "year", "make", "model")}
+        query = (f'{items.get("sold_on") or cf["sold_date"]} = "" and {cf["status"]} not in ("IN STOCK", "PENDING") '
+                 f'and {changed} >= "{since.isoformat()}T00:00:00Z"')
+        fields = sorted({"$id", cf["status"], *ident.values()})
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query, tuple(fields)),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query, fields))
+        return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()}} for r in recs
+                if str(self._v(r, cf["status"])).strip().upper() == "SOLD"]
+
     def sold_records(self, since: date) -> list[dict]:
         """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never
         has them. Read only. Only the few fields Titles shows are asked for."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
-        items = dict(self.purchase_codes)
-        if not items:  # no open car has been read yet: work the fields out from the form
-            names = self.labels()
-            items = purchase.find_codes(self.form_types, names, getattr(self.cfg, "purchase_picks", {}))
+        items = self._items()
         sold = items.get("sold_on") or cf["sold_date"]
         ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
                  for k in ("stock", "vin", "year", "make", "model", "source")}
@@ -753,6 +831,21 @@ class RealKintone:
         if rec:
             self._put(self.cfg.kintone_car_app, car_id, rec)
 
+    def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
+                   clear_sale: bool = False) -> None:
+        """The car's own Status, Sold Date and Sold Price, in one write: all of them or none (carstatus.py). The Sold
+        Date goes to the field sold_records reads, so a car marked sold in Jimmy is found there."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        rec: dict[str, Any] = {cf["status"]: {"value": status}}
+        if sold_date or sold_price or clear_sale:
+            items = self._items()
+            price = items.get("sold_price")
+            if not price or self.form_types.get(price) == "CALC":
+                raise KintoneError("Jimmy can't find a Sold Price field it can fill in")
+            rec[items.get("sold_on") or cf["sold_date"]] = {"value": self._enc(sold_date)}
+            rec[price] = {"value": "" if sold_price is None else f"{sold_price:.2f}"}
+        self._put(self.cfg.kintone_car_app, car_id, rec)
+
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None:
         rec = self._encode("step", changes)
         if not rec:
@@ -819,6 +912,16 @@ class RealKintone:
         sid = f"{car_id}:{new[-1]}"
         self._step_rows[sid] = (car_id, new[-1])
         return sid
+
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None:
+        """Run # on several cars at once (runorder.py). Kintone saves a batch of up to 100 all together or not at all."""
+        app, ids = self.cfg.kintone_car_app, list(numbers)
+        for i in range(0, len(ids), 100):
+            part = ids[i:i + 100]
+            r = self.http.put("/k/v1/records.json", json={"app": app, "records": [
+                {"id": cid, "record": {field: {"value": numbers[cid]}}} for cid in part]})
+            self.recent.clear()
+            _check(r, "saving run numbers")
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         app = self.cfg.kintone_vendors_app if person.kind == "vendor" else self.cfg.kintone_team_app

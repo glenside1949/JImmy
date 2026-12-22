@@ -50,7 +50,7 @@ from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select
 
 from .db import _row, metadata
-from .models import Car, Person, Snapshot
+from .models import IN_STOCK, PENDING, Car, Person, Snapshot
 from .util import fmt_date, local
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -388,12 +388,32 @@ def video_start(j: "Jimmy", car: Car, by: str, size: int) -> dict:
 
 
 def photos_of(j: "Jimmy", r: dict) -> list[dict]:
+    from . import speed
+    if speed.active():  # drawing a page (the Arbitration list shows every row's photos): read them all once
+        return [dict(p) for p in speed.memo("arb_photos", lambda: _by(
+            j.db.photos(phase=PHASE), lambda p: (p["car_id"], p["step_id"]))).get((r["car_id"], f"arb{r['id']}"), ())]
     return [p for p in j.db.photos(car_id=r["car_id"]) if p["phase"] == PHASE and p["step_id"] == f"arb{r['id']}"]
 
 
+def _by(items: list[dict], key: Any) -> dict:
+    out: dict = {}
+    for x in items:
+        out.setdefault(key(x), []).append(x)
+    return out
+
+
 def videos_of(j: "Jimmy", r: dict) -> list[dict]:
-    q = select(arb_videos).where(arb_videos.c.arbitration_id == r["id"], arb_videos.c.state == "attached") \
-        .order_by(arb_videos.c.id)
+    from . import speed
+    if speed.active():
+        return [dict(v) for v in speed.memo("arb_videos", lambda: _by(
+            _videos(j), lambda v: v["arbitration_id"])).get(r["id"], ())]
+    return _videos(j, r["id"])
+
+
+def _videos(j: "Jimmy", rid: int | None = None) -> list[dict]:
+    q = select(arb_videos).where(arb_videos.c.state == "attached").order_by(arb_videos.c.id)
+    if rid is not None:
+        q = q.where(arb_videos.c.arbitration_id == rid)
     with j.db.engine.begin() as c:
         return [_row(x) for x in c.execute(q)]
 
@@ -809,7 +829,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
                     if can_edit(viewer) else "")
             return (f"<h2 id=arbitration>Arbitration</h2><div class=card style='border-left:4px solid #c62828'>"
                     f"<div class=t>Purchase ARB requested in Kintone</div>{kk}{more}</div>")
-        if not (base and can_flag(j, viewer)):
+        if not (base and can_flag(j, viewer)) or car.status not in (IN_STOCK, PENDING):
             return ""
         return (f"<details id=arbitration style='margin:12px 0'><summary class=muted style='cursor:pointer'>"
                 "Flag this car for arbitration</summary><div class=card style='border-left:4px solid #c62828'>"
@@ -1150,6 +1170,14 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             raise HTTPException(404)
         return car
 
+    def any_car(snap: Snapshot, c: str, vin: str) -> Car:
+        """A sold car too, to look at its photos (soldcar.py)."""
+        from . import soldcar
+        car = soldcar.get(j, snap, c, vin)
+        if car is None:
+            raise HTTPException(404)
+        return car
+
     @app.get("/dashboard/arbitration", response_class=HTMLResponse)
     def arb_get(req: Request, msg: str = "", range: str = "") -> str:  # noqa: A002
         snap, u = need(req)
@@ -1203,7 +1231,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/car/{c}/{vin}/arbphoto/{pid}")
     def arb_photo(req: Request, c: str, vin: str, pid: int) -> Response:
         snap, u = need(req)
-        got = photo_bytes(j, car_of(snap, c, vin), pid)
+        got = photo_bytes(j, any_car(snap, c, vin), pid)
         if got is None:
             raise HTTPException(404)
         return Response(got[0], media_type=got[1])
@@ -1211,7 +1239,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/car/{c}/{vin}/arbphotos/{aid}.zip")
     def arb_zip(req: Request, c: str, vin: str, aid: int) -> Response:
         snap, u = need(req)
-        car = car_of(snap, c, vin)
+        car = any_car(snap, c, vin)
         data = zip_bytes(j, car, aid)
         if data is None:
             raise HTTPException(404)

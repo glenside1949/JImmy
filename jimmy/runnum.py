@@ -3,7 +3,7 @@ numbers pulled in for today's sale").
 
 Until then the run list, the auction sheet and the Cost review only counted their own rows. Now all three show the
 Inventory field "Run #" and sort by it. A car with no number in Kintone goes last with a blank, never a made-up
-number. Jimmy only reads the field. It's found by its name; an owner can pick another one in
+number. Moving a car in Jimmy changes the number in Kintone (runorder.py). It's found by its name; an owner can pick another one in
 Settings > Auction sheet & Ask Jimmy, like the sheet's other columns.
 """
 from __future__ import annotations
@@ -36,6 +36,12 @@ def number(c: "Car", field: str) -> str:
     return f"{int(m[1])}{m[2].upper()}" if m else v
 
 
+def whole(n: str) -> int | None:
+    """12A -> 12; None when it isn't a run number."""
+    m = _NUM.match(n or "")
+    return int(m[1]) if m else None
+
+
 def _key(n: str) -> tuple:
     m = _NUM.match(n)
     return (0, int(m[1]), m[2]) if m else (1, 0, n) if n else (2, 0, "")
@@ -55,7 +61,7 @@ def note(j: "Jimmy", cars: list["Car"], nums: dict[str, str]) -> str:
         return ""
     blank = [c.stock for c in cars if not nums.get(c.id)]
     if len(blank) == len(cars):
-        return ("<p class='no noprint' style='font-size:14px;color:#c62828'><b>No run numbers.</b> None of these cars has a Run # in "
+        return ("<p class='no noprint runnote' style='font-size:14px;color:#c62828'><b>No run numbers.</b> None of these cars has a Run # in "
                 "Kintone, or Jimmy can't find the field. An owner can pick it in Settings &gt; Auction sheet &amp; Ask Jimmy.</p>")
     seen: dict[str, list[str]] = {}
     for c in cars:
@@ -64,5 +70,5 @@ def note(j: "Jimmy", cars: list["Car"], nums: dict[str, str]) -> str:
     bits = [f"Run {n} is on {len(s)} cars ({', '.join(s)})" for n, s in seen.items() if len(s) > 1]
     if blank:
         bits.append(f"No run number: {', '.join(blank)}")
-    return ("<p class=noprint style='font-size:14px;color:#a15c00'><b>Check in Kintone.</b> " + escape(". ".join(bits)) + ".</p>"
+    return ("<p class='noprint runnote' style='font-size:14px;color:#a15c00'><b>Check these run numbers.</b> " + escape(". ".join(bits)) + ".</p>"
             if bits else "")

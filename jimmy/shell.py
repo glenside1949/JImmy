@@ -146,20 +146,22 @@ BACK_CSS = (".jbackbar{position:sticky;top:0;z-index:2000;background:#fff;border
             "box-shadow:0 1px 4px rgba(0,0,0,.06)}.jbackbar a{display:flex;align-items:center;gap:6px;"
             "max-width:760px;margin:0 auto;padding:12px 16px;min-height:24px;font-size:16px;font-weight:600;"
             "color:#14365d !important;text-decoration:none !important}.jbackbar a:active{background:#eef1f5}"
+            "@media screen{.jbackbar{display:flex;justify-content:space-between}.jbackbar a{margin:0}}"
             "@media print{.jbackbar{display:none}}")
 
 
-def back_bar(href: str, label: str = "Back to my list") -> str:
-    """The pinned bar. href is the person's list (/t/<code>)."""
+def back_bar(href: str, label: str = "Back to my list", run: bool = False) -> str:
+    """The pinned bar. href is the person's list (/t/<code>). run: the Run list link too (team only, Dec 22)."""
     from html import escape as _esc
     h = _esc(href, quote=True)
     js = ("var r=document.referrer;try{var u=new URL(r);if(u.origin===location.origin&amp;&amp;"
           f"u.pathname===&quot;{h}&quot;&amp;&amp;history.length&gt;1){{history.back();return false}}}}catch(e){{}}")
     return (f"<style>{BACK_CSS}</style><nav class={BACK_CLASS} aria-label='Back to list'>"
-            f"<a href='{h}' onclick='{js}'>&lsaquo; {_esc(label)}</a></nav>")
+            f"<a href='{h}' onclick='{js}'>&lsaquo; {_esc(label)}</a>"
+            + (f"<a class=run href='{h}/auction'>Run list</a>" if run else "") + "</nav>")
 
 
-def add_back_bar(html: str, href: str, label: str = "Back to my list") -> str:
+def add_back_bar(html: str, href: str, label: str = "Back to my list", run: bool = False) -> str:
     """Put the bar right after <body ...>. Pages that already have it are left alone."""
     if BACK_CLASS in html:
         return html
@@ -170,7 +172,7 @@ def add_back_bar(html: str, href: str, label: str = "Back to my list") -> str:
     j = low.find(">", i)
     if j == -1:
         return html
-    return html[:j + 1] + back_bar(href, label) + html[j + 1:]
+    return html[:j + 1] + back_bar(href, label, run) + html[j + 1:]
 
 
 def staff_extras() -> str:

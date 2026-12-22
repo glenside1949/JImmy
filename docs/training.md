@@ -8,14 +8,18 @@ They have a voiceover and captions, so they work with the sound off too.
   teammate who needs you, the text a manager gets when a vendor is waiting on Glenside (answer fast: a reminder
   after 2 working hours, the owner after 4), tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
   Need help box, and texting "Help" with a question.
-- **How a car moves through Jimmy** (9 minutes 20 seconds, 28 steps, re-filmed Dec 22): jimmy.glensideauto.com/training/process.
+- **Jimmy for drivers** (about 2 minutes): jimmy.glensideauto.com/training/drivers.
+  Marc, Dec 22, because drivers weren't using Jimmy. Looking up any car in plain words ("blue Jeep"), on their list or not,
+  tapping where it is now, moving several at once, texting a move, and Picked up / Delivered at the car. People whose main
+  role is Driver get it at the top of their list, in Help and in their welcome email, in place of the team video.
+- **How a car moves through Jimmy** (10 minutes 10 seconds, 31 steps, re-filmed Dec 22 with that night's inspection changes): jimmy.glensideauto.com/training/process.
   For the team on the ground, so nothing in it needs a dashboard. One car from the check-in inspection (where it's checked in,
   flagging it for arbitration) to the auction: saving a check-in tells the vendors and sets up the driver move, a car that may go
   back waits until the manager taps Send to the vendor, parts go to whoever has Parts at the car's location, steps are planned
-  back from the sale, picking vendors, driver moves, finding any car in plain words and tapping where it is, estimates with
+  back from the sale, picking vendors, driver moves, finding a car on your own list and the Run list button, the required Target Run Date at check-in, finding any car in plain words and tapping where it is, estimates with
   before photos, approvals and second quotes over $1,000, vendor job statuses, the on track / at risk / off track mark, the TV
-  board's "need a CR" and "not at auction yet" numbers, completed photos and Ready to Pay, the final inspection with every known
-  issue marked and the walkaround video, the buyers' public video page, the auction list the day before the sale, and the Not at
+  board's "need a CR" and "not at auction yet" numbers, completed photos and Ready to Pay, the final inspection with the known
+  issues listed first, the walkaround video that sends while you go to the next car, and one question about what's still there, the buyers' public video page, the auction list the day before the sale, and the Not at
   the auction yet list. Team members see it next to their own video on the Help page.
 - **Jimmy for the billing office** (about 5 minutes): jimmy.glensideauto.com/training/billing.
   For the office people who track down credit card receipts and small costs (Marc, Dec 17). Signing in to the dashboard
@@ -68,3 +72,8 @@ All four re-filmed Dec 17 afternoon on the latest main: arbitration photos and v
 list (PR 106), giving a step to an in-house person in the vendor box (PR 107), and the billing video's stock-number
 type-ahead and No match yet list (PR 104). The vendor video's screens didn't change; it was re-filmed so it's current
 for the vendor launch on Mon Dec 21. Voiceover clips are cached by text (scripts/training-video/voice.py).
+
+Dec 23, 2026 (Marc, Dec 22: "push it to my team tomorrow AM first thing"): every active team member gets the car process
+video with their first text of the day, and people with the Driver role get the drivers' video too, in the same text.
+Once per person, by email for anyone Jimmy can't text, never vendors. Someone out that day gets it their first morning
+back, through Dec 30. Code: `jimmy/teamvideo.py`; History log: `team_video_sent`.

@@ -27,7 +27,8 @@ NextGear: the "Exportable Inventory" export (Excel)
   Manheim has paid us.
 
 Daily task: Monday to Friday, "Upload today's Manheim and NextGear files" is on the uploader's list (Settings >
-Auction sheet & Ask Jimmy > Daily upload; default: everyone with the Billing role) until both files are in or
+Auction sheet & Ask Jimmy > Daily upload; default: everyone with the Billing role) until the Manheim sales, Manheim
+Payment History (Marc, Dec 22: "a process, not a one time thing"; paymatch.py) and NextGear inventory are in or
 someone taps "No files today". Not done by 11 AM: urgent, and one text (not in read-only mode).
 
 Who: Owners and Billing see the upload page; only Owners see the money on the car page, and only Owners can Ask
@@ -376,6 +377,8 @@ def recheck(j: "Jimmy", snap: Snapshot) -> int:
                     c.execute(update(tbl).where(tbl.c.id == rid).values(car_id=car.id))
                     n += 1
     sync_principal(j, snap)
+    from . import salesreport
+    salesreport.backfill(j)
     return n
 
 
@@ -437,10 +440,17 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
         return f"{name}: the file was empty."
     if len(blob) > MAX_BYTES:
         return f"{name}: too big (over 25 MB)."
+    from . import paymatch
+    if paymatch.kind_of(blob):  # Payment History / Disbursement Detail dropped here: same filing as Deal Jacket Closing
+        return paymatch.upload(j, snap, by, name, blob, paymatch.kind_of(blob))
+    from . import dealjacket
+    if blob[:2] != b"PK" and dealjacket.is_remittance(blob):
+        return dealjacket.read_receipt(j, snap, by, name, blob)
     kind = kind_of(name, blob)
     if not kind:
-        return (f"{name}: Jimmy reads the Manheim Sales export (CSV) and the NextGear Exportable Inventory (Excel). "
-                "This doesn't look like either.")
+        return (f"{name}: Jimmy reads the Manheim Sales export (CSV) and Payment History (Excel), and the NextGear Exportable "
+                "Inventory and Disbursement Detail (Excel). "
+                "This doesn't look like any of them.")
     sha = hashlib.sha256(blob).hexdigest()
     with j.db.engine.begin() as c:
         old = c.execute(select(stmt_files).where(stmt_files.c.sha == sha)).first()
@@ -467,7 +477,10 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
             report_date=max(s["sale_date"] for s in parsed) if parsed else run, rows=len(parsed or units),
             uploaded_by=by)).inserted_primary_key[0]
     if kind == "manheim":
+        from . import salesreport
         added, changed, notes = load_manheim(j, snap, fid, by, parsed)
+        salesreport.backfill(j)  # files from before that table existed go in first
+        salesreport.load(j, fid, blob)  # every column, for the car page's sales report section (Marc, Dec 22)
         with j.db.engine.begin() as c:
             c.execute(update(stmt_files).where(stmt_files.c.id == fid).values(added=added, changed=changed))
         j.db.log("statement_uploaded", person=by, actor=by, file_id=fid, source=kind, filename=name,
@@ -512,12 +525,15 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
              "Export Sales from that date on (overlap is fine).</p>" if lsd else
              "<p class=big style='margin:0 0 6px'>No Manheim sales in Jimmy yet.</p>")
     since += f"<p style='margin:0 0 10px'>Latest NextGear report: run <b>{escape(lr)}</b>.</p>" if lr else ""
+    lpd = last_payment(j)
+    since += f"<p style='margin:0 0 10px'>Latest Manheim payment: <b>{_d(lpd)}</b>. Export Payment History from that date on.</p>" if lpd else ""
     left = due_today(j)
-    since += (f"<p class=warn style='margin:0 0 10px'>Still needed today: {escape(' and '.join(left))}.</p>" if left else "")
+    since += (f"<p class=warn style='margin:0 0 10px'>Still needed today: {escape(_and(left))}.</p>" if left else "")
     up = (f"<div class='card stm'>{since}<form method=post action=/dashboard/statements/upload "
           "enctype=multipart/form-data><p><input type=file name=file multiple accept='.csv,.xlsx'> "
           "<button>Upload</button></p><p class=muted style='margin:0'>Manheim: the Sales export (CSV). NextGear: the "
-          "Exportable Inventory (Excel). Several at once is fine; Jimmy tells them apart. The same file twice is refused, "
+          "Exportable Inventory (Excel). Payments: Manheim's Payment History and NextGear's Disbursement Detail (Excel) go to "
+          "<a href='/dashboard/dealjacket'>Deal Jacket Closing</a>, each on its car. Several at once is fine; Jimmy tells them apart. The same file twice is refused, "
           "and a sale already in Jimmy is updated, never added twice.</p></form></div>")
     pay = payoff_list(j, snap)
     sec_pay = ""
@@ -677,12 +693,23 @@ def assignees(j: "Jimmy", snap: Snapshot) -> list:
     return picked or roles.doers(j, snap, "Billing")
 
 
+def last_payment(j: "Jimmy") -> str:
+    from .paymatch import last_payment as f
+    return f(j)
+
+
 def uploaded_today(j: "Jimmy") -> set[str]:
     from .util import local
     today = j.today()
     with j.db.engine.begin() as c:
         rs = list(c.execute(select(stmt_files.c.source, stmt_files.c.ts).order_by(stmt_files.c.id.desc()).limit(50)))
-    return {src for src, ts in rs if local(j.cfg, ts).date() == today}
+    have = {src for src, ts in rs if local(j.cfg, ts).date() == today}
+    from .paymatch import paid_file_days
+    return have | ({"payments"} if today in paid_file_days(j) else set())
+
+
+def _and(xs: list[str]) -> str:
+    return " and ".join([", ".join(xs[:-1]), xs[-1]]) if len(xs) > 1 else "".join(xs)
 
 
 def due_today(j: "Jimmy") -> list[str]:
@@ -691,7 +718,8 @@ def due_today(j: "Jimmy") -> list[str]:
     if today.weekday() > 4 or j.db.get(KEY_SKIP + today.isoformat()):
         return []
     have = uploaded_today(j)
-    return [n for k, n in (("manheim", "Manheim sales"), ("nextgear", "NextGear inventory")) if k not in have]
+    return [n for k, n in (("manheim", "Manheim sales"), ("payments", "Manheim Payment History"),
+                              ("nextgear", "NextGear inventory")) if k not in have]
 
 
 def tasks(j: "Jimmy", snap: Snapshot, p: Any) -> list:
@@ -705,9 +733,10 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Any) -> list:
     late = local(j.cfg, j.now()).hour >= NUDGE_HOUR
     lsd = last_sale_date(j)
     return [todo.Task(f"stmt:{j.today().isoformat()}", "Daily", "Upload today's Manheim and NextGear files",
-                      f"Still needed: {' and '.join(left)}. "
+                      f"Still needed: {_and(left)}. "
                       + (f"Manheim: export Sales from {_d(lsd)} on (the latest sale date in Jimmy). " if lsd else "")
-                      + "NextGear: the Exportable Inventory (Excel).",
+                      + (f"Payment History: from {_d(lpd)} on. " if (lpd := last_payment(j)) else "")
+                      + "NextGear: the Exportable Inventory, and the Disbursement Detail when they sent us money (Excel).",
                       [("skip", "No files today")], href="/dashboard/statements", urgent=late)]
 
 
@@ -731,7 +760,7 @@ def nudge(j: "Jimmy", snap: Snapshot) -> int:
     from . import todo
     n = 0
     for p in assignees(j, snap):
-        body = (f"Jimmy: today's {' and '.join(left)} file{'s' if len(left) > 1 else ''} aren't uploaded yet. "
+        body = (f"Jimmy: today's {_and(left)} file{'s' if len(left) > 1 else ''} aren't uploaded yet. "
                 f"{todo.page_link(j.cfg, p.name, j.db)}")
         try:
             n += bool(j._send(p, body, kind="statements_nudge"))
@@ -756,7 +785,7 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
                     f"{escape(roles.label(j, p))}</small></label>" for p in team)
     now = ", ".join(p.name for p in who) or "nobody (no one has the Billing role)"
     return ("<div class=card id=statements><h3 style='margin-top:0'>Daily Manheim and NextGear upload</h3>"
-            f"<p>Every weekday it's a to-do on <b>{escape(now)}</b>'s list until both files are uploaded (or someone "
+            f"<p>Every weekday it's a to-do on <b>{escape(now)}</b>'s list until the files are uploaded (or someone "
             f"taps No files today). Not done by {NUDGE_HOUR} AM: urgent, plus one text.</p>"
             "<form method=post action='/dashboard/statements/settings'>" + boxes
             + "<p class=muted>Tick nobody to give it to everyone with the Billing role.</p><button>Save</button></form>"

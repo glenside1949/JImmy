@@ -50,6 +50,7 @@ from .models import Person, Snapshot
 from .util import AVATAR, AVATAR_PATH, FOOTER, fmt_date, fmt_time, local
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -66,7 +67,7 @@ BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logo
                  "/dashboard/inventory",  # saved views (inventory.py)
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
-                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -87,15 +88,18 @@ MENU = [
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
                 ("/crs", "CR tracker", False),  # every car's CR status before the sale (crtrack.py, Dec 21)
                 ("/crdrops", "CR drops", False),
+                ("/carreports", "Carfax & CRs", False),  # PDFs from Google Drive, read into each car (carreports.py, Dec 22)
                 ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
+                ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
                  ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
+                 ("/team-scorecard", "Team scorecard", True),  # our own team's work by day and week (teamscore.py, Dec 22)
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False),
                  ("/videos", "Training video views", True)]),  # who watched the training videos (watchstats.py)
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
@@ -113,7 +117,8 @@ NAV = [item for _, items in MENU for item in items]  # flat list, same shape as 
 ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
 ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
              "/salearb": r"/dashboard/salearb",
-             "/titles": r"/dashboard/titles(/cell|/import)?"}
+             "/titles": r"/dashboard/titles(/cell|/import)?",
+             "/carreports": r"/dashboard/carreports", "/pendingsold": r"/dashboard/pendingsold"}
 
 
 def arb_may(u: "User", method: str, path: str) -> bool:
@@ -153,8 +158,8 @@ class User:
 
     @property
     def role_name(self) -> str:
-        """The role shown under their name. "ARB" also covers the Titles role, which has nothing to do with ARBs."""
-        return "Titles" if self.arb_pages == ("/titles",) else self.role
+        """The role shown under their name. "ARB" also covers roles that have nothing to do with ARBs: say those by name."""
+        return {("/titles",): "Titles", ("/carreports",): "Carfax & CRs", ("/pendingsold",): "Pending & Sold"}.get(self.arb_pages, self.role)
 
     @property
     def arb_only(self) -> bool:
@@ -447,6 +452,12 @@ header{position:relative}header.has-ds{padding-right:200px !important}
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E")}
 .dsearch input:focus::placeholder{color:#888}
 .dsearch button{display:none}
+header.has-ds:has(.drun){padding-right:300px !important}
+.drun{position:absolute;right:198px;top:50%;transform:translateY(-50%);z-index:4;display:inline-flex;align-items:center;min-height:34px;
+ padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.35);color:#fff !important;font-size:14px;font-weight:600;
+ text-decoration:none;white-space:nowrap}
+.drun:hover{background:rgba(255,255,255,.14)}
+@media print{.drun{display:none}}
 @media print{.dsearch{display:none}}
 @media print{.dnav,.dtabs,.dsub,.skel{display:none !important}body{padding:0 !important}}
 /* Polish pass (Marc, Dec 13: "best in class"): one look on every dashboard page.
@@ -520,6 +531,8 @@ header{position:relative}header.has-ds{padding-right:200px !important}
   font-size:15px;font-weight:600;font-family:inherit}
  header.has-ds{padding-right:62px !important}
  .dsearch{right:10px;top:12px;transform:none}
+ header.has-ds:has(.drun){padding-right:146px !important}
+ .drun{right:60px;top:12px;transform:none;min-height:42px;padding:0 12px}
  .dsearch input{width:42px;height:42px;padding:0 0 0 40px;background-position:13px 50%;font-size:16px !important}
  .dsearch input::placeholder{color:transparent}
  .dsearch input:focus{width:calc(100vw - 20px);padding:0 14px 0 38px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -664,7 +677,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere", "/inventory": "inventory"}
+               "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -700,6 +713,10 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
         box = ("<form class=dsearch action='/dashboard/search' role=search><input type=search name=q "
                "placeholder='Find a car' title='Stock, VIN, model, or plain words' aria-label='Find a car' enterkeyhint=search>"
                "<button>Find</button></form>")
+        # the run list, one tap from every page (Marc's inspector, Dec 22); My list has its own button
+        run = active not in ("/auction", "/my") and any(x[0] == "/auction" for _n, items, _o in visible(u) for x in items)
+        if run:
+            box = "<a class=drun href='/dashboard/auction'>Run list</a>" + box
         h = html.rfind("<header", 0, i)
         html = html[:h] + html[h:i].replace("<header", "<header class=has-ds", 1) + box + html[i:]
         i = html.find("</header>")
@@ -1121,7 +1138,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def edited(u: User, page_: str, form: dict, req: Request, car_id: str | None = None) -> None:
         ip, ua = ip_ua(req)
         j.db.log("dash_edit", person=u.name, actor=u.name, car_id=car_id, email=u.email, page=page_,
-                 action=form.get("action", ""), fields={k: v for k, v in form.items() if k != "me"}, ip=ip)
+                 action=form.get("action", ""), fields={k: v for k, v in form.items() if k not in ("me", "sold_price")}, ip=ip)
 
     def me(u: User) -> str:
         return todo.code(j.cfg, u.name, j.db)
@@ -1190,8 +1207,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     # -- pages --
     @app.get("/dashboard", response_class=H)
     def overview(req: Request, loc: str = "", msg: str = "", refresh: str = "") -> Any:
-        from . import procloc, savedpages
+        from . import assign, boardmove, procloc, savedpages
         snap, u = need(req)
+        can_move = assign.can_manage(j, u.person)
         if refresh:
             savedpages.of(j).work_out("board")
             return RedirectResponse("/dashboard", status_code=303)
@@ -1203,7 +1221,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                 html = html.replace("<main>", f"<main><p style='background:#e8f5e9;color:#1b5e20;padding:10px;"
                                               f"border-radius:8px'>{escape(msg)}</p>", 1)
         else:
-            html = board.render(j, view, me=me(u), msg=msg)
+            html = board.render(j, view, me=me(u), msg=msg, can_move=can_move)
+        if not can_move:  # the saved copy is made for people who can drag cars
+            html = boardmove.view_only(html)
         page_ = html.replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
@@ -1266,17 +1286,28 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(404)
         return car
 
+    def any_car(snap: Snapshot, c: str, vin: str):
+        """A sold car too (soldcar.py): for its page and its files. Everything that saves uses car_of."""
+        from . import soldcar
+        car = soldcar.get(j, snap, c, vin)
+        if not car:
+            raise HTTPException(404)
+        return car
+
     @app.get("/dashboard/car/{c}/{vin}", response_class=H)
     def car(req: Request, c: str, vin: str, msg: str = "", hq: str = "", htype: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, carpage.render(j, snap, car_of(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg, hq, htype),
+        return adapt(j, carpage.render(j, snap, any_car(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg, hq, htype),
                      u, "/search")
 
     @app.post("/dashboard/car/{c}/{vin}/act")
     async def car_act(req: Request, c: str, vin: str) -> Response:
+        from . import soldcar
         snap, u = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         form = await form_of(req)
+        if soldcar.is_sold(car_) and form.get("action", "") not in soldcar.ACTIONS:
+            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
         if u.billing and form.get("action", "") not in BILLING_CAR_ACTIONS:
             return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(BILLING_NO)}", status_code=303)
         edited(u, "car", form, req, car_.id)
@@ -1300,14 +1331,14 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def car_cost_receipt(req: Request, c: str, vin: str, lid: int) -> Response:
         from . import costs
         snap, _u = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         x = costs.get(j, lid)
         if x is None or x["car_id"] != car_.id:
             raise HTTPException(404)
         return costs._file_response(j, x)
 
     from . import carmoney  # purchase and floor plan card: price, dates, principal, buyer's order, title (Dec 21)
-    carmoney.register(app, j, need, car_of, edited)
+    carmoney.register(app, j, need, car_of, edited, any_car)
 
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:
@@ -1334,12 +1365,14 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             size = int(body.get("size") or 0)
         except (ValueError, TypeError, AttributeError):
             raise HTTPException(400)
-        return JSONResponse(walkaround.start(j, car_, u.name, size, str(body.get("name", ""))[:200]))
+        return JSONResponse(await run_in_threadpool(
+            walkaround.start, j, car_, u.name, size, str(body.get("name", ""))[:200],
+            str(body.get("replaces") or "")[:64], body.get("about")))
 
     @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
     def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:
         snap, _ = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         row = next((x for x in j.db.photos(car_id=car_.id) if x["id"] == photo_id), None)
         if not row:
             raise HTTPException(404)
@@ -1351,12 +1384,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         if item in purchase.MONEY_KEYS and not carmoney.can_see(j, u.person):
             raise HTTPException(404)
-        return purchase.response(purchase.file_for(j, car_of(snap, c, vin), item, idx))
+        return purchase.response(purchase.file_for(j, any_car(snap, c, vin), item, idx))
 
     @app.get("/dashboard/car/{c}/{vin}/est/{est_id}")
     def car_est(req: Request, c: str, vin: str, est_id: int) -> Response:
         snap, _ = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         est = next(iter(j.db.estimates(id=[est_id])), None)
         if not est or est["car_id"] != car_.id or not est["file_key"]:
             raise HTTPException(404)
@@ -1367,7 +1400,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def car_bill(req: Request, c: str, vin: str, doc_id: int) -> Response:
         from . import bills
         snap, _ = need(req)
-        got = bills.file_for_car(j, car_of(snap, c, vin), doc_id)
+        got = bills.file_for_car(j, any_car(snap, c, vin), doc_id)
         if got is None:
             raise HTTPException(404)
         return Response(got[0], media_type=got[1])
@@ -1487,14 +1520,17 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         except ValueError:
             day = None
         from . import training
-        page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard")
+        page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard",
+                               edit=u.role in ("Owner", "Manager"))
         yt = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/youtube"
               + (f"?sale={day.isoformat()}" if day else "") + "'>&#9654; Walkaround videos for YouTube</a>: "
               "download each passing car's full video and save its YouTube link.</p>") if u.owner else ""
         page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
 
-    from . import walkyt
+    from . import runmove, runorder, walkyt
+    runorder.register(app, j, need)  # drag or number the cars (Marc, Dec 22)
+    runmove.register(app, j, need)  # move a car to another sale, with a note
     walkyt.register(app, j, need, adapt, go)
 
     @app.get("/dashboard/auction/videos.csv")
@@ -1505,7 +1541,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = date.fromisoformat(sale) if sale else auction.sale_for(j)
         except ValueError:
             day = auction.sale_for(j)
-        return Response(walkaround.csv_for(j, auction.cars_for(snap, day)), media_type="text/csv",
+        return Response(walkaround.csv_for(j, runorder.cars(j, snap, day)[0]), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="walkaround-videos-{day:%Y-%m-%d}.csv"'})
 
     @app.get("/dashboard/auction-sheet", response_class=H)
@@ -1611,6 +1647,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbimport.register(app, j, need, go, edited)
     from . import crtrack  # Office > CR tracker: which cars on a run need a CR or a new one (Dec 21)
     crtrack.register(app, j, need, go, edited)
+    from . import carreports  # Office > Carfax & CRs: the reports in Google Drive (Dec 22)
+    carreports.register(app, j, need, go, edited)
     from . import crdrop  # Office > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
@@ -1627,6 +1665,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
     pulled.register(app, j, need, go, edited)
+    from . import teamscore  # Reports > Team scorecard: details, checks, drivers, response time (Dec 22)
+    teamscore.register(app, j, need)
+    from . import boardmove  # Recon board: drag a car to another step on a computer (Dec 22)
+    boardmove.register(app, j, need, go, edited)
     from . import kintonecosts  # Office > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
     kintonecosts.register(app, j, need, go, edited)
     from . import statements  # Office > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)
@@ -1635,6 +1677,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     dealjacket.register(app, j, need, go, edited)
     from . import titles  # Office > Titles: do we have the title, for every car in stock and sold (Dec 21)
     titles.register(app, j, need, go, edited)
+    from . import carstatus  # Office > Pending & sold: every one followed up weekly (Dec 22)
+    carstatus.register(app, j, need, go, edited)
     from . import costreview  # Office > Cost review: every car on the next sale, its costs, estimates and Floor (Dec 21)
     costreview.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)

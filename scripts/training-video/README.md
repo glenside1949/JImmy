@@ -63,6 +63,11 @@ owner Ben, Kintone boxes with vendor fields on three cars) and films it with `ma
 
 Copy `kintonecosts.*` into `jimmy/static/training/` as `costs.*` (poster: `ffmpeg -ss 2 -i kintonecosts.mp4 ...`).
 
+## Pending & sold (Dec 22)
+
+`pages.py pendingsold` films Status on the car page and Office > Pending & sold (`jimmy/carstatus.py`); words in
+`scenes.py` PENDINGSOLD. The car page video was filmed again the same day, because Status and the notes moved to the top.
+
 ## Money page videos (Dec 21)
 
 Marc (Dec 21): "make videos for each of the pages", then "all pages should have a video". One short video per
@@ -90,7 +95,7 @@ sticky bars stay put). Every section heading gets an id like `#h-where-it-is` fo
     PYTHONPATH=$R python $S/pages.py carpage && node $S/maildesk.js
     python $S/voice.py carpage && python $S/compose.py carpage && python $S/vtt.py carpage
 
-`pages.py auction`, `people`, `home`, `map`, `underwater`, `crdrops`, `crtracker`, `notthere`, `inventory`, `statements`, `auctionsheet`, `days`, `locations`, `vendors` (kind `scorecard`), `ask`, `builder`, `asks`, `cover`, `settings`, `consent`, `agreement`, `activity`, `help` and `about` film those pages the same way (`money_sample()` adds made-up purchase prices, MMRs, CRs and Manheim/NextGear files). The Costs and
+`pages.py auction`, `people`, `home`, `map`, `underwater`, `crdrops`, `crtracker`, `carreports`, `notthere`, `inventory`, `statements`, `auctionsheet`, `days`, `locations`, `vendors` (kind `scorecard`), `ask`, `builder`, `asks`, `cover`, `settings`, `consent`, `agreement`, `activity`, `help` and `about` film those pages the same way (`money_sample()` adds made-up purchase prices, MMRs, CRs and Manheim/NextGear files). The Costs and
 Invoices page videos (COSTSPAGE, INVOICES) reuse the billing video's scenes and shots: run `capture_billing.js` on a
 fresh sample server, then `compose.py costspage invoices` in that folder.
 
@@ -128,8 +133,20 @@ Office > Titles (`jimmy/titles.py`), words in `scenes.py` TITLES. `pages.py titl
     PYTHONPATH=$R python $S/pages.py titles && node $S/maildesk.js
     python $S/voice.py titles && python $S/compose.py titles && python $S/vtt.py titles
 
+## Team scorecard (Dec 22)
+
+Reports > Team scorecard (`jimmy/teamscore.py`), words in `scenes.py` TEAMSCORE. `pages.py teamscore` adds two sample weeks of work.
+Its Not using Jimmy scene, and the vendor scorecard's, come from `usage_sample()`.
+
 ## YouTube (Dec 21)
 
 Nothing to do by hand: once a remade `<kind>.mp4` is merged and deployed, the nightly job uploads it to Glenside's
 YouTube channel as Unlisted and retires the old copy (`jimmy/youtube.py`, docs/youtube.md). A brand-new video kind
 in `training.VIDEOS` goes up the same way. Keep the title in `training.VIDEOS` stable: it's the YouTube title too.
+
+## Jimmy for drivers (Dec 22)
+
+`/training/drivers`, words in `scenes.py` DRIVERS, filmed by `pages.py drivers` (a made-up blue Jeep, stock 254906):
+
+    PYTHONPATH=$R python $S/pages.py drivers && node $S/maildesk.js
+    python $S/voice.py drivers && python $S/compose.py drivers && python $S/vtt.py drivers

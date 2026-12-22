@@ -4,6 +4,9 @@ employees").
 Short videos with a voiceover and captions, made from Jimmy's real pages with made-up sample data:
 * /training/team     How Jimmy works for the Glenside team (morning link, the to-do list in order, checking
                      items off, @asks, the Help box and "Help" texts, a vendor waiting on us, flagging a car for arbitration, the first-time tour). About 2.75 minutes.
+* /training/drivers  Jimmy for drivers (Marc, Dec 22): look up any car in plain words, assigned or not, tap where it
+                     is now, several at once, by text, and Picked up / Delivered. A driver's own video on their list,
+                     Help and welcome email (kind_for).
 * /training/process  How a car moves through Jimmy (Marc, Dec 15): check-in inspection, recon steps, vendors,
                      driver moves, estimates and approvals, completed photos, final inspection, auction list.
                      A narrated version of the team guide, including arbitration, vendor job statuses and the
@@ -51,6 +54,11 @@ VIDEOS: dict[str, dict[str, str]] = {
     "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "3½ min",
              "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
              "covers": "The first-time tour, the morning link, your list in order, how your roles and locations bring you your work, checking items off, when a vendor is waiting on us, moving a car by text, asking a teammate, and Help."},
+    # Marc, Dec 22: "I need a video for the drivers as I dont believe theyre using this"
+    "drivers": {"label": "Driver training", "for": "For drivers", "title": "Jimmy for drivers", "short": "Jimmy for drivers", "length": "2 min",
+                "who": "Glenside's drivers", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "Looking up any car in plain words (blue Jeep), even one that isn't on your list, tapping where it is now, "
+                          "moving several at once, texting Jimmy a move, and Picked up and Delivered."},
     "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "3½ min",
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
@@ -62,12 +70,12 @@ VIDEOS: dict[str, dict[str, str]] = {
                       "covers": "Texting is recommended; without it, everything comes by email. Signing up for email, your page, the morning email, "
                                 "estimates and approvals by email, job status, completed photos, final invoices, and replying to Jimmy's emails."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "9½ min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "10 min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "One car from the check-in inspection to the Manheim auction, with the newest features: vendors told when the "
                           "check-in is saved, cars held for arbitration, parts, driver moves, finding any car and tapping where it is, estimates with "
                           "before photos, approvals and second quotes, vendor job statuses, the TV board, completed photos, the final inspection "
-                          "with every known issue and the walkaround video, the buyers' video page, the auction list and the cars not at the auction yet."},
+                          "with every known issue, a walkaround video that sends while you go to the next car, the buyers' video page, the run list and the cars not at the auction yet."},
     # Marc, Dec 17: "I need a video for my billing team" (costs in Jimmy from Fri Dec 18, the Billing role)
     "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "6 min",
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
@@ -96,8 +104,13 @@ VIDEOS: dict[str, dict[str, str]] = {
     "carpage": {"label": "The car page", "for": "For the Glenside team", "title": "The car page",
                 "short": "The car page", "length": "2 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "One car at a glance: on track, run date, where the days went, where it is, team notes and @asks, "
+                "covers": "Status (In stock, Pending, Sold), team notes and @asks, on track, run date, where the days went, where it is, "
                           "recon steps, history, costs, and finding any car."},
+    "pendingsold": {"label": "Pending & sold", "for": "For owners, managers and the Pending & Sold role", "title": "Pending and sold cars",
+                    "short": "Pending & sold", "length": "2 min", "who": "Glenside's owners and managers",
+                    "ask": "Questions? Text Jimmy HELP and your question.",
+                    "covers": "Marking a car Pending or Sold on the car page, what changes in Kintone, and the weekly follow-up "
+                              "until it's paid and the title is in."},
     "board": {"label": "Recon board", "for": "For owners and managers", "title": "The recon board",
               "short": "Recon board", "length": "1½ min", "who": "Glenside's owners and managers",
               "ask": "Questions? Text Jimmy HELP and your question.",
@@ -180,7 +193,7 @@ VIDEOS: dict[str, dict[str, str]] = {
     "map": {"label": "Inventory map", "for": "For owners and managers", "title": "The inventory map",
             "short": "Map", "length": "1 min", "who": "Glenside's owners and managers",
             "ask": "Questions? Text Jimmy HELP and your question.",
-            "covers": "Pins for lots, vendors and the auction, tapping a pin, cars at risk, and cars with no position."},
+            "covers": "Pins for the places with cars now, Show all vendors, tapping a pin, cars at risk, and cars with no position."},
     "underwater": {"label": "Underwater", "for": "For owners and managers", "title": "Underwater cars",
                    "short": "Underwater", "length": "1½ min", "who": "Glenside's owners and managers",
                    "ask": "Questions? Text Jimmy HELP and your question.",
@@ -191,15 +204,21 @@ VIDEOS: dict[str, dict[str, str]] = {
                   "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                   "covers": "Which cars on a run still need a CR or a new one, saving a new CR, cars that didn't sell, and "
                             "drilling down to lists."},
+    "carreports": {"label": "Carfax & CRs", "for": "For owners, managers and the Carfax & CRs role", "title": "Carfax & CRs",
+                   "short": "Carfax & CRs", "length": "2 min", "who": "Glenside's owners, managers and whoever gets the reports",
+                   "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                   "covers": "New cars that need a Carfax or a condition report on your list, how reports in Google Drive fill in "
+                             "each car, the ones to look at, and files with no car."},
     "crdrops": {"label": "CR drops", "for": "For owners, managers and CR Disputes", "title": "CR drops",
                 "short": "CR drops", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "Money at stake, each drop and who fights it, disputing and notes, closing as Raised or Lost, "
                           "typing a sale CR, and the car page."},
     "statements": {"label": "Auction & NextGear", "for": "For owners and billing", "title": "Auction & NextGear files",
-                   "short": "Auction & NextGear", "length": "1 min", "who": "Glenside's owners and billing office",
+                   "short": "Auction & NextGear", "length": "1¼ min", "who": "Glenside's owners and billing office",
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
-                   "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, and each car's numbers."},
+                   "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, each car's numbers, and the whole Manheim "
+                             "sales report on the car, one line per sale."},
     'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
            "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
@@ -213,7 +232,7 @@ VIDEOS: dict[str, dict[str, str]] = {
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": 'Which location a car belongs to, each location side by side, the best in each column, and picking a period.'},
     'scorecard': {"label": 'Vendor scorecard', "for": 'For owners and managers', "title": 'The vendor scorecard',
-           "short": 'Vendor scorecard', "length": '1 min', "who": "Glenside's owners and managers",
+           "short": 'Vendor scorecard', "length": '1¼ min', "who": "Glenside's owners and managers",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": "Spend and cars past target, vendors by type, score and turnaround, what to do, and each vendor's paperwork."},
     'ask': {"label": 'Ask Jimmy', "for": 'For people with Prompt Permission', "title": 'Ask Jimmy',
@@ -261,15 +280,33 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'Training video views', "length": '1½ min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": "Who watched which training video and how much, who hasn't watched theirs yet, and how Jimmy knows who watched."},
+    # Marc, Dec 22: our own team's work by day and week (teamscore.py)
+    'teamscore': {"label": 'Team scorecard', "for": 'For owners', "title": 'The team scorecard',
+           "short": 'Team scorecard', "length": '2 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Internal details, check-ins, final checks and driver moves by person and day, the cars behind each number, "
+                     "and how average response time is worked out."},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
-MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
+MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
-         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
+         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
+    'drivers': [
+        ('Open your Jimmy list', "Tap the link Jimmy texts you in the morning. No sign-in. Add it to your home screen so it's always there."),
+        ('Look up any car', "It doesn't have to be on your list. Type it like you'd say it, like blue Jeep. A stock number or the last 6 of the VIN works too."),
+        ('See where Jimmy has it', 'Every match comes up, with where Jimmy thinks the car is and what it needs next.'),
+        ('Not there? Tap where it is now', "Pick the lot it's on, or Manheim Auto Auction. Our Manheim lot and the auction are two different buttons."),
+        ("That's it, it's saved", 'Everyone sees the new spot right away, with your name on it.'),
+        ('At a vendor?', 'Open Somewhere else, type or pick the vendor, and tap Save.'),
+        ('Moved a bunch of cars?', 'Tap Fix car locations, near the bottom of your list.'),
+        ('Tick them, then tap one place', "Tick every car that's there, then tap the place in the bar at the bottom. They all move at once."),
+        ('Or just text Jimmy', 'Text the stock number and where it is, like "Move stock 254906 to Manheim lot".'),
+        ('When a move is on your list', "Tap Picked up when you get the car, and Delivered when you drop it off. Do it at the car: your phone's location is checked."),
+    ],
     'team': [
         ('Your welcome email', 'It has the link to your own to-do page. Bookmark it or add it to your home screen. No sign-in, no dashboard: everything is a text and a link.'),
         ('A quick tour the first time', 'The first time you open your list, a short tour shows how it works. Open it again any time from Show me around. What Jimmy does explains every feature in plain words.'),
@@ -325,8 +362,10 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
-        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
+        ('New: find a car on your list', 'Type a stock number, part of the VIN, a color or a model, and your list shows only those cars. Run list, next to it, opens every car on the next sale.'),
+        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
+        ('New: pick the sale at check-in', 'Target Run Date is required. Pick the sale the car is aimed at. No date is only for a car you flag for arbitration or a major mechanical issue.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
         ('Parts, notes, save', "Parts needed? Tap Yes and say which parts: it goes on a Parts task for whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
         ('Save it, and the work goes out', 'Each Fail becomes a recon step with your notes and photos. The vendor you picked is told right away, and the driver move is set up. This car may go back, so its vendors wait.'),
@@ -346,11 +385,12 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('New on the TV board', "How many cars on the next sale still need a CR, and how many aren't at the auction yet."),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for its final check, on the list of whoever has Check In / Final Check at its location.'),
-        ('New: check every known issue', "The form lists everything we knew about the car: the CR, the light, the check-in and arbitration. Mark each one Fixed, Not fixed, or Doesn't apply. Not fixed ones are announced at the sale."),
-        ('Then the eight areas and the video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step, marks the car off track, and saves without the video.'),
+        ('New: see every known issue first', "The form starts with a list of everything we knew about the car: the CR, the light, the check-in and arbitration. Look for each one. There's nothing to tap here."),
+        ('New: film it, and go to the next car', "Tap Record or pick walkaround video. When it says Kept on this phone, save the check and go to the next car. Keep Jimmy open with the screen on until the bar says it's sent. Camera at 720p."),
+        ('The eight areas, then one question', "Same eight areas as the check-in. Then: are any of the known issues still on the car? Tick the ones still there. They're announced at the sale. A Fail adds a redo step, and saves without the video."),
         ('Ready for the Manheim run', "The video's link goes on the car page, in Kintone and on the auction list."),
         ('Buyers watch it at the sale', 'One public link per car: jimmy.glensideauto.com/v/ and the stock number. No sign-in, any phone or computer. Named Glenside Auto Sales - VIN - Year - Make - Model.'),
-        ('The auction list, the day before', "A preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
+        ('The run list, the day before', "A text with the preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
         ('New: Not at the auction yet', "The link is on your own list, with the count. Every car due at the sale that isn't there, where it is, and what's holding it up. Already there? Tap It's there."),
     ],
     'billing': [
@@ -469,15 +509,28 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Everything else, at the bottom', 'Fix car locations, the auction list, the training videos and What Jimmy does.'),
     ],
     'carpage': [
-        ('The car at a glance', "Open a car from your list, the board or Find a car. The top says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
+        ('Status, then the notes', "Open a car from your list, the board or Find a car. In stock, Pending or Sold is at the top, with the team's notes below. Owners and managers change it, and Kintone changes too."),
+        ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
+        ('The car at a glance', "Details says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
         ('Where the days went', "How many days it's been in stock, and where the days went. Tap Day by day for each one."),
         ('Where it is', 'Its location right now. Not right? Tap where it really is. Saved with your name.'),
-        ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
         ('Recon steps', 'Every step with its vendor or department, status and dates. Managers move dates or change the vendor here. The last stop is always Manheim Auto Auction.'),
         ("The car's whole history", 'Every text, estimate, approval, move, cost and note, newest first. Search it by word.'),
         ('On the dashboard', 'Owners, managers and billing see the same page on the dashboard, with Edit this car for managers.'),
         ('Costs', 'Every cost on the car by Kintone box, with its receipt. Billing adds costs here or on the Costs page.'),
         ('Find any car', 'Type a stock number, the last 6 of the VIN, or words like white Camry, and tap the car.'),
+    ],
+    'pendingsold': [
+        ('Set it on the car page', "Open the car. Status is at the top: In stock, Pending or Sold. Pending means it's sold and waiting on payment."),
+        ('Marking it Sold', 'Tap Sold. Enter the sold date and the sold amount, pick Auction, Retail or Other, and tap Mark it sold.'),
+        ('No date or amount yet?', "Nobody can mark a car Sold without both. Put it as Pending until you get them: tap Mark it Pending instead."),
+        ('Kintone changes too', "Jimmy changes the Status in Kintone. A sold car leaves the board, the run list and vendors' lists. Don't type Sold as a location."),
+        ('Office, then Pending & sold', 'Every pending car, and every sold car still waiting on money or a title.'),
+        ('What each car is waiting on', "Tags show it: Waiting on payment, Owed, No proof it's paid, No title. Money comes from Deal Jacket Closing and titles from Titles."),
+        ('Once a week, on your list', 'The cars due show as one item on your Jimmy list. Each car comes back 7 days after its last follow-up.'),
+        ('Save what you found out', "Tick one car or several, type what you found out, and tap Save follow-up. It goes in each car's notes too."),
+        ('When a car comes off', "A sold car comes off by itself when it's owed $0 and the title is in. Finished another way? Say why and take it off."),
+        ('The sale fell through?', 'Owners and managers can put it back in stock from here. Kintone changes back too.'),
     ],
     'board': [
         ('The numbers at the top', 'Cars in recon, on track, off track, with no run date, and waiting for check-in or the final check. Find a car by stock, VIN or words.'),
@@ -591,7 +644,8 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Partner scorecard and goals', 'Last week vs this week, and each goal with its target, warning and alert levels.'),
     ],
     'map': [
-        ('Cars, then Map', 'Each pin is a place, with how many cars are there now.'),
+        ('Cars, then Map', 'Each pin is a place with cars there now, and how many. An empty place drops off the map.'),
+        ('Show all vendors', 'Adds every active vendor, even with no cars there. Press it again to go back to only places with cars.'),
         ('Lots, vendors and auctions', 'Turn lots, vendors or auctions on and off. The colors tell them apart; Phone GPS shows where a car was last checked in from a phone.'),
         ('Tap a pin', 'See every car there: its step, its run date, and a link to the car.'),
         ('Just the cars at risk', 'Off track only shows the cars at risk of missing their sale. Pick a status to see only in stock or pending.'),
@@ -613,6 +667,15 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('The full list', 'Filter by status and run, search by stock, VIN, note or location, and download it.'),
         ('On the car page too', "The car's Condition report card says if its CR is ready for the run."),
     ],
+    'carreports': [
+        ('Office, then Carfax & CRs', "Jimmy checks both folders every hour. Tap Check now if you can't wait. Each tile jumps to its list."),
+        ('New cars go on your list', 'With the Carfax & CRs role, cars missing a report are one item on your list. New cars come first, and send one text.'),
+        ('Cars missing a report', "It says which one is missing. Save the PDF with the VIN in its name, and the car drops off. Can't get one? Not available."),
+        ('What it fills in', "The light, the grade, each damage item, Carfax notes and last service. What's already in Kintone always stays."),
+        ('On the check-in form too', 'Whoever checks the car in sees the warnings and the damage list first.'),
+        ('Need a look', "A warning light, structural damage, or a count that's off. Open the report, compare, press Checked."),
+        ('No car yet', 'Jimmy tries again every hour. Or type the stock number. Not our car? Tap Not ours.'),
+    ],
     'crdrops': [
         ('Office, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),
         ('Each drop, biggest first', "Incoming CR, sale CR, how far it dropped and what it costs, and who's fighting it."),
@@ -625,6 +688,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Upload both files', 'Manheim: the Sales export (CSV). NextGear: the Exportable Inventory (Excel). Several at once is fine.'),
         ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
         ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
+        ('The whole report on the car', 'At the bottom of the car page, tap Manheim sales report. Every sale has its own line, an undone sale too, then every field on the report.'),
     ],
     'costreview': [
         ("It's on your list the day before", 'Billing gets a Cost review item on their Jimmy list the day before each sale. It clears when every car is reviewed.'),
@@ -659,6 +723,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'scorecard': [
         ('Reports, then Vendor scorecard', "Pick a period. Spend, cars at vendors now, cars past their target, and what that's costing us."),
+        ('Not using Jimmy', "Vendors with work waiting who haven't opened a page, tapped, texted or emailed in 2 working days. See when they last did, what's waiting, and why if Jimmy can't reach them."),
         ('Grouped by type', 'Mechanical, Body, Detail and the rest, each with its vendors.'),
         ('Score and cars there now', "Each vendor's score, spend, turnaround and on time. Cars there now show their days and how far past target."),
         ('What to do', 'Jimmy says what to do: call them today, send fewer jobs until they catch up, or wait for more history.'),
@@ -727,6 +792,15 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Jump to a part', 'How it runs, how everyone uses it, a car from check-in to the auction, vendors, team tools, owners, and safety.'),
         ('Every feature, one line each', 'Each feature says what it does and where to find it.'),
     ],
+    'teamscore': [
+        ('Reports, then Team scorecard', 'Internal details, check-ins, final checks and cars moved: this week, today, and the week before. Owners only.'),
+        ('Not using Jimmy', "Our people with work waiting who haven't opened a page, tapped, texted or emailed in 2 working days. See when they last did and what's waiting. Nothing to do isn't a problem."),
+        ('Each person, day by day', 'One row per person, one column per day, then the week. An internal detail is one our own people finished, not a vendor.'),
+        ('See the cars behind a number', 'Open the line under any table for the cars: when, who, and for checks, passed or failed. Tap a car to open it.'),
+        ('Drivers', "Cars moved per driver, by day and week. Below: pickups, deliveries, location updates and last activity. Moves nobody reported to Jimmy aren't here."),
+        ('Average response time', "How long a task sits with someone before they do it, in working hours. Nights and weekends don't count. Slowest first."),
+        ('When the clock starts and stops', "Open this for the rules. Check-ins aren't timed, because Jimmy doesn't know when a bought car really arrives."),
+    ],
     'videostats': [
         ('Reports, then Training video views', 'Plays, people who watched, how many watched to the end, and time watched. Pick a period. Owners only.'),
         ("Haven't watched their video yet", "Vendors who haven't watched the vendor video, and team members who haven't watched the team video. Tap a name to see their plays."),
@@ -763,7 +837,14 @@ def email_only(p: "Person", j: "Jimmy | None" = None) -> bool:
 def kind_for(p: "Person", j: "Jimmy | None" = None) -> str:
     if getattr(p, "kind", "") == "vendor":
         return "vendors-email" if email_only(p, j) else "vendors"
+    if (getattr(p, "role", "") or "").strip().lower() == "driver":  # main role Driver (Marc, Dec 22)
+        return "drivers"
     return "team"
+
+
+def list_link(p: "Person") -> str:
+    """The one-line video link at the top of a team member's list: drivers get their own video."""
+    return slim_link("drivers", text="Drivers: find any car, say where it is") if kind_for(p) == "drivers" else slim_link("mylist", "your list")
 
 
 def is_vendor_kind(kind: str) -> bool:
@@ -825,10 +906,10 @@ def page_link(kind: str) -> str:
             f"{escape(v['covers'])}</span></span></a>")
 
 
-def slim_link(kind: str, what: str = "this page") -> str:
+def slim_link(kind: str, what: str = "this page", text: str = "") -> str:
     """One line, for pages where a card would be too much (every car page, every to-do page)."""
     return (f"<p class=vidline style='margin:6px 0 10px;font-size:14px'><a href='{path(kind)}' target=_blank rel=noopener "
-            f"style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; How {escape(what)} works</a> "
+            f"style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; {escape(text or f'How {what} works')}</a> "
             f"<span style='color:#666'>({escape(VIDEOS[kind]['length'])} video)</span></p>")
 
 
@@ -842,20 +923,21 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
+    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
               "vendors", "vendors-email"] if both else
-             [kind_for(p, j)] + (["process", "mylist", "carpage", "fixloc", "auction", "notthere"] if kind_for(p) == "team" else []))
-    if not both and j is not None and kind_for(p) == "team":
-        from . import arbitration, carmoney, costs, dealjacket, inbox, salearb, titles
+             [kind_for(p, j)] + (["team"] if kind_for(p) == "drivers" else [])
+             + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "auction", "notthere"]))
+    if not both and j is not None and not is_vendor_kind(kind_for(p)):
+        from . import arbitration, carmoney, carstatus, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
             kinds += ["billing", "costs", "costspage", "invoices", "statements"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "crdrops", "days", "locations", "scorecard", "teamasks",
+            kinds += ["board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats", "teamscore"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]
@@ -869,6 +951,8 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds.append("titles")
         if dealjacket.can_see(j, p):
             kinds.append("dealjacket")
+        if carstatus.can_see(j, p):
+            kinds.append("pendingsold")
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
@@ -935,8 +1019,8 @@ def index_page(j: "Jimmy") -> str:
             f"content='Jimmy training videos'><meta property='og:image' content='{escape(url(j, 'team'))}.jpg'>"
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
-            "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, the cost review, and how Jimmy works for vendors, by text or by email. No sign-in needed. Prefer to read? "
+            "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, Jimmy for drivers, "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, pending and sold cars, the cost review, and how Jimmy works for vendors, by text or by email. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 EVERY = 300.0
-SOONEST = 120.0  # after someone saves: a new copy, but never more often than this
+SOONEST = 60.0  # after someone saves: a new copy, but never more often than this
 COOKIE = "jimmy_saved"  # when this device last saved something (seconds since 1970)
 NOT_SAVES = ("/dashboard/login", "/dashboard/logout", "/dashboard/ask", "/dashboard/help", "/dashboard/tour", "/training",
              "/twilio", "/email", "/admin")
@@ -44,7 +44,7 @@ CSS = ("<style>.upd{display:flex;gap:10px;align-items:center;font-size:14px;colo
 
 def _board(j: "Jimmy") -> str:
     from . import board
-    return board.render(j, j.k.snapshot(), me=ME, quiet=True)
+    return board.render(j, j.k.snapshot(), me=ME, can_move=True, quiet=True)
 
 
 def _home(j: "Jimmy") -> str:

@@ -65,6 +65,7 @@ Replaces filming, uploading to YouTube and pasting the link into Kintone.
 - **Every car card says how it's doing:** green check on track, amber ! at risk (its step is due today, tomorrow or past due), red ! off track (behind its Target Run Date). Cars with no run date keep their yellow "No run date" tag instead.
 - **Days in step and days in stock** on every card; days in stock turns amber at 12 (the goal) and red at 20.
 - **Each column says how many need attention**, with a green/amber/red bar.
+- **Drag a car to its next step (Dec 22):** on a computer, owners and managers drag a card to another column. A box says what will happen and nothing is saved until **Move the car**: mark the earlier steps done, do the new step first, or add a step the car doesn't have. A vendor's step can't be marked done without an approved estimate and completed photos, and the check-in and final check still use their forms. Phones keep swiping between the columns.
 - **TV recon board:** a full-screen board for the TV in the owners' area at a secret link, no sign-in, refreshing every minute: headline numbers, Off track, this Friday's auction, Vendors waiting on us and Top priorities. Never VINs, phones, prices or MMRs; dollar totals only if an owner turns them on. Owners turn it on, copy it, make a new link or turn it off in Settings > TV recon board.
 
 ### Jimmy improves himself every night (Dec 16)
@@ -143,7 +144,7 @@ For cars that aren't what we thought we were buying.
 ### Car locations and the map
 - When a driver or vendor taps Picked up, Delivered or Done, their phone shares its GPS location with the tap.
 - **Only a driver's tap can move a car,** and only if they're actually at the pickup or drop-off spot. A manager updating a car from the office never moves it.
-- **Inventory map** of the Manheim area: every lot, vendor and the auction as a pin with its car count. Tap a pin to see its cars. Filter by off track, status and so on.
+- **Inventory map** of the Manheim area: each lot, vendor and the auction shows as a pin with its car count while cars are there, and drops off when it's empty. Show all vendors adds the vendors with no cars. Tap a pin to see its cars. Filter by off track, status and so on.
 
 ### Each car's Jimmy page
 - Every car has its own page with its steps, vendors, photos, dates, location and full history. Kintone links to it.
@@ -171,11 +172,15 @@ For cars that aren't what we thought we were buying.
   - **Managers and owners** can edit the Target Run Date, where the car is, and each step's due date and notes. Every edit is logged with their name.
   - **Other staff** see any car, assigned to them or not (where it is and what step it's on, no prices), and tap where it is now if Jimmy has it wrong (Dec 22).
   - **Vendors** don't get search and see only their own cars.
+  - **Inspectors** (and managers and owners) can start a check-in or final check right from a result.
+- **Find on your own list.** The box at the top of My list filters the list as you type: stock, any part of the VIN, make, color, truck or SUV, location. The count buttons (Check-in inspection: 14) show one kind of work. It all happens on the phone, so it adds nothing to the page's load. Vendors with 4 or more jobs get the filter over their own jobs only.
+- **Run list, one tap away.** The auction list for the next sale opens from a Run list button that stays at the top of My list, car pages, every page opened from a list, and the dashboard's top bar. It has its own search, and each stock number opens the car. Team only.
 - **Automatic Prioritization.** Every person's page is sorted by what it costs Glenside if each item waits ($27 a day per car; a missed Friday sale is a week, about $189). Each item shows a short "why" and the page opens with "Do this next." People and roles page lets managers set each role's watch-fors.
 - **Plain-English search.** "Blue Chevy truck I bought at JL Freed last Tuesday" works; if nothing matches, AI suggests the closest cars.
 - **Team notes and @asks on car pages.** Tag a teammate with a request and a due date; it sits at #1 on their page with its dollar score, the answer posts back on the car, and one text goes out only if it's overdue.
 - **Who's covering.** Hand someone's role and tasks to another person for a few days (vacation, sick day) or for good.
-- **Vendor scorecard.** Spend, turnaround vs target, cars held, holding cost, a score and advice for each vendor type.
+- **Vendor scorecard.** Spend, turnaround vs target, cars held, holding cost, a score and advice for each vendor type. **Not using Jimmy (Dec 22):** at the top, vendors with work waiting who haven't opened a page, tapped, texted or emailed in 2 working days (never, not lately, or can't be reached and why). Vendors never see it.
+- **Team scorecard (Dec 22).** Internal details, check-ins, final checks and cars moved by drivers, per person by day and week, and each person's average response time in working hours. The same Not using Jimmy list for our own people. Owners only.
 
 ---
 
