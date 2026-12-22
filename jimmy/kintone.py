@@ -153,7 +153,8 @@ class KintoneStore(Protocol):
     def snapshot(self) -> Snapshot: ...
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None: ...
     def update_car(self, car_id: str, changes: dict[str, Any]) -> None: ...
-    def set_status(self, car_id: str, status: str, sold_date: date | None, clear_sold_date: bool = False) -> None: ...
+    def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
+                   clear_sale: bool = False) -> None: ...
     def update_person(self, person: Person, changes: dict[str, Any]) -> None: ...
     def add_message_log(self, row: dict[str, Any]) -> None: ...
     def add_date_change(self, row: dict[str, Any]) -> None: ...
@@ -213,8 +214,10 @@ class FakeKintone:
             setattr(c, k, v)
         self.writes.append(("car", car_id, dict(changes)))
 
-    def set_status(self, car_id: str, status: str, sold_date: date | None, clear_sold_date: bool = False) -> None:
-        self.update_car(car_id, {"status": status, **({"sold_date": sold_date} if sold_date or clear_sold_date else {})})
+    def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
+                   clear_sale: bool = False) -> None:
+        self.update_car(car_id, {"status": status, **({"sold_date": sold_date, "sold_price": sold_price}
+                                                      if sold_date or clear_sale else {})})
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         for p in self.vendors + self.team:
@@ -646,14 +649,37 @@ class RealKintone:
             if self.cfg.kintone_team_app else []
         return Snapshot(cars=list(cars.values()), vendors=vendors, team=team)
 
+    def _items(self) -> dict[str, str]:
+        """Purchase item -> field code; from the form when no open car has been read yet."""
+        if self.purchase_codes:
+            return dict(self.purchase_codes)
+        names = self.labels()
+        return purchase.find_codes(self.form_types, names, getattr(self.cfg, "purchase_picks", {}))
+
+    def sold_undated(self, since: date) -> list[dict]:
+        """Cars someone set to SOLD in Kintone with no Sold Date, changed since a date. sold_records can't find these.
+        Kintone's own Updated datetime keeps years of old records out; an app without that field gives none."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        items = self._items()
+        self.labels()  # reads the form (field types) once
+        changed = next((c for c, t in self.form_types.items() if t == "UPDATED_TIME"), "")
+        if not changed:
+            return []
+        ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
+                 for k in ("stock", "vin", "year", "make", "model")}
+        query = (f'{items.get("sold_on") or cf["sold_date"]} = "" and {cf["status"]} not in ("IN STOCK", "PENDING") '
+                 f'and {changed} >= "{since.isoformat()}T00:00:00Z"')
+        fields = sorted({"$id", cf["status"], *ident.values()})
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query, tuple(fields)),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query, fields))
+        return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()}} for r in recs
+                if str(self._v(r, cf["status"])).strip().upper() == "SOLD"]
+
     def sold_records(self, since: date) -> list[dict]:
         """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never
         has them. Read only. Only the few fields Titles shows are asked for."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
-        items = dict(self.purchase_codes)
-        if not items:  # no open car has been read yet: work the fields out from the form
-            names = self.labels()
-            items = purchase.find_codes(self.form_types, names, getattr(self.cfg, "purchase_picks", {}))
+        items = self._items()
         sold = items.get("sold_on") or cf["sold_date"]
         ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
                  for k in ("stock", "vin", "year", "make", "model", "source")}
@@ -757,13 +783,19 @@ class RealKintone:
         if rec:
             self._put(self.cfg.kintone_car_app, car_id, rec)
 
-    def set_status(self, car_id: str, status: str, sold_date: date | None, clear_sold_date: bool = False) -> None:
-        """The car's own Status drop-down and Sold Date, in one write (carstatus.py). The Sold Date goes to the field
-        sold_records reads, so a car marked sold in Jimmy is found there."""
+    def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
+                   clear_sale: bool = False) -> None:
+        """The car's own Status, Sold Date and Sold Price, in one write: all of them or none (carstatus.py). The Sold
+        Date goes to the field sold_records reads, so a car marked sold in Jimmy is found there."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
         rec: dict[str, Any] = {cf["status"]: {"value": status}}
-        if sold_date or clear_sold_date:
-            rec[self.purchase_codes.get("sold_on") or cf["sold_date"]] = {"value": self._enc(sold_date)}
+        if sold_date or sold_price or clear_sale:
+            items = self._items()
+            price = items.get("sold_price")
+            if not price or self.form_types.get(price) == "CALC":
+                raise KintoneError("Jimmy can't find a Sold Price field it can fill in")
+            rec[items.get("sold_on") or cf["sold_date"]] = {"value": self._enc(sold_date)}
+            rec[price] = {"value": "" if sold_price is None else f"{sold_price:.2f}"}
         self._put(self.cfg.kintone_car_app, car_id, rec)
 
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None:

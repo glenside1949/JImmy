@@ -1120,7 +1120,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def edited(u: User, page_: str, form: dict, req: Request, car_id: str | None = None) -> None:
         ip, ua = ip_ua(req)
         j.db.log("dash_edit", person=u.name, actor=u.name, car_id=car_id, email=u.email, page=page_,
-                 action=form.get("action", ""), fields={k: v for k, v in form.items() if k != "me"}, ip=ip)
+                 action=form.get("action", ""), fields={k: v for k, v in form.items() if k not in ("me", "sold_price")}, ip=ip)
 
     def me(u: User) -> str:
         return todo.code(j.cfg, u.name, j.db)
