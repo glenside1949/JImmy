@@ -77,12 +77,15 @@ class Render:
             raise Problem(f"Render API {method} {path} answered {code}: {out}")
         return out
 
-    def service_id(self, name: str) -> str:
+    def service(self, name: str) -> dict:
         for row in self.call("GET", f"/services?name={name}&limit=20") or []:
             s = row.get("service", row)
             if s.get("name") == name:
-                return s["id"]
+                return s
         raise Problem(f"no Render service named {name}")
+
+    def service_id(self, name: str) -> str:
+        return self.service(name)["id"]
 
     def deploys(self, sid: str) -> list[dict]:
         return [row.get("deploy", row) for row in self.call("GET", f"/services/{sid}/deploys?limit=20") or []]
@@ -249,11 +252,45 @@ def rollback(r: Render) -> int:
     return 0 if ok else 1
 
 
+def busy(r: Render, minutes: int = 45) -> None:
+    """How busy the website and the database are, and what each is allowed (is a bigger size needed, is it on yet)."""
+    since = datetime.fromtimestamp(time.time() - minutes * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    found = {}
+    try:
+        s = r.service(WEB)
+        found[WEB] = s["id"]
+        print("website changed:", s.get("updatedAt"))
+        for d in r.deploys(s["id"])[:4]:
+            print("  update:", d.get("status"), d.get("trigger"), d.get("createdAt"), d.get("finishedAt"))
+    except Problem as e:
+        print("updates:", str(e)[:200])
+    try:
+        for row in r.call("GET", "/postgres?limit=20") or []:
+            pg = row.get("postgres", row)
+            found[pg.get("name", "database")] = pg["id"]
+            print(f"{pg.get('name')}: size {pg.get('plan')}")
+    except Problem as e:
+        print("database:", str(e)[:200])
+    for name, rid in found.items():
+        for what in ("cpu-limit", "cpu", "memory-limit", "memory"):
+            try:
+                for m in (r.call("GET", f"/metrics/{what}?resource={rid}&startTime={since}&resolutionSeconds=300") or [])[:3]:
+                    vals = [round(v["value"], 3) if v["value"] < 1000 else f"{v['value'] / 1e6:.0f}MB" for v in m.get("values", [])]
+                    print(f"{name} {what} (every 5 min, oldest first):", *vals[-10:])
+            except (Problem, KeyError, TypeError) as e:
+                print(f"{name} {what}:", str(e)[:200])
+
+
 def status(r: Render) -> int:
     for name in [WEB] + CRONS:
-        d = r.live(r.service_id(name)) or {}
-        print(f"{name}: {(d.get('commit') or {}).get('id', '?')[:7]} live since {d.get('finishedAt', '?')}")
+        s = r.service(name)
+        d = r.live(s["id"]) or {}
+        size = (s.get("serviceDetails") or {}).get("plan", "?")  # should match "plan:" in render.yaml
+        print(f"{name}: {(d.get('commit') or {}).get('id', '?')[:7]} live since {d.get('finishedAt', '?')}, size {size}")
     print("health:", healthy(tries=1))
+    out = deep_health()[1]
+    print("last backup:", out.get("last_backup") if isinstance(out, dict) else out)
+    busy(r)
     return 0
 
 

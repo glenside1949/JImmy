@@ -388,12 +388,32 @@ def video_start(j: "Jimmy", car: Car, by: str, size: int) -> dict:
 
 
 def photos_of(j: "Jimmy", r: dict) -> list[dict]:
+    from . import speed
+    if speed.active():  # drawing a page (the Arbitration list shows every row's photos): read them all once
+        return [dict(p) for p in speed.memo("arb_photos", lambda: _by(
+            j.db.photos(phase=PHASE), lambda p: (p["car_id"], p["step_id"]))).get((r["car_id"], f"arb{r['id']}"), ())]
     return [p for p in j.db.photos(car_id=r["car_id"]) if p["phase"] == PHASE and p["step_id"] == f"arb{r['id']}"]
 
 
+def _by(items: list[dict], key: Any) -> dict:
+    out: dict = {}
+    for x in items:
+        out.setdefault(key(x), []).append(x)
+    return out
+
+
 def videos_of(j: "Jimmy", r: dict) -> list[dict]:
-    q = select(arb_videos).where(arb_videos.c.arbitration_id == r["id"], arb_videos.c.state == "attached") \
-        .order_by(arb_videos.c.id)
+    from . import speed
+    if speed.active():
+        return [dict(v) for v in speed.memo("arb_videos", lambda: _by(
+            _videos(j), lambda v: v["arbitration_id"])).get(r["id"], ())]
+    return _videos(j, r["id"])
+
+
+def _videos(j: "Jimmy", rid: int | None = None) -> list[dict]:
+    q = select(arb_videos).where(arb_videos.c.state == "attached").order_by(arb_videos.c.id)
+    if rid is not None:
+        q = q.where(arb_videos.c.arbitration_id == rid)
     with j.db.engine.begin() as c:
         return [_row(x) for x in c.execute(q)]
 

@@ -41,6 +41,7 @@ jimmy.db.keep_settings()  # owner settings: one read every few seconds, not 60 p
 
 speed.turn_on()  # pages reuse a Kintone / sheet read from the last few seconds (speed.py)
 speed.install(app)  # and ask the database each kind of question once per page
+speed.watch_db(jimmy.db.engine)  # how long each page waited on the database (Server-Timing header)
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 
 

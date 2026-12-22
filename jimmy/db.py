@@ -204,6 +204,10 @@ def _clean(data: Any) -> Any:
     return json.loads(json.dumps(data, default=_json_default)) if data is not None else None
 
 
+KIND_AFTER = 4     # a page asking for this many entries of one kind gets the whole kind at once
+KIND_MOST = 2000   # ... unless there are more than this
+
+
 class DB:
     def __init__(self, url: str):
         if url.startswith("postgres://"):
@@ -444,10 +448,27 @@ class DB:
             return self._all_settings().get(key, default)
         from .speed import active, memo
         if active():  # drawing a page: the same entry is read once, not once per car
-            v = memo(("kv", key), lambda: self._get(key))
+            v = memo(("kv", key), lambda: self._get_near(key))
             return default if v is None else v[0]
         v = self._get(key)
         return default if v is None else v[0]
+
+    def _get_near(self, key: str) -> tuple | None:
+        """Drawing a page: when it asks for a fourth entry of one kind ("welcome:Ann", "welcome:Bob" ...),
+        read that kind in one go instead of one trip per person or vendor."""
+        from .speed import memo
+        kind, sep, _ = key.partition(":")
+        if not sep:
+            return self._get(key)
+        seen = memo(("kv asked", kind), lambda: {"n": 0, "all": None})
+        seen["n"] += 1
+        if seen["n"] == KIND_AFTER:
+            with self.engine.connect() as c:
+                got = c.execute(select(kv.c.key, kv.c.value).where(kv.c.key.startswith(kind + ":", autoescape=True))
+                                .limit(KIND_MOST + 1)).all()
+            if len(got) <= KIND_MOST:  # a kind with thousands of entries stays one at a time
+                seen["all"] = {k: (v,) for k, v in got}
+        return self._get(key) if seen["all"] is None else seen["all"].get(key)
 
     def _get(self, key: str) -> tuple | None:
         with self.engine.connect() as c:
@@ -455,7 +476,11 @@ class DB:
         return tuple(r) if r else None
 
     def get_prefix(self, prefix: str) -> dict[str, str]:
-        """Every kv entry whose key starts with prefix, in one query."""
+        """Every kv entry whose key starts with prefix, in one query (once per page while one is drawn)."""
+        from .speed import memo
+        return dict(memo(("kv prefix", prefix), lambda: self._get_prefix(prefix)))
+
+    def _get_prefix(self, prefix: str) -> dict[str, str]:
         with self.engine.connect() as c:
             return {r[0]: r[1] for r in c.execute(select(kv.c.key, kv.c.value).where(kv.c.key.startswith(prefix)))}
 
@@ -518,8 +543,10 @@ class DB:
         with self.engine.begin() as c:
             return c.execute(insert(photos).values(**vals)).inserted_primary_key[0]
 
-    def photos(self, car_id: str | None = None, step_id: str | None = None) -> list[dict]:
+    def photos(self, car_id: str | None = None, step_id: str | None = None, phase: str | None = None) -> list[dict]:
         q = select(photos).order_by(photos.c.id)
+        if phase:
+            q = q.where(photos.c.phase == phase)
         if car_id:
             q = q.where(photos.c.car_id == car_id)
         if step_id:
