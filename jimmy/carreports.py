@@ -50,7 +50,7 @@ if TYPE_CHECKING:  # pragma: no cover
 CR, CARFAX = "cr", "carfax"
 KINDS = (CARFAX, CR)
 NAME = {CR: "Condition report", CARFAX: "Carfax"}
-FOLDER = {CARFAX: "1_1798TWLY7ReyDP3OkykJ2bz4w_e9SIs", CR: "1VdgvAhhDc-Q1pBZ2sPlIBqvA9bY2YUKi"}  # Marc, Dec 22
+FOLDER = {CARFAX: "1BdIOMzzj9C8fs7di9BHu9kmBAe7vp_ge", CR: "1VH141JYQlyZvgjPOVUXrqRJEti6pzrr9"}  # Marc, Dec 22
 FOLDER_URL = "https://drive.google.com/drive/folders/"
 
 PREFIX = "carrep:"  # + car id -> what the car's newest reports say, ready for apply()
