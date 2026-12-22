@@ -369,6 +369,16 @@ def _badge(car: Car) -> str:
     return "<span class='badge ok'>On track</span>"
 
 
+def _start_buttons(j: "Jimmy", car: Car, viewer: Person | None, me: str) -> str:
+    """Start a check-in or final check right from the result, for whoever does them (Marc's inspector, Dec 22)."""
+    if not me:
+        return ""
+    from . import inspections
+    href = f"{carpage.path(j.cfg, car)}?me={escape(me)}"
+    return "".join(f"<a class='btn{' go' if i == 0 else ' alt'}' href='{escape(href)}#{where}'>{escape(label)} ›</a>"
+                   for i, (label, where) in enumerate(inspections.start_links(j, car, viewer)))
+
+
 def result_card(j: "Jimmy", car: Car, me: str, manager: bool, why: str = "", viewer: Person | None = None,
                 q: str = "") -> str:
     from . import fixloc
@@ -397,7 +407,7 @@ def result_card(j: "Jimmy", car: Car, me: str, manager: bool, why: str = "", vie
             f"<div class=vin>VIN ..{escape((car.vin or '?')[-6:])}{' · ' + escape(about) if about else ''}{maps}</div>"
             + (f"<div class=why>Jimmy's guess: {escape(why)}</div>" if why else "")
             + "<div class=kv>" + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div>"
-            + fixloc.search_box(j, car, viewer, me, q) + link + "</div>")
+            + _start_buttons(j, car, viewer, me) + fixloc.search_box(j, car, viewer, me, q) + link + "</div>")
 
 
 CSS = TODO_CSS + BOX_CSS + """
@@ -405,6 +415,7 @@ CSS = TODO_CSS + BOX_CSS + """
 .badge{display:inline-block;border-radius:12px;padding:2px 9px;font-size:12px;font-weight:600;background:#eef1f5;color:#333;margin-right:4px}
 .ok{background:#e8f5e9;color:#2e7d32}.bad{background:#fdecea;color:#c62828}.warn{background:#fff4e5;color:#a15c00}
 .vin{font-size:13px;color:#666;margin-top:2px}.why{font-size:13px;background:#eef4ff;color:#14365d;border-radius:6px;padding:4px 8px;margin-top:6px}.open{display:inline-block;margin-top:8px;font-weight:600;color:#14365d}
+a.btn.alt{background:#fff;border:1px solid #14365d;color:#14365d}
 .note{font-size:13px;color:#555;margin:6px 4px}header a{color:#fff}"""
 
 
