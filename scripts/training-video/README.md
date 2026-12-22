@@ -106,6 +106,11 @@ sample plays (named and not known) and saves the page:
     PYTHONPATH=$R python $S/pages.py videos && node $S/maildesk.js
     python $S/voice.py videostats && python $S/compose.py videostats && python $S/vtt.py videostats
 
+## Cost review (Dec 21)
+
+`pages.py costreview` puts seven sample cars with cost boxes on Friday's sale and signs Bea Billing in on Thursday 12/17;
+words in `scenes.py` COSTREVIEW.
+
 ## Dec 21 notes
 
 - The vendor job card (PR 117) says "stock 254901, Body work" and keeps Waiting on something under Something else; the
@@ -115,6 +120,13 @@ sample plays (named and not known) and saves the page:
   ringed box to the last (`compose.py`), so a longer page doesn't film empty space.
 - Moving a car by text (PR 160) is in the team video (`s_movetext`, `phones.js`) and Fix car locations (`fl_text`, the
   real reply from `fixloc.text_move`).
+
+## Titles (Dec 21)
+
+Office > Titles (`jimmy/titles.py`), words in `scenes.py` TITLES. `pages.py titles` adds made-up title data to the sample:
+
+    PYTHONPATH=$R python $S/pages.py titles && node $S/maildesk.js
+    python $S/voice.py titles && python $S/compose.py titles && python $S/vtt.py titles
 
 ## YouTube (Dec 21)
 

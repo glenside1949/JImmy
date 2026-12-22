@@ -177,7 +177,7 @@ def test_settings_connect_flow(yt):
     c = TestClient(app, base_url="https://testserver")
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard/settings/videos").text
-    assert "Training videos on YouTube" in page and "Connect YouTube" in page
+    assert "YouTube: car walkarounds and training videos" in page and "Connect YouTube" in page
     r = c.get("/dashboard/youtube/connect", follow_redirects=False)
     q = parse_qs(urlsplit(r.headers["location"]).query)
     assert q["redirect_uri"] == ["https://jimmy.example.com/dashboard/youtube/callback"]

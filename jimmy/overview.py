@@ -91,6 +91,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "the person with the Arbitration role, who gets Submit arbitration at the top of their list, then Follow up "
          "if nothing comes back in 7 days. The list tracks date submitted, amount requested, amount received, date "
          "received and notes.", "Check-in inspection; Office > Purchase ARB", "/arbitration"),
+        ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
+         "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
+         "Office > Titles", "/titles"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
          "before. Jimmy plans every step backward from it, and never sets or moves the date himself.", "The car's page", ""),
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "
@@ -199,6 +202,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "receipt: one at a time on the car page, or a stack at once on the Costs page. Forwarded receipts wait there with "
          "an Add button. Nothing is erased: a wrong line is voided with a reason. Totals by Kintone cost box and a monthly "
          "credit card CSV. Owners, managers and Billing; vendors never see costs.", "Office > Costs", "/costs"),
+        ("Cost review", "The day before each sale Billing checks every car on it: purchase price, costs by type, title status, "
+         "and an estimate for anything not billed yet. Jimmy adds it up into the Floor on the auction sheet. Owners and Billing.",
+         "Office > Cost review", "/costreview"),
         ("Billing", "The billing office signs in to see every car, its full history, invoices and costs, and adds costs and "
          "notes. Nothing else can be changed from a Billing sign-in.", "The dashboard", ""),
         ("History log", "Every text, email, edit, move, estimate, approval and sign-in, with who and when. Search it in "

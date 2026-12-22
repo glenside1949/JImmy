@@ -13,8 +13,9 @@ on <JIMMY_PUBLIC_URL>/v/<stock>. This page, Cars > Auction list > Walkaround vid
      YouTube link). Each car then shows its YouTube link on the buyer page /v/<stock>, the auction list's
      video links CSV and this page.
 
-Uploading through YouTube's API needs Google's API audit first (until then YouTube makes API uploads
-private), so the by-hand route is the one that works today.
+Once YouTube is connected, Jimmy also posts them itself every hour (auto() below, Marc: "about 80 to 100
+a week", not from anyone's computer), into each sale's run list playlist. Until Google's API review passes,
+YouTube makes API uploads private, and Jimmy pauses instead.
 """
 from __future__ import annotations
 
@@ -72,10 +73,17 @@ def check(j: "Jimmy", car: "Car") -> tuple[dict | None, str]:
 
 
 def title(car: "Car") -> str:
-    """YouTube title (Studio takes it from the file name): year make model, stock, Glenside. No phone numbers."""
-    what = " ".join(x for x in (str(car.year or ""), car.make, car.model) if str(x or "").strip())
-    name = f"{what} - Stock {car.stock} - Glenside Auto Sales" if what else f"Stock {car.stock} - Glenside Auto Sales"
+    """YouTube title, the way Glenside's channel names them (Marc, Dec 21): stock first, then year make model,
+    like "147549- 2017 Chevrolet Silverado 1500 LT". Studio takes it from the file name. No phone numbers."""
+    what = " ".join(str(x).strip() for x in (car.year, car.make, car.model) if str(x or "").strip())
+    name = f"{car.stock}- {what}" if what else str(car.stock)
     return re.sub(r"[^\w .,&()+-]", "", name)[:100]
+
+
+def playlist_name(sale: date) -> str:
+    """One playlist per sale (Marc, Dec 21: "Follow that naming convention each week"):
+    "12-22-26 Glenside Manheim Auto Auction Run List"."""
+    return f"{sale:%m-%d-%y} Glenside Manheim Auto Auction Run List"
 
 
 # ---- the links -------------------------------------------------------------------------------
@@ -183,7 +191,7 @@ def body(j: "Jimmy", cars: list["Car"], sale: date, flash: str = "") -> str:
     return (f"{f}<p><a href='/dashboard/auction?sale={sale.isoformat()}'>&larr; Auction list</a></p>"
             f"<div class=card><p><b>{n_ok}</b> car{'s' if n_ok != 1 else ''} on the {fmt_date(sale)} sale {'has' if n_ok == 1 else 'have'} the full "
             f"walkaround from a passing final check · <b>{n_up}</b> on YouTube.</p><ol style='line-height:1.6'>"
-            "<li><b>Download MP4</b> for each car (the file is named with year, make, model and stock: YouTube Studio "
+            "<li><b>Download MP4</b> for each car (the file is named stock first, then year, make and model: YouTube Studio "
             "uses it as the title).</li><li>In YouTube Studio, signed in to Glenside's channel: Create &gt; Upload videos, "
             "pick the files, set each to <b>Unlisted</b> and Publish.</li><li>Copy each video's link (Studio shows it "
             "as youtu.be/...) and paste them below, one per line with the stock number or the title. Jimmy puts each "
@@ -194,7 +202,7 @@ def body(j: "Jimmy", cars: list["Car"], sale: date, flash: str = "") -> str:
                "<p>No car on this sale has a passing final check with a walkaround video yet.</p>")
             + "</div><div class=card><h3 style='margin-top:0'>Paste YouTube links</h3><form method=post>"
             "<input type=hidden name=action value=links><textarea name=links rows=6 style='width:100%' placeholder="
-            "'254901 https://youtu.be/abc123&#10;2019 Honda Accord EX - Stock 254902 - Glenside Auto Sales https://youtu.be/xyz789'>"
+            "'254901 https://youtu.be/abc123&#10;254902- 2019 Honda Accord EX https://youtu.be/xyz789'>"
             "</textarea><p><button>Save links</button></p></form></div>"
             + (("<div class=card><h3 style='margin-top:0'>Skipped</h3><p class=muted>Only the full walkaround from a "
                 "passing final check goes to YouTube, never a clip from a failed check.</p><div style='overflow-x:auto'>"
@@ -272,3 +280,208 @@ def register(app: Any, j: "Jimmy", need: Any, adapt: Any, go: Any) -> None:
         if resp.headers.get("content-length"):
             hdr["Content-Length"] = resp.headers["content-length"]
         return StreamingResponse(chunks(), media_type="video/mp4", headers=hdr)
+
+
+# ---- Jimmy posts them itself (Marc, Dec 21: "about 80 to 100 a week"; not from anyone's computer) ---------
+# Once YouTube is connected (Settings > Videos, jimmy/youtube.py), the hourly run uploads each car's full walkaround
+# from a passing final check: Unlisted, stock-first title, into that sale's playlist (made if missing). A car
+# re-filmed later gets the new video and the old copy is retired. Nothing to download or upload by hand.
+K_AUTO = "youtube:walk_on"
+PER_RUN = 25  # uploads per hourly run (each one streams the MP4 from Cloudflare to YouTube)
+
+
+def auto_on(j: "Jimmy") -> bool:
+    return (j.db.get(K_AUTO) or "on") == "on"
+
+
+def sale_of_car(j: "Jimmy", car: "Car") -> date:
+    from . import auction, salecal
+    return salecal.effective(car.target_sale, j) or auction.sale_for(j)
+
+
+def playlist_id(j: "Jimmy", sale: date) -> str:
+    """The sale's playlist on the channel: found by its name, or made (Unlisted, like the videos)."""
+    import json as _json
+
+    from . import youtube as Y
+    key = f"youtube:playlist:{sale.isoformat()}"
+    if j.db.get(key):
+        return j.db.get(key) or ""
+    name = playlist_name(sale)
+    page = ""
+    for _ in range(20):
+        b = Y._call(j, "GET", "/playlists", units=Y.COST["list"], params={
+            "part": "snippet", "mine": "true", "maxResults": 50, **({"pageToken": page} if page else {})})
+        for it in b.get("items", []):
+            if (it.get("snippet") or {}).get("title", "").strip().lower() == name.lower():
+                j.db.put(key, it["id"])
+                return it["id"]
+        page = b.get("nextPageToken", "")
+        if not page:
+            break
+    b = Y._call(j, "POST", "/playlists", units=Y.COST["playlist_new"], params={"part": "snippet,status"},
+                headers={"Content-Type": "application/json"}, data=_json.dumps({
+                    "snippet": {"title": name, "description": name},
+                    "status": {"privacyStatus": "unlisted"}}))
+    j.db.put(key, b["id"])
+    j.db.log("youtube_playlist_made", sale=sale.isoformat(), playlist=b["id"], name=name)
+    return b["id"]
+
+
+def add_to_playlist(j: "Jimmy", sale: date, car: "Car", video_id: str) -> None:
+    import json as _json
+
+    from . import youtube as Y
+    key = f"youtube:inpl:{sale.isoformat()}:{car.id}"
+    if j.db.get(key) == video_id:
+        return
+    pid = playlist_id(j, sale)
+    Y._call(j, "POST", "/playlistItems", units=Y.COST["playlist_add"], params={"part": "snippet"},
+            headers={"Content-Type": "application/json"}, data=_json.dumps({
+                "snippet": {"playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": video_id}}}))
+    j.db.put(key, video_id)
+
+
+def description(j: "Jimmy", car: "Car") -> str:
+    from . import walkaround as W
+    bits = [f"Stock {car.stock}"] + ([f"VIN {car.vin}"] if car.vin else []) + \
+           ([f"{car.miles:,} miles"] if isinstance(car.miles, int) else [])
+    return (f"{title(car)}\n{' · '.join(bits)}\n\nWalkaround video from Glenside Auto Sales, for the Manheim Auto Auction."
+            f"\nAlso at {W.public_link(j.cfg, car.stock)}\n\nGlenside Auto Sales · Since 1949!")[:4900]
+
+
+def _stream_upload(j: "Jimmy", car: "Car", mp4_url: str) -> dict:
+    import json as _json
+
+    from . import youtube as Y
+    src = Y.requests.get(mp4_url, stream=True, timeout=(30, 600))
+    if src.status_code >= 300:
+        raise Y.Problem(f"Cloudflare MP4 {src.status_code}")
+    size = int(src.headers.get("Content-Length") or 0)
+    meta = {"snippet": {"title": title(car), "description": description(j, car), "categoryId": "2",
+                        "tags": [Y.TAG, "jimmy-walkaround", f"stock:{car.stock}", "Glenside Auto Sales"]},
+            "status": {"privacyStatus": "unlisted", "selfDeclaredMadeForKids": False, "embeddable": True}}
+    Y._count_upload(j)
+    r = Y.requests.post(Y.UPLOAD + "/videos", params={"uploadType": "resumable", "part": "snippet,status"},
+                        headers={"Authorization": f"Bearer {Y.access_token(j)}", "Content-Type": "application/json; charset=UTF-8",
+                                 "X-Upload-Content-Type": "video/mp4", **({"X-Upload-Content-Length": str(size)} if size else {})},
+                        data=_json.dumps(meta), timeout=60)
+    if r.status_code >= 300 or not r.headers.get("Location"):
+        src.close()
+        raise Y.Problem(f"YouTube upload start {r.status_code}: {r.text[:300]}")
+    try:
+        put = Y.requests.put(r.headers["Location"], data=src.raw, timeout=3600,
+                             headers={"Content-Type": "video/mp4", **({"Content-Length": str(size)} if size else {})})
+    finally:
+        src.close()
+    if put.status_code >= 300:
+        raise Y.Problem(f"YouTube upload {put.status_code}: {put.text[:300]}")
+    return put.json()
+
+
+def auto(j: "Jimmy", snap: Any = None) -> dict:
+    """The hourly run: post every passing walkaround that isn't on YouTube yet. Returns what it did."""
+    from . import youtube as Y
+    out: dict[str, Any] = {"uploaded": [], "playlisted": [], "waiting": [], "error": ""}
+    if not Y.connected(j) or not auto_on(j):
+        out["error"] = "not connected" if not Y.connected(j) else "turned off"
+        return out
+    if Y.paused(j):
+        out["error"] = "paused: " + Y.paused(j)
+        return out
+    from .models import IN_STOCK, PENDING
+    snap = snap or j.k.snapshot()
+    have = links(j)
+    try:
+        for car in sorted((c for c in snap.cars if c.status in (IN_STOCK, PENDING)), key=lambda c: c.stock):
+            r, _why = check(j, car)
+            if r is None:
+                continue
+            sale = sale_of_car(j, car)
+            mine = have.get(car.id)
+            if mine and mine.get("cf_uid") == r["ref"]:  # already up: just make sure it's in this sale's playlist
+                if j.db.get(f"youtube:inpl:{sale.isoformat()}:{car.id}") != mine["video_id"]:
+                    if Y.room(j) < Y.COST["playlist_add"] + 60:
+                        break
+                    add_to_playlist(j, sale, car, mine["video_id"])
+                    out["playlisted"].append(car.stock)
+                continue
+            if Y.upload_slots(j) < 1 or Y.room(j) < 300 or len(out["uploaded"]) >= PER_RUN:
+                out["waiting"].append(car.stock)
+                continue
+            d = download(j, r["ref"])
+            if d.get("status") != "ready" or not d.get("url"):
+                out["waiting"].append(car.stock)  # Cloudflare is making the MP4: next hour
+                continue
+            res = _stream_upload(j, car, d["url"])
+            vid = res["id"]
+            state = (res.get("status") or {}).get("privacyStatus") or Y._privacy(j, vid)
+            if state != "unlisted":
+                try:
+                    Y._call(j, "DELETE", "/videos", units=Y.COST["delete"], params={"id": vid})
+                except Y.Problem:
+                    pass
+                why = (f"YouTube made the upload {state or 'private'} instead of Unlisted. Google does this until the "
+                       "Google Cloud project passes YouTube's API review (docs/youtube.md, step 6).")
+                j.db.put(Y.K_PAUSED, why)
+                j.db.log("youtube_locked_private", car_id=car.id, stock=car.stock, state=state)
+                j.alert("YouTube posting paused: " + why[:200], halt=False)
+                out["error"] = why
+                return out
+            with j.db.engine.begin() as c:
+                c.execute(insert(yt).values(ts=j.now(), car_id=car.id, stock=car.stock, cf_uid=r["ref"], video_id=vid,
+                                            by="jimmy"))
+            if mine and Y.retire_mode(j) != "keep":  # re-filmed: retire the old copy
+                try:
+                    if Y.retire_mode(j) == "delete":
+                        Y._call(j, "DELETE", "/videos", units=Y.COST["delete"], params={"id": mine["video_id"]})
+                    else:
+                        Y._call(j, "PUT", "/videos", units=Y.COST["update"], params={"part": "status"}, json={
+                            "id": mine["video_id"], "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}})
+                except Y.Problem as e:
+                    j.db.log("youtube_retire_failed", car_id=car.id, error=str(e)[:300])
+            add_to_playlist(j, sale, car, vid)
+            j.db.log("walkaround_youtube_posted", car_id=car.id, stock=car.stock, video_id=vid, sale=sale.isoformat(),
+                     old=mine["video_id"] if mine else "")
+            out["uploaded"].append(car.stock)
+    except (Y.Problem, Y.requests.RequestException) as e:
+        out["error"] = str(e)[:400]
+        j.db.log("walkaround_youtube_failed", error=out["error"])
+    finally:
+        import json as _json
+        j.db.put("youtube:walk_last", _json.dumps({"at": j.now().isoformat(), **out}))
+    return out
+
+
+def hourly(j: "Jimmy") -> str:
+    from . import youtube as Y
+    if not Y.connected(j):
+        return "walkarounds to youtube: not connected"
+    r = auto(j)
+    return (f"walkarounds to youtube uploaded={len(r['uploaded'])} playlisted={len(r['playlisted'])} "
+            f"waiting={len(r['waiting'])}" + (f" error={r['error'][:200]}" if r["error"] else ""))
+
+
+def settings_lines(j: "Jimmy") -> str:
+    """The car walkaround part of Settings > Videos > YouTube."""
+    import json as _json
+    try:
+        last = _json.loads(j.db.get("youtube:walk_last") or "{}")
+    except ValueError:
+        last = {}
+    on = auto_on(j)
+    form = ("<form method=post action='/dashboard/owner' style='display:inline-block;margin:4px 8px 4px 0'>"
+            f"<input type=hidden name=action value={'walkyt_off' if on else 'walkyt_on'}><button class=secondary>"
+            f"{'Stop posting car videos' if on else 'Post car videos again'}</button></form>")
+    status = ""
+    if last.get("at"):
+        status = (f"<p class=muted>Last hourly run {escape(str(last['at'])[:16].replace('T', ' '))} UTC: "
+                  f"{len(last.get('uploaded', []))} posted, {len(last.get('waiting', []))} waiting"
+                  + (f". Problem: {escape(str(last['error'])[:200])}" if last.get("error") else ".") + "</p>")
+    return ("<h4 style='margin:14px 0 4px'>Car walkaround videos</h4><p>"
+            + ("<b>On.</b> Every hour Jimmy posts each car's full walkaround from a passing final check as Unlisted, "
+               "titled like <i>147549- 2017 Chevrolet Silverado 1500 LT</i>, into that sale's playlist "
+               "(<i>12-22-26 Glenside Manheim Auto Auction Run List</i>, made if it isn't there). The link shows on the "
+               "car's buyer page and in the auction list's video links CSV." if on else
+               "<b>Off.</b> Car walkaround videos aren't posted to YouTube.")
+            + "</p>" + status + form)

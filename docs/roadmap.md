@@ -25,7 +25,9 @@ cars that aren't what we thought we were buying. Built right away (see docs/feat
 hold recon on a car while its arbitration is open, track each auction's arbitration deadline, and an owner-home tile with
 dollars requested vs received.
 
-## Planned (Marc, Dec 16, not started): estimated costs until the invoice arrives
+## Built Dec 21 as Office > Cost review (docs/cost-review.md): estimated costs until the invoice arrives
+
+Not built from the list below: the stale-estimates list, and writing the total to Kintone. The notes as planned Dec 16:
 
 Marc: the office should be able to add estimates onto the cost of a car for items we haven't got the invoice for yet.
 

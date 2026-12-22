@@ -110,6 +110,12 @@ FAQ = [
      "a video** button. Add as many photos as you need, any time (open the car, then **Add photos, video or a note**). "
      "Photos stay sharp for the auction, and **Download all photos (.zip)** and **Video link for the auction** are "
      "right on the car page to send to Manheim."),
+    ("title titles bobbi diane follow up critical", "Where do I see which cars are missing a title?",
+     "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
+     "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"
+     "Tap any box in the list to change it: Title Status, Title Follow Up, notes, dates or money. It saves when you leave "
+     "the box. Setting Title Status to YES or VALIDATED moves the car to the bucket with a title. Changes are saved in "
+     "Jimmy, not in Kintone."),
     ("find search car stock vin", "How do I find a car?",
      "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
      "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "
@@ -166,6 +172,13 @@ FAQ = [
      "several cars is one row per car.\n"
      "- **Forwarded receipts** texted or emailed to Jimmy wait on the Costs page with an Add button.\n\n"
      "A wrong line is voided with a reason, never erased. Vendors never see costs."),
+    ("cost review estimate floor sale day before auction sheet reviewed", "How do I do the cost review before a sale?",
+     "Owners and Billing: open **Office > Cost review** the day before the sale. It lists every car running.\n\n"
+     "1. Check each car's purchase price and costs. **No price** means the car has no Floor until you type one.\n"
+     "2. Add an estimate (amount, type, what for) for anything we haven't been billed for yet.\n"
+     "3. Tap **Mark reviewed**. If the car's Floor changes later, it asks for another look.\n\n"
+     "**Floor** = purchase price - ARB credit + costs + estimates. It goes on the auction sheet, emailed at 8 PM the night "
+     "before the sale. When a real bill comes in, tap **Yes, drop the estimate** so it isn't counted twice."),
     ("video training watch new learn start", "Is there a video that shows how Jimmy works?",
      "Yes. Tap **How Jimmy works** near the bottom of your to-do page (or the link in your welcome email) for a "
      "short video with captions: the morning link, your list in order, checking items off, asking a teammate, "

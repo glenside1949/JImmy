@@ -110,7 +110,7 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
 NOTES = {
     # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
     "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
@@ -120,7 +120,18 @@ NOTES = {
     "dj_payments": "payments received for dj_sales (sale_id; NULL = a receipt line not matched to a car yet): paid_date, "
                    "amount, unapplied, kind (Manheim, NextGear, ETF, Check, Kintone = paid before Jimmy, Other), reference, "
                    "file_id, status active/void/notours (always filter status='active')",
+    "cost_estimates": "estimates Billing put on a car on Office > Cost review for costs with no bill yet: car_id, kind, amount, "
+                      "note, added_by, status active/removed/billed (filter status='active'). ref 'kintone' or 'step:...' with a "
+                      "status other than active = that Kintone or vendor estimate no longer counts",
+    "cost_reviews": "Cost review ticks: car_id, sale (date), reviewed 1/0, floor when ticked, by, ts. Newest row per car and "
+                    "sale wins. Floor = purchase price - ARB credit + costs + estimates",
     "dj_files": "uploaded Manheim payment receipts, NextGear statements and Kintone lists for Deal Jacket Closing",
+    # Titles (jimmy/titles.py, Dec 21): Owners only, it has sale money on it
+    "title_edits": "values TYPED on Office > Titles, one row per change: vin, field (title_status, turned_in, follow_up, "
+                   "pa_number, notes_bobbi, notes_diane, sold_date, net_sold, etf, payoff, unapplied, source, model), value, "
+                   "by, ts, status. The newest row per vin+field wins if status='active' ('reverted' = back to Kintone)",
+    "title_cars": "Kintone's title list as last uploaded on Office > Titles, one row per VIN; data is JSON with the same "
+                  "field names as title_edits. title_status YES or VALIDATED = we have the title; anything else = we don't",
     "cars_current": "one row per car Jimmy has seen (in_open_list false once it sold or left). purchase_date, sold_date, "
                     "target_sale = Target Run Date (the Friday Manheim sale it's planned for), off_track Yes/No, "
                     "days_behind, friday_slips, current_location/location_type, total_recon_cost",

@@ -33,6 +33,8 @@ They have a voiceover and captions, so they work with the sound off too.
   bill from before 12/18 goes in Jimmy with its real date, after checking Kintone's line didn't already include it; a wrong
   Kintone amount goes to an owner, who fixes the box in Kintone and presses Import again (the old line stays, crossed out).
   Shown on the Help page next to the billing video.
+- **The cost review before each sale** (about 2.5 minutes): jimmy.glensideauto.com/training/costreview. Shown on Office > Cost review
+  (owners and Billing): every car running, a missing price, estimates, the Floor, Mark reviewed, and the real bill coming in.
 - **How Jimmy works for vendors** (about 3.5 minutes): jimmy.glensideauto.com/training/vendors.
   The welcome email, signing the vendor agreement, the first-time tour of their page and text consent, uploading the insurance
   certificate, the vendor's page, sending an estimate with before photos (straight from the phone's camera,
