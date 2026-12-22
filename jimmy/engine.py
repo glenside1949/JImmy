@@ -701,15 +701,17 @@ class Jimmy:
                     if s.type != dept or not self.is_dept(s) or self.dept_doer(snap, s, car) != mgr_name:
                         continue
                     earlier = [o for o in opens if o.order < s.order]
-                    if s.status in (NOT_SCHEDULED, SCHEDULED) and not s.due:
+                    new = not parts and s.status == NOT_SCHEDULED and s.due and s.due >= today
+                    by = f", due {fmt_date(s.due)}" if new else ""  # a check-in Fail comes with a due date
+                    if s.status in (NOT_SCHEDULED, SCHEDULED) and not s.due or new:
                         if parts:
                             sec["Need ordering"].append(f"{car.label}{': ' + s.notes if s.notes else ''}")
                         elif earlier:
                             eta = max((o.due for o in earlier if o.due), default=None)
                             sec["Coming to you"].append(f"{car.label}, after {earlier[-1].type}"
-                                                        f"{' (about ' + fmt_date(eta) + ')' if eta else ''}")
+                                                        f"{' (about ' + fmt_date(eta) + ')' if eta else ''}{by}")
                         else:
-                            sec["Ready to start"].append(car.label)
+                            sec["Ready to start"].append(f"{car.label}{by}")
                     elif s.due and s.due < today:
                         sec["Late" if not parts else "Parts late"].append(
                             f"{car.label}, due {fmt_date(s.due)}, {(today - s.due).days}d late")

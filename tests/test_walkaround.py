@@ -41,7 +41,7 @@ def _setup(make, **kw):
     j.stream = FakeStream()
     cid = _new_car(j)
     snap = j.k.snapshot()
-    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="Bucks Glass Co"),
            {"p_pdr": [(b"\xff\xd8 jpg", "image/jpeg")]})
     pdr = j.k.snapshot().car(cid).open_steps()[0]
     _fake(j).update_step(pdr.id, {"status": DONE, "completed": date(2026, 12, 13)})

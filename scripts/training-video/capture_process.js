@@ -121,6 +121,9 @@ out = json.dumps(codes)
   await f.locator('input[name=p_body]').setInputFiles([M('before1.jpg'), M('before2.jpg')]);
   await f.locator('textarea[name=d_glass]').fill('Windshield chip low on the passenger side, starting to run');
   await f.locator('input[name=p_glass]').setInputFiles([M('before1.jpg')]);
+  // every Fail needs a due date (Dec 22)
+  const inDays = async n => new Date(Date.parse((await f.locator('input[name=due_body]').getAttribute('data-min')) + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  for (const [key, n] of [['body', 7], ['glass', 3]]) await f.locator(`input[name=due_${key}]`).fill(await inDays(n));
   await pick(f, 'parts', 'Yes');
   await f.locator('textarea[name=parts_notes]').fill('Second key, floor mats').catch(e => console.log('parts notes?', e.message));
   await f.locator('textarea[name=notes]').fill('Missing second key. Needs floor mats.');
