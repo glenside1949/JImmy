@@ -104,3 +104,39 @@ def test_voided_line_stays_voided_and_card_statement_skips_kintone(make):
     assert C.month_lines(j, "2026-12", C.CREDIT_CARD) == []
     assert "64.10" not in C.csv_text(j, j.k.snapshot(), "2026-12", C.CREDIT_CARD)
     assert "64.10" in C.csv_text(j, j.k.snapshot(), "2026-12")
+
+
+def test_auto_hourly_and_car_page_never_voids(make):
+    j = make()
+    _boxes(j, "4821", BODY="900", Body_Vendor="J&I", PDR="250", PDR_Vendor="Indentations")
+    _boxes(j, "4800", TRANSPORT="125")
+    snap = j.k.snapshot()
+    car = next(c for c in snap.cars if c.stock == "4821")
+    assert K.auto(j, snap, car).startswith("Brought over 2")  # car page: that car only
+    assert C.box_totals(j, car.id) == {"Body": 900.0, "PDR": 250.0}
+    assert {x["paid_to"] for x in C.lines(j, car.id)} == {"J&I", "Indentations"}
+    assert K.auto(j, snap, car) == ""  # nothing new: quiet
+    assert K.auto(j, snap).startswith("Brought over 1")  # hourly: the rest
+    _boxes(j, "4821", PDR="")  # Kintone box emptied: automatic runs leave the line alone
+    assert K.auto(j, j.k.snapshot()) == "" and C.box_totals(j, car.id)["PDR"] == 250.0
+    j.db.put(K.AUTO_KEY, "0")
+    _boxes(j, "4800", PARTS="60")
+    assert K.auto(j, j.k.snapshot()) == ""
+
+
+def test_numeric_tolerates_a_stray_note(make):
+    j = make()
+    _boxes(j, "4821", BODY="900")
+    _boxes(j, "4800", BODY="see bill")
+    for s, v in (("4810", "100"), ("4830", "50"), ("4790", "75")):
+        _boxes(j, s, BODY=v)
+    assert K.field_codes(j, j.k.snapshot())[0]["Body"] == "BODY"
+
+
+def test_check_one_car(site):  # noqa: F811
+    j, c, _ = site
+    _boxes(j, "4821", BODY="900", Body_Vendor="J&I", Recon_Misc="310")
+    sign_in(j, c, "boss@example.com")
+    r = c.get("/dashboard/costs/kintone?stock=4821")
+    assert "Check one car" in r.text and "J&amp;I" in r.text and "Recon_Misc" in r.text and "in stock or pending" in r.text
+    assert "no car with that stock" in c.get("/dashboard/costs/kintone?stock=99999").text
