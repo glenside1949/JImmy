@@ -442,6 +442,9 @@ def crtracker_():
 def carreports_():
     from jimmy import carreports_mock
     cars = carreports_mock.build(j)
+    from jimmy import carreports, roles, teamedits
+    who = next(p for p in snap().team if p.name == "Marc Rubino")
+    teamedits.add_tag(j.db, who, {**roles.tags(j, who), carreports.ROLE: [roles.ALL]})
     C, NAV = "/dashboard/carreports", "main .crp "
     save("rp_top", get(C, MARC), desk=True, top=True, hl=[NAV + ".top", NAV + ".tiles"])
     car = cars[2]  # the one with a warning light on
@@ -450,7 +453,9 @@ def carreports_():
          hl=["details.pi"])
     save("rp_look", get(C, MARC), desk=True, at="#look", off=80, hl=["#look .why", "#look td:last-child"])
     save("rp_wait", get(C, MARC), desk=True, at="#waiting", off=80, hl=["#waiting input[name=stock]", "#waiting button.sec"])
-    save("rp_miss", get(C, MARC), desk=True, at="#nocarfax", off=80, hl=["#nocarfax"])
+    save("rp_list", re.sub(r"(<div class=['\"]?card[^>]*)>(?=(?:(?!<div class=['\"]?card).)*?new cars? needs? a Carfax)", r"\1 id=rpnew>",
+                           get(f"/t/{code(who.name)}"), count=1, flags=re.S), at="#rpnew", off=140, hl=["#rpnew"])
+    save("rp_miss", get(C, MARC), desk=True, at="#missing", off=80, hl=["#missing tr:nth-child(2), #missing tr:nth-child(3)", "#missing td .act"])
 
 
 def statements_():

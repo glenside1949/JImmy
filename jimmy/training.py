@@ -186,11 +186,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                   "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                   "covers": "Which cars on a run still need a CR or a new one, saving a new CR, cars that didn't sell, and "
                             "drilling down to lists."},
-    "carreports": {"label": "Carfax & CRs", "for": "For owners, managers and CR Disputes", "title": "Carfax & CRs",
-                   "short": "Carfax & CRs", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
+    "carreports": {"label": "Carfax & CRs", "for": "For owners, managers and the Carfax & CRs role", "title": "Carfax & CRs",
+                   "short": "Carfax & CRs", "length": "2 min", "who": "Glenside's owners, managers and whoever gets the reports",
                    "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                   "covers": "How reports in Google Drive fill in each car, the ones to look at, files with no car, and cars "
-                             "missing a Carfax or a condition report."},
+                   "covers": "New cars that need a Carfax or a condition report on your list, how reports in Google Drive fill in "
+                             "each car, the ones to look at, and files with no car."},
     "crdrops": {"label": "CR drops", "for": "For owners, managers and CR Disputes", "title": "CR drops",
                 "short": "CR drops", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -605,11 +605,12 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'carreports': [
         ('Office, then Carfax & CRs', "Jimmy checks both folders every hour. Tap Check now if you can't wait. Each tile jumps to its list."),
+        ('New cars go on your list', 'With the Carfax & CRs role, cars missing a report are one item on your list. New cars come first, and send one text.'),
+        ('Cars missing a report', "It says which one is missing. Save the PDF with the VIN in its name, and the car drops off. Can't get one? Not available."),
         ('What it fills in', "The light, the grade, each damage item, Carfax notes and last service. What's already in Kintone always stays."),
         ('On the check-in form too', 'Whoever checks the car in sees the warnings and the damage list first.'),
         ('Need a look', "A warning light, structural damage, or a count that's off. Open the report, compare, press Checked."),
         ('No car yet', 'Jimmy tries again every hour. Or type the stock number. Not our car? Tap Not ours.'),
-        ('Missing a report', 'Cars in stock with no Carfax or no condition report. Save the PDF with the VIN in its name.'),
     ],
     'crdrops': [
         ('Office, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),

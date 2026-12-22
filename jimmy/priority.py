@@ -210,6 +210,10 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.dollars = round(size)
             sc.why = f"The lower CR costs about {_m(size)} at the sale"
             return sc
+        elif t.id == "carrep:new":  # new cars with no Carfax or CR (carreports.py, Marc Dec 22)
+            sc.why = "Check-in needs the damage list before the car gets here"
+        elif t.id == "carrep:missing":
+            sc.why = "Every car needs both"
         elif t.id == "carrep:look":  # Carfax and condition reports to check (carreports.py)
             sc.why = "What the reports say is on the check-in form"
         elif t.id.startswith("costreview:"):
@@ -271,7 +275,7 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
         # by dollars per hour of the person's time.
         # A forwarded bill Jimmy couldn't finish filing counts like a teammate's ask (Marc, Dec 14:
         # "a to-do to somebody ... they have to figure it out").
-        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "titles:critical", "costreview:")) else 1 if t.waiting else 2
+        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "titles:critical", "costreview:", "carrep:new")) else 1 if t.waiting else 2
         rest = (-s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
         t._key = (not t.to_do, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
         t._board_key = (not t.to_do,) + rest  # on the recon board everything competes on dollars per hour

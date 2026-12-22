@@ -189,8 +189,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("CR tracker", "Which cars on each run have a good CR, which need one, and which need a new one because it's old, needs "
          "fixing, or the car ran and didn't sell. Tap any number to see those cars.", "Office > CR tracker", "/crs"),
         ("Carfax & CRs", "Every hour Jimmy reads new Carfax and condition report PDFs from Google Drive, matches each to its car "
-         "by VIN, and fills in the damage list, grade, light, Carfax notes and last service. It flags the ones a person "
-         "should look at and the cars missing a report.", "Office > Carfax & CRs", "/carreports"),
+         "by VIN, and fills in the damage list, grade, light, Carfax notes and last service. Every car missing a "
+         "Carfax or condition report is on the list of whoever has the Carfax & CRs role, new cars first, with one text for new "
+         "cars, and drops off when the report comes in. It also flags the reports a person should look at.", "Office > Carfax & CRs", "/carreports"),
         ("Where the days go", "Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, "
          "detail, final check, the sale) to find the bottleneck.", "Reports > Where the days go", "/days"),
         ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",
