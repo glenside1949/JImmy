@@ -109,6 +109,7 @@ async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
     return fixed
 
 
+_TEAM_CODES: dict[str, bool] = {}  # /t/<code> -> a team member's (or the board's), so the pinned bar never reads anything
 _SUBPAGE = re.compile(r"^/t/([^/]+)/(?!car/)[^.]+$")  # /t/<code>/<page>, not files or the one-car view
 
 
@@ -130,7 +131,8 @@ async def back_to_my_list(req: Request, call_next):  # noqa: ANN001, ANN201
             label = "Back to the board"
     except Exception:  # noqa: BLE001  (the page itself already decided who may see it)
         pass
-    out = shell.add_back_bar(html, f"/t/{m.group(1)}", label)
+    out = shell.add_back_bar(html, f"/t/{m.group(1)}", label,
+                             run=_TEAM_CODES.get(m.group(1), False) and not req.url.path.endswith("/auction"))
     data = out.encode("utf-8") if out is not html else body
     fixed = Response(data, status_code=resp.status_code, background=resp.background)
     fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
@@ -619,6 +621,9 @@ def _who(c: str):
     name = todo.lookup(jimmy.cfg, c, jimmy.db, names)
     if not name:
         raise HTTPException(404)
+    if len(_TEAM_CODES) > 1000:  # (rotated links pile up only until the next restart)
+        _TEAM_CODES.clear()
+    _TEAM_CODES[c] = name == board.BOARD or snap.person(name).kind == "team"
     return snap, name
 
 
@@ -764,6 +769,7 @@ def auction_list(c: str, sale: str = "") -> str:
         day = None
     from . import training
     page_ = auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "", csv_base=f"/t/{c}")
+    page_ = dashboard.cardify(page_).replace("</style>", auction.PHONE_CSS + "</style>", 1)  # phones: one card per car
     return page_.replace("<main>", "<main><div class=noprint>" + training.slim_link("auction", "the auction list") + "</div>", 1)
 
 

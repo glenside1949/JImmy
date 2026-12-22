@@ -168,7 +168,12 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
     ]),
     ("team", "Team tools", "For managers and staff working the cars every day.", [
         ("Find a car", "Search by stock, VIN, year, make, model, vendor or location, or in plain words: \"blue Chevy truck "
-         "from JL Freed last Tuesday\". Nothing matches? The AI suggests the closest cars.", "The search box", "/search"),
+         "from JL Freed last Tuesday\". Nothing matches? The AI suggests the closest cars. Inspectors can start a "
+         "check-in or final check right from the result. On your own list, the same box filters your list as you type, and "
+         "the count buttons show one kind of work.", "The search box", "/search"),
+        ("Run list", "Every car in the next sale, one tap from any page: the Run list button on your list, on car pages and "
+         "in the dashboard's top bar. Search it by stock, VIN or words, and tap a stock number to open the car.",
+         "The Run list button", "/auction"),
         ("Car page", "Every car has one page: steps, vendors, estimates, photos, dates, location, map, notes, inspections, "
          "purchase info and full history. Kintone links to it. Managers can change the run date, location, step order, "
          "vendor, due dates and notes. Staff see it without prices; vendors never see team notes.", "Linked from Kintone and every list", ""),

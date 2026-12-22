@@ -80,6 +80,13 @@ td,th{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}th{ba
 header img{display:none}body{font-size:11px}td,th{padding:4px}}
 @media (max-width:600px){.wide{display:none}}"""
 
+# on someone's own link (/t/<code>/auction) a phone shows each car as a card, like the dashboard does (dashboard.cardify)
+PHONE_CSS = """
+@media screen and (max-width:760px){table.rt,table.rt tbody,table.rt tr{display:block}table.rt tr.rh{display:none}
+table.rt tr{border:1px solid #d5d9e0;border-radius:10px;margin:0 0 8px;padding:8px 12px}table.rt td{display:flex;gap:10px;border:0;padding:2px 0;font-size:14px}
+table.rt td.wide,table.rt td:empty,table.rt td[data-label="#"]{display:none}
+table.rt td[data-label]::before{content:attr(data-label);flex:0 0 34%;color:#666;font-size:12.5px;font-weight:600}}"""
+
 
 def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "", csv_base: str = "") -> str:
     """base is the viewer's own list (/t/<code>), where drivers tap Picked up / Delivered.
@@ -98,6 +105,12 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     flags = {k: v for k, v in pulled.by_car(j, sale, flags=True).items() if k not in pulls}
     n_ready = sum(1 for c in cars if ready(c) and c.id not in pulls)
     n_pulled = sum(1 for c in cars if c.id in pulls)
+    from . import carpage, listfind
+    code = csv_base.removeprefix("/t/") if base else ""  # the viewer's own link: checks can be done from the car page
+    me = f"?me={code}" if code and "/" not in code else ""
+    nxt = j.friday_for(sale)
+    other = "".join(f"<a href='{escape(csv_base)}/auction{q}'>{label}: {fmt_date(d)}</a> " for q, label, d in (
+        [("", "This run", sale_for(j))] if sale != sale_for(j) else []) + [(f"?sale={nxt.isoformat()}", "Next run", nxt)]) if csv_base else ""
     rows = []
     for i, c in enumerate(cars, 1):
         pr = pulls.get(c.id)
@@ -105,7 +118,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
                          f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps()) or ("" if c.steps else "Waiting for check-in")
         there = c.location_type == LOC_AUCTION
         fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + walkaround video link
-        rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
+        rows.append(f"<tr{listfind.attrs(c, left)}><td>{i}</td><td><a href='{escape(carpage.path(j.cfg, c) + me)}'><b>{escape(c.stock)}</b></a></td><td class=wide>{escape(c.vin)}</td>"
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
                     + (f"<td class=no>PULLED: {escape(pr['reason'])}</td>" if pr else
@@ -119,7 +132,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     return ("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Auction list {sale:%m/%d/%Y}</title><style>{CSS}</style></head><body><header>"
             "<button class=print onclick='window.print()'>Print</button>"
-            f"{AVATAR}<h1>{escape(j.cfg.auction_location)}: sale {fmt_date(sale)}{escape(salecal.week_note(sale))}</h1>"
+            f"{AVATAR}<h1>Run list, {escape(j.cfg.auction_location)}: sale {fmt_date(sale)}{escape(salecal.week_note(sale))}</h1>"
             f"<p>Glenside Auto Sales · cars due there by {fmt_date(cut)} 6 PM · "
             f"as of {local(j.cfg, j.now()):%a %m/%d %I:%M %p}</p></header><main>"
             f"<div class=sum><b>{len(cars)}</b> car{'s' if len(cars) != 1 else ''} · "
@@ -134,13 +147,15 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
                "for the auction listing.</p>" if cars and csv_base else "")
             + (f"<p class=noprint style='font-size:14px'>Drivers: tap <b>Picked up</b> and <b>Delivered</b> on "
                f"<a href='{escape(base)}'>your Jimmy list</a> at the car, same as every other move.</p>" if base else "")
-            + ("<table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
+            + (f"<p class=noprint style='font-size:14px'>{other}</p>" if other else "")
+            + (listfind.table_box() if cars else "")
+            + ("<div class=lflist><table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
                "<th>Model &amp; Trim</th><th>Color</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Final check / walkaround video</th>"
                "<th>Move to auction</th>"
-               f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table>"
+               f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table></div>"
                if cars else "<p>No cars have this sale as their Target Run Date.</p>")
             + pulled_list(j, sale, pulls, {c.id for c in cars})
-            + f"</main>{FOOTER}</body></html>")
+            + f"</main>{FOOTER}{listfind.JS}</body></html>")
 
 
 def pulled_list(j: "Jimmy", sale: date, pulls: dict, shown: set) -> str:

@@ -866,7 +866,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
         # checked in on Kintone before Jimmy: the imported check-in, ARB fields left out, labeled (Marc, Dec 17)
         redo = ""
         if viewer is not None and can_inspect(j, viewer, CHECKIN):
-            redo = (f"<details style='margin-top:8px'><summary>Re-do this check-in in Jimmy</summary>"
+            redo = (f"<details{'' if rows else ' id=newcheckin'} style='margin-top:8px'><summary>Re-do this check-in in Jimmy</summary>"
                     f"{form_html(j, snap, car, CHECKIN, f'{base}/inspect', me)}</details>")
         h.append(f"<div class=card style='border-left:4px solid #1a4fb5'><div class=t>Check-in inspection "
                  f"<span style='background:#e8f0fe;color:#1a4fb5;border-radius:999px;padding:2px 9px;font-size:13px'>"
@@ -878,7 +878,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                                                                   if car.checkin_inspection else "") + "</div>")
     if not need and viewer is not None:
         if rows and can_inspect(j, viewer, CHECKIN):
-            h.append(f"<details><summary>Do a new {NAMES[CHECKIN].lower()}</summary>"
+            h.append(f"<details id=newcheckin><summary>Do a new {NAMES[CHECKIN].lower()}</summary>"
                      f"<div class=card>{form_html(j, snap, car, CHECKIN, f'{base}/inspect', me)}</div></details>")
         if can_inspect(j, viewer, FINAL) and car.status in (IN_STOCK, PENDING):
             # a final check is always there for whoever does them, open steps or not (Marc, Dec 21)
@@ -896,9 +896,33 @@ def _final_anyway(j: "Jimmy", snap: Snapshot, car: Car, base: str, me: str, labe
     if car.location_type == LOC_AUCTION:
         why.append("The car shows as at the auction.")
     note = "".join(f"<div class=note style='color:#a15c00'>{escape(w)}</div>" for w in why)
-    return (f"<details style='margin-top:10px'><summary><b>{escape(label)}</b></summary>{note}"
+    return (f"<details id=finalcheck style='margin-top:10px'><summary><b>{escape(label)}</b></summary>{note}"
             "<div class=note>Once a final check is saved, the car stops waiting for a check-in.</div>"
             f"<div class=card>{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</div></details>")
+
+
+def start_links(j: "Jimmy", car: Car, viewer: Person | None) -> list[tuple[str, str]]:
+    """The checks this person can start on this car, as (button label, place on the car page): the same choices
+    car_section offers, for a Find a car result (Marc's inspector, Dec 22)."""
+    from . import checkinimport, purchase
+    if viewer is None or car.status not in (IN_STOCK, PENDING):
+        return []
+    last = latest(j).get(car.id, {})
+    does_in, does_fin = can_inspect(j, viewer, CHECKIN), can_inspect(j, viewer, FINAL)
+    if needs_checkin(j, car, last):
+        return ([("Start check-in", "inspect")] if does_in else []) + (
+            [("Skip to final check", "finalcheck")] if does_fin else [])
+    if needs_final(j, car, last):
+        return [("Start final check", "inspect")] if does_fin else []
+    out = [("Start final check", "finalcheck")] if does_fin else []
+    if does_in and (last or (checkinimport.old_checkin(car) and purchase.visible(viewer))):
+        out.append(("Do a new check-in", "newcheckin"))
+    return out
+
+
+# a link to a closed form (#finalcheck, #newcheckin) opens it
+OPEN_JS = """<script>(function(){function o(){var d=/^#(finalcheck|newcheckin)$/.test(location.hash)&&document.querySelector(location.hash);
+if(d&&d.tagName=='DETAILS'){d.open=true;d.scrollIntoView()}}addEventListener('hashchange',o);o()})();</script>"""
 
 
 # ---- lists, board, auction ------------------------------------------------------------
