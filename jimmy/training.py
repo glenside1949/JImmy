@@ -122,6 +122,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                    "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
                              "(not owed), matching a payment, recording one by hand, and closing at $0."},
+    "titles": {"label": "Titles", "for": "For owners and the Titles role", "title": "Titles: every car's title, in stock and sold",
+               "short": "Titles", "length": "2 min", "who": "Glenside's title clerk and owners",
+               "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+               "covers": "The buckets, the red one for sold cars with no title after 16 days, changing a car right in the list, "
+                         "notes, Title Follow Up dates, the money, and what Kintone sees."},
     "costreview": {"label": "Cost review", "for": "For owners and billing", "title": "The cost review before each sale",
                    "short": "Cost review", "length": "2½ min", "who": "Glenside's owners and billing office",
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
@@ -237,7 +242,7 @@ VIDEOS: dict[str, dict[str, str]] = {
            "covers": "Who watched which training video and how much, who hasn't watched theirs yet, and how Jimmy knows who watched."},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
-MONEY = ("purchasearb", "salesarb", "carmoney", "dealjacket")
+MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
@@ -442,6 +447,17 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ("Pulled from this week's run", "A car taken off this week's sale shows in red: the reason, who pulled it, its new run date, and whether Manheim was told. Cars Jimmy flags as may need pulling show in amber until Rob decides."),
         ('Below the columns', "Cars waiting for an inspection, team asks that are overdue, who's covering for whom, and cars by run date."),
         ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
+    ],
+    'titles': [
+        ('Office, then Titles', 'Every car is in one bucket: running, in stock or sold, with or without a title. Tap a bucket to see its cars.'),
+        ('Start with the red one', 'CRITICAL is sold cars with no title 16 or more days after the sale. The buyer can arbitrate, and we lose the sale. Oldest sale first.'),
+        ('See the next ones coming', 'Sold without title counts down each car: days since the sale, and how many days until it turns critical.'),
+        ('Change it right in the list', 'Tap any box to change it. Pick YES when the title is here. It saves by itself, and the car moves to its new bucket.'),
+        ('Add a note', "Tap the notes box. Today's date is already there, so just type. Older notes stay underneath. Tap Save."),
+        ('Title Follow Up', 'Set a Title Follow Up date and the car shows under Follow ups due that day. After you follow up, set the next date.'),
+        ('On your Jimmy list too', 'Sold cars that turn critical and follow ups that are due show on your own Jimmy list. Nobody gets an extra text.'),
+        ('The money', 'Net Sold For, ETF or Check, Floorplan Payoff and Unapplied Funds are here too. Owed adds itself up, or comes from Deal Jacket Closing.'),
+        ('Saved in Jimmy, not Kintone', "What you type stays in Jimmy. If Kintone changes the same box later, Jimmy shows you Kintone's value. Tap Use it to take it."),
     ],
     'pulled': [
         ("Pulled from this week's run", "On the recon board, a red tile counts the cars pulled from this sale's run, with the reasons. An amber tile counts the cars Jimmy flagged as may need pulling."),
@@ -747,7 +763,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
               "vendors"] if both else
              [kind_for(p)] + (["process", "mylist", "carpage", "fixloc", "auction"] if kind_for(p) == "team" else []))
     if not both and j is not None and kind_for(p) == "team":
-        from . import arbitration, carmoney, costs, dealjacket, inbox, salearb
+        from . import arbitration, carmoney, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
             kinds += ["billing", "costs", "costspage", "invoices", "statements"]
         if inbox.can_check(j, p):
@@ -766,6 +782,8 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds.append("salesarb")
         if carmoney.can_see(j, p):
             kinds += ["carmoney", "costreview"]
+        if titles.can_see(j, p):
+            kinds.append("titles")
         if dealjacket.can_see(j, p):
             kinds.append("dealjacket")
     cards = "".join(
@@ -835,7 +853,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Deal Jacket Closing, the cost review, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, the cost review, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
