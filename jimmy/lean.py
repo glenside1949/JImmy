@@ -93,7 +93,21 @@ class LeanStore:
                 self._overlay("step", s.id, s, all_saved)
         return snap
 
-    def _overlay(self, record: str, rid: str, obj: Any, all_saved: dict[str, str]) -> None:
+    def one_car(self, **which: str) -> Any:
+        """One car that has left the stock list, with everything Jimmy saved about it (soldcar.py). Never writes."""
+        car = self.inner.one_car(**which)
+        if car is None:
+            return None
+        local = json.loads(self.db.get(f"{LOCAL}{car.id}") or "{}")
+        for n, base in sorted(local.items(), key=lambda kv: int(kv[0])):
+            car.steps.append(Step(id=_local_id(car.id, n), car_id=car.id, type=base.get("type", ""), order=1000 + int(n)))
+        keys = [("car", car.id, car)] + [("step", s.id, s) for s in car.steps]
+        saved = {k: v for k, v in ((self._key(r, i), self.db.get(self._key(r, i))) for r, i, _ in keys) if v}
+        for record, rid, obj in keys:
+            self._overlay(record, rid, obj, saved, copy_across=False)
+        return car
+
+    def _overlay(self, record: str, rid: str, obj: Any, all_saved: dict[str, str], copy_across: bool = True) -> None:
         raw = all_saved.get(self._key(record, rid))
         if not raw:
             return
@@ -108,7 +122,7 @@ class LeanStore:
                     setattr(obj, k, v)
                 continue
             setattr(obj, k, v)
-        if moved:
+        if moved and copy_across:
             self.backfill(record, rid, moved)
 
     def backfill(self, record: str, rid: str, values: dict[str, Any]) -> None:

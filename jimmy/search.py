@@ -21,7 +21,7 @@ Who sees what:
 
 Sold cars (Marc, Dec 22: "This car sold at auction today and is not coming up"): a stock number, the last 6
 of a VIN or a full VIN also finds cars sold in the last titles.SOLD_DAYS days, read from Kintone. They show as
-Sold with the date and nothing to tap: they've left the stock list, so they have no car page. A number that
+Sold with the date and open their car page, which is view only (soldcar.py). A number that
 isn't one of ours gets "no match", never a lookalike (a search for a sold car once offered a different one).
 
 Every search is logged (who, what they typed, how many cars matched).
@@ -370,11 +370,15 @@ def find_sold(j: "Jimmy", snap: Snapshot, ws: list[str], cars: list[Car]) -> tup
     here = {(c.vin or "").upper() for c in snap.cars if c.vin}
     rows = [r for r in rows if r["vin"].upper() not in here]  # bought back or returned: it's in stock again
     exact = [r for r in rows if any(_exact(r["stock"], r["vin"], w) for w in nums)]
+    from . import soldcar  # sold longer ago than the list goes back: ask Kintone for that one car
+    older = [w for w in nums if len(w) >= 6 and not any(_exact(r["stock"], r["vin"], w) for r in exact)][:3]
+    exact += [r for w in older if (r := soldcar.lookup(j, w)) is not None]
     hits = exact or [r for r in rows if any(_ends(r["stock"], r["vin"], w) for w in nums)]
     return sorted(hits, key=lambda r: r["sold_date"], reverse=True)[:20], bool(exact), err
 
 
-def sold_card(r: dict) -> str:
+def sold_card(j: "Jimmy", r: dict, me: str = "") -> str:
+    from . import soldcar
     ymm = " ".join(x for x in (r["year"], r["make"], r["model"]) if x)
     try:
         when = f"{date.fromisoformat(r['sold_date']):%b %-d, %Y}"
@@ -383,7 +387,7 @@ def sold_card(r: dict) -> str:
     return (f"<div class=card><div class=t><span class='badge'>Sold</span> Stock {escape(r['stock'])} · {escape(ymm)}</div>"
             f"<div class=vin>VIN {escape(r['vin'] or '?')}</div>"
             f"<div class=kv><b>Sold</b><span>{escape(when)}</span></div>"
-            "<div class=vin>This car has left the stock list, so it has no car page to open.</div></div>")
+            f"<a class=open href='{escape(soldcar.path(j.cfg, r['vin'], r['stock']) + (f'?me={me}' if me else ''))}'>Open car page ›</a></div>")
 
 
 # ---- the box -------------------------------------------------------------------------
@@ -502,11 +506,10 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                  "a color, make, model or body (truck, SUV), where it was bought, when, a vendor or a location. "
                  "For example “blue Chevy truck from JL Freed last Tuesday”.</p>")
     elif a_number and not cars and not sold:
-        from . import titles
         h.append(shell.empty("search", f"No car matches “{q}”",
                              "It isn't in stock, and Jimmy couldn't check the sold cars in Kintone just now. Try again "
                              "in a minute." if sold_err else
-                             f"It isn't in stock or sold in the last {titles.SOLD_DAYS} days. Check the number, or "
+                             "It isn't in stock, and it isn't a sold car Jimmy can find. Check the number, or "
                              "search by year, make and model."))
     elif not cars and not guesses and not sold:
         h.append(shell.empty("search", f"No car matches “{q}”",
@@ -526,7 +529,7 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
         h += [result_card(j, c, me, manager, "", viewer, q) for c in cars]
     if sold:
         h.append(f"<p class=note>{len(sold)} sold car{'s' if len(sold) != 1 else ''}</p>")
-        h += [sold_card(r) for r in sold]
+        h += [sold_card(j, r, me) for r in sold]
     if (cars or guesses) and viewer is not None and me:
         from . import fixloc
         h.append(fixloc.places_list(j))

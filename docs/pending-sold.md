@@ -31,3 +31,11 @@ Code: `jimmy/carstatus.py`. Tests: `tests/test_carstatus.py`.
 * One item on the list of whoever has the **Pending & Sold** role on People; nobody has it: an Owner named Rob, else the
   escalation owner. No texts of its own.
 * Follow-ups are saved in table `sold_followups` and in the car's Team notes.
+
+## A sold car's page (Marc, Dec 22: "The car page should never go away")
+
+Search finds a sold car by stock number or VIN and opens its full page: history of who changed what, photos, inspections,
+walkaround and arbitration videos, costs, estimates, notes, days in stock. It is view only; only team notes and the Status box
+still save. Sold cars are read one at a time when their page is opened (`jimmy/soldcar.py`) and are never added to
+`snapshot()`, so the board, run list and vendors' lists don't change. What the car sold for shows only to Owners and Billing.
+Vendors can't open it. Walkaround videos are still deleted `CF_STREAM_KEEP_DAYS` after they were recorded (0 = never).

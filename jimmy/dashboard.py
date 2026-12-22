@@ -1284,23 +1284,32 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(404)
         return car
 
+    def any_car(snap: Snapshot, c: str, vin: str):
+        """A sold car too (soldcar.py): for its page and its files. Everything that saves uses car_of."""
+        from . import soldcar
+        car = soldcar.get(j, snap, c, vin)
+        if not car:
+            raise HTTPException(404)
+        return car
+
     @app.get("/dashboard/car/{c}/{vin}", response_class=H)
     def car(req: Request, c: str, vin: str, msg: str = "", hq: str = "", htype: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, carpage.render(j, snap, car_of(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg, hq, htype),
+        return adapt(j, carpage.render(j, snap, any_car(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg, hq, htype),
                      u, "/search")
 
     @app.post("/dashboard/car/{c}/{vin}/act")
     async def car_act(req: Request, c: str, vin: str) -> Response:
+        from . import soldcar
         snap, u = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         form = await form_of(req)
+        if soldcar.is_sold(car_) and form.get("action", "") not in soldcar.ACTIONS:
+            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
         if u.billing and form.get("action", "") not in BILLING_CAR_ACTIONS:
             return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(BILLING_NO)}", status_code=303)
         edited(u, "car", form, req, car_.id)
         msg, anchor = carpage.act(j, snap, car_, u.person, form)
-        if car_.status == "SOLD":  # it just left the open cars, so its page is gone (carstatus.py)
-            return go("/dashboard/pendingsold?show=sold", msg)
         return go(f"/dashboard/car/{c}/{vin}", msg + "​") if False else RedirectResponse(
             f"/dashboard/car/{c}/{vin}?msg={quote(msg[:300])}{anchor}", status_code=303)
 
@@ -1320,14 +1329,14 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def car_cost_receipt(req: Request, c: str, vin: str, lid: int) -> Response:
         from . import costs
         snap, _u = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         x = costs.get(j, lid)
         if x is None or x["car_id"] != car_.id:
             raise HTTPException(404)
         return costs._file_response(j, x)
 
     from . import carmoney  # purchase and floor plan card: price, dates, principal, buyer's order, title (Dec 21)
-    carmoney.register(app, j, need, car_of, edited)
+    carmoney.register(app, j, need, car_of, edited, any_car)
 
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:
@@ -1361,7 +1370,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
     def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:
         snap, _ = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         row = next((x for x in j.db.photos(car_id=car_.id) if x["id"] == photo_id), None)
         if not row:
             raise HTTPException(404)
@@ -1373,12 +1382,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         if item in purchase.MONEY_KEYS and not carmoney.can_see(j, u.person):
             raise HTTPException(404)
-        return purchase.response(purchase.file_for(j, car_of(snap, c, vin), item, idx))
+        return purchase.response(purchase.file_for(j, any_car(snap, c, vin), item, idx))
 
     @app.get("/dashboard/car/{c}/{vin}/est/{est_id}")
     def car_est(req: Request, c: str, vin: str, est_id: int) -> Response:
         snap, _ = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         est = next(iter(j.db.estimates(id=[est_id])), None)
         if not est or est["car_id"] != car_.id or not est["file_key"]:
             raise HTTPException(404)
@@ -1389,7 +1398,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def car_bill(req: Request, c: str, vin: str, doc_id: int) -> Response:
         from . import bills
         snap, _ = need(req)
-        got = bills.file_for_car(j, car_of(snap, c, vin), doc_id)
+        got = bills.file_for_car(j, any_car(snap, c, vin), doc_id)
         if got is None:
             raise HTTPException(404)
         return Response(got[0], media_type=got[1])

@@ -914,6 +914,9 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
     rows = all_rows(j, car.id)
     last = {r["kind"]: r for r in rows}
     need = CHECKIN if needs_checkin(j, car, last) else FINAL if needs_final(j, car, last) else ""
+    sold = car.status not in (IN_STOCK, PENDING)
+    if sold:  # nothing waits for a check any more
+        need = ""
     h = [f"<h2 id=inspect>Inspections</h2>"]
     wait = waiting_video(rows)
     if wait:  # checked; only the walkaround video is missing (Dec 22)
@@ -922,7 +925,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
         h.append(f"<div class=card style='border-left:4px solid {'#c62828' if bad else '#a15c00'}'><div class=t>Final check saved, "
                  f"waiting for its video</div><div class=note{' style=color:#c62828;font-weight:600' if bad else ''}>{escape(note)}</div>"
                  "<div class=note>The car passes, and buyers get the video, once all of it is in.</div>")
-        if can_inspect(j, viewer, FINAL):
+        if not sold and can_inspect(j, viewer, FINAL):
             h.append(f"<details{' open' if bad else ''} style='margin-top:8px'><summary>Film it again</summary>"
                      f"{W.refilm_html(j, f'{base}/video/start', car, me, wait['id'])}</details>"
                      "<details style='margin-top:8px'><summary>Do the whole final check again</summary>"
@@ -943,9 +946,13 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
             h.append("<div class=note style='margin-top:6px'>Inspectors: open this car from your Jimmy list to do it.</div>")
         h.append("</div>")
     vid = car.walkaround_video or next((r["video_url"] for r in reversed(rows) if r["video_url"]), "")
+    if sold and not vid:  # its video stays with the car even when its Kintone link was never written
+        from . import walkaround as W
+        got = W.current(j, car_id=car.id)
+        vid = "" if got is None else f"https://youtu.be/{got['ref']}" if got["source"] == "youtube" else W.public_link(j.cfg, car.stock)
     if vid and not any(r["video_url"] == vid for r in rows[-1:]):
         h.append(f"<div class=card>{video_html(j, vid)}</div>")
-    for r in reversed(rows[-4:]):
+    for r in reversed(rows if sold else rows[-4:]):  # sold: the whole record
         h.append(result_html(j, car, r, base, when))
     from . import checkinimport, purchase
     if checkinimport.old_checkin(car) and purchase.visible(viewer) and not any(r["kind"] == CHECKIN for r in rows):

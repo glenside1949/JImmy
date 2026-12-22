@@ -221,7 +221,8 @@ def test_sold_car_found_by_stock_last_6_and_vin(make):
         page = look(j, q)
         assert "Stock 229396" in page and ">Sold</span>" in page and "Dec 22, 2026" in page, q
         assert page.count("class=card") == 1 and "318251" not in page, q
-        assert "<form method=post" not in page and "/car/" not in page and "$" not in page, q  # nothing to move, edit or price
+        assert "<form method=post" not in page and "$" not in page, q  # nothing to move, edit or price
+        assert page.count("Open car page") == 1 and f"/{SOLD_VIN}?me=x'" in page, q  # its page never goes away
     assert "Stock 229396" in look(j, "229396", "Dan Driver")
     assert "no date in Kintone" in look(j, "011261a") and "Stock 011261A" in look(j, "011261")
     both = look(j, "318251 229396")
@@ -233,7 +234,7 @@ def test_a_number_never_gets_a_lookalike(make):
     j.kintone_raw = SoldInKintone()
     j.brain.find_cars = lambda *a: [{"stock": "4821", "why": "close"}]
     page = look(j, "193999")
-    assert "No car matches" in page and "sold in the last 180 days" in page and "4821" not in page
+    assert "No car matches" in page and "it isn't a sold car Jimmy can find" in page and "4821" not in page
     j.kintone_raw = SoldInKintone(down=True)
     page = look(j, "229396")
     assert "couldn't check the sold cars" in page and "4821" not in page

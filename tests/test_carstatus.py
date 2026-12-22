@@ -176,9 +176,10 @@ def test_car_page_has_status_first_then_notes(site):  # noqa: F811
     assert "Pending until you get the sold date and amount" in c.get(r.headers["location"]).text  # refused by the server too
     r = c.post(_path(j, car) + "/act", data={"action": "car_status", "status": SOLD, "how": "Retail", "sold_price": "12500",
                                                "sold_date": j.today().isoformat()}, follow_redirects=False)
-    assert r.headers["location"].startswith("/dashboard/pendingsold?show=sold")
-    page = c.get(r.headers["location"]).text
-    assert "is now Sold" in page and car.stock in page and "Sold retail for $12,500.00" in page
+    assert r.headers["location"].startswith(_path(j, car))  # its page stays (soldcar.py)
+    assert "is now Sold" in c.get(r.headers["location"]).text
+    page = c.get("/dashboard/pendingsold?show=sold").text
+    assert car.stock in page and "Sold retail for $12,500.00" in page
     assert not any("sold_price" in str(e) for e in j.db.events(kinds=["dash_edit"]))  # never the amount in the edit log
 
 

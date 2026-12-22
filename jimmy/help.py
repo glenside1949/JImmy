@@ -115,7 +115,9 @@ FAQ = [
      "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
      "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
      "The car then goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
-     "title is in. If the sale falls through, put it back in stock from that list."),
+     "title is in. If the sale falls through, put it back in stock from that list.\n\n"
+     "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
+     "stock number or VIN. The page is view only, but you can still add a note."),
     ("title titles bobbi diane follow up critical", "Where do I see which cars are missing a title?",
      "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
      "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"

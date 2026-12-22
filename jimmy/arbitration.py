@@ -50,7 +50,7 @@ from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select
 
 from .db import _row, metadata
-from .models import Car, Person, Snapshot
+from .models import IN_STOCK, PENDING, Car, Person, Snapshot
 from .util import fmt_date, local
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -829,7 +829,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
                     if can_edit(viewer) else "")
             return (f"<h2 id=arbitration>Arbitration</h2><div class=card style='border-left:4px solid #c62828'>"
                     f"<div class=t>Purchase ARB requested in Kintone</div>{kk}{more}</div>")
-        if not (base and can_flag(j, viewer)):
+        if not (base and can_flag(j, viewer)) or car.status not in (IN_STOCK, PENDING):
             return ""
         return (f"<details id=arbitration style='margin:12px 0'><summary class=muted style='cursor:pointer'>"
                 "Flag this car for arbitration</summary><div class=card style='border-left:4px solid #c62828'>"
@@ -1170,6 +1170,14 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             raise HTTPException(404)
         return car
 
+    def any_car(snap: Snapshot, c: str, vin: str) -> Car:
+        """A sold car too, to look at its photos (soldcar.py)."""
+        from . import soldcar
+        car = soldcar.get(j, snap, c, vin)
+        if car is None:
+            raise HTTPException(404)
+        return car
+
     @app.get("/dashboard/arbitration", response_class=HTMLResponse)
     def arb_get(req: Request, msg: str = "", range: str = "") -> str:  # noqa: A002
         snap, u = need(req)
@@ -1223,7 +1231,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/car/{c}/{vin}/arbphoto/{pid}")
     def arb_photo(req: Request, c: str, vin: str, pid: int) -> Response:
         snap, u = need(req)
-        got = photo_bytes(j, car_of(snap, c, vin), pid)
+        got = photo_bytes(j, any_car(snap, c, vin), pid)
         if got is None:
             raise HTTPException(404)
         return Response(got[0], media_type=got[1])
@@ -1231,7 +1239,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/car/{c}/{vin}/arbphotos/{aid}.zip")
     def arb_zip(req: Request, c: str, vin: str, aid: int) -> Response:
         snap, u = need(req)
-        car = car_of(snap, c, vin)
+        car = any_car(snap, c, vin)
         data = zip_bytes(j, car, aid)
         if data is None:
             raise HTTPException(404)
