@@ -172,10 +172,11 @@ def clear_all(j: "Jimmy", snap: "Snapshot", p: "Person", ids: str, act: Any) -> 
 
 # ---- old notices ------------------------------------------------------------------------------------------
 # The live list already has an item for these, right up to date, so the notice never becomes a second card.
-LIVE_KINDS = {"off_track", "pull_flags", "cr_drop", "arbitration", "statements_nudge", "inbox_urgent"}
+LIVE_KINDS = {"off_track", "pull_flags", "cr_drop", "arbitration", "statements_nudge", "inbox_urgent",
+              "pulled_from_run"}  # "tell Manheim": gone for good (Marc, Dec 22)
 # A person has to look: stays until "Got it" (or the car is sold), on its own card.
 MUST_SEE = {"problem", "work_without_approval", "needs_human", "major_mechanical", "waiting_on_glenside",
-            "waiting_on_glenside_nudge", "waiting_on_glenside_escalated", "pulled_from_run", "no_response_mgr", "alert",
+            "waiting_on_glenside_nudge", "waiting_on_glenside_escalated", "no_response_mgr", "alert",
             "known_issue"}  # asks whether to fix it instead
 TODAY_ONLY = {"auction_missing", "auction_list"}
 FYI_DAYS = 3  # everything else is news: it clears itself after this many days (History keeps it)

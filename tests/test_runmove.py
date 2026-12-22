@@ -99,20 +99,19 @@ def test_what_it_refuses(jim, clock, monkeypatch):
         assert r["ok"] and "by hand" in r["msg"] and a in ids(jim, LATER)
 
 
-def test_manheim_gets_one_text_for_all_and_moving_back_undoes_the_pull(jim, clock):
+def test_nobody_is_told_to_call_manheim_and_moving_back_undoes_the_pull(jim, clock):
+    """Marc, Dec 22: "Remove all tell manheim the cars are off the run updates from everyone"."""
     cars = ids(jim, SALE)[:3]
     clock.set(2026, 12, 17, 18, 30)  # after the cutoff: Manheim has the list
     jim.sms.sent.clear()
     for c in cars:
-        assert "Manheim told" in go(jim, c)["msg"]
-    assert not jim.sms.sent
+        assert "Tell" not in go(jim, c)["msg"]
+        assert pulled.is_pulled(jim, c, SALE)["manheim"] == pulled.TOLD_NO  # still recorded on the board
     clock.set(2026, 12, 18, 8)
     jim.run()
     jim.run()
-    for who in (SAM, BEN):
-        got = [t for t in texts_to(jim, who) if "moved off the Fri 12/18 run" in t]
-        assert len(got) <= 1 and all("3 cars" in t for t in got)
-    assert any("3 cars moved off" in t for t in texts_to(jim, SAM))
+    assert not any("moved off" in t or "Tell Manheim" in t for _, t in jim.sms.sent)
+    assert not any("moved off" in (m["body"] or "") for m in jim.db.held())
     assert go(jim, cars[0], SALE, "Title came in", sale=LATER)["ok"]
     assert not pulled.is_pulled(jim, cars[0], SALE) and cars[0] in ids(jim, SALE)
 
