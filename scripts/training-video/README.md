@@ -63,6 +63,11 @@ owner Ben, Kintone boxes with vendor fields on three cars) and films it with `ma
 
 Copy `kintonecosts.*` into `jimmy/static/training/` as `costs.*` (poster: `ffmpeg -ss 2 -i kintonecosts.mp4 ...`).
 
+## Pending & sold (Dec 22)
+
+`pages.py pendingsold` films Status on the car page and Office > Pending & sold (`jimmy/carstatus.py`); words in
+`scenes.py` PENDINGSOLD. The car page video was filmed again the same day, because Status and the notes moved to the top.
+
 ## Money page videos (Dec 21)
 
 Marc (Dec 21): "make videos for each of the pages", then "all pages should have a video". One short video per

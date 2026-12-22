@@ -23,6 +23,7 @@ vendors' names, prices or costs.
 | Driver (by location) | See their car moves and the Manheim run; tap Picked up and Delivered. | Edit cars, steps, costs or people. |
 | Internal Detail, Wash, Mechanic, Wheel, Misc (by location) | Get the in-house steps of that kind for cars at their locations; mark them done. | Edit other cars or steps, or sign in. |
 | Arbitration | Get cars flagged for arbitration at check-in; submit them and follow up on the Arbitration list. | Edit other cars or steps, or sign in. |
+| Pending & Sold | Follow up every week on each pending or sold car until it's paid and titled (Office > Pending & sold). | Change a car's status, or open other dashboard pages. |
 | Buyer | Approve estimates on the cars Kintone lists them as Buyer for, up to their limit. | Approve other buyers' cars, or edit cars. |
 
 People shows this same Can / Can't table, so whoever manages roles can pick without asking.

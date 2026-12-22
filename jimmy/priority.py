@@ -204,6 +204,8 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.why = "Arbitration windows are short: submit it before the deadline"
         elif t.id == "titles:critical":  # sold, no title, 16+ days (titles.py, Marc Dec 21)
             sc.why = "The buyer can arbitrate any day now, and the sale is lost"
+        elif t.id == "pendingsold:due":  # weekly, until paid and titled (carstatus.py, Marc Dec 22)
+            sc.why = "Sold cars still waiting on money or a title"
         elif t.id == "titles:due":
             sc.why = "You set these dates on Titles"
         elif t.id.startswith("crd:"):  # CR drops rank by what the lower grade costs (Marc, Dec 18)
