@@ -10,9 +10,10 @@ Who sees what:
 * Managers and owners (Team tab role Manager or Owner): every car, each with
   a link to its car page where they can edit it. Every edit is logged with
   who changed what and when.
-* Other staff (drivers, detail, parts, buyers, inspectors): every car, view
-  only: where it is, the step it's on, its next stop and the auction run.
-  No prices. They still check off only their own tasks.
+* Other staff (drivers, detail, parts, buyers, inspectors): every car,
+  assigned to them or not: where it is, the step it's on, its next stop and
+  the auction run. No prices. They can say where a car is now with one tap
+  (Marc, Dec 22), and still check off only their own tasks.
 * Vendors: no search. They see only the cars assigned to them, as before.
 * The shared recon board link: the same results as a manager, but its car
   pages open view only, since the board link isn't one person. Managers who
@@ -368,7 +369,9 @@ def _badge(car: Car) -> str:
     return "<span class='badge ok'>On track</span>"
 
 
-def result_card(j: "Jimmy", car: Car, me: str, manager: bool, why: str = "") -> str:
+def result_card(j: "Jimmy", car: Car, me: str, manager: bool, why: str = "", viewer: Person | None = None,
+                q: str = "") -> str:
+    from . import fixloc
     from .transport import last_stop
     ymm = " ".join(x for x in (car.year, car.make, car.model) if x)
     about = " · ".join(x for x in (car.color, car.body or body_of(car).title(),
@@ -394,7 +397,7 @@ def result_card(j: "Jimmy", car: Car, me: str, manager: bool, why: str = "") -> 
             f"<div class=vin>VIN ..{escape((car.vin or '?')[-6:])}{' · ' + escape(about) if about else ''}{maps}</div>"
             + (f"<div class=why>Jimmy's guess: {escape(why)}</div>" if why else "")
             + "<div class=kv>" + "".join(f"<b>{k}</b><span>{v}</span>" for k, v in rows) + "</div>"
-            + link + "</div>")
+            + fixloc.search_box(j, car, viewer, me, q) + link + "</div>")
 
 
 CSS = TODO_CSS + BOX_CSS + """
@@ -406,7 +409,7 @@ CSS = TODO_CSS + BOX_CSS + """
 
 
 def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: str, back: str,
-           me: str = "", who: str = "") -> str:
+           me: str = "", who: str = "", msg: str = "") -> str:
     """viewer None = the shared recon board link (manager view, no editing).
     me = the viewer's own list code, carried to the car page so their edits
     are theirs."""
@@ -420,6 +423,8 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
          f"<title>Jimmy: find a car</title><style>{CSS}</style></head><body><header>{AVATAR}<h1>Find a car</h1>"
          f"<p>Glenside Auto Sales · {fmt_date(j.today())} · <a href='{escape(back)}'>back</a></p></header><main>",
          box(action, q)]
+    if msg:
+        h.append(f"<p class=flash>{escape(msg)}</p>")
     if not q.strip():
         h.append("<p class=note>Type or tap the mic and say what you know: a stock number, the last 6 of the VIN, "
                  "a color, make, model or body (truck, SUV), where it was bought, when, a vendor or a location. "
@@ -430,16 +435,19 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                              "number. Sold cars drop off after they leave the inventory."))
     elif not cars:
         h.append(f"<p class=note>No exact match for “{escape(q)}”. Jimmy's best guesses from the inventory:</p>")
-        h += [result_card(j, c, me, manager, why or "close match") for c, why in guesses]
+        h += [result_card(j, c, me, manager, why or "close match", viewer, q) for c, why in guesses]
     else:
         if understood(pq) and (pq.colors or pq.bodies or pq.source or pq.bought):
             h.append(f"<p class=note>Looking for: {escape(understood(pq))}</p>")
         h.append(f"<p class=note>{len(cars)} car{'s' if len(cars) != 1 else ''}"
                  f"{' (first 40)' if len(cars) == 40 else ''}"
-                 + ("" if manager else ". View only: you can check off only your own tasks on your list.")
+                 + ("" if manager else ". If one isn't where Jimmy says, tap where it is now.")
                  + ("" if not manager or me else ". To edit, open the board from your own Jimmy list.")
                  + "</p>")
-        h += [result_card(j, c, me, manager) for c in cars]
+        h += [result_card(j, c, me, manager, "", viewer, q) for c in cars]
+    if (cars or guesses) and viewer is not None and me:
+        from . import fixloc
+        h.append(fixloc.places_list(j))
     h.append(f"</main>{FOOTER}{SPEECH_JS}{shell.staff_extras()}</body></html>")
     return "".join(h)
 

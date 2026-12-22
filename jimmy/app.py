@@ -381,6 +381,8 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     if p is None:
         raise HTTPException(403)
     msg, anchor = carpage.act(jimmy, snap, car, p, form)
+    if form.get("action") == "move_car" and form.get("q"):  # tapped on a Find a car result: back to that search
+        return RedirectResponse(f"/t/{quote(me, safe='')}/search?q={quote(form['q'][:200])}&msg={quote(msg[:300])}", status_code=303)
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}{anchor}", status_code=303)
 
 
@@ -637,9 +639,9 @@ def my_car(c: str, key: str, msg: str = "") -> Response:
 
 
 @app.get("/t/{c}/search", response_class=HTMLResponse)
-def car_search(c: str, q: str = "") -> str:
+def car_search(c: str, q: str = "", msg: str = "") -> str:
     """Find any car. Team members only (vendors: 404). Managers and owners get
-    links to edit; other staff see where each car is and its step, view only."""
+    links to edit; other staff see where each car is and its step. Anyone can tap where a car is now."""
     from . import search
     snap, name = _who(c)
     if name == board.BOARD:
@@ -647,7 +649,7 @@ def car_search(c: str, q: str = "") -> str:
     p = snap.person(name)
     if not search.can_search(p):
         raise HTTPException(404)
-    return search.render(jimmy, snap, p, q, f"/t/{c}/search", f"/t/{c}", me=c)
+    return search.render(jimmy, snap, p, q, f"/t/{c}/search", f"/t/{c}", me=c, msg=msg)
 
 
 @app.get("/t/{c}/board", response_class=HTMLResponse)
