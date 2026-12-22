@@ -36,6 +36,7 @@ def _form(fails=(), **extra):
     form = {f"r_{k}": v for k, v in f.items()}
     for k in fails:
         form[f"d_{k}"] = f"{k} problem"
+        form[f"due_{k}"] = "2026-12-17"  # required at check-in (Dec 22)
     form["parts"] = "No"
     form.update(extra)
     return form
@@ -70,7 +71,7 @@ def test_fail_needs_details_and_photo_unless_car_absent(make):
     form["d_glass"] = ""
     ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, form, {})
     assert not ok and "Glass: say what failed" in msg and "Glass: add a photo" in msg
-    ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, _form(["glass"], car_absent="1"), {})
+    ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, _form(["glass"], car_absent="1", v_glass="Bucks Glass Co"), {})
     assert ok
     # a driver can't save one
     ok, msg = I.save(j, snap, car, snap.person("Dan Driver"), I.CHECKIN, _form(), {})
@@ -85,7 +86,7 @@ def test_checkin_fails_become_steps_with_vendor_parts_and_buyer(make):
     pick, opts = I.vendor_choices(j, snap, car, "glass", I.CHECKIN)
     assert pick == "Bucks Glass Co" and opts[0][1].startswith("Jimmy picks Bucks Glass Co")
     form = _form(["glass", "mechanical", "fluids", "detail"], parts="Yes", major_mech="1", v_glass="Bucks Glass Co",
-                 v_mechanical="Sample Mechanic", v_fluids="Sample Mechanic", v_detail="",
+                 v_mechanical="Sample Mechanic", v_fluids="Sample Mechanic", v_detail="__dept__",
                  notes="needs a key fob")
     ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, form,
                      {"p_glass": [PIC], "p_mechanical": [PIC, PIC], "p_fluids": [PIC], "p_detail": [PIC]})
@@ -117,7 +118,7 @@ def test_final_inspection_video_fail_offtrack_then_pass(make, clock):
     j = make()
     cid = _new_car(j)
     snap = j.k.snapshot()
-    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="Bucks Glass Co"),
            {"p_pdr": [PIC]})
     car = j.k.snapshot().car(cid)
     assert [s.type for s in car.open_steps()] == ["PDR"]
@@ -218,7 +219,7 @@ def test_inspect_route_with_photos(tmp_path, monkeypatch):
     page = c.get(f"{path}?me={me}").text
     assert "Waiting for check-in inspection" in page and "Save check-in inspection" in page
     assert "Save check-in" not in c.get(path).text  # the Kintone link is view only
-    data = _form(["glass"], me=me, kind="checkin", v_glass="__manager__",
+    data = _form(["glass"], me=me, kind="checkin", v_glass=j.k.snapshot().vendors[0].name, due_glass=j.today().isoformat(),
                  run_date=salecal.sale_for(j.today(), j=j).isoformat())
     r = c.post(f"{path}/inspect", data=data, files=[("p_glass", ("g.jpg", b"jpegbytes", "image/jpeg"))],
                follow_redirects=False)
@@ -254,7 +255,7 @@ def test_final_check_offered_even_with_open_steps(make):
     cid = _new_car(j)
     snap = j.k.snapshot()
     fran = snap.person("Fran Final")
-    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="Bucks Glass Co"),
            {"p_pdr": [PIC]})
     snap = j.k.snapshot()
     car = snap.car(cid)
@@ -331,7 +332,7 @@ def test_undo_half_saved_removes_only_crashed_checks(make):
     j = make()
     cid = _new_car(j)
     snap = j.k.snapshot()
-    ok, _ = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+    ok, _ = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="Bucks Glass Co"),
                    {"p_pdr": [PIC]})
     assert ok
     res = {k: {"result": "pass", "details": "", "vendor": "", "photos": 0, "step_id": ""} for k, _ in I.CATEGORIES}
@@ -368,10 +369,10 @@ def test_photo_optional_for_detail_and_parts_notes_go_on_parts_step(make):
     cid = _new_car(j)
     snap = j.k.snapshot()
     ivy = snap.person("Ivy Inspector")
-    ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN, _form(["body"], v_body="__manager__"), {})
+    ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN, _form(["body"], v_body="Bucks Glass Co"), {})
     assert not ok and "Body Damage: add a photo" in msg
     ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN,
-                     _form(["detail", "mechanical"], v_detail="__manager__", v_mechanical="__manager__", parts="Yes",
+                     _form(["detail", "mechanical"], v_detail="Bucks Glass Co", v_mechanical="Bucks Glass Co", parts="Yes",
                            parts_notes="LF headlight assembly", notes="general note"), {})
     assert ok, msg
     car = j.k.snapshot().car(cid)
@@ -474,3 +475,72 @@ def test_no_run_date_only_when_the_car_may_go_back(make):
                      {"p_glass": [PIC]})
     assert ok and "because the car may go back" in msg, msg
     assert j.k.snapshot().car(cid).target_sale is None
+
+
+def test_checkin_fail_needs_who_does_it_and_a_due_date(make):
+    """Marc, Dec 22: 'for a fail it must require a vendor and due date to save the inspection'."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ivy, car = snap.person("Ivy Inspector"), snap.car(cid)
+    pics = {"p_glass": [PIC]}
+
+    def go(**x):
+        return I.save(j, snap, car, ivy, I.CHECKIN, _form(["glass"], **x), pics)
+    for who in ("", I.LEAVE, "Nobody Inc"):
+        ok, msg = go(v_glass=who)
+        assert not ok and "Glass: pick who does it" in msg
+    for due, why in (("", "Glass: pick a due date"), ("soon", "Glass: pick a due date"), ("2026-12-01", "due date has passed")):
+        ok, msg = go(v_glass="Bucks Glass Co", due_glass=due)
+        assert not ok and why in msg
+    assert not I.all_rows(j, cid)
+    before = len(j.sms.sent)
+    ok, msg = go(v_glass="Bucks Glass Co", due_glass="2026-12-16")
+    assert ok, msg
+    st = j.k.snapshot().car(cid).open_steps()[0]
+    assert st.vendor == "Bucks Glass Co" and st.due == date(2026, 12, 16)
+    assert any("Please have it done by" in b and "12/16" in b for _, b in j.sms.sent[before:])
+    page = carpage.render(j, j.k.snapshot(), j.k.snapshot().car(cid), "/car/x/y", ivy, "m")
+    assert "due Wed 12/16" in page
+    # the final check keeps its own rules: no due date asked
+    assert "name=due_glass" not in I.form_html(j, snap, car, I.FINAL, "/x/inspect", "m")
+    assert "name=due_glass" in I.form_html(j, snap, car, I.CHECKIN, "/x/inspect", "m")
+
+
+def test_a_car_that_may_go_back_saves_without_vendor_or_due_date(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN,
+                     _form(["glass"], v_glass="", due_glass="", arb="1", arb_reason="Frame damage"), {"p_glass": [PIC]})
+    assert ok, msg
+    st = j.k.snapshot().car(cid).open_steps()[0]
+    assert not st.vendor and st.due is None
+
+
+def test_same_work_for_two_shops_is_two_steps(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN,
+                     _form(["mechanical", "fluids"], v_mechanical="Bucks Glass Co", v_fluids=snap.vendors[0].name,
+                           due_fluids="2026-12-16"), {})
+    assert ok, msg
+    got = {s.vendor: s.due for s in j.k.snapshot().car(cid).open_steps() if s.type == "Mechanical"}
+    assert got == {"Bucks Glass Co": date(2026, 12, 17), snap.vendors[0].name: date(2026, 12, 16)}
+
+
+def test_our_own_people_count_and_see_it_right_away(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    pick, opts = I.vendor_choices(j, snap, snap.car(cid), "detail", I.CHECKIN)
+    assert I.DEPT in [v for v, _ in opts]
+    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN,
+                     _form(["detail"], v_detail=I.DEPT, due_detail="2026-12-17"), {})
+    assert ok, msg
+    snap = j.k.snapshot()
+    st = snap.car(cid).open_steps()[0]
+    who = snap.person(j.dept_doer(snap, st, snap.car(cid)))
+    assert st.due == date(2026, 12, 17) and not st.vendor
+    assert f"step:{st.id}" in [t.id for t in todo.tasks_for(j, snap, who)]  # not hidden until the day before
