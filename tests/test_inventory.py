@@ -160,3 +160,17 @@ def test_reads_do_not_grow_with_the_cars(cars):
         x.id, x.stock = f"x{i}", f"9{i:05d}"
         snap.cars.append(x)
     assert reads() <= few + 2, few
+
+
+def test_computers_only(cars):
+    """Marc, Dec 22: not in a phone's menus, and a phone that opens the link gets a note instead of the table."""
+    j, c, _, _cars = cars
+    sign_in(j, c, "boss@example.com")
+    t = c.get("/dashboard/map").text
+    link = f"href='{P}'"
+    side, rest = t.split("<div class=dsub>")
+    sub, more = rest.split("<nav class=dtabs")
+    assert link in side and link not in more and "/dashboard/locations/fix'" in more
+    assert re.search(rf"<a class='[^']*\bpc\b[^']*' {link}", sub) and ".dsub a.pc{display:none" in t
+    t = c.get(P).text
+    assert "Open this on a computer" in t and "{.iv>*{display:none!important}.iv>.pc{display:block!important}}" in t

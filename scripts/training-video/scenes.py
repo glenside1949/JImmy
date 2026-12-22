@@ -1025,9 +1025,9 @@ INVENTORY = dict(
  dict(shot='in_mgr', hl=[0], t='Prices are for Owners and Billing',
       c='Everyone else sees the same views without the money fields.',
       vo='Prices and costs show only for owners and billing. Everyone else sees the same views, without the money.'),
- dict(shot='in_phone', hl=[0], t='On your phone',
-      c='Each car is a card. Pick what to sort by at the top.',
-      vo='On a phone, each car is a card. Pick what to sort by at the top.'),
+ dict(shot='in_car', hl=[0], t='Click a car to open it',
+      c='Click anywhere on its row. Back brings you to the same list. This page is for computers only.',
+      vo="Click anywhere on a car's row to open its page. Press Back, and you're on the same list, sorted the same way. This page is for computers only, so you won't see it on your phone."),
  dict(card=True, t="Every car, your way", s="Cars > Inventory",
       vo="That's the inventory page. Pick your fields, save your view, and sort. Thanks!"),
 ])

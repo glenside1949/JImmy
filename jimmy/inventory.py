@@ -11,6 +11,9 @@ page where we can sort by days in stock, price, or any of the other fields that 
   else a money field isn't offered, isn't shown in someone else's view (the page says how many were left out) and
   can't be sorted by, since the order alone would give the prices away.
 
+* Computers only (Marc, Dec 22): it isn't in the phone's menu, and a phone that opens the link gets a short note.
+* A click anywhere on a car's row opens its page (Marc, Dec 22). Back returns to the same view, sort and Hide pending.
+
 Sorting happens in the browser, so it's instant; the address follows along, so Back and Refresh keep it. Views are in
 Jimmy's own database (table inventory_views). Nothing here is written to Kintone, and it works in read-only mode.
 """
@@ -392,8 +395,8 @@ position:sticky;bottom:0;background:#fff;z-index:3}
 .iv th[aria-sort] button::after{content:"\\25B2";color:#c62828}.iv th[aria-sort=descending] button::after{content:"\\25BC"}
 .iv td{padding:10px}.iv .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .iv .tag{margin-left:6px;background:#fff3d6;color:#7a4d00}.iv tr.gone{display:none!important}
-@media (max-width:760px){.iv .tw{max-height:none;overflow:visible}.iv .do{position:static}.iv .do input[type=text]{width:100%}
-.iv .rt .n{text-align:left}}
+.iv tbody tr{cursor:pointer}.iv tbody tr:hover td{background:#f1f2f4}.iv .pc{display:none}
+@media screen and (max-width:760px){.iv>*{display:none!important}.iv>.pc{display:block!important}}
 @media print{.iv .noprint,.vidlink{display:none!important}.iv .tw{max-height:none;overflow:visible}}"""
 
 JS = """<script>(function(){var t=document.getElementById('ivt'),f=document.getElementById('ivf'),s=document.getElementById('ivs'),
@@ -417,6 +420,8 @@ s.onchange=function(){if(s.value!==key)pick(s.value)};d.onclick=function(){pick(
 function hide(){[].forEach.call(b.rows,function(r){r.classList.toggle('gone',h.checked&&r.hasAttribute('data-p'))});
 f.elements.hide.value=h.checked?1:0;document.getElementById('ivn').textContent=h.checked?h.dataset.stock:h.dataset.all}
 h.onchange=function(){hide();url()};hide();marks();
+b.onclick=function(e){if(e.target.closest('a')||String(getSelection()))return;var r=e.target.closest('tr'),a=r&&r.querySelector('a');
+if(!a)return;if(e.ctrlKey||e.metaKey)window.open(a.href);else location.href=a.href};
 var q=document.getElementById('ivq');q.oninput=function(){var w=q.value.trim().toLowerCase();
 f.querySelectorAll('fieldset').forEach(function(g){var any=false;g.querySelectorAll('label').forEach(function(l){
 l.hidden=l.textContent.toLowerCase().indexOf(w)<0;any=any||!l.hidden});g.hidden=!any})};
@@ -491,7 +496,8 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
     secret = carmoney.can_see(j, u.person)
     cols, rows, left_out = table(j, snap, v, secret)
     n_all, n_pend = len(rows), sum(c.status == PENDING for c, _ in rows)
-    h = [f"<style>{CSS}</style><div class=iv>"]
+    h = [f"<style>{CSS}</style><div class=iv><div class='card pc'><b>Open this on a computer</b><p style='margin:6px 0 0'>The inventory "
+         "list is too wide for a phone. To find one car here, tap the search button at the top.</p></div>"]
     if msg:
         h.append(f"<p class='flash{' err' if msg.startswith(('Not saved', 'Only')) else ''}'>{escape(msg)}</p>")
     chips = [View()] + views(j)
@@ -506,8 +512,8 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
                  "Billing see.</p>")
     all_txt = _n(n_all) + (f": {n_all - n_pend} in stock, {n_pend} pending" if n_pend else " in stock")
     opts = "".join(f"<option value='{escape(k, quote=True)}'{' selected' if k == v.sort else ''}>{escape(lbl)}</option>" for k, lbl, _ in cols)
-    h.append(f"<div class=bar><b id=ivn role=status>{all_txt}</b><label class=noprint>Sort by <select id=ivs>{opts}</select></label>"
-             f"<button type=button class='sec noprint' id=ivd>Change order</button><label class=noprint><input type=checkbox id=ivh{' checked' if v.hide else ''} "
+    h.append(f"<div class=bar><b id=ivn role=status>{all_txt}</b><label class=noprint>Sort by <select id=ivs autocomplete=off>{opts}</select></label>"
+             f"<button type=button class='sec noprint' id=ivd>Change order</button><label class=noprint><input type=checkbox id=ivh{' checked' if v.hide else ''} autocomplete=off "
              f"data-all='{all_txt}' data-stock='{_n(n_all - n_pend)} in stock'>Hide pending</label></div>")
     head = "".join(f"<th data-k='{escape(k, quote=True)}' data-t={'t' if kind == 'text' else 'n'}{'' if kind == 'text' else ' class=n'}>"
                    f"<button type=button>{escape(lbl)}</button></th>" for k, lbl, kind in cols)
