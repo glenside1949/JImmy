@@ -610,6 +610,9 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
         s.owner in names or (j.is_dept(s) and j.dept_doer(snap, s, car) in names))
     if not mine:
         return "That job isn't on your list."
+    if action == "vnote" and p.kind == "vendor":
+        from . import teamasks
+        return teamasks.vendor_note(j, snap, p, car, s, form.get("vnote", ""))
     today = j.today()
     if action == "ordered":
         try:
@@ -912,6 +915,10 @@ def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: in
                         f"</button>")
         if t.form and t.form not in ("answer", "job"):
             html.append("</details>")
+        if p.kind == "vendor" and t.id.startswith("step:"):  # Marc, Dec 18: vendors can leave Glenside a note
+            html.append("<details><summary>Note to Glenside</summary>"
+                        "<textarea name=vnote maxlength=1000 placeholder='Anything Glenside should know about this car'>"
+                        "</textarea><button name=action value=vnote formnovalidate>Send note</button></details>")
         html.append("</form>")
     html.append("</div>")
     return html

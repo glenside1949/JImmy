@@ -230,6 +230,22 @@ def post(j: "Jimmy", snap: Snapshot, author: Person, car: Car | None, body: str,
     return "Note added."
 
 
+def vendor_note(j: "Jimmy", snap: Snapshot, vendor: Person, car: Car, step: Any, body: str) -> str:
+    """A vendor's "Note to Glenside" on one of their jobs (Marc, Dec 18). It goes in the car's notes (marked
+    vendor) and on the car's manager's list; vendors never see the team's notes."""
+    body = (body or "").strip()[:1000]
+    if not body:
+        return "Type your note first."
+    cid = _ins(j, comments, car_id=car.id, author=vendor.name, body=body)
+    j.db.log("vendor_note", car_id=car.id, step_id=step.id, person=vendor.name, actor=vendor.name, comment_id=cid,
+             body=body)
+    mgr = j._owner_of(snap, step)
+    if mgr is not None:
+        j._send(mgr, f"{T.SIGN}: note from {vendor.name} on {car.label} ({step.type}): \"{_short(body)}\"",
+                kind="vendor_note", cars=[car], steps=[step])
+    return "Note sent to Glenside. Thanks!"
+
+
 def answer(j: "Jimmy", snap: Snapshot, p: Person, ask_id: int, text: str = "", done: bool = False) -> str:
     """The asked person answers (or taps Done). The answer posts back on the
     car's thread and goes on the asker's page."""
@@ -338,7 +354,11 @@ def thread_html(j: "Jimmy", snap: Snapshot, car: Car, viewer: Person | None, me:
     if top:
         h.append("<ul class=thread>")
         for r in top:
-            h.append(f"<li><span class=who>{escape(r['author'])}</span><small>{when(r['ts'])}</small>"
+            vend = (w := snap.person(r["author"])) is not None and w.kind == "vendor"
+            h.append(f"<li><span class=who>{escape(r['author'])}</span>"
+                     + (" <span style='font-size:11px;background:#fff3e0;color:#8a4b00;border-radius:8px;padding:1px 6px'>"
+                        "vendor note</span>" if vend else "")
+                     + f"<small>{when(r['ts'])}</small>"
                      f"<div class=body>{_linkify(r['body'], snap)}</div>")
             mine = asks_by_comment.get(r["id"], [])
             if mine:
