@@ -768,6 +768,19 @@ def page(title: str, sub: str, body: str) -> str:
             f"<header>{AVATAR}<h1>{escape(title)}</h1><p>{sub}</p></header><main>{body}</main>{FOOTER}</body></html>")
 
 
+# One press per form: on a slow connection a second press emailed a second code (which cancels the first)
+# or used the code twice ("That code didn't work"). The button comes back after 20 seconds.
+ONE_PRESS = """<script>
+document.querySelectorAll('.login form').forEach(function(f){
+ var b=f.querySelector('button'),was=b.textContent,on=false;
+ function back(){on=false;b.textContent=was;b.style.opacity=''}
+ f.addEventListener('submit',function(e){if(on){e.preventDefault();return}
+  on=true;b.textContent='One moment...';b.style.opacity='.6';setTimeout(back,20000)});
+ addEventListener('pageshow',back);
+});
+</script>"""
+
+
 def login_page(step: str = "email", email: str = "", flash: str = "", nxt: str = "", err: bool = False) -> str:
     f = f"<p class='flash{' err' if err else ''}'>{escape(flash)}</p>" if flash else ""
     n = f"<input type=hidden name=next value='{escape(nxt)}'>"
@@ -786,7 +799,7 @@ def login_page(step: str = "email", email: str = "", flash: str = "", nxt: str =
                 f"<p><button>Sign in</button></p><p class=muted>This device stays signed in for {REMEMBER_DAYS} days.</p></form>"
                 "<p><a href='/dashboard/login'>Use a different email</a></p>")
     return page("Jimmy dashboard", "Glenside Auto Sales · owners and managers",
-                f"<div class='card login'>{f}{form}</div>")
+                f"<div class='card login'>{f}{form}</div>" + ONE_PRESS)
 
 
 def asks_page(j: "Jimmy", snap: Snapshot) -> str:
@@ -1146,7 +1159,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return page("Jimmy dashboard", "Glenside Auto Sales · owners and managers",
                     f"<div class='card login'><h2>Sign in as {escape(e)}?</h2>"
                     f"<form method=post action='/dashboard/login/verify'><input type=hidden name=email value='{escape(e)}'>"
-                    f"<input type=hidden name=code value='{escape(c)}'><button>Sign in on this device</button></form></div>")
+                    f"<input type=hidden name=code value='{escape(c)}'><button>Sign in on this device</button></form></div>" + ONE_PRESS)
 
     @app.post("/dashboard/login/verify")
     async def login_verify(req: Request) -> Response:

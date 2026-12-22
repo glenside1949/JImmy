@@ -1,0 +1,24 @@
+# Page speed
+
+Marc, Dec 22: "the system seems very slow today to open each screen", the day after vendors and the whole
+team started. Measured that morning on the live site: a page that does nothing took 0.5 to 2.9 seconds.
+
+**Causes**
+1. Every request (pages, pictures, the health check) first applied about 60 owner settings with one database
+   trip each, on the one thread that hands out all pages. So clicks queued behind each other.
+2. A save, or a text or email Jimmy was reading, held that same thread until Kintone or Claude answered.
+3. Every save threw away the kept copy of all open cars, so everyone's next page read them all from Kintone.
+4. Some pages asked the same thing once per car or person (People 580 and Map 476 database trips).
+
+**What changed**
+- `db.keep_settings()`: all `setting:` entries in one read, kept 5 seconds, dropped on every save. Web service only.
+- `offloop.py`: form saves, texts and emails run on worker threads, still one at a time.
+- `speed.Recent.touch()`: after a save only that car is read again; pages opened together share one read.
+- `db.get()` and the list reads are read once per page; Kintone field matching is remembered.
+- The sign-in buttons take one press ("One moment...").
+
+**Rule for new code:** keep owner settings under `setting:` keys, read them with `db.get`, and don't put a
+database read in a loop over cars or people without `speed.memo` / `speed.rows`.
+
+**Render sizes** (Dec 2026): website Starter = 0.5 CPU, database basic-256mb = 0.1 CPU. If screens are still
+slow with this live, look at the CPU graphs in Render > jimmy-web and jimmy-db > Metrics before paying for more.
