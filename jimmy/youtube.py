@@ -26,10 +26,10 @@ Setup (once):
   Jimmy keeps the refresh token in its database (YOUTUBE_REFRESH_TOKEN in Render wins if set).
   Steps for Marc: docs/youtube.md.
 
-Quota: YouTube gives a project 10,000 units a day (reset midnight Pacific). One upload with
-captions, thumbnail and retiring the old copy costs about 2,150, so Jimmy does up to 4 a day
-and carries the rest to the next night, most-watched videos first (ORDER). 1,000 units a day
-are left for the watch stats import (spend()).
+Quota: uploads have their own 100 a day; everything else shares 10,000 units a day (reset
+midnight Pacific). What doesn't fit waits for the next run, most-watched videos first (ORDER).
+1,000 units a day are left for the watch stats import (spend()). Car walkaround videos use the
+same connection and limits (jimmy/walkyt.py, the hourly run).
 
 For the watch stats import: access_token(j) and current(j) -> {kind: YouTube video id}.
 """
@@ -67,8 +67,12 @@ TAG = "jimmy-training"  # on every video Jimmy uploads, with "jimmy:<kind>", so 
 
 DAILY_UNITS = 10_000
 STATS_RESERVE = 1_000  # left each day for the watch stats import
-COST = {"insert": 1600, "captions": 400, "thumb": 50, "update": 50, "delete": 50, "list": 1}
-PER_VIDEO = COST["insert"] + COST["captions"] + COST["thumb"] + COST["update"] + COST["list"]
+# Since 2026 an upload (videos.insert) has its own bucket, 100 a day, and costs 1 unit; everything else
+# shares the 10,000 units (developers.google.com/youtube/v3/determine_quota_cost)
+UPLOADS_PER_DAY = 100
+COST = {"insert": 1, "captions": 400, "thumb": 50, "update": 50, "delete": 50, "list": 1, "playlist_add": 50,
+        "playlist_new": 50}
+PER_VIDEO = COST["captions"] + COST["thumb"] + COST["update"] + COST["list"]  # units besides the upload itself
 # Upload order when there's more to do than one day's quota: the videos most people watch first
 ORDER = ("team", "vendors", "process", "billing", "costs", "mylist", "carpage", "board", "fixloc", "maildesk")
 # Other names a hand upload may carry (the project's file names for the first videos)
@@ -225,6 +229,26 @@ def spend(j: "Jimmy", units: int) -> None:
 
 def room(j: "Jimmy") -> int:
     return DAILY_UNITS - STATS_RESERVE - used_today(j)
+
+
+def _uploads_key(j: "Jimmy") -> str:
+    return "youtube:uploads:" + j.now().astimezone(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+
+
+def uploads_today(j: "Jimmy") -> int:
+    try:
+        return int(j.db.get(_uploads_key(j)) or 0)
+    except ValueError:
+        return 0
+
+
+def upload_slots(j: "Jimmy") -> int:
+    return UPLOADS_PER_DAY - uploads_today(j)
+
+
+def _count_upload(j: "Jimmy") -> None:
+    j.db.put(_uploads_key(j), str(uploads_today(j) + 1))
+    spend(j, COST["insert"])
 
 
 def _call(j: "Jimmy", method: str, path: str, units: int, base: str = API, **kw: Any) -> dict:
@@ -443,7 +467,7 @@ def _upload(j: "Jimmy", kind: str, f: Path) -> dict:
                         "tags": [TAG, f"jimmy:{kind}", "Glenside Auto Sales", "Jimmy"], "defaultLanguage": "en"},
             "status": {"privacyStatus": "unlisted", "selfDeclaredMadeForKids": False, "embeddable": True}}
     size = f.stat().st_size
-    spend(j, COST["insert"])
+    _count_upload(j)
     r = requests.post(UPLOAD + "/videos", params={"uploadType": "resumable", "part": "snippet,status"},
                       headers={"Authorization": f"Bearer {access_token(j)}", "Content-Type": "application/json; charset=UTF-8",
                                "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)},
@@ -509,7 +533,7 @@ def publish(j: "Jimmy", limit: int = 0, who: str = "jimmy") -> dict:
         out["matched"] = match_channel(j)
         mode = retire_mode(j)
         for kind, f, sha in todo(j):
-            if room(j) < PER_VIDEO or (limit and len(out["uploaded"]) >= limit):
+            if room(j) < PER_VIDEO or upload_slots(j) < 1 or (limit and len(out["uploaded"]) >= limit):
                 out["waiting"].append(kind)
                 continue
             old = live(j).get(kind)
@@ -591,7 +615,7 @@ def settings_card(j: "Jimmy") -> str:
     from . import training
     btn = ("<form method=post action='/dashboard/owner' style='display:inline-block;margin:4px 8px 4px 0'>"
            "<input type=hidden name=action value={a}><button class='{c}'>{t}</button></form>")
-    head = "<div class=card id=youtube><h3 style='margin-top:0'>Training videos on YouTube</h3>"
+    head = "<div class=card id=youtube><h3 style='margin-top:0'>YouTube: car walkarounds and training videos</h3>"
     if not configured(j):
         return (head + "<p>Jimmy can put every training video on Glenside's YouTube channel as Unlisted, and publish "
                 "each remade video there on its own. <b>Not set up yet:</b> add <code>YOUTUBE_CLIENT_ID</code> and "
@@ -632,10 +656,12 @@ def settings_card(j: "Jimmy") -> str:
                 f"</td><td>{cell}</td><td class=muted>{escape(note)}</td></tr>")
     radios = "".join(f"<label style='display:block;margin:4px 0'><input type=radio name=retire value={m}"
                      f"{' checked' if m == retire_mode(j) else ''}> {escape(w)}</label>" for m, w in RETIRE.items())
-    return (head + f"<p>Connected to <b>{escape(ch)}</b>. Every training video goes up as <b>Unlisted</b>; when one is "
-            "remade, the nightly job uploads the new one and retires the old copy. Jimmy's own pages keep playing "
-            "Jimmy's copies.</p>" + "".join(status)
-            + f"<p class=muted>YouTube quota today: {used_today(j):,} of {DAILY_UNITS:,} units (about 4 uploads a day).</p>"
+    return (head + f"<p>Connected to <b>{escape(ch)}</b>.</p>" + "".join(status) + _walk_lines(j)
+            + "<h4 style='margin:14px 0 4px'>Training videos</h4><p>Every training video goes up as <b>Unlisted</b>; "
+            "when one is remade, the nightly job uploads the new one and retires the old copy. Jimmy's own pages keep "
+            "playing Jimmy's copies.</p>"
+            + f"<p class=muted>YouTube today: {uploads_today(j)} of {UPLOADS_PER_DAY} uploads, {used_today(j):,} of "
+              f"{DAILY_UNITS:,} other units.</p>"
             "<div style='overflow-x:auto'><table><tr><th>Video</th><th>YouTube link</th><th></th></tr>" + trs + "</table></div>"
             "<p><a href='/dashboard/youtube.csv'>Download the links (CSV)</a></p>"
             + btn.format(a="youtube_publish", c="", t="Try again" if paused(j) else "Publish now")
@@ -650,6 +676,11 @@ def settings_card(j: "Jimmy") -> str:
             "channel by title on its own.</p><textarea name=links rows=5 style='width:100%'></textarea>"
             "<p><button>Save links</button></p></form></details>"
             + btn.format(a="youtube_disconnect", c="secondary", t="Disconnect YouTube") + "</div>")
+
+
+def _walk_lines(j: "Jimmy") -> str:
+    from . import walkyt
+    return walkyt.settings_lines(j)
 
 
 def save(j: "Jimmy", action: str, form: dict, who: str) -> str:

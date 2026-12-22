@@ -886,7 +886,7 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     ro = ("<div class=card><a href='/dashboard/settings'>&larr; Settings</a> &nbsp;<b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · <a href='#youtube'>Training videos on YouTube</a> · "
+          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · <a href='#youtube'>YouTube</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a> · <a href='#tv'>TV recon board</a></div>"
           + kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
@@ -1857,6 +1857,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if form.get("action") == "walkaround":
             from . import walkaround
             return go("/dashboard/owner", walkaround.save_settings(j, form, u.name))
+        if form.get("action") in ("walkyt_on", "walkyt_off"):
+            from . import walkyt
+            j.db.put(walkyt.K_AUTO, "on" if form["action"] == "walkyt_on" else "off")
+            j.db.log("walkaround_youtube_switched", actor=u.name, person=u.name, on=form["action"] == "walkyt_on")
+            return go("/dashboard/owner#youtube", "Car walkaround videos: " + ("posting to YouTube."
+                      if form["action"] == "walkyt_on" else "not posting to YouTube."))
         if form.get("action", "").startswith("youtube_"):
             from . import youtube
             return go("/dashboard/owner#youtube", youtube.save(j, form["action"], form, u.name))

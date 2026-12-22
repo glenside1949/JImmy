@@ -112,8 +112,8 @@ GROUPS = [
     Group("videos", "Videos", "car", "Walkaround video quality and keep days, and training videos on YouTube.", [
         Item("Walkaround video quality and keep days", "/dashboard/settings/videos#videos",
              "walkaround video quality 720p 1080p 4k cloudflare stream youtube keep delete days resolution camera"),
-        Item("Training videos on YouTube", "/dashboard/settings/videos#youtube",
-             "youtube channel training videos upload publish unlisted remade links google connect"),
+        Item("YouTube: car walkarounds and training videos", "/dashboard/settings/videos#youtube",
+             "youtube channel training videos car walkaround playlist run list upload publish unlisted remade links google connect"),
     ]),
     Group("tv", "TV recon board", "reports", "The full-screen board for the owners' TV: its secret link, and dollar totals.", [
         Item("TV board link: turn on, copy, new link, turn off", "/dashboard/settings/tv#tv",
