@@ -334,8 +334,19 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         from . import training
         h.append(training.slim_link("carpage", "the car page"))
 
-    # ---- status
-    h.append(f"<div class=card>{badge}<div class=kv style='margin-top:10px'>"
+    # ---- In stock / Pending / Sold, then the team's notes (Marc, Dec 22: "at the top of the car page with notes below it")
+    money_flash = flash[len("Purchase: "):] if flash.startswith("Purchase: ") else ""  # shown in that card
+    cost_flash = flash[len("Costs: "):] if flash.startswith("Costs: ") else ""  # shown in the Costs card
+    check_flash = flash if flash.startswith(("Not saved yet", "Check-in saved", "Final check")) else ""  # by the inspection
+    h.append("<a id=notes></a>")
+    if flash and not (money_flash or cost_flash or check_flash):
+        h.append(f"<p class=flash>{escape(flash)}</p>")
+    from . import carstatus, teamasks
+    h.append(carstatus.car_box(j, car, base, viewer, me))
+    h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
+
+    # ---- the car's details and whether it's on track
+    h.append(f"<h2>Details</h2><div class=card>{badge}<div class=kv style='margin-top:10px'>"
              f"<b>Target run</b><span>{fmt_date(car.target_sale) if car.target_sale else 'not set'}</span>"
              f"<b>Projected ready</b><span>{fmt_date(car.est_ready_date) if car.est_ready_date else '?'}</span>")
     # vehicle details (Marc, Dec 13: color on cards; miles, source and buyer here and in search)
@@ -366,14 +377,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(purchase.car_card(car, base, viewer))
     # ---- purchase and floor plan money + buyer's order and title (Marc, Dec 21): Owners and Billing only
     from . import carmoney
-    money_flash = flash[len("Purchase: "):] if flash.startswith("Purchase: ") else ""
-    flash = "" if money_flash else flash
     h.append(carmoney.car_section(j, car, base, viewer, me, money_flash))
-    if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):
-        h.append(f"<p class=flash id=iflash>{escape(flash)}</p>")
-        flash = ""
-    cost_flash = flash[len("Costs: "):] if flash.startswith("Costs: ") else ""  # shown in the Costs card
-    flash = "" if cost_flash else flash
+    if check_flash:
+        h.append(f"<p class=flash id=iflash>{escape(check_flash)}</p>")
 
     # ---- check-in and final inspections (Marc, Dec 11)
     from . import inspections
@@ -431,14 +437,6 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                      f"{' ' + _when(j, mv['delivered_ts']) if mv['delivered_ts'] else ''}</td></tr>")
         h.append("</table>")
     h.append("</div>")
-
-    h.append("<a id=notes></a>")
-    if flash:
-        h.append(f"<p class=flash>{escape(flash)}</p>")
-
-    # ---- team notes and asks (Marc, Dec 11)
-    from . import teamasks
-    h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
 
     # ---- recon steps
     h.append(f"<h2>Recon steps ({len([s for s in car.steps if s.status != DONE])} open)</h2>")
@@ -606,6 +604,9 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
     elif action == "move_car":
         from . import fixloc
         msg = fixloc.car_act(j, snap, car, p, form)
+    elif action == "car_status":
+        from . import carstatus
+        msg = carstatus.car_act(j, car, p, form)
     elif action == "procloc":
         from . import procloc
         msg = procloc.act(j, car, p, form)
@@ -623,4 +624,5 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
         msg = search.edit_step(j, snap, p, car, s, form)
     else:
         msg = "Unknown action."
-    return msg, ("#notes" if action in ("comment", "answer_ask") else "#move" if action == "move_car" else "")
+    # the message shows at the top of the page, right above Status and the notes
+    return msg, "#notes" if action in ("comment", "answer_ask") else ""

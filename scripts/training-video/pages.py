@@ -236,7 +236,8 @@ def carpage_():
     path = carp(car, joey)
     teamasks_ask = {"action": "comment", "me": joey, "text": "@Dan please take it to Keystone Collision tomorrow morning",
                     "due": "2026-12-15"}
-    save("cp_top", get(path), top=True, off=0, hl=[".card:first-of-type"])
+    save("cp_status", get("/dashboard" + carp(car), MARC), desk=True, at="#status", off=70, hl=["#status + .card"])
+    save("cp_top", get(path), at="#h-details", hl=["#h-details + .card"])
     save("cp_days", get(path), at="#h-where-the-days-went", hl=["#h-where-the-days-went ~ .card"])
     save("cp_where", get(path), at="#h-where-it-is", hl=["#h-where-it-is + .card"])
     save("cp_notes", get(path), at="[id^=h-team-notes]", type={"textarea[placeholder^='Add a note']": teamasks_ask["text"]},
@@ -247,6 +248,56 @@ def carpage_():
     save("cp_desk", get(d, MARC), desk=True, top=True, hl=[".card:first-of-type", "details:has(> summary)"])
     save("cp_costs", get(d, MARC), desk=True, at="#costs", hl=["#costs + *"])
     save("cp_find", get("/dashboard/search?q=white+camry", MARC), desk=True, top=True, hl=["form.srch", "main a[href*='/car/']"])
+
+
+def pendingsold_():
+    """Status on the car page, then Office > Pending & sold with made-up sales (jimmy/carstatus.py, Dec 22)."""
+    from datetime import date, timedelta
+
+    from jimmy import carstatus as CS, dealjacket
+    CS.followers = lambda j_, s: [s.person("Joey")]  # a made-up person on film, whoever has the role
+    today = j.today()
+    ago = lambda n: today - timedelta(days=n)  # noqa: E731
+    marc = next(p for p in snap().team if p.email == MARC)
+    stock = [x for x in j.k.cars if x.status == "IN STOCK" and x.stock]
+    a, pend, retail, sold, fell = stock[:5]
+    d = "/dashboard" + carp(a.stock)
+
+    def mark(car, new, n=0, **f):
+        x = snap().car(car.id)
+        print(car.stock, CS.car_act(j, x, marc, {"status": new, "sold_date": ago(n).isoformat(), "sold_price": "9200", **f}))
+        with j.db.engine.begin() as cn:  # marked n days ago
+            cn.execute(CS.log.update().where(CS.log.c.car_id == car.id).values(ts=j.now() - timedelta(days=n)))
+    save("ps_status", get(d, MARC), desk=True, at="#status", off=70, hl=["#status + .card .seg"])
+    save("ps_sold", get(d, MARC), desk=True, at="#status", off=70, js="document.getElementById('stsold').click()",
+         type={"#status + .card input[name=sold_date]": today.isoformat(), "#status + .card input[name=sold_price]": "12,500"},
+         select={"#status + .card select[name=how]": "Retail"}, hl=[".soldf"])
+    save("ps_needs", get(d, MARC), desk=True, at="#status", off=70,
+         js="document.getElementById('stsold').click();document.querySelector('.soldf .marksold').click()", hl=["#soldno"])
+    mark(pend, "PENDING", 8)
+    mark(retail, "SOLD", 9, how="Retail", note="Sold to a local buyer")
+    mark(sold, "SOLD", 11, how="Auction")
+    mark(fell, "SOLD", 3, how="Auction")
+    csv = "Stock Number,VIN,Sold Price,Sold Date,Owed\n" + "".join(
+        f"{x.stock},{x.vin},{p},{ago(n):%m/%d/%Y},{o}\n" for x, p, n, o in ((sold, 9200, 11, 8940), (fell, 14100, 3, 13795)))
+    dealjacket.import_kintone(j, snap(), "Bea Billing", "owed.csv", csv.encode())
+    P = "/dashboard/pendingsold"
+
+    def pick(car):
+        return f".pc:has(input[value='{car.vin}'])"
+    r = c.get(P + "?show=sold&msg=" + f"Stock {retail.stock} is now Sold. Kintone is updated. It left the board and stays on the "
+              "Pending %26 sold list until it's paid and the title is in.")
+    save("ps_kin", clean(r.text), desk=True, top=True, hl=[".ps .flash", pick(retail)])
+    save("ps_top", get(P + "?show=all", MARC), desk=True, top=True, hl=[".ps .bk"])
+    save("ps_card", get(P + "?show=all", MARC), desk=True, at=pick(retail), off=200, hl=[pick(retail)])
+    save("ps_todo", get(f"/t/{code('Joey')}"), at="a[href='/dashboard/pendingsold']", off=330, hl=["a[href='/dashboard/pendingsold']"])
+    save("ps_bulk", get(P, MARC), desk=True, at=pick(pend), off=200, tick=[f"input[value='{pend.vin}'][name=vins]"],
+         type={"#bulk input[name=note]": "Buyer's bank is sending the check Friday"}, hl=[pick(pend), "#bulk"])
+    fin = f"{pick(retail)} details:has(button[value=close])"
+    save("ps_done", get(P, MARC), desk=True, at=pick(retail), off=200, open=[fin],
+         type={f"{fin} input[name=note]": "Paid by check, bill of sale in the deal jacket"}, hl=[fin])
+    back = f"{pick(fell)} details:has(input[value='IN STOCK'])"
+    save("ps_back", get(P + "?show=sold", MARC), desk=True, at=pick(fell), off=200, open=[back], hl=[back])
 
 
 def board_():
@@ -985,6 +1036,6 @@ def drivers_():
 print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
-                "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
+                "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

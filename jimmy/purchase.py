@@ -94,6 +94,7 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     ("title_notes_diane", "Sold/title notes (Diane)", False, ("sold title notes diane", "sold title notes"), ("bobbi",)),
     ("sold_on", "Sold date", False, ("sold date", "date sold"), ()),
     ("net_sold", "Net sold for", False, ("net sold for",), ("date",)),
+    ("sold_price", "Sold price", False, ("sold price", "sold amount"), ("net", "date")),  # carstatus.py fills it in
     ("etf_check", "ETF or check", False, ("etf or check",), ("date",)),
     ("floor_payoff", "Floorplan payoff", False, ("floorplan payoff", "floor plan payoff"), ("date",)),
     ("unapplied", "Unapplied funds", False, ("unapplied funds",), ("date",)),

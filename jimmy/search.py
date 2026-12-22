@@ -517,6 +517,9 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
     loc = (form.get("location_other") or "").strip() or (form.get("location") or "").strip()
     if loc and loc != car.current_location:
         place = carmap._match(carmap.locations(j), loc)
+        from . import carstatus
+        if place is None and carstatus.looks_like_status(loc):
+            return ("Saved: " + ", ".join(done) + ". " if done else "") + carstatus.NOT_A_PLACE
         ltype = LOC_TYPES.get(str((place or {}).get("type", "")).lower(), "")
         if loc == j.cfg.auction_location:
             ltype = "Auction"
