@@ -1,0 +1,97 @@
+WEBVTT
+
+00:00:00.350 --> 00:00:01.897
+Here's the Titles page.
+
+00:00:01.897 --> 00:00:06.470
+It shows whether we have the title for every car, in stock and sold.
+
+00:00:06.470 --> 00:00:08.286
+It takes about two minutes.
+
+00:00:09.386 --> 00:00:11.269
+Open Office, then Titles.
+
+00:00:11.269 --> 00:00:17.293
+Every car is in one bucket: running, in stock, or sold, with or without a title.
+
+00:00:17.293 --> 00:00:19.703
+Running means it has a run date.
+
+00:00:19.703 --> 00:00:21.887
+Tap a bucket to see its cars.
+
+00:00:22.987 --> 00:00:24.613
+Start with the red one.
+
+00:00:24.613 --> 00:00:29.774
+Critical is sold cars with no title, sixteen or more days after the sale.
+
+00:00:29.774 --> 00:00:33.026
+The buyer can arbitrate, and we lose the sale.
+
+00:00:33.026 --> 00:00:35.147
+The oldest sale is at the top.
+
+00:00:36.247 --> 00:00:38.932
+Sold without title counts down each car.
+
+00:00:38.932 --> 00:00:44.034
+It shows the days since the sale, and how many days until it turns critical.
+
+00:00:45.134 --> 00:00:46.949
+Tap any box to change it.
+
+00:00:46.949 --> 00:00:50.434
+When the title is here, set Title Status to yes.
+
+00:00:50.434 --> 00:00:54.499
+It saves by itself, and the car moves to its new bucket.
+
+00:00:55.599 --> 00:00:57.902
+To add a note, tap the notes box.
+
+00:00:57.902 --> 00:01:00.973
+Today's date is already there, so just type.
+
+00:01:00.973 --> 00:01:03.206
+The older notes stay underneath.
+
+00:01:03.206 --> 00:01:03.834
+Tap Save.
+
+00:01:04.934 --> 00:01:10.635
+Set a title follow up date, and the car shows under Follow ups due when that day comes.
+
+00:01:10.635 --> 00:01:13.190
+After you follow up, set the next date.
+
+00:01:14.290 --> 00:01:20.245
+Sold cars that turn critical, and follow ups that are due, show on your own Jimmy list too.
+
+00:01:20.245 --> 00:01:22.077
+You don't get an extra text.
+
+00:01:23.177 --> 00:01:29.058
+Scroll right for the money: net sold for, check, floorplan payoff, and unapplied funds.
+
+00:01:29.058 --> 00:01:32.777
+Owed adds itself up, or comes from Deal Jacket Closing.
+
+00:01:33.877 --> 00:01:37.368
+What you type is saved in Jimmy, not in Kintone.
+
+00:01:37.368 --> 00:01:43.477
+If someone changes the same box in Kintone later, Jimmy shows you what Kintone says.
+
+00:01:43.477 --> 00:01:45.077
+Tap Use it to take it.
+
+00:01:46.177 --> 00:01:47.080
+That's Titles.
+
+00:01:47.080 --> 00:01:50.695
+Check the red bucket every morning, and keep it at zero.
+
+00:01:50.695 --> 00:01:51.147
+Thanks!

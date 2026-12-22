@@ -587,6 +587,8 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
     """Car page: costs entered in Jimmy (team only, never vendors); the add form for people who can add."""
     if viewer is not None and getattr(viewer, "kind", "") == "vendor":
         return ""
+    from . import kintonecosts  # this car's Kintone boxes, brought over now if the hourly run hasn't yet
+    kintonecosts.auto(j, j.k.snapshot(), car)
     ls = lines(j, car.id)
     adder = can_edit_costs(j, viewer)
     if not ls and not adder:

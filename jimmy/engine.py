@@ -219,6 +219,8 @@ class Jimmy:
             try:  # costs typed for a stock number Kintone didn't have yet: match them once the car shows up (costs.py)
                 from . import costs
                 costs.recheck(self, snap)
+                from . import kintonecosts  # Kintone Vehicle Costing boxes for active cars (Dec 21)
+                kintonecosts.auto(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("costs_recheck_failed", error=repr(e)[:500])
             try:  # Manheim / NextGear lines for a VIN Kintone didn't have yet (statements.py)

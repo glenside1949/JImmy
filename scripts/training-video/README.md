@@ -90,7 +90,7 @@ sticky bars stay put). Every section heading gets an id like `#h-where-it-is` fo
     PYTHONPATH=$R python $S/pages.py carpage && node $S/maildesk.js
     python $S/voice.py carpage && python $S/compose.py carpage && python $S/vtt.py carpage
 
-`pages.py auction`, `people`, `home`, `map`, `underwater`, `crdrops`, `statements`, `auctionsheet`, `days`, `locations`, `vendors` (kind `scorecard`), `ask`, `builder`, `asks`, `cover`, `settings`, `consent`, `agreement`, `activity`, `help` and `about` film those pages the same way (`money_sample()` adds made-up purchase prices, MMRs, CRs and Manheim/NextGear files). The Costs and
+`pages.py auction`, `people`, `home`, `map`, `underwater`, `crdrops`, `crtracker`, `statements`, `auctionsheet`, `days`, `locations`, `vendors` (kind `scorecard`), `ask`, `builder`, `asks`, `cover`, `settings`, `consent`, `agreement`, `activity`, `help` and `about` film those pages the same way (`money_sample()` adds made-up purchase prices, MMRs, CRs and Manheim/NextGear files). The Costs and
 Invoices page videos (COSTSPAGE, INVOICES) reuse the billing video's scenes and shots: run `capture_billing.js` on a
 fresh sample server, then `compose.py costspage invoices` in that folder.
 
@@ -120,6 +120,13 @@ words in `scenes.py` COSTREVIEW.
   ringed box to the last (`compose.py`), so a longer page doesn't film empty space.
 - Moving a car by text (PR 160) is in the team video (`s_movetext`, `phones.js`) and Fix car locations (`fl_text`, the
   real reply from `fixloc.text_move`).
+
+## Titles (Dec 21)
+
+Office > Titles (`jimmy/titles.py`), words in `scenes.py` TITLES. `pages.py titles` adds made-up title data to the sample:
+
+    PYTHONPATH=$R python $S/pages.py titles && node $S/maildesk.js
+    python $S/voice.py titles && python $S/compose.py titles && python $S/vtt.py titles
 
 ## YouTube (Dec 21)
 

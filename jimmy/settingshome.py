@@ -104,14 +104,16 @@ GROUPS = [
              "ask jimmy claude cap budget spend prompt permission reports"),
         Item("Daily Manheim and NextGear upload: who", "/dashboard/settings/reports#statements",
              "manheim nextgear upload daily sales remittance floor plan principal payoff billing task"),
+        Item("CR tracker: when a CR is too old, who gets them done", "/dashboard/settings/reports#crtrack",
+             "cr tracker condition report old age days redo new cr run list"),
         Item("CR drops: dollars per 0.1 lower", "/dashboard/settings/reports#crdrops",
              "cr condition report grade drop downgrade lower sale cr dispute fight rob dollars"),
     ]),
     Group("videos", "Videos", "car", "Walkaround video quality and keep days, and training videos on YouTube.", [
         Item("Walkaround video quality and keep days", "/dashboard/settings/videos#videos",
              "walkaround video quality 720p 1080p 4k cloudflare stream youtube keep delete days resolution camera"),
-        Item("Training videos on YouTube", "/dashboard/settings/videos#youtube",
-             "youtube channel training videos upload publish unlisted remade links google connect"),
+        Item("YouTube: car walkarounds and training videos", "/dashboard/settings/videos#youtube",
+             "youtube channel training videos car walkaround playlist run list upload publish unlisted remade links google connect"),
     ]),
     Group("tv", "TV recon board", "reports", "The full-screen board for the owners' TV: its secret link, and dollar totals.", [
         Item("TV board link: turn on, copy, new link, turn off", "/dashboard/settings/tv#tv",
@@ -419,9 +421,9 @@ def _approvals(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from . import askpage, auctionsheet
-    from . import crdrop, statements
+    from . import crdrop, crtrack, statements
     return (auctionsheet.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
-            + statements.settings_card(j, snap) + crdrop.settings_card(j))
+            + statements.settings_card(j, snap) + crtrack.settings_card(j, snap) + crdrop.settings_card(j))
 
 
 def _videos(j: "Jimmy", snap: Snapshot, here: str) -> str:

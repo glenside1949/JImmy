@@ -40,6 +40,7 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
                 "/admin/deploy-report",  # the nightly deploy reporting in: History log + alert only (safety.py)
+                "/dashboard/crs", "/dashboard/crs/settings",  # CR tracker: Jimmy's own database (crtrack.py)
                 "/dashboard/crdrops", "/dashboard/crdrops/settings",  # CR drops: Jimmy's own database (crdrop.py)
                 "/dashboard/salearb", "/dashboard/salearb/import",  # sale arbitrations: Jimmy's own database (salearb.py)
                 "/dashboard/arbitration",  # the Arbitration list is kept in Jimmy's own database (arbitration.py)
@@ -58,6 +59,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/bills",  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
                 "/dashboard/checkin-import/upload", "/dashboard/checkin-import/locations")  # old Kintone check-ins: Jimmy's own database (checkinimport.py)
 POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/costreview", "/dashboard/dealjacket",  # Deal Jacket Closing: Jimmy's own database (dealjacket.py)
+                         "/dashboard/titles",  # Titles: Jimmy's own database (titles.py)
                          "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
 BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs|emails)|(/dashboard)?/car/[^/]+/[^/]+/(cost|money)"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)

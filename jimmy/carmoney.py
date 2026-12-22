@@ -142,7 +142,7 @@ def _day(v: Any) -> date | None:
     try:
         return date.fromisoformat(s[:10])
     except ValueError:
-        m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})", s)
+        m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})\b", s)
         if m:
             y = int(m.group(3))
             try:

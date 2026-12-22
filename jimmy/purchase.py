@@ -34,6 +34,12 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     ("cr_sale", "Sale CR", False, ("sale cr", "selling cr", "outgoing cr", "resale cr", "auction cr", "sale cr grade",
                                    "sale condition grade"), ("report", "note", "photo", "incoming", "date")),
     ("cr_report", "CR report", True, ("incoming cr report", "cr report", "condition report"), ()),
+    # the CR the car runs on, for the CR tracker (crtrack.py, Marc Dec 21): Kintone's plain CR / CR Date / CR Notes,
+    # filled in when the car is graded for the sale. Not the Incoming CR. Shown only on the tracker.
+    ("run_cr", "CR (for the sale)", False, ("cr", "current cr", "latest cr"),
+     ("incoming", "sale", "selling", "report", "note", "date", "photo", "arb", "drop", "status", "by", "fee")),
+    ("run_cr_date", "CR date", False, ("cr date", "date of cr"), ("incoming", "note")),
+    ("run_cr_notes", "CR notes", False, ("cr notes", "cr note"), ("incoming",)),
     ("carfax", "Carfax", True, ("incoming carfax", "carfax report", "carfax"), ("note",)),
     ("carfax_notes", "Carfax notes", False, ("carfax notes", "carfax note"), ()),
     ("last_service", "Last service", False, ("last service date", "last service"), ()),
@@ -78,8 +84,23 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
                                              "purchase invoice", "purchase receipt"), ()),
     ("title_copy", "Title", True, ("title copy", "copy of title", "title scan", "title photo", "title"),
      ("status", "clerk", "app")),
+    # Titles page (titles.py, Marc Dec 21): shown only there
+    ("title_status", "Title status", False, ("title status",), ("date",)),
+    ("title_turned_in", "Title turned in", False, ("title turned in",), ("by",)),
+    ("title_follow_up", "Title follow up", False, ("title follow up", "title followup"), ("note",)),
+    ("pa_title_number", "PA title number", False, ("pa title number", "title number"), ("date",)),
+    ("title_notes_bobbi", "Title notes (Bobbi)", False, ("title notes bobbi", "title notes"), ("sold", "diane")),
+    ("title_notes_diane", "Sold/title notes (Diane)", False, ("sold title notes diane", "sold title notes"), ("bobbi",)),
+    ("sold_on", "Sold date", False, ("sold date", "date sold"), ()),
+    ("net_sold", "Net sold for", False, ("net sold for",), ("date",)),
+    ("etf_check", "ETF or check", False, ("etf or check",), ("date",)),
+    ("floor_payoff", "Floorplan payoff", False, ("floorplan payoff", "floor plan payoff"), ("date",)),
+    ("unapplied", "Unapplied funds", False, ("unapplied funds",), ("date",)),
 ]
 MONEY_KEYS = ("date_we_paid", "floored_date", "purchase_kind", "int_fees", "buyers_order", "title_copy")
+TITLE_KEYS = ("title_status", "title_turned_in", "title_follow_up", "pa_title_number", "title_notes_bobbi",
+              "title_notes_diane", "sold_on", "net_sold", "etf_check", "floor_payoff", "unapplied", "date_we_paid",
+              "floored_date", "purchase_kind")  # what the Titles page reads for a car that has sold
 KEYS = [k for k, *_ in ITEMS]
 LABEL = {k: lbl for k, lbl, *_ in ITEMS}
 IS_FILE = {k: f for k, _, f, *_ in ITEMS}

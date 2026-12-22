@@ -182,14 +182,14 @@ def _billed(e: dict, lines: list[dict]) -> dict | None:
 
 def figures(j: "Jimmy", snap: Snapshot, cars: list[Car], codes: dict[str, str] | None = None) -> dict[str, Fig]:
     """car id -> its numbers. codes = auctionsheet.field_codes (worked out when not given)."""
-    from . import auctionsheet, kintonecosts
+    from . import auctionsheet, kintonecosts, titles
     num = auctionsheet._num
     codes = codes if codes is not None else auctionsheet.field_codes(j, snap)
     undone_code = _number_field(j, snap, (("undone", "sale", "charges"), ("undone", "sale"), ("undone",)),
                                 ("date", "notes", "status", "count", "reason"))
     floor_code = _number_field(j, snap, (("floor",), ("floor", "price")), ("date", "plan", "balance", "days"))
     any_box = any(kintonecosts.field_codes(j, snap)[0].values())
-    prices = _typed_prices(j)
+    prices, typed = _typed_prices(j), titles.typed_status(j)
     live = _by_car([x for x in C.lines(j) if x["status"] == "active" and x["car_id"]])
     pending = {r["car"].id: [x for x in r["boxes"] if x["what"] in ("new", "changed")] for r in kintonecosts.plan(j, snap)}
     saved = _by_car(_rows(j, select(cost_estimates).order_by(cost_estimates.c.id)))
@@ -199,7 +199,7 @@ def figures(j: "Jimmy", snap: Snapshot, cars: list[Car], codes: dict[str, str] |
 
         def val(name: str) -> Any:
             return d.get(codes.get(name) or "", "")
-        f = Fig(car, arb=num(val("arb")), title=str(val("title") or "").strip().upper(),
+        f = Fig(car, arb=num(val("arb")), title=str(typed.get(titles._vin(car.vin), val("title")) or "").strip().upper(),
                 kintone_floor=num(d.get(floor_code)) if floor_code else None)
         if car.id in prices:
             f.paid, f.paid_from = num(prices[car.id]["value"]), f"typed in Jimmy by {prices[car.id]['by']}"
@@ -410,7 +410,7 @@ SHOWS = [("all", "All cars"), ("todo", "To review"), ("noprice", "No purchase pr
 
 
 def _title_in(f: Fig) -> bool:
-    return f.title in ("YES", "Y", "IN", "IN HAND", "RECEIVED")
+    return f.title in ("YES", "VALIDATED", "Y", "IN", "IN HAND", "RECEIVED")
 
 
 def _differs(f: Fig) -> bool:

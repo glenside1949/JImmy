@@ -91,6 +91,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "the person with the Arbitration role, who gets Submit arbitration at the top of their list, then Follow up "
          "if nothing comes back in 7 days. The list tracks date submitted, amount requested, amount received, date "
          "received and notes.", "Check-in inspection; Office > Purchase ARB", "/arbitration"),
+        ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
+         "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
+         "Office > Titles", "/titles"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
          "before. Jimmy plans every step backward from it, and never sets or moves the date himself.", "The car's page", ""),
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "
@@ -180,6 +183,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Settings > TV recon board", "/settings/tv"),
         ("Underwater", "Each car's cost so far (purchase, recon and holding cost) against its MMR at purchase. MMR comes "
          "from Kintone or is typed in, never guessed.", "Office > Underwater", "/underwater"),
+        ("CR tracker", "Which cars on each run have a good CR, which need one, and which need a new one because it's old, needs "
+         "fixing, or the car ran and didn't sell. Tap any number to see those cars.", "Office > CR tracker", "/crs"),
         ("Where the days go", "Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, "
          "detail, final check, the sale) to find the bottleneck.", "Reports > Where the days go", "/days"),
         ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",

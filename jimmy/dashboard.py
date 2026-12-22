@@ -64,7 +64,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
-                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -81,10 +81,12 @@ MENU = [
     ("Office", [("/auction", "Auction list", False),
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
+                ("/crs", "CR tracker", False),  # every car's CR status before the sale (crtrack.py, Dec 21)
                 ("/crdrops", "CR drops", False),
                 ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
+                ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
@@ -106,7 +108,8 @@ NAV = [item for _, items in MENU for item in items]  # flat list, same shape as 
 # Purchase ARB / Sale ARB people (no Owner, Manager or Billing role) may open only these (Marc, Dec 21)
 ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
 ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
-             "/salearb": r"/dashboard/salearb"}
+             "/salearb": r"/dashboard/salearb",
+             "/titles": r"/dashboard/titles(/cell|/import)?"}
 
 
 def arb_may(u: "User", method: str, path: str) -> bool:
@@ -141,7 +144,13 @@ class User:
         """Billing only (no Manager or Owner role): view everything, edit costs and notes."""
         return self.role == "Billing"
 
+    titles: bool = False  # may open Office > Titles: Owners and the Titles role (titles.py)
     arb_pages: tuple = ()  # Purchase ARB / Sale ARB only: the arbitration pages they may open (roles.ARB_PAGES)
+
+    @property
+    def role_name(self) -> str:
+        """The role shown under their name. "ARB" also covers the Titles role, which has nothing to do with ARBs."""
+        return "Titles" if self.arb_pages == ("/titles",) else self.role
 
     @property
     def arb_only(self) -> bool:
@@ -159,6 +168,8 @@ def resolve(j: "Jimmy", snap: Snapshot, email: str) -> User | None:
     u = _resolve(j, snap, email)
     if u is not None:
         u.prompt = askjimmy.has_permission(j, u.person)
+        from . import titles
+        u.titles = titles.can_see(j, u.person)
     return u
 
 
@@ -558,6 +569,7 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
                 and not (u.billing and path == "/cover")
                 and not (path in ("/statements", "/dealjacket", "/costreview") and not (u.owner or u.billing))
+                and not (path == "/titles" and not u.titles)
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
             out.append((name, keep, len(items) == 1))
@@ -626,14 +638,14 @@ def nav(u: User, active: str) -> str:
                     for name, items, _one in secs)
     more = (f"<div id=more class=dmore role=dialog aria-label='All pages'><a class=shade href='#' aria-label='Close'></a>"
             f"<div class=sheet><div class=grab></div><div class=hd><b>All pages</b><a href='#' class=x>Close</a></div>"
-            f"{sheet}<div class=ft><span>{escape(u.name)} · {u.role}</span>"
+            f"{sheet}<div class=ft><span>{escape(u.name)} · {u.role_name}</span>"
             f"<form method=post action='/dashboard/logout'><button>Sign out</button></form></div></div></div>")
     return (f"<style>{CSS}{shell.SKELETON_CSS}{shell.TAP_CSS}</style>"
             f"{COLLAPSE_JS}<nav class=dnav aria-label='Jimmy dashboard'><div class=brand><a href='/dashboard'>"
             f"<img src='{AVATAR_PATH}' alt=''></a><span>Jimmy</span><button type=button class=dcolt "
             f"onclick='jimmyCol()' title='Minimize the menu' aria-label='Minimize the menu'>"
             f"{shell.icon('chevleft', 18)}</button></div><div class=secs>{''.join(side)}</div>"
-            f"<div class=me><span class=who title='{u.role}'>{escape(u.name)}<small>{u.role}</small></span>{out_form}</div></nav>"
+            f"<div class=me><span class=who title='{u.role_name}'>{escape(u.name)}<small>{u.role_name}</small></span>{out_form}</div></nav>"
             + (f"<div class=dsub>{sub}</div>" if sub else "")
             + f"<nav class=dtabs aria-label='Jimmy'>{''.join(tabs)}</nav>{more}{shell.SKELETON}{shell.SKELETON_JS}")
 
@@ -885,7 +897,7 @@ def owner_page(j: "Jimmy", snap: Snapshot, flash: str = "", here: str = "") -> s
     f = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     ro = ("<div class=card><a href='/dashboard/settings'>&larr; Settings</a> &nbsp;<b>On this page:</b> <a href='#kintone'>Kintone and messages</a> · <a href='#sheet'>Jimmy Lists sheet</a> · "
           "<a href='#fields'>Inventory fields (MMR at purchase, Purchase price, miles...)</a> · "
-          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · <a href='#youtube'>Training videos on YouTube</a> · "
+          "<a href='#approvals'>Estimate approvals</a> · <a href='#auction'>Auction sheet</a> · <a href='#ask'>Ask Jimmy and texting</a> · <a href='#consent'>Text consent</a> · <a href='#videos'>Walkaround videos</a> · <a href='#youtube'>YouTube</a> · "
           "<a href='#signin'>Who can sign in</a> · <a href='#links'>Private page links</a> · <a href='#tv'>TV recon board</a></div>"
           + kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
           + approvalrules.settings_card(j, snap)
@@ -1561,6 +1573,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbitration.register(app, j, need, go, edited)
     from . import arbimport  # Office > Purchase ARB: bring in a Kintone Purchase ARB report (Dec 21)
     arbimport.register(app, j, need, go, edited)
+    from . import crtrack  # Office > CR tracker: which cars on a run need a CR or a new one (Dec 21)
+    crtrack.register(app, j, need, go, edited)
     from . import crdrop  # Office > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
@@ -1579,6 +1593,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     statements.register(app, j, need, go, edited)
     from . import dealjacket  # Office > Deal Jacket Closing: money owed on sold cars until it's $0 (Dec 21)
     dealjacket.register(app, j, need, go, edited)
+    from . import titles  # Office > Titles: do we have the title, for every car in stock and sold (Dec 21)
+    titles.register(app, j, need, go, edited)
     from . import costreview  # Office > Cost review: every car on the next sale, its costs, estimates and Floor (Dec 21)
     costreview.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
@@ -1854,6 +1870,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if form.get("action") == "walkaround":
             from . import walkaround
             return go("/dashboard/owner", walkaround.save_settings(j, form, u.name))
+        if form.get("action") in ("walkyt_on", "walkyt_off"):
+            from . import walkyt
+            j.db.put(walkyt.K_AUTO, "on" if form["action"] == "walkyt_on" else "off")
+            j.db.log("walkaround_youtube_switched", actor=u.name, person=u.name, on=form["action"] == "walkyt_on")
+            return go("/dashboard/owner#youtube", "Car walkaround videos: " + ("posting to YouTube."
+                      if form["action"] == "walkyt_on" else "not posting to YouTube."))
         if form.get("action", "").startswith("youtube_"):
             from . import youtube
             return go("/dashboard/owner#youtube", youtube.save(j, form["action"], form, u.name))

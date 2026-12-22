@@ -152,6 +152,11 @@ def _ref(j: "Jimmy", snap: Snapshot, t: "Task") -> tuple[Any, Any, float, bool, 
         r = crdrop.get(j, int(ref)) if ref.isdigit() else None
         car = snap.car(r["car_id"]) if r else None
         size, blocks = float((r or {}).get("est_cost") or 0), False
+    elif kind == "crs":  # CRs for the next run (crtrack.py): one car's cost of missing the sale, needed by its cutoff
+        from . import crtrack
+        sale, rs = crtrack.next_todo(j, snap)
+        if rs:
+            car, need = rs[0].car, j.cutoff_for(sale)
     elif kind == "insp":  # waiting inspection: check-in holds up all recon; final is the last thing before the sale
         cid, _, which = ref.rpartition(":")
         car = snap.car(cid)
@@ -196,6 +201,10 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
                       else "Jimmy couldn't tell which car; only a person can")
         elif t.id.startswith("arb:"):
             sc.why = "Arbitration windows are short: submit it before the deadline"
+        elif t.id == "titles:critical":  # sold, no title, 16+ days (titles.py, Marc Dec 21)
+            sc.why = "The buyer can arbitrate any day now, and the sale is lost"
+        elif t.id == "titles:due":
+            sc.why = "You set these dates on Titles"
         elif t.id.startswith("crd:"):  # CR drops rank by what the lower grade costs (Marc, Dec 18)
             sc.dollars = round(size)
             sc.why = f"The lower CR costs about {_m(size)} at the sale"
@@ -259,7 +268,7 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
         # by dollars per hour of the person's time.
         # A forwarded bill Jimmy couldn't finish filing counts like a teammate's ask (Marc, Dec 14:
         # "a to-do to somebody ... they have to figure it out").
-        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "costreview:")) else 1 if t.waiting else 2
+        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "titles:critical", "costreview:")) else 1 if t.waiting else 2
         rest = (-s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
         t._key = (not t.to_do, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
         t._board_key = (not t.to_do,) + rest  # on the recon board everything competes on dollars per hour
