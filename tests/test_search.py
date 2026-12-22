@@ -179,3 +179,76 @@ def test_ai_fallback_when_nothing_matches(make):
     j.brain.find_cars = broken
     html = search.render(j, snap, snap.person("Sam Manager"), "zzz qqq", "/t/x/search", "/t/x", me="x")
     assert "couldn't guess" in html and j.db.events("car_search_ai_failed")
+
+
+SOLD_VIN = "1GNKVFED4GJ229396"
+
+
+class SoldInKintone:
+    """Stands in for RealKintone.sold_records: cars that have left the stock list."""
+    def __init__(self, rows=None, down=False):
+        self.rows, self.down, self.asked = rows, down, 0
+
+    def sold_records(self, since):
+        self.asked += 1
+        if self.down:
+            raise RuntimeError("Kintone 520")
+        base = {"source": "", "purchase": {}}
+        return self.rows if self.rows is not None else [
+            {**base, "car_id": "s1", "stock": "229396", "vin": SOLD_VIN, "year": "2016", "make": "Chevrolet",
+             "model": "Traverse LT", "sold_date": "2026-12-22"},
+            {**base, "car_id": "s2", "stock": "318251", "vin": "5N1AT2MV1JC318251", "year": "2018", "make": "Nissan",
+             "model": "Rogue SV", "sold_date": "2026-12-22"},
+            {**base, "car_id": "s3", "stock": "011261A", "vin": "1FTEW1EP5KF011261", "year": "2019", "make": "Ford",
+             "model": "F-150", "sold_date": ""}]
+
+
+def look(j, q, who="Sam Manager"):
+    snap = j.k.snapshot()
+    page = search.render(j, snap, snap.person(who), q, "/t/x/search", "/t/x", me="x")
+    return page.split("<main>")[1].split("</main>")[0]
+
+
+def test_sold_car_found_by_stock_last_6_and_vin(make):
+    j = make(lean=True)
+    j.kintone_raw = SoldInKintone()
+
+    def never(*a):
+        raise AssertionError("no lookalikes for a sold car")
+    j.brain.find_cars = never
+    for q in ("229396", "stock # 229396", SOLD_VIN, SOLD_VIN.lower(), "traverse 229396", "9396",
+              "two two nine three nine six"):
+        page = look(j, q)
+        assert "Stock 229396" in page and ">Sold</span>" in page and "Dec 22, 2026" in page, q
+        assert page.count("class=card") == 1 and "318251" not in page, q
+        assert "<form method=post" not in page and "/car/" not in page and "$" not in page, q  # nothing to move, edit or price
+    assert "Stock 229396" in look(j, "229396", "Dan Driver")
+    assert "no date in Kintone" in look(j, "011261a") and "Stock 011261A" in look(j, "011261")
+    both = look(j, "318251 229396")
+    assert "Stock 318251" in both and "Stock 229396" in both
+
+
+def test_a_number_never_gets_a_lookalike(make):
+    j = make(lean=True)
+    j.kintone_raw = SoldInKintone()
+    j.brain.find_cars = lambda *a: [{"stock": "4821", "why": "close"}]
+    page = look(j, "193999")
+    assert "No car matches" in page and "sold in the last 180 days" in page and "4821" not in page
+    j.kintone_raw = SoldInKintone(down=True)
+    page = look(j, "229396")
+    assert "couldn't check the sold cars" in page and "4821" not in page
+    assert j.db.events("car_search_sold_failed")
+    assert "Jimmy's guess" in look(j, "the honda getting its bumper done")  # words still get guesses
+
+
+def test_in_stock_cars_first_and_kintone_only_asked_when_needed(make):
+    j = make(lean=True)
+    car = j.k.snapshot().car("c1")
+    j.kintone_raw = raw = SoldInKintone([{"car_id": "old", "stock": car.stock, "vin": car.vin, "year": "2019", "make": "Honda",
+                                          "model": "Accord", "sold_date": "2026-09-04", "source": "", "purchase": {}}])
+    for q in ("camry", "4821", car.vin, "2019 honda accord"):
+        assert "Open car page" in look(j, q), q
+    assert raw.asked == 0
+    # sold once, bought back, in stock now: only the car in stock shows
+    raw.rows[0]["stock"] = "777777"
+    assert "No car matches" in look(j, "777777") and raw.asked == 1
