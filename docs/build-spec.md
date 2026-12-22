@@ -260,4 +260,5 @@ Updates, rollbacks and downtime alerts (Dec 18): see `docs/safe-deploys.md`.
 | Jan 15 | V2: money and title (title clerk, NextGear, payments, payoff audit, cash-car pay-seller-by date) and purchase and sale verification |
 | Later | Bill.com matching: match vendor bills to the approved estimate and mark clear to pay |
 | Later | Estimated costs until the invoice arrives: the office adds estimate lines to a car's cost; the real invoice replaces them and shows the difference (Marc, Dec 16, planned) |
+| Later | Automatic CR step before the auction: every car needs a good condition report before it's Ready (Marc, Dec 22, planned) |
 | Later | Pre-approval at price-book rates (needs owner sign-off); Monday partner scorecard |

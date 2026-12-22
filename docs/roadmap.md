@@ -38,6 +38,29 @@ Marc: the office should be able to add estimates onto the cost of a car for item
 
 Open for the build: who can add estimate lines, whether approved vendor estimates count automatically, and whether the total is written to a Kintone cost field.
 
+## Planned (Marc, Dec 22, not started): automatic CR step before the auction
+
+Marc: "A CR is required as a step before the auction" and it should be automatic. "CR" is the condition report the car is
+sold on, the one Office > CR tracker follows (`docs/cr-tracker.md`).
+
+- **On every car, by itself:** a Condition report step after the recon steps and before the last stop at the auction.
+  Nobody adds it, and cars already in stock get it too.
+- **Follows the CR tracker:** open while the car is Needs CR, Redo CR or Decide; closed when it is CR good or No CR needed.
+  It closes when a good CR comes in and opens again when a redo is needed. A car with no run date shows it as still to come.
+- **Required:** a car whose recon is done but has no good CR isn't Ready on the recon board, auction list, Owner home or TV.
+- **Work it out, don't save it:** as a real recon step it would make every car in stock look unfinished, hold up the drive
+  to the auction and the final check, and set off texts. Worked out from the tracker, it needs no change to existing cars
+  and sends nothing new.
+- **Safety:** if no car at all has a CR on record, Jimmy isn't finding Kintone's CR fields, so no car should be held back.
+
+Open for the build:
+
+- Who does the step? Rob manages CRs for now and already gets one daily item listing the next run's cars.
+- Where is the CR done, at Glenside or at the auction? If at the auction, the step can't hold up the drive there.
+- Should a missing CR only show the car as not ready, or also flag it as may need pulling at the cutoff?
+
+An unreleased, partly tested draft is in the project files: `jimmy-code/patches/automatic-cr-step.patch`.
+
 ## Planned (Marc, Dec 17, not started): owners-only company financials + Ask Jimmy
 
 Marc: "only accessible to Ben, Rob and I, I would like to have all of our financials in here and the ability to ask Jimmy about them."
