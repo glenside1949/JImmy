@@ -320,10 +320,11 @@ async def email_inbound(req: Request, token: str = "") -> dict:
             media.append(imagefix.fix(blob, ctype, a.get("Name", "")))
     from . import inbox  # the whole email, for Office > Inbox (non-invoice emails, Marc Dec 19)
     em = inbox.from_postmark(data)
-    if inbox.by_message_id(jimmy, em["message_id"]) is not None:  # Postmark retried: already handled
+    if inbox.by_message_id(jimmy, em["message_id"]) is not None or inbox.seen(jimmy, em["message_id"]):  # Postmark retried: already handled
         jimmy.db.log("email_retry_ignored", message_id=em["message_id"], from_addr=sender[:200])
         return {"ok": True}
     jimmy.handle_inbound("email", sender, body, media, email=em)
+    inbox.mark_seen(jimmy, em["message_id"])
     return {"ok": True}
 
 

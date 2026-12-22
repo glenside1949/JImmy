@@ -245,7 +245,7 @@ Updates, rollbacks and downtime alerts (Dec 18): see `docs/safe-deploys.md`.
 
 - [ ] Fill the Jimmy Lists sheet (mobiles, emails, step types, coordinates) and connect it (`GOOGLE_SERVICE_ACCOUNT_JSON` in Render, then paste the link in Settings > Kintone & Jimmy Lists > Jimmy Lists sheet and press Test connection)
 - [ ] Confirm the domain in Render and set `JIMMY_PUBLIC_URL`
-- [ ] Point Twilio incoming texts and Postmark inbound email at Jimmy
+- [ ] Point Twilio incoming texts and Postmark inbound email at Jimmy, and forward the jimmy@ Google mailbox to Postmark (docs/mail-desk.md)
 - [ ] Collect signed text consents from pilot vendors and staff
 - [ ] Approve the vendor agreement wording (attorney review), then send it to the pilot vendors
 - [ ] Confirm the real Kintone field codes under Settings, Car details
