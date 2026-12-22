@@ -138,3 +138,10 @@ Its Not using Jimmy scene, and the vendor scorecard's, come from `usage_sample()
 Nothing to do by hand: once a remade `<kind>.mp4` is merged and deployed, the nightly job uploads it to Glenside's
 YouTube channel as Unlisted and retires the old copy (`jimmy/youtube.py`, docs/youtube.md). A brand-new video kind
 in `training.VIDEOS` goes up the same way. Keep the title in `training.VIDEOS` stable: it's the YouTube title too.
+
+## Jimmy for drivers (Dec 22)
+
+`/training/drivers`, words in `scenes.py` DRIVERS, filmed by `pages.py drivers` (a made-up blue Jeep, stock 254906):
+
+    PYTHONPATH=$R python $S/pages.py drivers && node $S/maildesk.js
+    python $S/voice.py drivers && python $S/compose.py drivers && python $S/vtt.py drivers

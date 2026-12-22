@@ -8,6 +8,10 @@ They have a voiceover and captions, so they work with the sound off too.
   teammate who needs you, the text a manager gets when a vendor is waiting on Glenside (answer fast: a reminder
   after 2 working hours, the owner after 4), tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
   Need help box, and texting "Help" with a question.
+- **Jimmy for drivers** (about 2 minutes): jimmy.glensideauto.com/training/drivers.
+  Marc, Dec 22, because drivers weren't using Jimmy. Looking up any car in plain words ("blue Jeep"), on their list or not,
+  tapping where it is now, moving several at once, texting a move, and Picked up / Delivered at the car. People whose main
+  role is Driver get it at the top of their list, in Help and in their welcome email, in place of the team video.
 - **How a car moves through Jimmy** (9 minutes 20 seconds, 28 steps, re-filmed Dec 22): jimmy.glensideauto.com/training/process.
   For the team on the ground, so nothing in it needs a dashboard. One car from the check-in inspection (where it's checked in,
   flagging it for arbitration) to the auction: saving a check-in tells the vendors and sets up the driver move, a car that may go
