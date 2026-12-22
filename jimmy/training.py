@@ -62,12 +62,12 @@ VIDEOS: dict[str, dict[str, str]] = {
                       "covers": "Texting is recommended; without it, everything comes by email. Signing up for email, your page, the morning email, "
                                 "estimates and approvals by email, job status, completed photos, final invoices, and replying to Jimmy's emails."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "9½ min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "10 min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "One car from the check-in inspection to the Manheim auction, with the newest features: vendors told when the "
                           "check-in is saved, cars held for arbitration, parts, driver moves, finding any car and tapping where it is, estimates with "
                           "before photos, approvals and second quotes, vendor job statuses, the TV board, completed photos, the final inspection "
-                          "with every known issue and the walkaround video, the buyers' video page, the auction list and the cars not at the auction yet."},
+                          "with every known issue, a walkaround video that sends while you go to the next car, the buyers' video page, the run list and the cars not at the auction yet."},
     # Marc, Dec 17: "I need a video for my billing team" (costs in Jimmy from Fri Dec 18, the Billing role)
     "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "6 min",
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
@@ -320,8 +320,10 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
-        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
+        ('New: find a car on your list', 'Type a stock number, part of the VIN, a color or a model, and your list shows only those cars. Run list, next to it, opens every car on the next sale.'),
+        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
+        ('New: pick the sale at check-in', 'Target Run Date is required. Pick the sale the car is aimed at. No date is only for a car you flag for arbitration or a major mechanical issue.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
         ('Parts, notes, save', "Parts needed? Tap Yes and say which parts: it goes on a Parts task for whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
         ('Save it, and the work goes out', 'Each Fail becomes a recon step with your notes and photos. The vendor you picked is told right away, and the driver move is set up. This car may go back, so its vendors wait.'),
@@ -341,11 +343,12 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('New on the TV board', "How many cars on the next sale still need a CR, and how many aren't at the auction yet."),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for its final check, on the list of whoever has Check In / Final Check at its location.'),
-        ('New: check every known issue', "The form starts with a list of everything we knew about the car: the CR, the light, the check-in and arbitration. After the eight areas, say if any are still on the car. Those are announced at the sale."),
-        ('Then the eight areas and the video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step, marks the car off track, and saves without the video.'),
+        ('New: see every known issue first', "The form starts with a list of everything we knew about the car: the CR, the light, the check-in and arbitration. Look for each one. There's nothing to tap here."),
+        ('New: film it, and go to the next car', "Tap Record or pick walkaround video. When it says Kept on this phone, save the check and go to the next car. Keep Jimmy open with the screen on until the bar says it's sent. Camera at 720p."),
+        ('The eight areas, then one question', "Same eight areas as the check-in. Then: are any of the known issues still on the car? Tick the ones still there. They're announced at the sale. A Fail adds a redo step, and saves without the video."),
         ('Ready for the Manheim run', "The video's link goes on the car page, in Kintone and on the auction list."),
         ('Buyers watch it at the sale', 'One public link per car: jimmy.glensideauto.com/v/ and the stock number. No sign-in, any phone or computer. Named Glenside Auto Sales - VIN - Year - Make - Model.'),
-        ('The auction list, the day before', "A preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
+        ('The run list, the day before', "A text with the preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
         ('New: Not at the auction yet', "The link is on your own list, with the count. Every car due at the sale that isn't there, where it is, and what's holding it up. Already there? Tap It's there."),
     ],
     'billing': [
