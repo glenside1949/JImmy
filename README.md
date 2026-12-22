@@ -156,7 +156,7 @@ A person enters each car's Target Run Date at check-in (Kintone field `target_ru
 
 ## Car locations and the map
 
-When a driver or vendor taps Picked up, Delivered or Done on their page, the phone's browser asks once for location permission and sends GPS with the tap. Jimmy saves it on the car (`gps_lat`, `gps_lng`, `gps_at`, `gps_by`) and in the event log. The inventory map (the board's link + `/map`) shows every lot, auction and vendor as a pin with its car count, even when the count is zero. Tapping a pin lists its cars. A car on the road shows at its last GPS point. Filters cover lots, vendors, auctions, off track only and status. Pins come from the Locations tab: add a Coordinates column (right-click the spot in Google Maps and copy the numbers). Vendors can also carry Coordinates on the Vendors tab. The map loads Leaflet and OpenStreetMap tiles in the viewer's browser.
+When a driver or vendor taps Picked up, Delivered or Done on their page, the phone's browser asks once for location permission and sends GPS with the tap. Jimmy saves it on the car (`gps_lat`, `gps_lng`, `gps_at`, `gps_by`) and in the event log. The inventory map (the board's link + `/map`) shows each lot, auction and vendor that has a car there now as a pin with its car count; empty places stay off the map. **Show all vendors** adds the active vendors with no car. Tapping a pin lists its cars. A car on the road shows at its last GPS point. Filters cover lots, vendors, auctions, off track only and status. Pins come from the Locations tab: add a Coordinates column (right-click the spot in Google Maps and copy the numbers). Vendors can also carry Coordinates on the Vendors tab. The map loads Leaflet and OpenStreetMap tiles in the viewer's browser.
 
 ## Reporting
 

@@ -178,8 +178,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "vendors waiting on us, pending sales and overdue asks. Every car card has a mark: a green check on track, an "
          "amber ! at risk (its step is due), a red ! off track, plus days in step and days in stock. Each column says how "
          "many need attention.", "Cars > Recon board", ""),
-        ("Map", "A Manheim-area map with every lot, vendor and the auction as a pin with its car count. Tap a pin for its "
-         "cars.", "Cars > Map", "/map"),
+        ("Map", "A Manheim-area map with a pin for each lot, vendor and auction that has cars there now, with the count. "
+         "Tap a pin for its cars. Show all vendors adds the empty ones.", "Cars > Map", "/map"),
         ("Who's covering", "Hand someone's role and tasks to another person for a few days (it switches back on its own) "
          "or for good.", "Team > Covering", "/cover"),
     ]),
