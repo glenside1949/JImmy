@@ -116,8 +116,7 @@ ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dash
 ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
              "/salearb": r"/dashboard/salearb",
              "/titles": r"/dashboard/titles(/cell|/import)?",
-             "/carreports": r"/dashboard/carreports"}
-"/pendingsold": r"/dashboard/pendingsold"}
+             "/carreports": r"/dashboard/carreports", "/pendingsold": r"/dashboard/pendingsold"}
 
 
 def arb_may(u: "User", method: str, path: str) -> bool:
@@ -158,9 +157,7 @@ class User:
     @property
     def role_name(self) -> str:
         """The role shown under their name. "ARB" also covers roles that have nothing to do with ARBs: say those by name."""
-        return {("/titles",): "Titles", ("/carreports",): "Carfax & CRs"}.get(self.arb_pages,
-        """The role shown under their name. "ARB" also covers the Titles role, which has nothing to do with ARBs."""
-        return {("/titles",): "Titles", ("/pendingsold",): "Pending & Sold"}.get(self.arb_pages, self.role)
+        return {("/titles",): "Titles", ("/carreports",): "Carfax & CRs", ("/pendingsold",): "Pending & Sold"}.get(self.arb_pages, self.role)
 
     @property
     def arb_only(self) -> bool:
