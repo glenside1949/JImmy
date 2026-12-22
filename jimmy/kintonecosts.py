@@ -20,6 +20,11 @@ How it works
   the old line ("Kintone box changed") and adds the new amount, so the history stays.
   NOTE for the write-back to Kintone (not built): once Jimmy writes box totals into Kintone,
   this page must stop reading those boxes, or it would bring Jimmy's own lines back.
+* Automatic (Dec 21, after stock 067520 showed no costs while waiting for someone to press Import):
+  the hourly run brings every active car's boxes over, and opening a car's page brings that car's
+  over first. Automatic runs only add and update; voiding a line because Kintone's box went empty
+  is left to the Import button (a Kintone hiccup must never wipe lines). "Check one car" on the
+  page lists what Jimmy reads for a stock number, to see why a box was missed.
 * Preview first, then one Import button (owners). Nothing is written to Kintone, so it works
   in read-only mode. Every line is logged (cost_added, source Kintone) plus one
   kintone_costs_imported event.
@@ -27,6 +32,7 @@ How it works
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
@@ -45,6 +51,7 @@ PAID_TO = "Kintone (before Jimmy)"
 KEY_FIELD = "setting:kintone_cost_field:"
 LAST = "kintone_costs:last"
 NONE = "-"  # an owner's pick for "this box isn't in Kintone"
+AUTO_KEY = "setting:kintone_costs_auto"  # "0" = only by the Import button
 
 # box -> (phrases that name it, best first; words that rule a field out)
 FIELDS: dict[str, tuple[tuple[tuple[str, ...], ...], tuple[str, ...]]] = {
@@ -70,8 +77,10 @@ def _vendor_phrases(b: str) -> tuple[tuple[str, ...], ...]:
 
 
 def _numeric(snap: Snapshot, code: str) -> bool:
-    """A cost box holds numbers: no car has text in it."""
-    return all(_num(v) is not None for c in snap.cars if (v := (c.details or {}).get(code)) not in (None, ""))
+    """A cost box holds numbers: most cars with something in it have a number (a stray note
+    like "see bill" on one car mustn't hide the whole box)."""
+    vals = [v for c in snap.cars if (v := (c.details or {}).get(code)) not in (None, "")]
+    return not vals or sum(_num(v) is not None for v in vals) >= 0.8 * len(vals)
 
 
 def field_codes(j: "Jimmy", snap: Snapshot) -> tuple[dict[str, str], dict[str, str]]:
@@ -148,7 +157,7 @@ def active(snap: Snapshot) -> list:
     return [c for c in snap.cars if (c.status or "").upper() in (IN_STOCK, PENDING)]
 
 
-def plan(j: "Jimmy", snap: Snapshot) -> list[dict]:
+def plan(j: "Jimmy", snap: Snapshot, car_id: str | None = None) -> list[dict]:
     """One row per active car with money in a box: what Import would do for each box."""
     codes, _names = field_codes(j, snap)
     vcodes = vendor_codes(j, snap)
@@ -156,6 +165,8 @@ def plan(j: "Jimmy", snap: Snapshot) -> list[dict]:
     voided = _voided(j)
     rows = []
     for c in sorted(active(snap), key=lambda c: (c.stock or "")):
+        if car_id and c.id != car_id:
+            continue
         boxes = []
         for b, code in codes.items():
             amt = _num((c.details or {}).get(code)) if code else None
@@ -196,16 +207,17 @@ def _add(j: "Jimmy", car: Any, b: str, amount: float, by: str, on: str, paid_to:
     return lid
 
 
-def run(j: "Jimmy", snap: Snapshot, by: str) -> str:
-    """Import: add new boxes, update changed ones, void ones Kintone emptied. Safe to press again."""
+def run(j: "Jimmy", snap: Snapshot, by: str, car_id: str | None = None, quiet: bool = False) -> str:
+    """Import: add new boxes, update changed ones, void ones Kintone emptied. Safe to press again.
+    quiet = an automatic run (hourly, car page): never voids an emptied box, no record when nothing changed."""
     on = (C.start(j) - timedelta(days=1)).isoformat()
     added = changed = gone = same = vend = 0
     money = 0.0
     cars: set[str] = set()
-    for r in plan(j, snap):
+    for r in plan(j, snap, car_id):
         car = r["car"]
         for x in r["boxes"]:
-            if x["what"] in ("same", "voided"):
+            if x["what"] in ("same", "voided") or (quiet and x["what"] == "gone"):
                 same += 1
                 continue
             if x["what"] == "vendor":  # same money, Kintone now names another vendor: fix Paid to in place
@@ -227,6 +239,8 @@ def run(j: "Jimmy", snap: Snapshot, by: str) -> str:
             cars.add(car.id)
             added += x["what"] == "new"
             changed += x["what"] == "changed"
+    if quiet and not (added or changed or gone or vend):
+        return ""
     j.db.put(LAST, json.dumps({"by": by, "on": j.now().isoformat(), "added": added, "changed": changed,
                                "gone": gone, "same": same, "vendors": vend, "cars": len(cars), "money": round(money, 2)}))
     j.db.log("kintone_costs_imported", person=by, actor=by, added=added, changed=changed, gone=gone, same=same, vendors=vend,
@@ -263,13 +277,59 @@ def pick(j: "Jimmy", snap: Snapshot, form: dict[str, str]) -> str:
     return f"Saved {n} field pick(s)." if n else "No field changed."
 
 
+def auto(j: "Jimmy", snap: Snapshot, car: Any = None) -> str:
+    """Hourly run (every active car) or a car page view (that car). Never raises."""
+    if (j.db.get(AUTO_KEY) or "1") == "0":
+        return ""
+    try:
+        if not any(field_codes(j, snap)[0].values()):
+            return ""  # Kintone's fields didn't load this time: try again next run
+        return run(j, snap, "Jimmy", car.id if car is not None else None, quiet=True)
+    except Exception as e:  # noqa: BLE001
+        j.db.log("kintone_costs_failed", error=repr(e)[:500])
+        return ""
+
+
+SKIP_OTHER = re.compile(r"(year|mile|odometer|vin|stock|zip|phone|mmr|grade|days|count|run|lane|score|\bcr\b)")
+
+
+def check_car(j: "Jimmy", snap: Snapshot, key: str) -> str:
+    """What Jimmy reads in Kintone for one stock number: each box, its vendor, and every other
+    field holding a money-looking number (to spot a box Jimmy didn't recognize)."""
+    key = (key or "").strip()
+    if not key:
+        return ""
+    car = C.find_car(snap, key)
+    if car is None:
+        return (f"<div class=card id=check><p><b>{escape(key)}</b>: no car with that stock number or VIN in Kintone "
+                "right now.</p></div>")
+    codes, names = field_codes(j, snap)
+    vcodes = vendor_codes(j, snap)
+    d = car.details or {}
+    used = {c for c in list(codes.values()) + list(vcodes.values()) if c}
+    trs = "".join(f"<tr><td><b>{escape(b)}</b></td><td>{escape(names.get(codes[b]) or codes[b] or '(not found)')}</td>"
+                  f"<td>{escape(d.get(codes[b], '') if codes[b] else '')}</td>"
+                  f"<td>{escape(d.get(vcodes[b], '') if vcodes[b] else '')}</td></tr>" for b in FIELDS)
+    other = [(c, v) for c, v in sorted(d.items()) if c not in used and _num(v) not in (None, 0)
+             and not SKIP_OTHER.search((names.get(c, "") + " " + c).lower())]
+    ot = "".join(f"<tr><td>{escape(names.get(c, c))}</td><td>{escape(c)}</td><td>{escape(v)}</td></tr>" for c, v in other)
+    st = "in stock or pending" if car in active(snap) else f"not counted: status {escape(car.status or '?')}"
+    live = [x for x in C.lines(j, car.id) if x["status"] == "active"]
+    return (f"<div class=card id=check><h3 style='margin-top:0'>{escape(car.stock)} "
+            f"{escape(' '.join(x for x in (car.year, car.make, car.model) if x))} · {st}</h3>"
+            f"<p class=muted>{len(live)} live cost line(s) in Jimmy, {C._m(sum(x['amount'] or 0 for x in live))}.</p>"
+            f"<table><tr><th>Box</th><th>Kintone field</th><th>Amount in Kintone</th><th>Vendor</th></tr>{trs}</table>"
+            + (f"<p style='margin-bottom:4px'><b>Other number fields on this car</b> (if one is a cost box, pick it under "
+               f"\"Which Kintone field is which box\")</p><table>{ot}</table>" if ot else "") + "</div>")
+
+
 # ---- page -----------------------------------------------------------------------------------
 CSS = (".kco td,.kco th{padding:5px 8px;border-bottom:1px solid #eee;text-align:left;font-size:14px;vertical-align:top}"
        ".kco .num{text-align:right}.kco .new{color:#1b5e20}.kco .chg{color:#8a4b00}.kco .gone{color:#c62828}"
        ".kco .same{color:#888}.kco select{max-width:260px}")
 
 
-def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
+def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any, stock: str = "") -> str:
     codes, names = field_codes(j, snap)
     vcodes = vendor_codes(j, snap)
     rows = plan(j, snap)
@@ -284,7 +344,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
              f"{C.start(j):%m/%d/%Y} on they're entered in Jimmy. Each box with money in it becomes one cost line on the "
              f"car, dated {cutoff:%m/%d/%Y}, in the same box, paid to the vendor Kintone names for that box "
              f"(or \"{PAID_TO}\" when it names none).</p>"
-             "<p class=muted>Safe to press again: a box already brought over is skipped, and a Kintone line someone voided in Jimmy stays voided. If Kintone's amount changed, "
+             "<p class=muted>Jimmy also brings new and changed boxes over by itself every hour, and for one car whenever its "
+             "page is opened. Safe to press again: a box already brought over is skipped, and a Kintone line someone voided in Jimmy stays voided. If Kintone's amount changed, "
              "the old line is voided (it stays listed) and the new amount added. Undone Sale Charges isn't recon and is "
              "left out. Nothing is written to Kintone.</p></div>")
     # which field is which box
@@ -302,6 +363,9 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
              "<form method=post action='/dashboard/costs/kintone/fields'><table><tr><th>Box</th><th>Amount field</th>"
              "<th>Vendor field (Paid to)</th></tr>" + fr
              + "</table><button>Save fields</button></form></details>")
+    h.append("<div class=card><form method=get action='/dashboard/costs/kintone#check'><b>Check one car</b> "
+             f"<input name=stock value='{escape(stock)}' placeholder='Stock # or VIN' style='width:150px'> "
+             "<button>Check</button></form></div>" + check_car(j, snap, stock))
     todo = [(r, x) for r in rows for x in r["boxes"] if x["what"] not in ("same", "voided")]
     total_new = sum(x["amount"] or 0 for _r, x in todo if x["what"] != "gone")
     in_all = sum(x["amount"] or 0 for r in rows for x in r["boxes"] if x["what"] not in ("gone", "voided"))
@@ -345,10 +409,10 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     from .dashboard import adapt, page
 
     @app.get("/dashboard/costs/kintone", response_class=HTMLResponse)
-    def kco_get(req: Request, msg: str = "") -> str:
+    def kco_get(req: Request, msg: str = "", stock: str = "") -> str:
         snap, u = need(req, owner=True)
         return adapt(j, page("Kintone costs", "Glenside Auto Sales · bring the Vehicle Costing boxes into Jimmy",
-                             render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c))), u, "/costs")
+                             render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c), stock)), u, "/costs")
 
     @app.post("/dashboard/costs/kintone")
     async def kco_run(req: Request) -> Response:
