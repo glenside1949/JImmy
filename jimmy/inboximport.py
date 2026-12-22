@@ -127,7 +127,7 @@ def run(j: "Jimmy", path: str, name: str, by: str) -> dict:
                     got["filed"].append(old["id"])  # filed before, but not read yet
                     got["already"] += 1
                     continue
-                if old is not None or I.seen(j, em["message_id"]):
+                if old is not None or I.seen(j, em["message_id"]) or by_hand(j, em, ours):
                     got["already"] += 1
                     continue
                 eid = I.file(j, snap, email=em, from_addr=em["from_addr"], body=em["text"],
@@ -154,6 +154,20 @@ def read_all(j: "Jimmy", ids: list[int]) -> None:
             arbmail.handle(j, snap, eid, only_read=True)
         except Exception as e:  # noqa: BLE001  a person can read it anyway
             j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
+
+
+def by_hand(j: "Jimmy", em: dict, ours: set[str]) -> bool:
+    """Already forwarded by hand from the jimmy@ mailbox (Marc, Dec 22): "Fwd: <subject>" quoting this sender."""
+    sub = em["subject"].strip().lower()
+    line = I.first_line(em["text"]).lower()
+    for r in I.rows(j):
+        if (r["from_addr"] or "").lower() not in ours or not I.FWD_RE.match(r["subject"] or ""):
+            continue
+        body = (r["body"] or "").lower()
+        if I.FWD_RE.sub("", r["subject"], count=1).strip().lower() == sub and em["from_addr"].lower() in body \
+                and " ".join(line.split()) in " ".join(body.split()):
+            return True
+    return False
 
 
 def words(got: dict, new: int) -> str:
