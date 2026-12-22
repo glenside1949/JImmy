@@ -39,6 +39,12 @@ the new cutoff (finished steps and the arrival day of ordered parts stay), and t
 Manheim must be told, the hourly run sends one text listing them all. Changing the date on the car page or with Pull a car resets the steps
 the same way; a date typed in Kintone is picked up by the hourly run, which moves only each step's "Needed by".
 
+**Cars that didn't sell** (`jimmy/nosale.py`, Marc, Dec 22): from noon on sale day the run list shows owners and managers how many of
+that sale's cars still say In stock, with a link to `/auction/nosale`. The page lists them, all ticked except cars Manheim's Sales
+file says sold and cars pulled from the run. Nothing changes until someone taps Move. Each ticked car is checked in Kintone again
+(In stock, still on that sale), then moved like Change date, with one reason ("No-sale 12/22"). Pending and sold cars never
+move, a no-sale isn't a pull, and nobody is texted. Cars Kintone refuses are named. Undo puts the last group back.
+
 **Which cars:** exactly the auction list's cars (`auction.cars_for`): IN STOCK and PENDING cars whose Target
 Run Date is this sale (a moved holiday Friday counts as its moved day). Changed Dec 21 (Marc): the sheet used to
 add cars with no Target Run Date and cars whose sale had passed, so it showed 163 cars for a 50-car sale.
