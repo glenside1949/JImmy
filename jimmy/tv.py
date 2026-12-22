@@ -9,7 +9,7 @@ One full-screen page for the TV in the owners' area: https://<jimmy>/tv/<secret>
     1080p or 4K screen with no scrolling. Every list shows its top few and "+N more".
   * Refreshes itself every minute without a flash. If Jimmy can't be reached it keeps the last
     numbers and says how old they are. If the link is turned off the screen says so.
-  * Shows: the headline numbers (cars in recon, off track, this Friday's run, vendors waiting on us,
+  * Shows: the headline numbers (cars in recon, off track, the next sale's run, not at the auction yet, cars that need a CR, vendors waiting on us,
     days in stock, days purchase to sale), then four boxes: off track, this Friday's run,
     vendors waiting on us, top priorities right now.
 
@@ -121,7 +121,7 @@ def _plain(title: str, car: Car | None) -> str:
 
 def data(j: "Jimmy", snap: Snapshot) -> dict:
     """Everything the TV shows, as plain numbers and rows (also used by the tests)."""
-    from . import auction, jobstatus, owner, priority
+    from . import auction, crtrack, jobstatus, notthere, owner, priority
     today = j.today()
     live = [c for c in snap.cars if c.status in (IN_STOCK, PENDING)]
     recon = [c for c in live if c.status == IN_STOCK]
@@ -155,6 +155,8 @@ def data(j: "Jimmy", snap: Snapshot) -> dict:
             "no_date": sum(1 for c in recon if not c.target_sale),
             "sale": sale, "cutoff": j.cutoff_for(sale), "run": run,
             "ready": [c for c in run if auction.ready(c)], "not_ready": [c for c in run if not auction.ready(c)],
+            "at": notthere.split(j, snap, sale),  # due at the auction, and not there yet (Marc, Dec 22)
+            "cr": crtrack.for_sale(j, snap, sale),  # on this sale's run and still need a CR (Marc, Dec 22)
             "waiting": waiting, "prios": prios[:ROWS], "n_prios": len(prios), "d30": d30, "goal": goal,
             "avg_age": (sum(ages) / len(ages)) if ages else None,
             "hold_total": sum(x[2] for x in hold), "per_day": len(live) * owner.day_cost(j)}
@@ -162,21 +164,26 @@ def data(j: "Jimmy", snap: Snapshot) -> dict:
 
 def body(j: "Jimmy", snap: Snapshot) -> str:
     """The part of the page that refreshes every minute."""
-    from . import approvalwait, owner, priority, todo
+    from . import approvalwait, owner, priority, salecal, todo
     d = data(j, snap)
     money = money_on(j)
     sale, run, ready = d["sale"], d["run"], d["ready"]
     n_off, n_wait = len(d["off"]), len(d["waiting"])
     longest = d["waiting"][0][3] if d["waiting"] else 0.0
     nudge = j.cfg.manager_nudge_hours
+    n_due, n_away, day = len(d["at"]["due"]), len(d["at"]["away"]), salecal.short(sale, j)  # the date only (Marc, Dec 22)
     tiles = [
         _tile(str(len(d["recon"])), "cars in recon", f"{d['pending']} pending sale" if d["pending"] else "&nbsp;"),
         _tile(str(n_off), "off track", f"{d['risk']} more at risk" if d["risk"] else
               (f"{d['no_date']} with no run date" if d["no_date"] else "none at risk"),
               "bad" if n_off else ("warn" if d["risk"] else "good")),
-        _tile(f"{len(ready)}<i>/{len(run)}</i>", f"ready Fri {sale.month}/{sale.day}",
+        _tile(f"{len(ready)}<i>/{len(run)}</i>", f"ready {day}",
               f"done by {d['cutoff']:%a} 6 PM" if run else "no cars set for this sale",
               "good" if run and len(ready) == len(run) else ("warn" if run else "")),
+        _tile(str(n_away), "not at auction yet", f"{n_due} due for {day}" if n_due else "no cars due",
+              ("warn" if n_away else "good") if n_due else ""),
+        _tile(str(d["cr"]["todo"]), "need a CR", f"for {day}" if d["cr"]["on"] else "no cars due",
+              ("warn" if d["cr"]["todo"] else "good") if d["cr"]["on"] else ""),
         _tile(str(n_wait), "waiting on us",
               f"longest {approvalwait.fmt_hours(longest)}" if n_wait else "no vendor waiting",
               "bad" if n_wait and longest >= nudge else ("warn" if n_wait else "good")),
@@ -211,12 +218,12 @@ def body(j: "Jimmy", snap: Snapshot) -> str:
     pct = round(100 * len(ready) / len(run)) if run else 0
     nr = d["not_ready"]
     nr_rows = "".join(f"<tr><td>{_car(c)}</td><td class=why>{escape(owner.stage(c))}</td></tr>" for c in nr[:ROWS])
-    run_box = _box(f"Friday {sale.month}/{sale.day} auction", f"{len(ready)}/{len(run)} ready",
+    run_box = _box(f"{day} auction", f"{len(ready)}/{len(run)} ready",
                    f"<div class=bar><i style='width:{pct}%'></i></div>"
                    + (f"<table><col style='width:56%'><col><tr><th>Not ready yet</th><th>Still to do</th></tr>{nr_rows}</table>"
                       f"{_more(len(nr) - ROWS)}"
                       if nr_rows else (_empty("Every car for this sale is ready") if run else
-                                       "<p class=dim>No cars set to run this Friday yet.</p>")))
+                                       "<p class=dim>No cars set for this sale yet.</p>")))
 
     # vendors waiting on us
     w_rows = "".join(
@@ -260,6 +267,9 @@ header .clock small{display:block;font-size:1.1rem;color:#9aa1ab;font-weight:500
 .stale{display:none;background:#5c1a1a;color:#fff;border-radius:.6rem;padding:.4rem .9rem;font-size:1.1rem;margin-left:1rem}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.9rem;margin-bottom:1rem;flex:none}
 .tiles.n6{grid-template-columns:repeat(6,minmax(0,1fr))}.tiles.n7{grid-template-columns:repeat(7,minmax(0,1fr))}
+.tiles.n8{grid-template-columns:repeat(8,minmax(0,1fr));gap:.7rem}
+.n7 .tile,.n8 .tile{padding:.9rem .8rem}.n7 .tile span{font-size:1.15rem}.n8 .tile span{font-size:1.02rem}.n8 .tile small{font-size:.92rem}
+.tiles.n9{grid-template-columns:repeat(9,minmax(0,1fr));gap:.6rem}.n9 .tile{padding:.9rem .6rem}.n9 .tile span{font-size:.95rem}.n9 .tile small{font-size:.85rem}
 .tile{background:#24272d;border-radius:1rem;padding:.9rem 1.2rem;border-top:.35rem solid #3a3f47;min-width:0;overflow:hidden}
 .tile b{display:block;font-size:3.6rem;line-height:3.8rem;height:3.8rem;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .box,.grid{min-width:0}header{flex:none}.foot{flex:none}.tile b i{font-style:normal;color:#9aa1ab;font-size:2.4rem}
@@ -284,7 +294,7 @@ font-size:1.1rem;cursor:pointer}body.idle #fs{display:none}
 .off{display:flex;flex-direction:column;align-items:center;justify-content:center;height:80vh;text-align:center}
 .off h1{font-size:3rem;margin:0 0 1rem}.off p{font-size:1.5rem;color:#9aa1ab}
 @media (max-aspect-ratio:4/3){body{height:auto;overflow:auto;cursor:auto}.grid{grid-template-columns:1fr;grid-template-rows:none}
-.tiles.n6,.tiles.n7{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}}"""
+.tiles.n6,.tiles.n7,.tiles.n8,.tiles.n9{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}}"""
 
 JS = """<script>(function(){
 var tz=document.body.dataset.tz,last=Date.now();

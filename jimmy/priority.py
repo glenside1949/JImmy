@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
+from . import salecal
 from .models import SOLD, Snapshot
 from .util import fmt_date
 
@@ -236,9 +237,9 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
     sc.need_by = need if cutoff else None
     sc.per_hour = sc.dollars * 60.0 / mins
     if cutoff and need:
-        sale = f"car runs {fmt_date(run)}, {_when(today, need)}"
+        sale = f"car runs {salecal.short(run, j)}, {_when(today, need)}"
         if slack is not None and slack <= 0 and need > today:
-            sale = f"car runs {fmt_date(run)} and is already behind"
+            sale = f"car runs {salecal.short(run, j)} and is already behind"
         if slack is not None and slack <= 0:
             sale += f": miss it and the car waits a week ({_m(lost)})"
     else:

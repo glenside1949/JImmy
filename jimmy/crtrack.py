@@ -319,6 +319,31 @@ def next_todo(j: "Jimmy", snap: "Snapshot") -> tuple[date | None, list[Row]]:
     return sale, [r for r in on if r.run == sale and r.status in TODO]
 
 
+def for_sale(j: "Jimmy", snap: "Snapshot", sale: date) -> dict[str, Any]:
+    """Cars on this sale's run that still need a CR (the tracker's own to-do), for the recon board and the TV:
+    on = cars on the run, todo = how many need one, why = "3 no CR, 1 redo"."""
+    on = [r for r in Tracker(j).rows(snap) if r.run == sale]
+    n = Counter(r.status for r in on)
+    words = {NEED: "no CR", REDO: "redo", DECIDE: "to decide"}
+    return {"on": len(on), "todo": sum(n[s] for s in TODO), "why": ", ".join(f"{n[s]} {w}" for s, w in words.items() if n[s])}
+
+
+def board_tile(j: "Jimmy", snap: "Snapshot", signed_in: bool) -> str:
+    """The recon board's tile (Marc, Dec 22: "the number of cars needing a CR for this weeks auction"). The CR
+    tracker needs a sign-in, so the shared board link shows the number without a link."""
+    from . import auction
+    sale = auction.sale_for(j)
+    d = for_sale(j, snap, sale)
+    if not d["on"]:
+        return ""
+    num = f"<b>{d['todo']}</b>"
+    if signed_in:
+        num = f"<a href='{_href(status='todo', run=sale.isoformat())}'>{num}</a>"
+    return (f"<div class={'warn' if d['todo'] else 'ok'}>{num}need a CR"
+            f"<small style='display:block;color:#555;font-size:12px;margin-top:2px'>for {salecal.short(sale, j)}"
+            f"{': ' + d['why'] if d['why'] else ''}</small></div>")
+
+
 def tasks(j: "Jimmy", snap: "Snapshot", p: Any, show: int = 40) -> list:
     who = manager(j, snap)
     if who is None or who.name != p.name:

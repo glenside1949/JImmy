@@ -22,9 +22,8 @@ from datetime import date
 from html import escape
 from typing import TYPE_CHECKING
 
-from . import shell
+from . import salecal, shell
 from .models import IN_STOCK, PENDING, Car, Snapshot
-from .util import fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -228,7 +227,7 @@ def _card(j: "Jimmy", c: Car, q: str, pulls: dict | None = None) -> tuple[str, f
         tone = stock_tone(dstock)
         tags.append(f"<span class='tg{' ' + tone if tone else ''}' title='Days since purchase'>{dstock}d in stock</span>")
     if c.target_sale:
-        tags.append(f"<span class=tg>Run {fmt_date(c.target_sale)}</span>")
+        tags.append(f"<span class=tg>Run {salecal.short(c.target_sale)}</span>")
     from . import checkinimport
     if checkinimport.is_imported(c):  # old Kintone check-in vs Jimmy's check-in (Marc, Dec 17)
         tags.append(checkinimport.TAG)
