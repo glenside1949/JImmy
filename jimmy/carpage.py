@@ -567,11 +567,11 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
                  + "".join(f"<li><small>{_when(j, ts)}</small>{escape(t)}</li>" for ts, t, _ in hist) + "</ul>")
     else:
         h.append("Nothing matches." if not pq.empty else "Nothing yet.")
-    from .inspections import JS as INSPECT_JS
-    h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{shell.staff_extras()}</body></html>")
+    from .inspections import JS as INSPECT_JS, OPEN_JS as INSPECT_OPEN_JS
+    h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{INSPECT_OPEN_JS}{shell.staff_extras()}</body></html>")
     page = "".join(h)
     if viewer is not None and me:  # opened from their own Jimmy list: a pinned way back (Dec 21)
-        page = shell.add_back_bar(page, f"/t/{me}")
+        page = shell.add_back_bar(page, f"/t/{me}", run=getattr(viewer, "kind", "") == "team")
     return page
 
 

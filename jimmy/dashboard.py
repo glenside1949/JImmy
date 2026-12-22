@@ -445,6 +445,12 @@ header{position:relative}header.has-ds{padding-right:200px !important}
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='M16 16l5 5'/%3E%3C/svg%3E")}
 .dsearch input:focus::placeholder{color:#888}
 .dsearch button{display:none}
+header.has-ds:has(.drun){padding-right:300px !important}
+.drun{position:absolute;right:198px;top:50%;transform:translateY(-50%);z-index:4;display:inline-flex;align-items:center;min-height:34px;
+ padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.35);color:#fff !important;font-size:14px;font-weight:600;
+ text-decoration:none;white-space:nowrap}
+.drun:hover{background:rgba(255,255,255,.14)}
+@media print{.drun{display:none}}
 @media print{.dsearch{display:none}}
 @media print{.dnav,.dtabs,.dsub,.skel{display:none !important}body{padding:0 !important}}
 /* Polish pass (Marc, Dec 13: "best in class"): one look on every dashboard page.
@@ -518,6 +524,8 @@ header{position:relative}header.has-ds{padding-right:200px !important}
   font-size:15px;font-weight:600;font-family:inherit}
  header.has-ds{padding-right:62px !important}
  .dsearch{right:10px;top:12px;transform:none}
+ header.has-ds:has(.drun){padding-right:146px !important}
+ .drun{right:60px;top:12px;transform:none;min-height:42px;padding:0 12px}
  .dsearch input{width:42px;height:42px;padding:0 0 0 40px;background-position:13px 50%;font-size:16px !important}
  .dsearch input::placeholder{color:transparent}
  .dsearch input:focus{width:calc(100vw - 20px);padding:0 14px 0 38px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -698,6 +706,10 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
         box = ("<form class=dsearch action='/dashboard/search' role=search><input type=search name=q "
                "placeholder='Find a car' title='Stock, VIN, model, or plain words' aria-label='Find a car' enterkeyhint=search>"
                "<button>Find</button></form>")
+        # the run list, one tap from every page (Marc's inspector, Dec 22); My list has its own button
+        run = active not in ("/auction", "/my") and any(x[0] == "/auction" for _n, items, _o in visible(u) for x in items)
+        if run:
+            box = "<a class=drun href='/dashboard/auction'>Run list</a>" + box
         h = html.rfind("<header", 0, i)
         html = html[:h] + html[h:i].replace("<header", "<header class=has-ds", 1) + box + html[i:]
         i = html.find("</header>")

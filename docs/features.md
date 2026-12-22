@@ -171,6 +171,9 @@ For cars that aren't what we thought we were buying.
   - **Managers and owners** can edit the Target Run Date, where the car is, and each step's due date and notes. Every edit is logged with their name.
   - **Other staff** see any car, assigned to them or not (where it is and what step it's on, no prices), and tap where it is now if Jimmy has it wrong (Dec 22).
   - **Vendors** don't get search and see only their own cars.
+  - **Inspectors** (and managers and owners) can start a check-in or final check right from a result.
+- **Find on your own list.** The box at the top of My list filters the list as you type: stock, any part of the VIN, make, color, truck or SUV, location. The count buttons (Check-in inspection: 14) show one kind of work. It all happens on the phone, so it adds nothing to the page's load. Vendors with 4 or more jobs get the filter over their own jobs only.
+- **Run list, one tap away.** The auction list for the next sale opens from a Run list button that stays at the top of My list, car pages, every page opened from a list, and the dashboard's top bar. It has its own search, and each stock number opens the car. Team only.
 - **Automatic Prioritization.** Every person's page is sorted by what it costs Glenside if each item waits ($27 a day per car; a missed Friday sale is a week, about $189). Each item shows a short "why" and the page opens with "Do this next." People and roles page lets managers set each role's watch-fors.
 - **Plain-English search.** "Blue Chevy truck I bought at JL Freed last Tuesday" works; if nothing matches, AI suggests the closest cars.
 - **Team notes and @asks on car pages.** Tag a teammate with a request and a due date; it sits at #1 on their page with its dollar score, the answer posts back on the car, and one text goes out only if it's overdue.
