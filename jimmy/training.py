@@ -62,12 +62,12 @@ VIDEOS: dict[str, dict[str, str]] = {
                       "covers": "Texting is recommended; without it, everything comes by email. Signing up for email, your page, the morning email, "
                                 "estimates and approvals by email, job status, completed photos, final invoices, and replying to Jimmy's emails."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "9 min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "9½ min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "One car from the check-in inspection (where it's checked in, and flagging it for arbitration) to the Manheim auction: "
-                          "roles by location and who gets the work, recon steps, vendors, driver "
-                          "moves, estimates with before photos, approvals and second quotes, vendor job statuses, on-track marks on the board, the Locations report, completed photos, the "
-                          "final inspection with the walkaround video, the buyers' video page and the auction list."},
+                "covers": "One car from the check-in inspection to the Manheim auction, with the newest features: vendors told when the "
+                          "check-in is saved, cars held for arbitration, parts, driver moves, finding any car and tapping where it is, estimates with "
+                          "before photos, approvals and second quotes, vendor job statuses, the TV board, completed photos, the final inspection "
+                          "with every known issue and the walkaround video, the buyers' video page, the auction list and the cars not at the auction yet."},
     # Marc, Dec 17: "I need a video for my billing team" (costs in Jimmy from Fri Dec 18, the Billing role)
     "billing": {"label": "Billing training", "for": "For the billing office", "title": "Jimmy for the billing office", "short": "Jimmy for billing", "length": "6 min",
                 "who": "Glenside's billing office", "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
@@ -324,28 +324,29 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
         ('Parts, notes, save', "Parts needed? Tap Yes and say which parts: it goes on a Parts task for whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
-        ('Each Fail becomes a recon step', 'With the vendor, your notes and your photos, so the vendor sees exactly what you saw.'),
+        ('Save it, and the work goes out', 'Each Fail becomes a recon step with your notes and photos. The vendor you picked is told right away, and the driver move is set up. This car may go back, so its vendors wait.'),
+        ('Held? The manager sends it', "If a car is flagged for arbitration or has a major mechanical issue, the manager taps Send to the vendor once it's staying."),
         ("Work goes to that location's people", "This car was checked in at Salem, so its parts went to Kevin, who has Parts at Salem. Detail goes the same way, and any step can be given to an in-house person at the car's location."),
-        ('Roles by location, on People', 'Owners give each person one or more roles on Settings > People, for All locations or for some. Filter People by role or by location.'),
-        ("Every role says what it can and can't do", 'Owner, Manager, Billing, Check In / Final Check, Parts, Driver, in-house roles, Arbitration and Buyer. Billing sees everything and adds costs and notes. Vendors stay on the Vendors list.'),
         ('On the Arbitration list', "The car page shows the arbitration: why, who flagged it, who it's assigned to, and the photos and video. More can be added later."),
         ('Straight to whoever handles arbitration', 'The person with the Arbitration role on Settings > People gets one text, and Submit arbitration at the top of their list.'),
-        ('Track it to the money', 'Owners and managers keep the list on the dashboard: date submitted, amount requested, amount received, date received, notes, and the photos and video to download.'),
-        ('Planned back from the sale', 'Every car must be done by 6 PM the Thursday before its Target Run Date. A car that slips is flagged off track.'),
+        ('Planned back from the sale', 'Every car must be done by 6 PM the day before its sale, usually Thursday. A holiday week can move the sale. A car that slips is flagged off track.'),
         ('A person picks the vendor', 'Jimmy ranks vendors by speed, workload and on-time record. One tap assigns it.'),
-        ('Drivers move the cars', "Tap Picked up and Delivered at the car. Only a driver's tap, at the car, moves it."),
+        ('Drivers move the cars', 'Tap Picked up and Delivered at the car. Jimmy checks the phone is really there.'),
+        ('New: find any car, tap where it is', 'Search in plain words, like blue Mazda, from the top of your list. Car not where Jimmy says? Tap where it is now. Anyone on the team can, for any car.'),
         ('Estimate and before photos first', "The vendor sends the total, the estimate and a few before photos. No work until it's approved. No before photos, no approval."),
         ('The buyer approves', "The car's buyer approves up to $1,000. Estimates come in rounds at 10, 1 and end of day. Reply 41Y, or tap Approve on your list."),
         ('Over $1,000? Two quotes', 'Jimmy gets a second quote, and Ben picks A or B. Extra work on a job needs a new approval first.'),
         ('Vendors say where each job stands', 'Car here, Working on it, Waiting on parts, or Waiting on Glenside, by tap or text. Waiting on Glenside texts the manager now, again at 2 working hours, then the owner at 4.'),
-        ("Every car card says if it's on track", 'A green check is on track, an amber ! at risk (its step is due), a red ! off track. Tags show days in step and days in stock: amber at 12, red at 20. Each column says how many need attention.'),
-        ('Which location does it best?', 'Reports > Locations puts our locations side by side: in stock, off track, days in stock, days to sale, days to check-in, recon dollars per car, and cars sold on their first run date.'),
+        ("Every car card says if it's on track", 'A green check is on track, an amber ! at risk (its step is due), a red ! off track. Tags show days in step and days in stock.'),
+        ('New on the TV board', "How many cars on the next sale still need a CR, and how many aren't at the auction yet."),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for its final check, on the list of whoever has Check In / Final Check at its location.'),
-        ('Same form, plus the walkaround video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step, marks the car off track, and saves without the video.'),
+        ('New: check every known issue', "The form lists everything we knew about the car: the CR, the light, the check-in and arbitration. Mark each one Fixed, Not fixed, or Doesn't apply. Not fixed ones are announced at the sale."),
+        ('Then the eight areas and the video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step, marks the car off track, and saves without the video.'),
         ('Ready for the Manheim run', "The video's link goes on the car page, in Kintone and on the auction list."),
         ('Buyers watch it at the sale', 'One public link per car: jimmy.glensideauto.com/v/ and the stock number. No sign-in, any phone or computer. Named Glenside Auto Sales - VIN - Year - Make - Model.'),
-        ("Thursday's auction list", "A preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
+        ('The auction list, the day before', "A preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
+        ('New: Not at the auction yet', "The link is on your own list, with the count. Every car due at the sale that isn't there, where it is, and what's holding it up. Already there? Tap It's there."),
     ],
     'billing': [
         ('Sign in with an email code', 'Billing signs in to the dashboard with a code sent to your email. You see every car: the recon board, car pages, Invoices and Costs.'),

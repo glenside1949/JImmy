@@ -43,6 +43,9 @@ if not k.snapshot().person("Nick Inspector"):
             c.stock = "25" + c.stock; c.vin = c.vin[:-6] + c.stock
         if c.stock == "254902":
             c.buyer = "Ben Catanese"
+        if c.stock == "254912":  # known issues for its final inspection
+            c.color = "Blue"
+            c.purchase = {"light": "Yellow", "light_notes": "Small oil seep at the valve cover", "pre_existing": "Door ding, left rear door"}
     car = Car(id="c254931", stock="254931", vin="5TDJZRFH0JS254931", year="2018", make="Toyota", model="Highlander XLE",
               purchase_date=j.today(), target_sale=j.today() + timedelta(days=25), current_location="Salem",
               location_type="Lot", buyer="Ben Catanese", source="JL Freed")
@@ -66,6 +69,9 @@ if not k.snapshot().person("Nick Inspector"):
 codes = {n: todo.code(j.cfg, n, j.db) for n in
          ["Nick Inspector", "Ray Final", "Joey", "Kevin Parts", "Dan Driver", "Ben Catanese", "Keystone Collision"]}
 codes["dash"] = cookie_for(j, "marc@example.com")
+from jimmy import tv
+tv.new_link(j, "Marc Rubino")
+codes["tv"] = tv.token(j)  # the office TV board
 out = json.dumps(codes)
 `;
 
@@ -154,9 +160,14 @@ out = json.dumps(codes)
 
   // 2. pick a vendor (Joey), driver moves (Dan)
   await p.goto(page('Joey'));
+  await shot('p_send_vendor', [card('Send to').filter({ has: p.locator('button[value=start]') }).first()]);
   await shot('p_pick_vendor', [card('Jimmy\'s picks').first()]);
   await p.goto(page('Dan Driver'));
   await shot('p_moves', [card('stock 254912').filter({ has: p.locator('button') }).first()]);
+
+  // find any car in plain words and tap where it is now (PR 193): any team member
+  await p.goto(page('Dan Driver') + '/search?q=' + encodeURIComponent('blue Mazda'));
+  await shot('p_find_car', [p.locator('form.mvhere').first(), card('254912').first()]);
 
   // 3. estimate with before photos over $1,000 (Keystone, Camry 254902): a second quote comes first
   await p.goto(page('Keystone Collision'));
@@ -238,6 +249,10 @@ out = json.dumps({"vendor": vr, "parts": pr, "msgs": msgs})`));
   await p.waitForSelector('form.insp .wv.done', { timeout: 30000 }).catch(e => console.log('upload?', e.message));
   for (const key of ['body', 'pdr', 'glass', 'upholstery', 'mechanical', 'fluids', 'wheels', 'detail']) await pick(g, 'r_' + key, 'pass');
   await pick(g, 'parts', 'No');
+  // every known issue marked first (PR 121): one fixed, one disclosed
+  const kis = g.locator('.ki .kii');
+  for (let i = 0; i < await kis.count(); i++) await kis.nth(i).locator('label:has(input[type=radio])').nth(i ? 1 : 0).click();
+  await shot('p_known', [g.locator('.ki')]);
   await shot('p_final_form', [g.locator('.wv'), g.locator('.ic[data-label="Body Damage"]')]);
   await submit(g.locator('button.save'));
   await shot('p_final_saved', [p.locator('#iflash, .flash').first()]);
@@ -256,6 +271,20 @@ out = json.dumps({"vendor": vr, "parts": pr, "msgs": msgs})`));
   // 6. Thursday's auction list
   await p.goto(page('Dan Driver') + '/auction');
   await shot('p_auction', [p.locator('.sum').first(), p.locator('a:has-text("Download walkaround video links")')]);
+
+  await p.goto(page('Dan Driver') + '/auction/missing');
+  await shot('p_missing', [p.locator('button:has-text("It\'s there")').first()]);
+
+  // the office TV board: a computer-sized screen, with the two "should be zero" tiles ringed
+  const wide = await (await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })).newPage();
+  await wide.goto(B + '/tv/' + codes.tv); await wide.waitForTimeout(800);
+  const tiles = [];
+  for (const words of ['need a CR', 'not at auction yet']) {
+    const t = wide.locator('.tile', { hasText: words }).first();
+    const x = await t.boundingBox().catch(() => null); if (x) tiles.push([x.x, x.y, x.width, x.height]); else console.log('no box p_tv', words);
+  }
+  await wide.screenshot({ path: 'shots/p_tv.png' });
+  meta.p_tv = { boxes: tiles, focus: 0, height: 800, desk: true };
 
   // a text: Ben's approval round
   const convo = [['them', J + '2 estimates to approve, with photos, on your list:\n' + 'https://jimmy.glensideauto.com/t/' + codes['Ben Catanese'] +
