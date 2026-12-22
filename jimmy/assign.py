@@ -127,6 +127,8 @@ def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor:
         return f"{new_vendor} isn't on the Vendors list."
     old = s.vendor
     if old == v.name:
+        if s.status == NOT_SCHEDULED:
+            return start(j, snap, p, car, s)
         return f"{car.label}: {s.type} is already with {v.name}."
     j.db.log("vendor_assigned" if not old else "vendor_reassigned", car_id=car.id, step_id=s.id, actor=p.name,
              old=old, new=v.name, reason=why,
@@ -138,7 +140,7 @@ def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor:
         ch["owner"] = prev
     if old:
         ch.update(FRESH)
-        ch["status"] = SCHEDULED if s.status in (AT_VENDOR, SCHEDULED) else s.status
+        ch["status"] = SCHEDULED  # a fresh start with the new shop, whatever state the old one left it in
         for e in j.db.estimates(step_id=s.id):
             if e["status"] in OPEN_EST:
                 j.db.update_estimate(e["id"], status="superseded", decided_by=p.name, decided_ts=j.now())
@@ -153,14 +155,34 @@ def assign(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, new_vendor:
         ch["status"] = SCHEDULED
     j._write_step(car, s, ch, p.name, f"vendor {'changed' if old else 'picked'}" + (f": {why}" if why else ""))
     roles.clear_inhouse(j, s.id)  # it's a vendor's job now
-    from . import approvals as A
-    ask = ("Before starting, please send your ESTIMATE and a few BEFORE photos. No work until we text the "
-           "approval." if A.needs_estimate(j, s) else "")
-    j._send(v, f"{T.SIGN}: {car.label} ({s.type}) is assigned to you. {ask} {T.STOP}".replace("  ", " "),
-            kind="vendor_assigned", cars=[car], steps=[s])
+    _tell_vendor(j, v, car, s)
     if old:
         return f"{car.label}: {s.type} moved from {old} to {v.name}. Both vendors have been told."
     return f"{car.label}: {s.type} given to {v.name}. They've been told."
+
+
+def _tell_vendor(j: "Jimmy", v: Person, car: Car, s: Step) -> None:
+    from . import approvals as A
+    ask = ("Before starting, please send your ESTIMATE and a few BEFORE photos. No work until we text the "
+           "approval." if A.needs_estimate(j, s) else "")
+    from .transport import off_site
+    bring = "Our driver will bring it to you." if off_site(j.k.snapshot(), v.name) and car.current_location != v.name else ""
+    j._send(v, f"{T.SIGN}: {car.label} ({s.type}) is assigned to you. {bring} {ask} {T.STOP}".replace("  ", " "),
+            kind="vendor_assigned", cars=[car], steps=[s])
+
+
+def start(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, how: str = "sent from the to-do list") -> str:
+    """A step whose vendor is picked but was never sent (Not scheduled): tell the vendor and let the driver move
+    be set up. An inspection does this when it's saved; the step's manager can do it with one tap."""
+    v = snap.person(s.vendor) if s.vendor else None
+    if v is None or v.kind != "vendor":
+        return f"{car.label}: {s.type} has no vendor yet. Pick one first."
+    if s.status != NOT_SCHEDULED:
+        return f"{car.label}: {v.name} already has the {s.type}."
+    j.db.log("vendor_assigned", car_id=car.id, step_id=s.id, actor=p.name, old="", new=v.name, reason=how)
+    j._write_step(car, s, {"status": SCHEDULED}, p.name, f"sent to {v.name}: {how}")
+    _tell_vendor(j, v, car, s)
+    return f"{car.label}: {s.type} sent to {v.name}. They've been told."
 
 
 def assign_inhouse(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, who: str, why: str = "") -> str:
@@ -196,7 +218,7 @@ def assign_inhouse(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Step, who
 
 
 def _retarget_moves(j: "Jimmy", snap: Snapshot, car: Car, old: str, new: Person) -> None:
-    from .transport import dispatch_targets, off_site
+    from .transport import dispatch_targets, home, off_site
     for jb in j.db.jobs(car_id=car.id):
         if jb["to_loc"] != old:
             continue
@@ -204,7 +226,7 @@ def _retarget_moves(j: "Jimmy", snap: Snapshot, car: Car, old: str, new: Person)
             j.db.update_job(jb["id"], status="cancelled")
             j.db.log("transport_job_cancelled", car_id=car.id, job_id=jb["id"], reason=f"step moved from {old}")
         else:  # already on the road: send it to the new vendor (or home)
-            dest = new.name if off_site(snap, new.name) else j.cfg.home_location
+            dest = new.name if off_site(snap, new.name) else home(j, car)
             j.db.update_job(jb["id"], to_loc=dest)
             j.db.log("transport_job_retargeted", car_id=car.id, job_id=jb["id"], old=old, new=dest)
             for d in dispatch_targets(j, snap):

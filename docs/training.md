@@ -8,16 +8,15 @@ They have a voiceover and captions, so they work with the sound off too.
   teammate who needs you, the text a manager gets when a vendor is waiting on Glenside (answer fast: a reminder
   after 2 working hours, the owner after 4), tapping Done so the item disappears, flagging a car for arbitration at check-in, asking a teammate for something, the
   Need help box, and texting "Help" with a question.
-- **How a car moves through Jimmy** (about 8.5 minutes): jimmy.glensideauto.com/training/process.
-  The narrated version of the team guide of the same name: the check-in inspection (Checked in at = the car's processing location, and flagging a car for
-  arbitration when it isn't what we bought: the Arbitration role, the assignee's list and the Arbitration list), photos straight
-  from any phone (iPhone too), work going to whoever has the role at the car's location (Parts at Salem goes to Kevin), roles by
-  location on People with what each role can and can't do, recon steps planned back from the Target Run Date, picking vendors, driver moves, estimates with
-  before photos, who approves and second quotes over $1,000, vendor job statuses and the "Vendors waiting on us" alerts,
-  the on track / at risk / off track mark on every car card with days in step and days in stock (and the office TV board), Reports > Locations comparing our locations,
-  completed photos and Ready to Pay, the final inspection with the walkaround video recorded in Jimmy, the buyers' public
-  video page (/v/ and the stock number, named Glenside Auto Sales - VIN - Year - Make - Model), and the Thursday auction
-  list with its walkaround video links CSV. Team members see it next to their own video on the Help page.
+- **How a car moves through Jimmy** (9 minutes 20 seconds, 28 steps, re-filmed Dec 22): jimmy.glensideauto.com/training/process.
+  For the team on the ground, so nothing in it needs a dashboard. One car from the check-in inspection (where it's checked in,
+  flagging it for arbitration) to the auction: saving a check-in tells the vendors and sets up the driver move, a car that may go
+  back waits until the manager taps Send to the vendor, parts go to whoever has Parts at the car's location, steps are planned
+  back from the sale, picking vendors, driver moves, finding any car in plain words and tapping where it is, estimates with
+  before photos, approvals and second quotes over $1,000, vendor job statuses, the on track / at risk / off track mark, the TV
+  board's "need a CR" and "not at auction yet" numbers, completed photos and Ready to Pay, the final inspection with every known
+  issue marked and the walkaround video, the buyers' public video page, the auction list the day before the sale, and the Not at
+  the auction yet list. Team members see it next to their own video on the Help page.
 - **Jimmy for the billing office** (about 5 minutes): jimmy.glensideauto.com/training/billing.
   For the office people who track down credit card receipts and small costs (Marc, Dec 17). Signing in to the dashboard
   with an email code (the Billing role), costs going in Jimmy from Fri 12/18 instead of Kintone (Office > Costs, one row per
