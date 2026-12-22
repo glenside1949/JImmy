@@ -376,7 +376,7 @@ class Jimmy:
             if at:
                 v = at[0].vendor
                 if not transport.off_site(snap, v):
-                    v = f"{self.cfg.home_location} ({v} on site)"
+                    v = f"{transport.home(self, car)} ({v} on site)"
                 if car.current_location != v or car.location_type != LOC_VENDOR:
                     ch = {"location_type": LOC_VENDOR, "current_location": v, "location_source": "step status"}
             elif not car.current_location:

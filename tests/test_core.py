@@ -213,7 +213,8 @@ def test_vendor_pickup_job_and_driver_flow(make):
     j.handle_inbound("sms", DAN, "picked up 4790")
     assert car(j, "c2").location_type == LOC_TRANSIT
     j.handle_inbound("sms", DAN, "dropped 4790")
-    assert car(j, "c2").current_location == "Glenside lot"
+    assert car(j, "c2").current_location == "Manheim lot"  # the main lot, named like the move buttons
+    assert car(j, "c2").location_type == "Lot"
     assert not [x for x in j.db.jobs() if x["car_id"] == "c2"]
 
 
