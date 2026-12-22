@@ -2,7 +2,8 @@
 page where we can sort by days in stock, price, or any of the other fields that we want to add").
 
 * Cars: Kintone Status IN STOCK and PENDING, nothing else. "Hide pending" leaves only the cars in stock.
-* It opens on "All cars": year, make, model, buyer, source, location, days in stock and purchase price (START), oldest first.
+* It opens on "All cars": year, make, model, buyer, source, location, Target Run Date (Marc, Dec 22), days in stock and purchase
+  price (START), oldest first.
 * Choose fields: any field Jimmy has (FIELDS below) and any field on the car's Kintone Inventory record. A new
   Kintone field shows up there by itself. To add one of Jimmy's own, add one line to FIELDS.
 * Save view: the fields, the sort and Hide pending under a name. Everyone who signs in sees every saved view. Only the person who
@@ -40,7 +41,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from .models import Snapshot
 
 PATH = "/dashboard/inventory"
-START = ["year", "make", "model", "buyer", "source", "location", "days", "price"]
+START = ["year", "make", "model", "buyer", "source", "location", "run", "days", "price"]
 SORT, DIR = "days", "desc"
 K = "k:"  # a Kintone field's key is k:<field code>
 MAX_NAME = 60
@@ -388,12 +389,12 @@ border:1px solid #c9cdd3;color:#2b2f36;text-decoration:none;font-weight:600;font
 .iv .do{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #e3e6ea;
 position:sticky;bottom:0;background:#fff;z-index:3}
 .iv .do input[type=text]{width:220px;font-size:16px;padding:11px}.iv .do button{font-size:15px;padding:11px 14px}
-.iv .tw{max-height:78vh;overflow:auto}.iv th{position:sticky;top:0;z-index:2;padding:0;white-space:nowrap}
+.iv .tw{max-height:78vh;overflow:auto}.iv th{position:sticky;top:0;z-index:2;padding:0;vertical-align:bottom}
 .iv th button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:11px 10px;font-weight:700;font-size:13.5px;color:#1f2328}
 .iv th button:hover{background:#e3e6ea}.iv th button:focus-visible{outline:2px solid #c62828;outline-offset:-2px}
 .iv th button::after{content:"\\2195";color:#9aa1ab;margin-left:6px}
 .iv th[aria-sort] button::after{content:"\\25B2";color:#c62828}.iv th[aria-sort=descending] button::after{content:"\\25BC"}
-.iv td{padding:10px}.iv .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.iv td{padding:10px}.iv .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.iv table th,.iv table th.n{white-space:normal}
 .iv .tag{margin-left:6px;background:#fff3d6;color:#7a4d00}.iv tr.gone{display:none!important}
 .iv tbody tr{cursor:pointer}.iv tbody tr:hover td{background:#f1f2f4}.iv .pc{display:none}
 @media screen and (max-width:760px){.iv>*{display:none!important}.iv>.pc{display:block!important}}

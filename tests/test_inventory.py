@@ -174,3 +174,15 @@ def test_computers_only(cars):
     assert re.search(rf"<a class='[^']*\bpc\b[^']*' {link}", sub) and ".dsub a.pc{display:none" in t
     t = c.get(P).text
     assert "Open this on a computer" in t and "{.iv>*{display:none!important}.iv>.pc{display:block!important}}" in t
+
+
+def test_target_run_date_is_a_starting_column_and_sorts(cars):
+    """Marc, Dec 22: "It should have run dates on that list as well"."""
+    from datetime import date
+    j, c, _, (a, b, p, _s) = cars
+    for x in j.k.cars:
+        x.target_sale = None
+    a.target_sale, b.target_sale, p.target_sale = date(2027, 1, 15), date(2026, 12, 29), date(2027, 1, 8)
+    sign_in(j, c, "boss@example.com")
+    r = c.get(P + "?sort=run&dir=asc").text
+    assert "run" in heads(r) and stocks(r)[:3] == [b.stock, p.stock, a.stock]

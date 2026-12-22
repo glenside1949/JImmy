@@ -2,7 +2,7 @@
 
 Marc, Dec 22: an inventory page "where we can sort by days in stock, price, or any of the other fields", "in stock and
 pending only. And the ability to hide pending", and "add any field in the system to the list view. Save it as a view
-name and then sort by it". Starting fields (Marc): buyer, source, year, make, model, location, with days in stock and price.
+name and then sort by it". Starting fields (Marc): buyer, source, year, make, model, location, with days in stock and price. Target Run Date joined them the same day ("It should have run dates").
 
 Code: `jimmy/inventory.py`. Table `inventory_views`. Tests: `tests/test_inventory.py`.
 
