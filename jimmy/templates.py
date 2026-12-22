@@ -13,6 +13,32 @@ SIGN = "Jimmy at Glenside Auto Sales"
 STOP = "Reply STOP to opt out."
 
 
+# Vendors who use email instead of texts (Marc, Dec 18): the same message, worded for email. Jimmy reads email
+# replies (with photos attached) the same way as texts, so only the words change.
+_EMAIL_WORDS = [
+    ("You can also reply by text. Reply STOP to opt out.", "You can also just reply to this email."),
+    ("You can also reply by text.", "You can also just reply to this email."),
+    ("Put the stock number in the text.", "Put the stock number in your reply."),
+    ("please text a few BEFORE photos", "please reply with a few BEFORE photos"),
+    ("text COMPLETED photos", "reply with COMPLETED photos"),
+    ("Text the photos and a photo of the invoice with the stock number, or email them to jimmy@glensideauto.com.",
+     "Reply with the photos and the invoice attached, with the stock number."),
+    ("Reply with a photo of each invoice, or email it to jimmy@glensideauto.com.",
+     "Reply with each invoice attached (PDF or photo), with the stock number."),
+    ("Text a photo of the estimate", "Reply with the estimate attached"),
+    ("until we text the approval", "until we send the approval"),
+    ("reply to the text", "reply to this email"),
+]
+
+
+def for_email(body: str) -> str:
+    """A vendor message that goes by email: no STOP line, and "reply" instead of "text"."""
+    for a, b in _EMAIL_WORDS:
+        body = body.replace(a, b)
+    body = body.replace(f" {STOP}", "").replace(f"\n{STOP}", "").replace(STOP, "")
+    return body.strip()
+
+
 def _line(car: Car, step: Step, extra: str = "") -> str:
     s = f"- {car.label}, {step_name(step.type)}"
     return s + (f", {extra}" if extra else "")

@@ -440,12 +440,12 @@ def page(j: "Jimmy", snap: "Snapshot", days: int = 30, who: str = "", video: str
 
     # who hasn't watched their own video yet
     def own(p: Any) -> str:
-        return training.kind_for(p)
+        return training.kind_for(p, j)
     active = [p for p in snap.team + snap.vendors if getattr(p, "contact_status", "") != "Inactive"]
     allw = s if not days else summary(j, 0)  # "hasn't watched" looks at all time
     not_yet = [p for p in active if not any(r.get("finished") or pct(r) >= 50
                                             for r in [allw["people"].get(p.name, {}).get(own(p), {})] if r)]
-    vend = sorted((p for p in not_yet if own(p) == "vendors"), key=lambda p: p.name.lower())
+    vend = sorted((p for p in not_yet if training.is_vendor_kind(own(p))), key=lambda p: p.name.lower())
     team = sorted((p for p in not_yet if own(p) == "team"), key=lambda p: p.name.lower())
 
     def names(ps: list[Any]) -> str:

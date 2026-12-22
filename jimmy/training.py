@@ -23,6 +23,11 @@ Short videos with a voiceover and captions, made from Jimmy's real pages with ma
                      Dec 21: "make videos for each of the pages", "all pages should have a video"): Office > Purchase ARB,
                      Office > Sales ARB, the car page's Purchase and floor plan card, Office > Deal Jacket Closing. Each page
                      shows its own video at the top (page_link). Filmed by scripts/training-video/moneypages.py.
+* /training/vendors-email  How Jimmy works for vendors by email (Marc, Dec 18): texting is recommended; a vendor who
+                     won't text must use email (or isn't in the system and gets no work). The same job, with the
+                     welcome, the morning list, approvals and questions by email, and replying to Jimmy's emails.
+                     Shown instead of the vendor video to vendors with no mobile, who replied STOP, or who signed
+                     the agreement without text consent (email_only). About 4 minutes.
 
 The pages are public (no names, no data) so a link can be texted or emailed to anyone. Files live in
 jimmy/static/training/ (<kind>.mp4, .vtt captions, .jpg poster). To remake them after the pages change, see
@@ -50,6 +55,12 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
                           "final invoices, and replying to Jimmy's texts."},
+    # Marc, Dec 18: vendors who won't text must use email, or they aren't in the system and get no work
+    "vendors-email": {"label": "Vendor training (email)", "for": "For vendors who use email", "title": "How Jimmy works for vendors by email",
+                      "short": "How Jimmy works by email", "length": "4 min",
+                      "who": "Glenside vendors who use email instead of texts", "ask": "Questions? Ask your Glenside contact.",
+                      "covers": "Texting is recommended; without it, everything comes by email. Signing up for email, your page, the morning email, "
+                                "estimates and approvals by email, job status, completed photos, final invoices, and replying to Jimmy's emails."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
     "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "9 min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -288,6 +299,24 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Finished? Add completed photos', 'Open the car, add your completed photos, and tap Done.'),
         ('Send your final invoice', 'Tap Send final invoice on the car, email it to jimmy@glensideauto.com, or text a photo of it to Jimmy. Put the stock number (last 6 of the VIN) on it.'),
         ("Just reply to Jimmy's texts", 'When a car needs an answer, reply in plain words with the stock number: yes, done, or a new date and the reason.'),
+    ],
+    'vendors-email': [
+        ('Your welcome email', "Tap Open my work page. It's your own private page, so please don't share the link. No sign-in, no dashboard: everything is an email and a link."),
+        ("You're set up for email", 'Check this inbox during the day. Jimmy emails a link to your list each morning, and writes about a car only when it needs you.'),
+        ('Sign the vendor agreement', 'Tap Review and sign at the bottom of the email.'),
+        ('Read the agreement', 'It covers estimates and approvals, turnaround times, payment, and insurance for our cars.'),
+        ('Sign, and leave the text box unticked', 'Type your name, upload your insurance certificate, sign, and tick I agree to the vendor agreement. Not texting? Leave the text box unticked, and Jimmy uses your email.'),
+        ('All set', 'Jimmy keeps a copy for you, reminds you before your insurance expires, and emails you instead of texting.'),
+        ('A quick tour the first time', 'The first time you open your page, a short tour shows how it works. Open it again any time from Show me around.'),
+        ('Your page', "Every Glenside car that's with you or coming your way, the job we need most on top. The stock number is always the last 6 of the VIN."),
+        ('One email each morning', 'Jimmy emails you a link to your list each morning. Open it first thing, so no car waits on you.'),
+        ('Send your estimate first', 'Tap Send estimate. Enter the total and the work, then add the estimate and a few BEFORE photos.'),
+        ('Wait for approval', 'No work until Glenside approves the estimate.'),
+        ('Approval comes in writing', 'The approval shows on the car on your page. Any change to the job needs a new approval before the extra work.'),
+        ('Tell us where the job stands', 'Tap Working on it. Waiting on something? Open Something else and say what: a part and the date it arrives, or something you need from Glenside.'),
+        ('Finished? Add completed photos', 'Open Done: add completed photos, add them, and tap Done.'),
+        ('Send your final invoice', 'Tap Send just the final invoice on the car, or email it to jimmy@glensideauto.com. Put the stock number (last 6 of the VIN) on it.'),
+        ("Just reply to Jimmy's emails", 'When a car needs an answer, Jimmy emails you. Reply in plain words with the stock number: yes, done, or a new date and the reason.'),
     ],
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
@@ -696,8 +725,33 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
 TYPES = {"mp4": "video/mp4", "vtt": "text/vtt; charset=utf-8", "jpg": "image/jpeg"}
 
 
-def kind_for(p: "Person") -> str:
-    return "vendors" if getattr(p, "kind", "") == "vendor" else "team"
+def email_only(p: "Person", j: "Jimmy | None" = None) -> bool:
+    """A vendor who works with Jimmy by email instead of texts (Marc, Dec 18: texting is recommended; a vendor who
+    won't text must use email, or they aren't in the system). True for a vendor with an email and no mobile, and,
+    when j is given, one who replied STOP or signed the agreement without ticking text consent."""
+    if getattr(p, "kind", "") != "vendor" or not (getattr(p, "email", "") or "").strip():
+        return False
+    if not (getattr(p, "mobile", "") or "").strip():
+        return True
+    if j is None:
+        return False
+    try:
+        if j.db.contact(p.name).get("opted_out"):
+            return True
+        from . import agreement, consent
+        return agreement.signed_current(j.db, p.name) and not consent.signed(j.db, p.name)
+    except Exception:  # noqa: BLE001  a video choice never breaks a page
+        return False
+
+
+def kind_for(p: "Person", j: "Jimmy | None" = None) -> str:
+    if getattr(p, "kind", "") == "vendor":
+        return "vendors-email" if email_only(p, j) else "vendors"
+    return "team"
+
+
+def is_vendor_kind(kind: str) -> bool:
+    return kind.startswith("vendors")
 
 
 # Public link names that differ from the kind (Marc, Dec 21: the Mail Desk is now the Inbox; /training/maildesk keeps working)
@@ -714,9 +768,9 @@ def url(j: "Jimmy", kind: str) -> str:
     return (j.cfg.public_base_url or "").rstrip("/") + path(kind)
 
 
-def link_card(p: "Person") -> str:
+def link_card(p: "Person", j: "Jimmy | None" = None) -> str:
     """The small "watch the video" card on a to-do page."""
-    k = kind_for(p)
+    k = kind_for(p, j)
     v = VIDEOS[k]
     return (f"<a class=card href='{path(k)}' target=_blank rel=noopener style='display:flex;gap:12px;align-items:center;"
             f"text-decoration:none;color:inherit'><span style='flex:none;width:44px;height:44px;border-radius:50%;"
@@ -725,20 +779,20 @@ def link_card(p: "Person") -> str:
             f"<span style='font-size:13px;color:#555'>{escape(v['covers'])}</span></span></a>")
 
 
-def top_link(p: "Person") -> str:
+def top_link(p: "Person", j: "Jimmy | None" = None) -> str:
     """A slim link at the top of a to-do page: the person's video, then What Jimmy does (Marc, Dec 16)."""
-    k = kind_for(p)
-    about = "/about/vendors" if k == "vendors" else "/about"
-    href = path(k) if k == "vendors" else "/training"  # team: the training page with all its videos (Marc, Dec 16)
+    k = kind_for(p, j)
+    about = "/about/vendors" if is_vendor_kind(k) else "/about"
+    href = path(k) if is_vendor_kind(k) else "/training"  # team: the training page with all its videos (Marc, Dec 16)
     return (f"<p class=vtop style='margin:8px 0 12px;font-size:14px;text-align:center'><a href='{href}' target=_blank "
             f"rel=noopener style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; Watch the training "
             f"videos</a> &middot; <a href='{about}' target=_blank rel=noopener>"
             f"What Jimmy does</a></p>")
 
 
-def help_line(p: "Person") -> str:
+def help_line(p: "Person", j: "Jimmy | None" = None) -> str:
     """One line for the Help box and the Help page."""
-    k = kind_for(p)
+    k = kind_for(p, j)
     return (f"<p style='font-size:14px;margin:10px 0 0'>New to Jimmy? <a href='{path(k)}' target=_blank rel=noopener>"
             f"Watch the {escape(VIDEOS[k]['length'])} video</a>.</p>")
 
@@ -773,8 +827,8 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
     kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
-              "vendors"] if both else
-             [kind_for(p)] + (["process", "mylist", "carpage", "fixloc", "auction", "notthere"] if kind_for(p) == "team" else []))
+              "vendors", "vendors-email"] if both else
+             [kind_for(p, j)] + (["process", "mylist", "carpage", "fixloc", "auction", "notthere"] if kind_for(p) == "team" else []))
     if not both and j is not None and kind_for(p) == "team":
         from . import arbitration, carmoney, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
@@ -831,7 +885,7 @@ font-size:16px}.guide ol{margin:10px 0 0;padding-left:22px;color:#d8dadf;line-he
 
 def page(j: "Jimmy", kind: str) -> str:
     v = VIDEOS[kind]
-    others = [k for k in VIDEOS if k != kind and (kind != "vendors" or k == "team")]
+    others = [k for k in VIDEOS if k != kind and (not is_vendor_kind(kind) or is_vendor_kind(k) or k == "team")]
     return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><title>{escape(v['title'])} · Jimmy</title><meta property='og:title' "
             f"content='{escape(v['title'])}'><meta property='og:image' content='{escape(url(j, kind))}.jpg'>"
@@ -844,7 +898,7 @@ def page(j: "Jimmy", kind: str) -> str:
             + guide_html(kind)
             + f"<p>{escape(v['ask'])}</p>"
             + "<p class=other>More videos: " + " · ".join(f"<a href='{path(o)}'>{escape(VIDEOS[o]['title'])}</a>" for o in others)
-            + " · <a href='/training'>All videos</a> · <a href='" + ("/about/vendors" if kind == "vendors" else "/about")
+            + " · <a href='/training'>All videos</a> · <a href='" + ("/about/vendors" if is_vendor_kind(kind) else "/about")
             + "'>What Jimmy does</a></p>"
             "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
@@ -866,13 +920,14 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, the cost review, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, the cost review, and how Jimmy works for vendors, by text or by email. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
 
 def register(app: Any, j: "Jimmy") -> None:
-    """Public pages and files: /training/team, /training/process, /training/billing, /training/vendors, and their .mp4/.vtt/.jpg."""
+    """Public pages and files: /training/team, /training/process, /training/billing, /training/vendors,
+    /training/vendors-email, and their .mp4/.vtt/.jpg."""
     from fastapi import HTTPException
     from fastapi.responses import FileResponse, HTMLResponse
 

@@ -247,6 +247,8 @@ def vendor_docs() -> str:
         parts.append(f"## {title}\n" + "\n".join(f"- {f[0]}: {f[1]}" for f in feats))
     parts.append("## The vendor training video, step by step\n"
                  + "\n".join(f"- {a}: {b}" for a, b in training.GUIDE["vendors"]))
+    parts.append("## The email vendor training video (vendors who use email instead of texts), step by step\n"
+                 + "\n".join(f"- {a}: {b}" for a, b in training.GUIDE["vendors-email"]))
     parts.append("## Common questions\n" + "\n".join(f"Q: {q}\nA: {a}" for _k, q, a in VENDOR_FAQ))
     return "\n\n".join(parts)
 
