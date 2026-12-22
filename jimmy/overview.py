@@ -158,6 +158,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "can't tell, Billing gets a Paid or not? item with two buttons.", "Office > Invoices", "/bills"),
         ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type.",
          "Reports > Vendor scorecard", "/vendors"),
+        ("Team scorecard", "What our own team got done, by person and day: internal details, check-ins, final checks and cars "
+         "moved by drivers, plus each person's average response time. Owners only.", "Reports > Team scorecard",
+         "/team-scorecard"),
     ]),
     ("team", "Team tools", "For managers and staff working the cars every day.", [
         ("Find a car", "Search by stock, VIN, year, make, model, vendor or location, or in plain words: \"blue Chevy truck "

@@ -128,6 +128,10 @@ Office > Titles (`jimmy/titles.py`), words in `scenes.py` TITLES. `pages.py titl
     PYTHONPATH=$R python $S/pages.py titles && node $S/maildesk.js
     python $S/voice.py titles && python $S/compose.py titles && python $S/vtt.py titles
 
+## Team scorecard (Dec 22)
+
+Reports > Team scorecard (`jimmy/teamscore.py`), words in `scenes.py` TEAMSCORE. `pages.py teamscore` adds two sample weeks of work.
+
 ## YouTube (Dec 21)
 
 Nothing to do by hand: once a remade `<kind>.mp4` is merged and deployed, the nightly job uploads it to Glenside's

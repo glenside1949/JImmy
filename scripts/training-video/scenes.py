@@ -1467,3 +1467,30 @@ COSTREVIEW = dict(
  dict(card=True, t="Every car checked, every Floor right", s="Office > Cost review",
       vo="That's the cost review. Every car checked, before the sale. Thanks!"),
 ])
+
+TEAMSCORE = dict(
+ title="Team scorecard", tag="Team scorecard",
+ scenes=[
+ dict(card=True, t="Team scorecard", s="What our own team got done, by day and by week",
+      vo="Here's the Team scorecard. It shows what our own team got done, by day and by week. It takes about a minute and a half."),
+ dict(shot="ts_top", hl=[0], t="Reports, then Team scorecard",
+      c="Internal details, check-ins, final checks and cars moved: this week, today, and the week before. Owners only.",
+      vo="Open Reports, then Team scorecard. Owners only. At the top: internal details, check-ins, final checks, and cars moved by drivers. This week, today, and the week before."),
+ dict(shot="ts_details", hl=[0, 1], t="Each person, day by day",
+      c="One row per person, one column per day, then the week. An internal detail is one our own people finished, not a vendor.",
+      vo="Each section has one row per person and one column per day, then the week. An internal detail is one our own people finished, not an outside vendor."),
+ dict(shot="ts_finals", hl=[1], t="See the cars behind a number",
+      c="Open the line under any table for the cars: when, who, and for checks, passed or failed. Tap a car to open it.",
+      vo="Want to know which cars? Open the line under any table. You get when, who, and for checks, whether the car passed or failed. Tap a car to open its page."),
+ dict(shot="ts_drivers", hl=[0, 1], t="Drivers",
+      c="Cars moved per driver, by day and week. Below: pickups, deliveries, location updates and last activity. Moves nobody reported to Jimmy aren't here.",
+      vo="Drivers shows the cars each driver moved, by day and by week. Below that: pickups, deliveries, location updates, and their last activity. A move nobody reported to Jimmy isn't counted, so low numbers can mean a driver isn't tapping."),
+ dict(shot="ts_resp", hl=[0], t="Average response time",
+      c="How long a task sits with someone before they do it, in working hours. Nights and weekends don't count. Slowest first.",
+      vo="Average response time is how long a task sits with someone before they do it, in working hours. Nights and weekends don't count. The slowest is at the top, with what's in the average, and what's waiting on them now."),
+ dict(shot="ts_clock", hl=[0], t="When the clock starts and stops",
+      c="Open this for the rules. Check-ins aren't timed, because Jimmy doesn't know when a bought car really arrives.",
+      vo="Open When the clock starts and stops for the rules on each kind of task. Check-ins aren't timed, because Jimmy doesn't know when a bought car really arrives."),
+ dict(card=True, t="A few tasks don't make a trend", s="Reports > Team scorecard",
+      vo="One tip. Look at the number of tasks before you judge an average. A few tasks don't make a trend. That's the Team scorecard. Thanks!"),
+])

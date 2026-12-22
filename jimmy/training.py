@@ -256,12 +256,18 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'Training video views', "length": '1½ min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": "Who watched which training video and how much, who hasn't watched theirs yet, and how Jimmy knows who watched."},
+    # Marc, Dec 22: our own team's work by day and week (teamscore.py)
+    'teamscore': {"label": 'Team scorecard', "for": 'For owners', "title": 'The team scorecard',
+           "short": 'Team scorecard', "length": '1½ min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Internal details, check-ins, final checks and driver moves by person and day, the cars behind each number, "
+                     "and how average response time is worked out."},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
-         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
+         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -712,6 +718,14 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Jump to a part', 'How it runs, how everyone uses it, a car from check-in to the auction, vendors, team tools, owners, and safety.'),
         ('Every feature, one line each', 'Each feature says what it does and where to find it.'),
     ],
+    'teamscore': [
+        ('Reports, then Team scorecard', 'Internal details, check-ins, final checks and cars moved: this week, today, and the week before. Owners only.'),
+        ('Each person, day by day', 'One row per person, one column per day, then the week. An internal detail is one our own people finished, not a vendor.'),
+        ('See the cars behind a number', 'Open the line under any table for the cars: when, who, and for checks, passed or failed. Tap a car to open it.'),
+        ('Drivers', "Cars moved per driver, by day and week. Below: pickups, deliveries, location updates and last activity. Moves nobody reported to Jimmy aren't here."),
+        ('Average response time', "How long a task sits with someone before they do it, in working hours. Nights and weekends don't count. Slowest first."),
+        ('When the clock starts and stops', "Open this for the rules. Check-ins aren't timed, because Jimmy doesn't know when a bought car really arrives."),
+    ],
     'videostats': [
         ('Reports, then Training video views', 'Plays, people who watched, how many watched to the end, and time watched. Pick a period. Owners only.'),
         ("Haven't watched their video yet", "Vendors who haven't watched the vendor video, and team members who haven't watched the team video. Tap a name to see their plays."),
@@ -840,7 +854,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds += ["board", "pulled", "people", "map", "underwater", "crtracker", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats", "teamscore"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]

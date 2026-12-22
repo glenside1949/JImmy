@@ -94,6 +94,7 @@ MENU = [
                  ("/locations", "Locations", False),
                  ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
+                 ("/team-scorecard", "Team scorecard", True),  # our own team's work by day and week (teamscore.py, Dec 22)
                  ("/ask", "Ask Jimmy", False), ("/reports/builder", "Report builder", False),
                  ("/videos", "Training video views", True)]),  # who watched the training videos (watchstats.py)
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
@@ -662,7 +663,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere"}
+               "/auction/missing": "notthere", "/team-scorecard": "teamscore"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1595,6 +1596,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
     pulled.register(app, j, need, go, edited)
+    from . import teamscore  # Reports > Team scorecard: details, checks, drivers, response time (Dec 22)
+    teamscore.register(app, j, need)
     from . import kintonecosts  # Office > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
     kintonecosts.register(app, j, need, go, edited)
     from . import statements  # Office > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)

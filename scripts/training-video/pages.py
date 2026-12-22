@@ -751,6 +751,78 @@ def titles_():
     save("tt_kin", get(B + "?b=sold_no", TINA), desk=True, at="#list", off=80, hl=[row("254933") + " td[data-f=title_status]"])
 
 
+def teamscore_():
+    """Reports > Team scorecard (Marc, Dec 22): two sample weeks of details, checks, driver moves and answers."""
+    import random
+    from datetime import datetime, time, timedelta, timezone
+
+    from sqlalchemy import insert
+
+    from jimmy import teamasks
+    from jimmy.approvalwait import WAIT_EVENT
+    from jimmy.db import transport_jobs
+    from jimmy.inspections import inspections
+    from jimmy.mirror import steps_current
+    from jimmy.models import Person
+    keep["at"](17, 14, 30)  # Thursday afternoon
+    j.k.team += [Person(id="t30", name="Pete Porter", kind="team", role="Driver", tags={"Driver": ["All"]}),
+                 Person(id="t31", name="Nina Checks", kind="team", tags={"Check In / Final Check": ["All"]})]
+    rnd, today = random.Random(4), j.today()
+    cars = [x for x in snap().cars if x.stock]
+    at = lambda d, h, m=0: datetime.combine(d, time(h, m), tzinfo=j.cfg.tz).astimezone(timezone.utc)  # noqa: E731
+    n = 0
+    with j.db.engine.begin() as cx:
+        for tbl in (inspections, transport_jobs, teamasks.team_asks):
+            cx.execute(tbl.delete())
+    for back in range(10, -1, -1):
+        d = today - timedelta(days=back)
+        if d.weekday() > 4:
+            continue
+        for i in range(rnd.randint(2, 4)):  # details
+            n += 1
+            x, sid, when = cars[n % len(cars)], f"ts{n}", at(d, 10 + i, 20)
+            with j.db.engine.begin() as cx:
+                cx.execute(insert(steps_current).values(step_id=sid, car_id=x.id, type="Detail", vendor="", owner="Dee Detail",
+                                                        status="Done", completed=d, first_seen=when - timedelta(hours=2)))
+            j.db.log("step_added", car_id=x.id, step_id=sid, ts=when - timedelta(hours=rnd.randint(1, 3)))
+            j.db.log("step_event", car_id=x.id, step_id=sid, event="done", by="Dee Detail", ts=when)
+        for who, kind, k in (("Nina Checks", "checkin", 4), ("Joey", "checkin", 2), ("Nina Checks", "final", 3), ("Ben Catanese", "final", 2)):
+            for i in range(rnd.randint(0, k)):
+                n += 1
+                with j.db.engine.begin() as cx:
+                    cx.execute(insert(inspections).values(ts=at(d, 9 + i, 40), car_id=cars[n % len(cars)].id, kind=kind, inspector=who,
+                                                          outcome="fail" if n % 6 == 0 else "pass", results="{}"))
+        for who, k in (("Dan Driver", 4), ("Pete Porter", 3)):
+            for i in range(rnd.randint(1, k)):
+                n += 1
+                x, a = cars[n % len(cars)], at(d, 8, 15)
+                p, z = at(d, 9 + i, rnd.randint(0, 50)), at(d, 10 + i, 55)
+                if z > j.now():
+                    continue
+                with j.db.engine.begin() as cx:
+                    cx.execute(insert(transport_jobs).values(ts=a, car_id=x.id, kind="to_vendor", from_loc="Manheim lot", to_loc="Keystone Collision",
+                                                             due=d.isoformat(), status="delivered", driver=who, picked_up_ts=p, delivered_ts=z))
+                j.db.log("transport_picked_up", car_id=x.id, driver=who, from_loc="Manheim lot", ts=p)
+                j.db.log("transport_delivered", car_id=x.id, driver=who, to_loc="Keystone Collision", ts=z)
+            y = cars[(n + 3) % len(cars)]
+            j.db.log("location_change", car_id=y.id, actor=who, new="Salem lot", source=f"set by {who} by text", ts=at(d, 13, 5))
+        for who, hrs in (("Joey", 2), ("Dee Detail", 1), ("Ben Catanese", 4)):
+            with j.db.engine.begin() as cx:
+                cx.execute(insert(teamasks.team_asks).values(ts=at(d, 9), done_ts=at(d, 9 + rnd.randint(1, hrs), 10), from_person="Rob Florig",
+                                                             to_person=who, text="Is the key with the car?", status="done"))
+    with j.db.engine.begin() as cx:
+        cx.execute(insert(teamasks.team_asks).values(ts=at(today, 9, 30), from_person="Rob Florig", to_person="Joey",
+                                                     text="Did the bumper come in?", status="open"))
+    V = "/dashboard/team-scorecard"
+    save("ts_top", get(V, MARC), desk=True, top=True, hl=[".tiles", ".wkbar"])
+    save("ts_details", get(V, MARC), desk=True, at="#details", off=80, hl=["#details", "#checkins"])
+    save("ts_finals", get(V, MARC), desk=True, at="#finals", off=80, open=["#finals details"], hl=["#finals > .tw", "#finals details"])
+    save("ts_drivers", get(V, MARC), desk=True, at="#drivers", off=80, hl=["#drivers > .tw", "#drivers > .tw:nth-of-type(2)"])
+    save("ts_resp", get(V, MARC), desk=True, at="#response", off=80, hl=["#response > .tw"])
+    save("ts_clock", get(V, MARC), desk=True, at="#response details", off=300, open=["#response details"], hl=["#response details"])
+    save("ts_phone", get(V, MARC), top=True, hl=[".tiles"])
+
+
 def costreview_():
     """Office > Cost review (Marc, Dec 21): Bea Billing checks Friday's cars on Thursday afternoon."""
     from datetime import date
@@ -822,7 +894,7 @@ def costreview_():
     save("cv_sheet", get("/dashboard/auction-sheet", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) p:first-child", "table.rt"])
 
 
-print(WHICH, {"titles": titles_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+print(WHICH, {"titles": titles_, "teamscore": teamscore_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "statements": statements_,
                 "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
