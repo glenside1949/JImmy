@@ -314,13 +314,14 @@ def xlsx(res: Results) -> bytes:
     wb = xlsxwriter.Workbook(buf, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False})
     ws = wb.add_worksheet(f"{res.sale:%m-%d-%y} Results")
     usd = {"num_format": '"$"#,##0;[Red]-"$"#,##0'}
-    fmt = {"$": wb.add_format(usd), "d": wb.add_format({"num_format": "mm/dd/yyyy", "align": "left"}), "n": wb.add_format({}),
-           "": wb.add_format({})}
+    fmt = {"$": wb.add_format(usd), "d": wb.add_format({"num_format": "mm/dd/yyyy", "align": "left", "indent": 1}), "n": wb.add_format({}),
+           "": wb.add_format({"indent": 1})}
     top = {"$": wb.add_format({**usd, "bold": True}), "n": wb.add_format({"num_format": "0", "bold": True})}
     head = wb.add_format({"bold": True, "bg_color": "#EEF1F5", "bottom": 1})
+    head_r = wb.add_format({"bold": True, "bg_color": "#EEF1F5", "bottom": 1, "align": "right"})
     last = len(res.sold) + 2
     for i, (k, lbl, kind) in enumerate(COLUMNS):
-        ws.write_string(1, i, lbl, head)
+        ws.write_string(1, i, lbl, head if kind in ("", "d") else head_r)
         wide = len(lbl)
         for n, r in enumerate(res.sold, 2):
             v = r[k]
@@ -333,7 +334,7 @@ def xlsx(res: Results) -> bytes:
             elif x is not None:
                 ws.write_number(n, i, x, fmt[kind])
             else:
-                ws.write_string(n, i, str(v))
+                ws.write_string(n, i, str(v), fmt[""])
         t = res.top(k) if k in AVERAGE + TOTAL else None
         if t is not None:
             col = xl_col_to_name(i)
