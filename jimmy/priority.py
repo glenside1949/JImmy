@@ -130,7 +130,7 @@ def _ref(j: "Jimmy", snap: Snapshot, t: "Task") -> tuple[Any, Any, float, bool, 
     car = step = None
     size, blocks, need = 0.0, True, None
     if kind == "appr":
-        e = next(iter(j.db.estimates(id=[int(ref)])), None) if ref.isdigit() else None
+        e = j.db.estimate(int(ref)) if ref.isdigit() else None
         found = snap.step(e["step_id"]) if e else None
         if found:
             car, step = found

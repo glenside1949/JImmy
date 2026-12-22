@@ -354,12 +354,13 @@ def _arrow(now: float | None, before: float | None, lower_is_better: bool = True
     return f" <span class='st {'good' if better else 'bad'}'>{'▼' if now < before else '▲'} {_money(abs(now - before)) if money else f'{abs(now - before):.1f}'}</span>"
 
 
-def render(j: "Jimmy", snap: Snapshot) -> str:
+def render(j: "Jimmy", snap: Snapshot, quiet: bool = False) -> str:
     from . import approvalwait as W
     from . import auction, carpage, scorecard
     from .dashboard import page
     today = j.today()
-    j.db.log("owner_home_opened")
+    if not quiet:  # (the background copy: nobody opened it)
+        j.db.log("owner_home_opened")
     gone = gone_cars(j, snap)
     goal = GOAL_DAYS
     for r in goals(j):

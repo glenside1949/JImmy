@@ -1078,6 +1078,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
     from . import auction, board, carmap, carpage, cover, people, scorecard, search, speed, todo
+    from . import savedpages as _saved
+    _saved.install(app, j)  # a save shows on the recon board right away
     speed.install(app)  # one database read per kind of question while a page is drawn
 
     def ip_ua(req: Request) -> tuple[str, str]:
@@ -1185,12 +1187,22 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     # -- pages --
     @app.get("/dashboard", response_class=H)
-    def overview(req: Request, loc: str = "", msg: str = "") -> str:
-        from . import procloc
+    def overview(req: Request, loc: str = "", msg: str = "", refresh: str = "") -> Any:
+        from . import procloc, savedpages
         snap, u = need(req)
+        if refresh:
+            savedpages.of(j).work_out("board")
+            return RedirectResponse("/dashboard", status_code=303)
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
         from . import training
-        page_ = board.render(j, view, me=me(u), msg=msg).replace("<main>", "<main>" + training.page_link("board"), 1)
+        if view is snap:  # all locations: the saved copy (Marc, Dec 22); worked out now after a change made here
+            html = savedpages.of(j).show("board", me(u), now=bool(msg), saved=req.cookies.get(savedpages.COOKIE, ""))
+            if msg:
+                html = html.replace("<main>", f"<main><p style='background:#e8f5e9;color:#1b5e20;padding:10px;"
+                                              f"border-radius:8px'>{escape(msg)}</p>", 1)
+        else:
+            html = board.render(j, view, me=me(u), msg=msg)
+        page_ = html.replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
     @app.get("/dashboard/locations", response_class=H)
@@ -1219,10 +1231,13 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return RedirectResponse("/dashboard/videos", status_code=303)
 
     @app.get("/dashboard/home", response_class=H)
-    def owner_home(req: Request) -> str:
-        from . import owner
+    def owner_home(req: Request, refresh: str = "") -> Any:
+        from . import savedpages
         snap, u = need(req, owner=True)
-        return adapt(j, _vid(owner.render(j, snap), "ownerhome"), u, "/home")
+        if refresh:
+            savedpages.of(j).work_out("home")
+            return RedirectResponse("/dashboard/home", status_code=303)
+        return adapt(j, _vid(savedpages.of(j).show("home", saved=req.cookies.get(savedpages.COOKIE, "")), "ownerhome"), u, "/home")
 
     @app.get("/dashboard/activity", response_class=H)
     def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",
