@@ -66,7 +66,7 @@ STEPS: dict[str, list[tuple[str, str]]] = {
          "Pick a location on the board to see only its cars. Find any car with the search box at the top, by stock, "
          "VIN or plain words."),
         ("Office", "Office has the Thursday Auction list, Underwater, Purchase ARB, Sales ARB, CR drops, Invoices, Inbox "
-         "and Costs (small costs and receipts)."),
+         "and Costs (small costs and receipts). Owners also have Titles."),
         ("Your list and approvals", "Team > My list is your own to-do list, in order. Estimates you approve come in "
          "rounds at 10, 1 and end of day: tap Approve on your list or reply to the text. Team asks shows every open "
          "@ask."),

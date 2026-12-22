@@ -369,6 +369,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # a buyer arbitrated a car we sold: Pending claims on the assignee's list (jimmy/salearb.py, Dec 21)
     from . import salearb
     out.extend(salearb.tasks(j, snap, p))
+    # sold cars still without a title, and title follow ups due, for the title clerk (jimmy/titles.py, Dec 21)
+    from . import titles
+    out.extend(titles.tasks(j, snap, p))
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))

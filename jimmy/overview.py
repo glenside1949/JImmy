@@ -91,6 +91,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "the person with the Arbitration role, who gets Submit arbitration at the top of their list, then Follow up "
          "if nothing comes back in 7 days. The list tracks date submitted, amount requested, amount received, date "
          "received and notes.", "Check-in inspection; Office > Purchase ARB", "/arbitration"),
+        ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
+         "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
+         "Office > Titles", "/titles"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
          "before. Jimmy plans every step backward from it, and never sets or moves the date himself.", "The car's page", ""),
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "

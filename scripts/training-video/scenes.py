@@ -1267,6 +1267,42 @@ VIDEOSTATS = dict(
       vo="That's Training video views. Check it before a new vendor's first job. Thanks!"),
 ])
 
+TITLES = dict(
+ title="Titles", tag="Titles",
+ scenes=[
+ dict(card=True, t="Titles", s="Every car's title, before it costs us the sale",
+      vo="Here's the Titles page. It shows whether we have the title for every car, in stock and sold. It takes about two minutes."),
+ dict(shot="tt_top", hl=[0], t="Office, then Titles",
+      c="Every car is in one bucket: running, in stock or sold, with or without a title. Tap a bucket to see its cars.",
+      vo="Open Office, then Titles. Every car is in one bucket: running, in stock, or sold, with or without a title. Running means it has a run date. Tap a bucket to see its cars."),
+ dict(shot="tt_crit", hl=[0, 1], t="Start with the red one",
+      c="CRITICAL is sold cars with no title 16 or more days after the sale. The buyer can arbitrate, and we lose the sale. Oldest sale first.",
+      vo="Start with the red one. Critical is sold cars with no title, sixteen or more days after the sale. The buyer can arbitrate, and we lose the sale. The oldest sale is at the top."),
+ dict(shot="tt_sold", hl=[0], t="See the next ones coming",
+      c="Sold without title counts down each car: days since the sale, and how many days until it turns critical.",
+      vo="Sold without title counts down each car. It shows the days since the sale, and how many days until it turns critical."),
+ dict(shot="tt_status", hl=[0], t="Change it right in the list",
+      c="Tap any box to change it. Pick YES when the title is here. It saves by itself, and the car moves to its new bucket.",
+      vo="Tap any box to change it. When the title is here, set Title Status to yes. It saves by itself, and the car moves to its new bucket."),
+ dict(shot="tt_note", hl=[0], t="Add a note",
+      c="Tap the notes box. Today's date is already there, so just type. Older notes stay underneath. Tap Save.",
+      vo="To add a note, tap the notes box. Today's date is already there, so just type. The older notes stay underneath. Tap Save."),
+ dict(shot="tt_due", hl=[0, 1], t="Title Follow Up",
+      c="Set a Title Follow Up date and the car shows under Follow ups due that day. After you follow up, set the next date.",
+      vo="Set a title follow up date, and the car shows under Follow ups due when that day comes. After you follow up, set the next date."),
+ dict(shot="tt_list", hl=[0, 1], t="On your Jimmy list too",
+      c="Sold cars that turn critical and follow ups that are due show on your own Jimmy list. Nobody gets an extra text.",
+      vo="Sold cars that turn critical, and follow ups that are due, show on your own Jimmy list too. You don't get an extra text."),
+ dict(shot="tt_owed", hl=[0], t="The money",
+      c="Net Sold For, ETF or Check, Floorplan Payoff and Unapplied Funds are here too. Owed adds itself up, or comes from Deal Jacket Closing.",
+      vo="Scroll right for the money: net sold for, check, floorplan payoff, and unapplied funds. Owed adds itself up, or comes from Deal Jacket Closing."),
+ dict(shot="tt_kin", hl=[0], t="Saved in Jimmy, not Kintone",
+      c="What you type stays in Jimmy. If Kintone changes the same box later, Jimmy shows you Kintone's value. Tap Use it to take it.",
+      vo="What you type is saved in Jimmy, not in Kintone. If someone changes the same box in Kintone later, Jimmy shows you what Kintone says. Tap Use it to take it."),
+ dict(card=True, t="Keep the red bucket at zero", s="Office > Titles",
+      vo="That's Titles. Check the red bucket every morning, and keep it at zero. Thanks!"),
+])
+
 # Office > Cost review (Marc, Dec 21): pages.py costreview
 COSTREVIEW = dict(
  title="The cost review before each sale", tag="Cost review",

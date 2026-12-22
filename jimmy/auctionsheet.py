@@ -258,7 +258,7 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
             "estimates": money(ests),
             "principal": money(principal),
             "floor": money(floor) if floor is not None else NO_PRICE,
-            "title": val("title").upper(),
+            "title": f.title,  # typed on Office > Titles, else Kintone's
             "sold": "PULLED" if c.id in pulls else "",
             "_pulled": pulls[c.id]["reason"] if c.id in pulls else "",
             "_car": c.id,

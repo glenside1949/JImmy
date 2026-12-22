@@ -167,3 +167,11 @@ def test_dashboard_owner(make):
     assert r.status_code == 303 and "Added%20the%20title" in r.headers["location"]
     did = M.docs(j, car.id, "title")[0]["id"]
     assert c.get(f"{url}/money/doc/{did}").status_code == 200
+
+
+def test_four_digit_years_typed_with_slashes_are_read_whole():
+    """12/03/2026 used to be read as 12/3/2020 (Dec 21)."""
+    from datetime import date
+
+    from jimmy.carmoney import _day
+    assert _day("12/03/2026") == date(2026, 12, 3) and _day("12/3/26") == date(2026, 12, 3)

@@ -21,7 +21,7 @@ def site(make, monkeypatch):
 
 def test_pages_and_files_are_public(site):
     j, c = site
-    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "costreview", "vendors"):
+    for kind in ("team", "process", "billing", "costs", "maildesk", "purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "mylist", "carpage", "board", "fixloc", "auction", "people", "costspage", "invoices", "ownerhome", "map", "underwater", "crdrops", "statements", "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "costreview", "vendors"):
         r = c.get(f"/training/{kind}")
         assert r.status_code == 200 and escape(training.VIDEOS[kind]["title"]) in r.text
         assert f"{training.path(kind)}.mp4" in r.text and f"{training.path(kind)}.vtt" in r.text
@@ -74,7 +74,7 @@ def test_voice_says_vin_as_a_word():
                     ("scorecard", sc.SCORECARD), ("ask", sc.ASKPAGE), ("builder", sc.BUILDER),
                     ("teamasks", sc.TEAMASKS), ("covering", sc.COVERING), ("settings", sc.SETTINGSHOME),
                     ("consentpage", sc.CONSENTPAGE), ("agreementpage", sc.AGREEMENTPAGE), ("history", sc.HISTORYLOG),
-                    ("helppage", sc.HELPPAGE), ("about", sc.ABOUTPAGE), ("pulled", sc.PULLED), ("videostats", sc.VIDEOSTATS), ("costreview", sc.COSTREVIEW)):
+                    ("helppage", sc.HELPPAGE), ("about", sc.ABOUTPAGE), ("pulled", sc.PULLED), ("videostats", sc.VIDEOSTATS), ("titles", sc.TITLES), ("costreview", sc.COSTREVIEW)):
         assert training.GUIDE[kind] == [(s["t"], s["c"]) for s in v["scenes"] if not s.get("card")]
         assert not any("VIN" in s["vo"] for s in v["scenes"])
         for s in v["scenes"]:
@@ -139,12 +139,13 @@ def test_billing_people_get_the_kintone_costs_video(site):
 
 def test_money_pages_show_their_video(site):
     """Marc, Dec 21: "put the videos on the pages". Each money page links its own video."""
-    from jimmy import arbitration, dealjacket, salearb
+    from jimmy import arbitration, dealjacket, salearb, titles
     j, _ = site
     snap = j.k.snapshot()
     assert "/training/purchasearb" in arbitration.render(j, snap)
     assert "/training/salesarb" in salearb.render(j, snap)
     assert "/training/dealjacket" in dealjacket.render_body(j, snap, "")
+    assert "/training/titles" in titles.render(j, snap)
     link = training.page_link("dealjacket")
     assert "Watch how this page works" in link and "/training/dealjacket.jpg" in link
 

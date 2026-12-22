@@ -110,6 +110,12 @@ FAQ = [
      "a video** button. Add as many photos as you need, any time (open the car, then **Add photos, video or a note**). "
      "Photos stay sharp for the auction, and **Download all photos (.zip)** and **Video link for the auction** are "
      "right on the car page to send to Manheim."),
+    ("title titles bobbi diane follow up critical", "Where do I see which cars are missing a title?",
+     "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
+     "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"
+     "Tap any box in the list to change it: Title Status, Title Follow Up, notes, dates or money. It saves when you leave "
+     "the box. Setting Title Status to YES or VALIDATED moves the car to the bucket with a title. Changes are saved in "
+     "Jimmy, not in Kintone."),
     ("find search car stock vin", "How do I find a car?",
      "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
      "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "
