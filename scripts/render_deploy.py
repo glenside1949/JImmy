@@ -252,6 +252,35 @@ def rollback(r: Render) -> int:
     return 0 if ok else 1
 
 
+def busy(r: Render, minutes: int = 45) -> None:
+    """How busy the website and the database are, and what each is allowed (is a bigger size needed, is it on yet)."""
+    since = datetime.fromtimestamp(time.time() - minutes * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    found = {}
+    try:
+        s = r.service(WEB)
+        found[WEB] = s["id"]
+        print("website changed:", s.get("updatedAt"))
+        for d in r.deploys(s["id"])[:4]:
+            print("  update:", d.get("status"), d.get("trigger"), d.get("createdAt"), d.get("finishedAt"))
+    except Problem as e:
+        print("updates:", str(e)[:200])
+    try:
+        for row in r.call("GET", "/postgres?limit=20") or []:
+            pg = row.get("postgres", row)
+            found[pg.get("name", "database")] = pg["id"]
+            print(f"{pg.get('name')}: size {pg.get('plan')}")
+    except Problem as e:
+        print("database:", str(e)[:200])
+    for name, rid in found.items():
+        for what in ("cpu-limit", "cpu", "memory-limit", "memory"):
+            try:
+                for m in (r.call("GET", f"/metrics/{what}?resource={rid}&startTime={since}&resolutionSeconds=300") or [])[:3]:
+                    vals = [round(v["value"], 3) if v["value"] < 1000 else f"{v['value'] / 1e6:.0f}MB" for v in m.get("values", [])]
+                    print(f"{name} {what} (every 5 min, oldest first):", *vals[-10:])
+            except (Problem, KeyError, TypeError) as e:
+                print(f"{name} {what}:", str(e)[:200])
+
+
 def status(r: Render) -> int:
     for name in [WEB] + CRONS:
         s = r.service(name)
@@ -259,6 +288,7 @@ def status(r: Render) -> int:
         size = (s.get("serviceDetails") or {}).get("plan", "?")  # should match "plan:" in render.yaml
         print(f"{name}: {(d.get('commit') or {}).get('id', '?')[:7]} live since {d.get('finishedAt', '?')}, size {size}")
     print("health:", healthy(tries=1))
+    busy(r)
     return 0
 
 
