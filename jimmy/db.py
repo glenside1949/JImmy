@@ -534,6 +534,14 @@ class DB:
         with self.engine.begin() as c:
             return c.execute(insert(estimates).values(**vals)).inserted_primary_key[0]
 
+    def estimate(self, est_id: int) -> dict | None:
+        """One estimate. A page that asks for many (every to-do about one) reads them all once."""
+        from . import speed
+        if not speed.active():
+            return next(iter(self.estimates(id=[est_id])), None)
+        e = speed.memo("estimates_by_id", lambda: {x["id"]: x for x in self.estimates()}).get(est_id)
+        return dict(e) if e else None
+
     def estimates(self, **where: Any) -> list[dict]:
         q = select(estimates).order_by(estimates.c.id)
         for k, v in where.items():

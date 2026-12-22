@@ -462,7 +462,7 @@ def _est_html(e: dict, hidden: str) -> str:
             + f"<details><summary>Edit</summary>{_est_form(hidden, 'edit', 'Save', e)}</details></div>")
 
 
-def _car_rows(j: "Jimmy", n: int, f: Fig, tick: dict | None, pull: dict | None, cols: list[str], arb: bool, sale: date,
+def _car_rows(j: "Jimmy", n: str, f: Fig, tick: dict | None, pull: dict | None, cols: list[str], arb: bool, sale: date,
               show: str, waiting: list[str]) -> str:
     from . import carpage
     c = f.car
@@ -490,7 +490,7 @@ def _car_rows(j: "Jimmy", n: int, f: Fig, tick: dict | None, pull: dict | None, 
         rev = ((f"<small class=warn>Floor was {C._m(tick['floor'])} when {escape(tick['by'] or '')} ticked it</small><br>" if tick else "")
                + _btn(hidden, "review", "Mark reviewed", "", extra=f"<input type=hidden name=floor value='{f.floor:.2f}'>"))
     tcls = "ok" if _title_in(f) else "bad"
-    row = (f"<tr class='car{' done' if done else ''}' id='r{escape(c.id, quote=True)}'><td>{n}</td>"
+    row = (f"<tr class='car{' done' if done else ''}' id='r{escape(c.id, quote=True)}'><td>{escape(n)}</td>"
            f"<td><a href='{escape(carpage.path(j.cfg, c))}#costs'><b>{escape(c.stock or c.vin[-6:])}</b></a><br><small>{escape(ymm)}</small></td>"
            f"<td class=num>{paid}</td>" + (f"<td class=num>{'-' + _short(f.arb) if f.arb else '<span class=z>-</span>'}</td>" if arb else "")
            + "".join(f"<td class=num>{_amt(f.boxes.get(b))}</td>" for b in cols)
@@ -514,7 +514,8 @@ def _car_rows(j: "Jimmy", n: int, f: Fig, tick: dict | None, pull: dict | None, 
 def render_body(j: "Jimmy", snap: Snapshot, sale: date, show: str = "all", flash: str = "", owner: bool = False) -> str:
     from . import auction, auctionsheet, pulled, salecal
     show = show if show in dict(SHOWS) else "all"
-    cars = auctionsheet.cars_for(snap, sale)
+    from . import runnum
+    cars, nums = runnum.in_order(j, snap, auctionsheet.cars_for(snap, sale))
     figs = figures(j, snap, cars)
     pulls, t = pulled.by_car(j, sale), ticks(j, sale)
     done, need = progress(j, sale, figs, pulls)
@@ -547,11 +548,11 @@ def render_body(j: "Jimmy", snap: Snapshot, sale: date, show: str = "all", flash
         return "".join(out)
     cols = [b for b in C.BOXES] + [b for b in (UNDONE, LUMP) if any(b in f.boxes for f in figs.values())]
     arb = any(f.arb for f in figs.values())
-    head = ["#", "Car", "Purchase"] + (["ARB"] if arb else []) + ["Card" if b == "Credit Card" else b for b in cols] + [
+    head = ["Run #", "Car", "Purchase"] + (["ARB"] if arb else []) + ["Card" if b == "Credit Card" else b for b in cols] + [
         "Costs", "Estimates", "Floor", "Title", "Reviewed"]
-    left = {"#", "Car", "Title", "Reviewed"}
-    rows = [_car_rows(j, i, figs[c.id], t.get(c.id), pulls.get(c.id), cols, arb, sale, show, waiting.get(c.id, []))
-            for i, c in enumerate(cars, 1) if _in_show(show, figs[c.id], ok[c.id], c.id in pulls)]
+    left = {"Run #", "Car", "Title", "Reviewed"}
+    rows = [_car_rows(j, nums[c.id], figs[c.id], t.get(c.id), pulls.get(c.id), cols, arb, sale, show, waiting.get(c.id, []))
+            for c in cars if _in_show(show, figs[c.id], ok[c.id], c.id in pulls)]
     out.append("<div class=tw><table class='crv'><tr>" + "".join(f"<th{'' if h in left else ' class=num'}>{h}</th>" for h in head)
                + "</tr>" + "".join(rows) + "</table></div>" if rows else
                "<div class=card><b>No cars here.</b>" + (" Every car is reviewed." if show == "todo" else "") + "</div>")

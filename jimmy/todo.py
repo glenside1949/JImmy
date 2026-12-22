@@ -223,6 +223,20 @@ def _m(x: Any) -> str:
     return f"${float(x):,.0f}"
 
 
+def _step_photos(j: "Jimmy", step_id: str) -> list[dict]:
+    """A step's photos. The recon board asks for each estimate waiting: read them once per page."""
+    from . import speed
+    if not speed.active():
+        return j.db.photos(step_id=step_id)
+
+    def by_step() -> dict[str, list[dict]]:
+        out: dict[str, list[dict]] = {}
+        for r in j.db.photos():
+            out.setdefault(r["step_id"], []).append(r)
+        return out
+    return [dict(r) for r in speed.memo("photos_by_step", by_step).get(step_id, [])]
+
+
 def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     today = j.today()
     out: list[Task] = []
@@ -260,7 +274,7 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
             _run(car, s)]))
         files = [(f"Estimate file {chr(65 + i) if len(g) > 1 else ''}".strip(), f"est:{e['id']}")
                  for i, e in enumerate(g) if e["file_key"]]
-        out.append(Task(f"appr:{root}", "Approve", title, detail, acts, photos=j.db.photos(step_id=s.id),
+        out.append(Task(f"appr:{root}", "Approve", title, detail, acts, photos=_step_photos(j, s.id),
                         files=files, urgent=True))
     # departments: Parts and in-house work, by the car's location (jimmy/roles.py, Dec 17)
     # every in-house step this person does: by role and location, or given to them by name

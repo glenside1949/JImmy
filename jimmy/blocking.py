@@ -71,7 +71,7 @@ def waiting(j: "Jimmy", snap: Snapshot, t: "Task", p: "Person | None") -> tuple[
     car = step = None
     who, team, vend = "", "", ""
     if kind == "appr":
-        e = next(iter(j.db.estimates(id=[int(ref)])), None) if ref.isdigit() else None
+        e = j.db.estimate(int(ref)) if ref.isdigit() else None
         found = snap.step(e["step_id"]) if e else None
         if found:
             car, step = found

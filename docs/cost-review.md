@@ -4,7 +4,7 @@ Marc: the day before a sale Billing looks at every car's costs, puts estimates o
 becomes the Floor on the auction sheet. Office > **Cost review** (`/dashboard/costreview`, code `jimmy/costreview.py`).
 Owners, Admins and Billing only (`carmoney.can_see`).
 
-**Cars:** the auction list's cars (`auction.cars_for`), in the auction sheet's order. Next sale is one tap away.
+**Cars:** the auction list's cars (`auction.cars_for`), in run number order (Kintone's Run #). Next sale is one tap away.
 
 **Floor = purchase price - ARB credit + costs + estimates.** On Marc's Dec 21 Kintone export (50 cars) purchase + the
 8 cost boxes + Estimates equals Kintone's Floor on 46; two of the others are cars a buyer returned, which points to
