@@ -469,9 +469,9 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Everything else, at the bottom', 'Fix car locations, the auction list, the training videos and What Jimmy does.'),
     ],
     'carpage': [
-        ('Status, then the notes', "In stock, Pending or Sold sits at the top, with the team's notes right below it. Owners and managers change it, and Kintone changes too."),
+        ('Status, then the notes', "Open a car from your list, the board or Find a car. In stock, Pending or Sold is at the top, with the team's notes below. Owners and managers change it, and Kintone changes too."),
         ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
-        ('The car at a glance', "Open a car from your list, the board or Find a car. Details says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
+        ('The car at a glance', "Details says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
         ('Where the days went', "How many days it's been in stock, and where the days went. Tap Day by day for each one."),
         ('Where it is', 'Its location right now. Not right? Tap where it really is. Saved with your name.'),
         ('Recon steps', 'Every step with its vendor or department, status and dates. Managers move dates or change the vendor here. The last stop is always Manheim Auto Auction.'),
