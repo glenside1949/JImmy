@@ -602,14 +602,14 @@ from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card 
 _carmoney.register_staff(app, jimmy, _car, _viewer)
 from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
 _fixloc.register_staff(app, lambda: jimmy)
-from . import notthere as _notthere  # noqa: E402  /t/<code>/auction/missing: due at the auction, not there yet
-_notthere.register_staff(app, lambda: jimmy, lambda c: _who(c))
-from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pulled from run card (managers)
-_pulled.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import runorder as _runorder  # noqa: E402  /t/<code>/auction/order: drag or number the run list
 _runorder.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import runmove as _runmove  # noqa: E402  /t/<code>/auction/date: move a car to another sale
 _runmove.register_staff(app, lambda: jimmy, lambda c: _me(c))
+from . import notthere as _notthere  # noqa: E402  /t/<code>/auction/missing: due at the auction, not there yet
+_notthere.register_staff(app, lambda: jimmy, lambda c: _who(c))
+from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pulled from run card (managers)
+_pulled.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)
