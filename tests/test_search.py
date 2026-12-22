@@ -43,7 +43,7 @@ def test_who_sees_what(make):
     mine = search.render(j, snap, sam, "accord", "/t/x/search", "/t/x", me="x")
     assert "Open car page and edit" in mine and "?me=x" in mine
     staff = search.render(j, snap, dan, "accord", "/t/y/search", "/t/y", me="y")
-    assert "View only" in staff and "/car/" not in staff and "Where" in staff and "BodyShop" in staff
+    assert "edit" not in staff.split("<main>")[1].split("</main>")[0] and "Tap where it is now" in staff and "Where" in staff and "BodyShop" in staff
     board = search.render(j, snap, None, "accord", "/t/b/search", "/t/b")
     assert "Open car page ›" in board and "?me=" not in board
     for html in (mine, staff, board):
@@ -102,7 +102,15 @@ def test_routes(client):
     c, j = client
     sam, dan, v = (todo.code(j.cfg, n, j.db) for n in ("Sam Manager", "Dan Driver", "Sample Body Shop"))
     assert c.get(f"/t/{sam}/search", params={"q": "4821"}).status_code == 200
-    assert "View only" in c.get(f"/t/{dan}/search", params={"q": "4821"}).text
+    assert "Tap where it is now" in c.get(f"/t/{dan}/search", params={"q": "4821"}).text
+    # a driver moves any car right from the search, and lands back on it (Marc, Dec 22)
+    any_car = j.k.snapshot().car("c3")
+    r = c.post(carpage.path(j.cfg, any_car) + "/act", data={"me": dan, "action": "move_car", "where": "lot:Manheim",
+                                                            "q": any_car.stock})
+    assert r.status_code == 200 and "to Manheim lot" in r.text and "/search?q=" in str(r.url)
+    assert j.k.snapshot().car("c3").current_location == "Manheim lot"
+    j.k.update_car("c3", {"color": "Blue", "make": "Jeep", "model": "Cherokee"})
+    assert "Jeep Cherokee" in c.get(f"/t/{dan}/search", params={"q": "blue jeep"}).text
     assert c.get(f"/t/{v}/search", params={"q": "4821"}).status_code == 404
     assert c.get(f"/t/{sam}/board").status_code == 200
     assert c.get(f"/t/{dan}/board").status_code == 404

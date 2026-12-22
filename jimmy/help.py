@@ -119,7 +119,7 @@ FAQ = [
     ("find search car stock vin", "How do I find a car?",
      "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
      "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "
-     "too, like \"blue Chevy truck from JL Freed last Tuesday\". Tap the car to open its page."),
+     "too, like \"blue Chevy truck from JL Freed last Tuesday\". On a car that comes up, tap where it is now if Jimmy has it wrong."),
     ("ask teammate @ note", "How do I ask a teammate for something?",
      "At the bottom of your to-do page, open **Ask someone on the team**, pick the person, type what you need, "
      "add a stock number if it's about a car, set the due date and tap **Send**. On a car page you can also "

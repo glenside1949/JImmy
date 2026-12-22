@@ -195,6 +195,30 @@ def car_box(j: "Jimmy", car: "Car", base: str, viewer: Any, me: str) -> str:
             + ENTER_JS)
 
 
+def search_box(j: "Jimmy", car: "Car", viewer: Any, me: str, q: str) -> str:
+    """The same one-tap buttons on a Find a car result (Marc, Dec 22: drivers look up any car, assigned to them or
+    not, and say where it is). Comes back to the same search. The page needs places_list() once."""
+    from . import carpage
+    if not can_move(viewer) or not me or car.status not in (IN_STOCK, PENDING):
+        return ""
+    btns = "".join(f"<button class=go name=where value='lot:{escape(x)}'>{escape(lot_label(x))}</button> "
+                   for x in own_lots(j))
+    btns += f"<button name=where value=auction>{escape(j.cfg.auction_location)}</button>"
+    return (f"<form method=post action='{escape(carpage.path(j.cfg, car))}/act' class=mvhere style='margin-top:10px'>"
+            f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=action value=move_car>"
+            f"<input type=hidden name=q value='{escape(q)}'>"
+            "<div style='font-weight:600;margin-bottom:6px'>Is it somewhere else? Tap where it is now:</div>"
+            f"<div class=mvbtns>{btns}</div>"
+            "<details style='margin-top:6px'><summary>Somewhere else (vendor, other place)</summary>"
+            "<input name=other list=mvplaces placeholder='Type or pick a vendor or place'>"
+            "<button name=where value=other>Save</button></details></form>")
+
+
+def places_list(j: "Jimmy") -> str:
+    """The vendor and place suggestions for search_box, once per page."""
+    return "<datalist id=mvplaces>" + "".join(f"<option>{escape(n)}</option>" for n in _places(j)) + "</datalist>" + ENTER_JS
+
+
 def car_act(j: "Jimmy", snap: "Snapshot", car: "Car", p: "Person", form: dict[str, str]) -> str:
     return move(j, snap, p, [car.id], form.get("where", ""), form.get("other", ""), "on car page")
 
@@ -222,8 +246,8 @@ if(b&&x.value.trim())b.click()})});</script>"""
 
 JS = """<script>
 (function(){var box=document.getElementById('flq');if(!box)return;
-function f(){var q=box.value.toLowerCase().trim(),n=0;document.querySelectorAll('.fl-car').forEach(function(el){
- var hit=!q||el.getAttribute('data-k').indexOf(q)>=0;el.style.display=hit?'':'none';if(hit)n++});
+function f(){var q=box.value.toLowerCase().split(/\\s+/).filter(Boolean),n=0;document.querySelectorAll('.fl-car').forEach(function(el){
+ var k=el.getAttribute('data-k'),hit=q.every(function(w){return k.indexOf(w)>=0});el.style.display=hit?'':'none';if(hit)n++});
  var c=document.getElementById('flcount');if(c)c.textContent=n}
 box.addEventListener('input',f);f();
 function cnt(){var n=document.querySelectorAll('.fl-car input[name=cars]:checked').length;
