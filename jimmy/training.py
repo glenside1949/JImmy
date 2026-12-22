@@ -885,7 +885,7 @@ def page(j: "Jimmy", kind: str) -> str:
             + guide_html(kind)
             + f"<p>{escape(v['ask'])}</p>"
             + "<p class=other>More videos: " + " · ".join(f"<a href='{path(o)}'>{escape(VIDEOS[o]['title'])}</a>" for o in others)
-            + " · <a href='/training'>All videos</a> · <a href='" + ("/about/vendors" if kind == "vendors" else "/about")
+            + " · <a href='/training'>All videos</a> · <a href='" + ("/about/vendors" if is_vendor_kind(kind) else "/about")
             + "'>What Jimmy does</a></p>"
             "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
