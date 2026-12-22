@@ -25,8 +25,12 @@ PAID, Date We Paid, ARB, Total Recon, Estimates, Principal, Floor, Title Status,
 - Floor = PAID - ARB + Total Recon + Estimates (checked against all 122 rows of the 12/11 sheet).
 
 **Run #** (Dec 22, `jimmy/runnum.py`): the Inventory field named "Run #" in Kintone. The sheet, the run list (auction list) and the
-Cost review all show it and sort by it. Cars without one go last with a blank, and the pages name missing or repeated numbers. Jimmy only
-reads it. A change in Kintone shows on the next page load, or the one after (pages reuse a Kintone read for a few seconds up to 5 minutes).
+Cost review all show it and sort by it. Cars without one go last with a blank, and the pages name missing or repeated numbers. A change in Kintone shows on the next page load, or the one after (pages reuse a Kintone read for a few seconds up to 5 minutes).
+
+**Changing the order** (`jimmy/runorder.py`): owners and managers drag a car by its handle or type its new Run #, on the run list
+or the auction sheet page, computer or phone. Jimmy saves the new numbers in Kintone, so there is one order everywhere. The cars between
+shift by one. Buttons: Number the cars without one, Renumber by make, and Undo after each change. A finished sale can't be changed.
+Off while Jimmy is read-only.
 
 **Which cars:** exactly the auction list's cars (`auction.cars_for`): IN STOCK and PENDING cars whose Target
 Run Date is this sale (a moved holiday Friday counts as its moved day). Changed Dec 21 (Marc): the sheet used to
