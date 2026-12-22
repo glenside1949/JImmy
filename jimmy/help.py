@@ -172,6 +172,10 @@ FAQ = [
      "several cars is one row per car.\n"
      "- **Forwarded receipts** texted or emailed to Jimmy wait on the Costs page with an Add button.\n\n"
      "A wrong line is voided with a reason, never erased. Vendors never see costs."),
+    ("not at auction yet missing needs a ride", "Which cars aren't at the auction yet?",
+     "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
+     "due for the next sale aren't at Manheim Auto Auction, with where each one is and what's holding it up. If one is "
+     "already there, tap **It's there**."),
     ("cost review estimate floor sale day before auction sheet reviewed", "How do I do the cost review before a sale?",
      "Owners and Billing: open **Office > Cost review** the day before the sale. It lists every car running.\n\n"
      "1. Check each car's purchase price and costs. **No price** means the car has no Floor until you type one.\n"
@@ -194,6 +198,10 @@ FAQ = [
 
 # Vendors (Marc, Dec 17): the same Help box on their page, answered from vendor docs only (no dollars, no other vendors)
 VENDOR_FAQ = [
+    ("note", "Can I leave Glenside a note about a car?",
+     "Yes. On the car's card, open **Note to Glenside**, type your note and tap **Send note**. It goes on the car for "
+     "Glenside's team and to the car's manager. For a problem that stops the work, use **Something else > Report a "
+     "problem** instead."),
     ("estimate", "How do I send an estimate?",
      "Open the car on your page and tap **Send estimate**. Type the total and the work, add a photo or PDF of the "
      "estimate and a few BEFORE photos, then send. Don't start until Glenside approves it: you'll get a text."),

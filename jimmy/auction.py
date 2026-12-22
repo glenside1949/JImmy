@@ -55,7 +55,9 @@ def move(j: "Jimmy", c: Car) -> tuple[str, str]:
         else j.db.jobs(status=None, car_id=c.id)
     jobs = [x for x in mine if x["to_loc"] == to and x["status"] != "cancelled"]
     jb = jobs[-1] if jobs else None
-    if c.location_type == LOC_AUCTION or (jb and jb["status"] == "delivered"):
+    if jb and jb["status"] == "delivered" and c.location_type != LOC_AUCTION and c.current_location:
+        jb = None  # it was taken there before (an earlier sale), and has moved since: it needs a new drive
+    if c.location_type == LOC_AUCTION or jb and jb["status"] == "delivered":
         when = f" {local(j.cfg, jb['delivered_ts']):%a %I:%M %p}" if jb and jb["delivered_ts"] else ""
         return f"Delivered{when}" + (f" by {jb['driver']}" if jb and jb["driver"] else ""), "yes"
     if jb and jb["status"] == "picked_up":
@@ -86,7 +88,8 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     cars = cars_for(snap, sale)
     n_ready = sum(1 for c in cars if ready(c))
     moves = {c.id: move(j, c) for c in cars}
-    n_there = sum(1 for c in cars if moves[c.id][0].startswith("Delivered"))
+    from . import notthere
+    n_there = sum(1 for c in cars if notthere.there(j, c))
     cut = j.cutoff_for(sale)
     from . import inspections
     last = inspections.latest(j)
@@ -123,6 +126,9 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
             f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready - n_pulled} not ready</span> · "
             + (f"<span class=no>{n_pulled} PULLED from this run</span> · " if n_pulled else "") +
             f"<b>{n_there}</b> at the auction</div>"
+            + (f"<p class=noprint style='font-size:14px'><a href='{escape(csv_base)}/auction/missing?sale={sale.isoformat()}'>"
+               f"<b>Not at the auction yet: {len(notthere.split(j, snap, sale)['away'])}</b></a>: where each one is and what's "
+               "holding it up.</p>" if cars and csv_base else "")
             + (f"<p class=noprint style='font-size:14px'><a href='{escape(csv_base)}/auction/videos.csv?sale={sale.isoformat()}'>"
                "⬇ Download walkaround video links (CSV)</a>: stock, VIN, car and its public video link, "
                "for the auction listing.</p>" if cars and csv_base else "")

@@ -24,7 +24,7 @@ def link(j: "Jimmy") -> str:
 def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
     """me = a manager's own list code when they open the board from their list:
     the search box and car links then open car pages they can edit."""
-    from . import inspections, pulled, search, teamasks
+    from . import inspections, notthere, pulled, search, teamasks
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
@@ -70,6 +70,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
             f"<div class=warn><a href='#waiting'><b>{n_fin}</b></a>waiting for final check</div>"
             + (f"<div class=bad><a href='#waitingonus'><b>{n_wait}</b></a>vendors waiting on us</div>" if n_wait else "")
             + pulled.board_tile(j, snap)  # pulled from this week's run, with the reasons (Marc, Dec 21)
+            + notthere.board_tile(j, snap, base)  # cars due at the auction that aren't there (Marc, Dec 21)
             + "</div>"
             + (f"<p style='background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px'>{escape(msg)}</p>" if msg else "")
             + pulled.board_card(j, snap, q, base, me)
