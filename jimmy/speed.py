@@ -158,9 +158,20 @@ def turn_on(fresh: float = FRESH, stale: float = STALE) -> None:
 # (about 500 small questions for the recon board). While a page is being drawn (GET only),
 # memo() reads each kind once and every car or task looks its answer up in that one read.
 # Outside a page (the hourly run, a form being saved) memo() just reads, as before.
+from contextlib import contextmanager  # noqa: E402
 from contextvars import ContextVar  # noqa: E402
 
 _page: ContextVar[dict | None] = ContextVar("jimmy_page_memo", default=None)
+
+
+@contextmanager
+def page():  # noqa: ANN201
+    """Work a page out outside a request (savedpages.py) with the same one read per kind of question."""
+    tok = _page.set({})
+    try:
+        yield
+    finally:
+        _page.reset(tok)
 
 
 def active() -> bool:
