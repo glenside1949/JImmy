@@ -126,6 +126,8 @@ out = json.dumps(codes)
   await shot('p_checkin_arb', [f.locator('.arbbox')]);
   // where it's checked in = its processing location (Dec 17)
   await f.locator('select[name=checkin_loc]').selectOption('Salem');
+  const rd = f.locator('select[name=run_date]');  // required since Dec 22
+  if (!(await rd.inputValue())) await rd.selectOption({ index: 1 });
   await shot('p_checkin_loc', [f.locator('select[name=checkin_loc]'), f.locator('label:has-text("Checked in at")')]);
   await shot('p_checkin_form', [f.locator('.ic[data-label="Body Damage"]'), f.locator('.ic[data-label="Glass"]')]);
   await shot('p_checkin_save', [f.locator('button.save'), f.locator('.ic:has-text("Parts needed?")')]);  // with Which parts?
@@ -249,9 +251,9 @@ out = json.dumps({"vendor": vr, "parts": pr, "msgs": msgs})`));
   await p.waitForSelector('form.insp .wv.done', { timeout: 30000 }).catch(e => console.log('upload?', e.message));
   for (const key of ['body', 'pdr', 'glass', 'upholstery', 'mechanical', 'fluids', 'wheels', 'detail']) await pick(g, 'r_' + key, 'pass');
   await pick(g, 'parts', 'No');
-  // every known issue marked first (PR 121): one fixed, one disclosed
-  const kis = g.locator('.ki .kii');
-  for (let i = 0; i < await kis.count(); i++) await kis.nth(i).locator('label:has(input[type=radio])').nth(i ? 1 : 0).click();
+  // known issues: a list to read, then one question after the categories (Dec 22): one is still there
+  await g.locator('.kq label:has(input[value=some])').click();
+  await g.locator('.kq .kt input').last().check();
   await shot('p_known', [g.locator('.ki')]);
   await shot('p_final_form', [g.locator('.wv'), g.locator('.ic[data-label="Body Damage"]')]);
   await submit(g.locator('button.save'));
