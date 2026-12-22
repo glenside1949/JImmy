@@ -288,7 +288,7 @@ def flush(j: "Jimmy", snap: Snapshot, early: bool = False) -> None:
     held: dict[str, list[dict]] = {}
     for m in j.db.held():
         held.setdefault(m["person"], []).append(m)
-    from . import cover
+    from . import cover, teamvideo
     for p in snap.team + snap.vendors:
         if p.kind == "vendor" and not j.cfg.vendor_pages:
             continue
@@ -322,7 +322,8 @@ def flush(j: "Jimmy", snap: Snapshot, early: bool = False) -> None:
                 j.db.release([m["id"] for m in rest])
             continue
         body = digest_body(p, n, urgent, todo.page_link(j.cfg, p.name, j.db), len(new) if new and not first else 0)
-        _text(j, p, body, "digest", sorted({c for m in rest for c in (m["car_ids"] or [])}), [])
+        if _text(j, p, teamvideo.add(j, p, body), "digest", sorted({c for m in rest for c in (m["car_ids"] or [])}), []):
+            teamvideo.mark(j, p, "digest")
         if any(m["status"] == "held_ask" for m in rest):
             st = j.db.contact(p.name)
             if not st.get("first_unanswered_ts"):
@@ -331,6 +332,14 @@ def flush(j: "Jimmy", snap: Snapshot, early: bool = False) -> None:
             j.db.release([m["id"] for m in rest])  # vendor tasks come from the cars themselves
         else:
             j.db.mark_digested([m["id"] for m in rest])  # stay on the page until they tap Got it
+    teamvideo.rest(j, snap, early)
+
+
+def send_video(j: "Jimmy", p: Person, body: str) -> None:
+    """The one-time team video on its own, for someone with no page-link text this morning (teamvideo.py)."""
+    from . import teamvideo
+    if _text(j, p, body, "training_video", [], [], subject="New Jimmy video to watch today"):
+        teamvideo.mark(j, p, "training_video")
 
 
 def _approval_round(j: "Jimmy", snap: Snapshot, p: Person, held: list[dict]) -> bool:
@@ -361,7 +370,9 @@ def _approval_round(j: "Jimmy", snap: Snapshot, p: Person, held: list[dict]) -> 
     body = (f"{T.SIGN}: {len(lines)} estimate{'s' if len(lines) != 1 else ''} to approve, with photos, on your list: "
             f"{url}\n" + "\n".join(lines)
             + f"\nOr reply by text, e.g. {ex} (Y approve, N decline, Q 2nd quote, A/B pick a quote).")
-    _text(j, p, body, "approval_round", [], [g[0]["step_id"] for g in groups.values()])
+    from . import teamvideo
+    if _text(j, p, teamvideo.add(j, p, body), "approval_round", [], [g[0]["step_id"] for g in groups.values()]):
+        teamvideo.mark(j, p, "approval_round")
     j.db.put(f"approval_round_ts:{p.name}", now.isoformat())
     return True
 
@@ -417,22 +428,25 @@ def approval_nudge(j: "Jimmy", snap: Snapshot, name: str, items: list) -> bool:
     return True
 
 
-def _text(j: "Jimmy", p: Person, body: str, kind: str, car_ids: list, step_ids: list) -> None:
+def _text(j: "Jimmy", p: Person, body: str, kind: str, car_ids: list, step_ids: list,
+          subject: str = "Jimmy: your list") -> bool:
+    """Text (or email) one team member or vendor. True when it went out."""
     texts_ok = p.mobile and p.opted_in and not j.db.contact(p.name).get("opted_out")
     channel, to = ("sms", p.mobile) if texts_ok and p.text_mode.lower() != "email" else ("email", p.email)
     if not to:
         channel, to = ("sms", p.mobile) if texts_ok else ("email", p.email)
     if not to:
         j.db.log("message_blocked", person=p.name, reason="no contact on file", body=body, kind=kind)
-        return
+        return False
     if channel == "email" and p.kind == "vendor":
         body = T.for_email(body)  # vendors who use email (Marc, Dec 18)
     from .channels import RecipientRejected
     try:
-        j.out.send(person=p.name, channel=channel, to=to, body=body, subject="Jimmy: your list",
-                   car_ids=car_ids, step_ids=step_ids, kind=kind)
+        went = j.out.send(person=p.name, channel=channel, to=to, body=body, subject=subject,
+                          car_ids=car_ids, step_ids=step_ids, kind=kind)
     except RecipientRejected as e:
         j.recipient_failed(p.name, channel, to, e)
-        return
+        return False
     if channel == "sms":
         _bump(j, p.name)
+    return bool(went)

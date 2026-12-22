@@ -72,3 +72,8 @@ All four re-filmed Dec 17 afternoon on the latest main: arbitration photos and v
 list (PR 106), giving a step to an in-house person in the vendor box (PR 107), and the billing video's stock-number
 type-ahead and No match yet list (PR 104). The vendor video's screens didn't change; it was re-filmed so it's current
 for the vendor launch on Mon Dec 21. Voiceover clips are cached by text (scripts/training-video/voice.py).
+
+Dec 23, 2026 (Marc, Dec 22: "push it to my team tomorrow AM first thing"): every active team member gets the car process
+video with their first text of the day, and people with the Driver role get the drivers' video too, in the same text.
+Once per person, by email for anyone Jimmy can't text, never vendors. Someone out that day gets it their first morning
+back, through Dec 30. Code: `jimmy/teamvideo.py`; History log: `team_video_sent`.
