@@ -22,3 +22,12 @@ database read in a loop over cars or people without `speed.memo` / `speed.rows`.
 
 **Render sizes** (Dec 2026): website Starter = 0.5 CPU, database basic-256mb = 0.1 CPU. If screens are still
 slow with this live, look at the CPU graphs in Render > jimmy-web and jimmy-db > Metrics before paying for more.
+
+**Recon board and Owner home (Dec 22):** `savedpages.py` works both out in the background every 5 minutes and they
+open from that copy, with "Updated 9:20 AM" and a Refresh button. After a change on the board itself, or for one
+location, the page is worked out live. A copy older than 20 minutes is never shown. Live that morning, before this:
+board 9 to 14 seconds, Owner home about 6.
+Your own save shows on your next opening; everyone else's copy is redone within about two minutes of any save.
+
+Also Dec 22: each vendor's record, each estimate and each step's photos are read or worked out once per page
+instead of once per to-do, which halved the board, Owner home, My list and People.
