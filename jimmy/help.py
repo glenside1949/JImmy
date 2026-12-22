@@ -198,6 +198,10 @@ FAQ = [
 
 # Vendors (Marc, Dec 17): the same Help box on their page, answered from vendor docs only (no dollars, no other vendors)
 VENDOR_FAQ = [
+    ("note", "Can I leave Glenside a note about a car?",
+     "Yes. On the car's card, open **Note to Glenside**, type your note and tap **Send note**. It goes on the car for "
+     "Glenside's team and to the car's manager. For a problem that stops the work, use **Something else > Report a "
+     "problem** instead."),
     ("estimate", "How do I send an estimate?",
      "Open the car on your page and tap **Send estimate**. Type the total and the work, add a photo or PDF of the "
      "estimate and a few BEFORE photos, then send. Don't start until Glenside approves it: you'll get a text."),

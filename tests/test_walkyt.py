@@ -6,7 +6,7 @@ from datetime import date
 
 from jimmy import auction, inspections as I, walkaround as W, walkyt
 
-from .test_inspections import _form
+from .test_inspections import _form, _ok
 from .test_walkaround import UID, _setup
 
 
@@ -14,7 +14,7 @@ def _passed(j, cid):
     snap = j.k.snapshot()
     car, fran = snap.car(cid), snap.person("Fran Final")
     W.start(j, car, fran.name, 10_000_000, "walk.mov")
-    ok, _ = I.save(j, snap, car, fran, I.FINAL, _form(video_uid=UID), {})
+    ok, _ = I.save(j, snap, car, fran, I.FINAL, _form(**_ok(j, cid), video_uid=UID), {})
     assert ok
     return j.k.snapshot().car(cid)
 
@@ -30,7 +30,7 @@ def test_only_a_passing_final_checks_full_video(make):
     assert walkyt.playlist_name(date(2026, 12, 22)) == "12-22-26 Glenside Manheim Auto Auction Run List"
     # a later failed final check (the smoke clip kind of day): skipped
     snap = j.k.snapshot()
-    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(["mechanical"]),
+    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(["mechanical"], **_ok(j, cid)),
                      {"p_mechanical": [(b"\xff\xd8 jpg", "image/jpeg")]})
     assert ok, msg
     assert walkyt.check(j, j.k.snapshot().car(cid)) == (None, "Its last final check failed")
@@ -39,7 +39,7 @@ def test_only_a_passing_final_checks_full_video(make):
 def test_youtube_link_already_is_skipped(make):
     j, cid = _setup(make)
     snap = j.k.snapshot()
-    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(video="https://youtu.be/dQw4w9WgXcQ"), {})
+    I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL, _form(**_ok(j, cid), video="https://youtu.be/dQw4w9WgXcQ"), {})
     assert walkyt.check(j, j.k.snapshot().car(cid))[1] == "Its walkaround is a YouTube link already"
 
 

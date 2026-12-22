@@ -352,6 +352,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(vehicle_details(j, car, viewer))
     h.append(edit_box(j, car, base, viewer, me))
     h.append("</div>")
+    from . import knownissues  # known issues not fixed at the final check: disclose at the sale (Marc, Dec 17)
+    h.append(knownissues.car_card(j, car, viewer))
     if viewer is None or getattr(viewer, "kind", "") != "vendor":  # processing location (jimmy/procloc.py, Dec 17)
         from . import procloc
         h.append(procloc.car_box(j, car, base, viewer, me))
