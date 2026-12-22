@@ -128,7 +128,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "car, and it stays with the car even at a vendor. Its in-house work goes to that location's people. Managers can "
          "change it on the car page.", "The car's page", ""),
         ("Final inspection and walkaround video", "When recon is done, the car waits for the final check (Check In / Final Check at its location): the same form "
-         "plus a walkaround video, recorded or picked on the phone and uploaded on its own. Buyers watch it on a public "
+         "plus a walkaround video, recorded or picked on the phone, which keeps sending while the inspector goes on to the next car. Buyers watch it on a public "
          "Glenside page with no sign-in. The link goes on the car page, Kintone and the auction list. A Fail adds a redo "
          "step and marks the car off track.", "The car's page", ""),
         ("Thursday auction list", "A preview at noon and the final list at 5 PM, texted to drivers, managers and owners. "

@@ -132,7 +132,9 @@ FAQ = [
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
      "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
      "a recon step. A passing final inspection also needs the walkaround video (a failed one can be saved without it): tap **Record or pick walkaround video**, "
-     "pick the video and keep the page open until it says Uploaded. Set the camera to what the form shows "
+     "pick the video, and once it says **Kept on this phone** you can save the check and go to the next car while it sends. "
+     "Keep Jimmy open with the screen on until the bar at the bottom says it's sent; if you lock the phone or leave Jimmy, it carries on "
+     "when you open Jimmy again. The car passes once its video is in. Set the camera to what the form shows "
      "(720p HD at 30 fps to start; owners can pick 1080p in Settings > Videos): 4K only makes the upload slower. Buyers get a public "
      "link to watch it, and the auction list has a CSV of every car's link."),
     ("cover covering vacation sick", "How do I cover for someone who is out?",

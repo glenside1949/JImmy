@@ -23,7 +23,8 @@ What Jimmy does with it:
   already open on the car is added to that step's notes instead.
 * Final check, done when recon is finished, before the Manheim run. Same form,
   plus the walkaround video (required): recorded or picked on the phone and
-  sent straight to Cloudflare Stream (jimmy/walkaround.py), or a YouTube link. Any Fail adds a redo step
+  sent straight to Cloudflare Stream (jimmy/walkaround.py), or a YouTube link. The check can be saved
+  while the phone is still sending: it then counts as a pass only once the video is in. Any Fail adds a redo step
   (the vendor who did that work first is filled in) and puts the car off
   track until a new final check passes.
 
@@ -81,7 +82,8 @@ inspections = Table(
     Column("car_id", String(64), index=True),
     Column("kind", String(16), index=True),  # checkin / final
     Column("inspector", String(200)),
-    Column("outcome", String(8)),  # pass / fail
+    Column("outcome", String(8)),  # pass / fail / sending (all passed, walkaround video
+    # still on its way from the phone: not a pass yet) / replaced (a newer check came before its video did)
     Column("car_present", Integer),
     Column("results", Text),  # JSON: key -> {result, details, vendor, photos, step_id}
     Column("parts", String(4)),  # Yes / No
@@ -206,7 +208,7 @@ def final_fail(j: "Jimmy", car: Car) -> str:
     from .speed import active, memo
     mine = memo("inspections_by_car", lambda: _by_car(all_rows(j))).get(str(car.id), []) if active() \
         else all_rows(j, car.id)
-    rows = [r for r in mine if r["kind"] == FINAL]
+    rows = [r for r in mine if r["kind"] == FINAL and r["outcome"] in ("pass", "fail")]  # not one still waiting for its video
     if not rows or rows[-1]["outcome"] != "fail":
         return ""
     r = rows[-1]
@@ -301,8 +303,15 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
         from . import walkaround as W
         uid = form.get("video_uid", "").strip()
         if uid:
-            if car is None or not W.ok_uid(j, car, uid):
+            row = W.by_uid(j, uid, car.id) if car is not None else None
+            if row is None:
                 errs.append("Walkaround video: that upload wasn't found. Pick the video again")
+            elif not any(form.get(f"r_{k}") == "fail" for k, _ in CATEGORIES):
+                if row["state"] == W.BROKEN or W.arrived(j, row["ref"]) == "error":
+                    errs.append("Walkaround video: it can't be played. Film it again")
+                elif row["inspection_id"] and any(r["id"] == row["inspection_id"] and r["outcome"] == "fail"
+                                                  for r in all_rows(j, car.id)):
+                    errs.append("Walkaround video: that clip is from a failed check. Film the full walkaround")
         elif not youtube_id(form.get("video", "")) and (form.get("video", "").strip() or not any(
                 form.get(f"r_{k}") == "fail" for k, _ in CATEGORIES)):
             # a failed final check can be saved without the walkaround (car smoking, can't film it;
@@ -328,7 +337,7 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
         if kind == FINAL and form.get("video_uid"):
             from . import walkaround as W
             if W.ok_uid(j, car, form["video_uid"].strip()):
-                W.mark_uploaded(j, form["video_uid"].strip())  # kept on the form for the next try
+                W.keep_for_form(j, form["video_uid"].strip())  # all in: kept on the form for the next try
         return False, "Not saved yet. " + "; ".join(errs)
     with j.db.engine.begin() as c:
         before = c.execute(select(inspections.c.id).order_by(inspections.c.id.desc()).limit(1)).scalar() or 0
@@ -382,11 +391,19 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     major = "mechanical" in fails and form.get("major_mech") == "1"
     video_uid = form.get("video_uid", "").strip() if kind == FINAL else ""
     yt = youtube_id(form.get("video", "")) if kind == FINAL and not video_uid else ""
+    # a passing check whose video isn't all in and playable yet is stored as "sending", not as a pass (Dec 22)
+    from . import walkaround as W
+    vdetails: dict | None = None
+    if video_uid:
+        video_uid = W.by_uid(j, video_uid, car.id)["ref"]
+        vstate, d = W.probe(j, video_uid)
+        vdetails = d if vstate == "ready" else None
+    waits = bool(video_uid) and vdetails is None and not fails
     results = {k: {"result": form.get(f"r_{k}"), "details": form.get(f"d_{k}", "").strip()[:2000],
                    "vendor": "", "photos": 0, "step_id": ""} for k, _ in CATEGORIES}
     with j.db.engine.begin() as c:
         iid = c.execute(insert(inspections).values(
-            ts=j.now(), car_id=car.id, kind=kind, inspector=p.name, outcome="fail" if fails else "pass",
+            ts=j.now(), car_id=car.id, kind=kind, inspector=p.name, outcome="fail" if fails else W.SENDING if waits else "pass",
             car_present=0 if absent else 1, results=json.dumps(results), parts=form.get("parts"),
             notes=form.get("notes", "").strip()[:4000], video_url="", major_mech=int(major))).inserted_primary_key[0]
     marked = knownissues.save(j, car, iid, p.name, form, known) if known else []
@@ -394,9 +411,8 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     # the car's walkaround: one public link per car for buyers at the sale (<public url>/v/<stock>)
     video = ""
     if video_uid or yt:
-        from . import walkaround as W
         # a failed check's clip (smoke, damage) is kept with it but never becomes the walkaround (Marc, Dec 21)
-        video = W.attach(j, car, p.name, iid, uid=video_uid, youtube=yt, failed=bool(fails))
+        video = W.attach(j, car, p.name, iid, uid=video_uid, youtube=yt, failed=bool(fails), details=vdetails)
         if video:
             with j.db.engine.begin() as c:
                 c.execute(inspections.update().where(inspections.c.id == iid).values(video_url=video))
@@ -499,12 +515,19 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     if n_dis:
         summary += f"; {n_dis} known issue{'s' if n_dis != 1 else ''} to disclose"
     summary += f" ({fmt_date(j.today())}, {p.name})"
+    if waits:  # what the car gets once the video is in (video_arrived)
+        j.db.put(f"final_summary:{iid}", summary)
+        summary = f"Checked, waiting for the walkaround video ({fmt_date(j.today())}, {p.name})"
     changes: dict[str, Any] = {"checkin_inspection" if kind == CHECKIN else "final_inspection": summary}
     if video:
         changes["walkaround_video"] = video
     j._write_car(car, changes, p.name, f"{kind} inspection")
+    if kind == FINAL:  # an earlier check still waiting for its video no longer counts
+        with j.db.engine.begin() as c:
+            c.execute(inspections.update().where(inspections.c.car_id == car.id).where(inspections.c.id < iid)
+                      .where(inspections.c.outcome == W.SENDING).values(outcome="replaced"))
     j.db.log("inspection_saved", car_id=car.id, person=p.name, actor=p.name, kind=kind, inspection=iid,
-             outcome="fail" if fails else "pass", fails=[LABEL[k] for k in fails], parts=form.get("parts"),
+             outcome="fail" if fails else W.SENDING if waits else "pass", fails=[LABEL[k] for k in fails], parts=form.get("parts"),
              parts_notes=form.get("parts_notes", "").strip()[:2000],
              car_present=not absent, photos=n_photos, steps_added=made, video=video, major_mechanical=major,
              results=results, notes=form.get("notes", "").strip()[:4000],
@@ -552,6 +575,10 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
                 "Final check passed. Ready for the Manheim run.") if not fails else
                f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
+        if waits:
+            msg = ("Final check saved. The car passes as soon as its walkaround video is in. You can go to the next car: "
+                   "just keep Jimmy open on this phone until the video is sent."
+                   + (f" Still open: {', '.join(x.type for x in still)}." if still else ""))
     if sent:
         msg += f" Sent to {', '.join(dict.fromkeys(sent))}."
     elif to_vendor and hold:
@@ -573,6 +600,51 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
         msg += (f" It's on the Arbitration list and {who} was texted." if arb_new else
                 " It was already on the Arbitration list; your reason was added as a note.")
     return True, msg
+
+
+def video_arrived(j: "Jimmy", row: dict, look: dict[str, str]) -> bool:
+    """All of a saved check's walkaround is at Cloudflare and plays: the check now passes, and the car gets
+    its public link. False = couldn't be written just now; it's put back and tried again."""
+    from . import walkaround as W
+    mine = all_rows(j, row["car_id"])
+    r = next((x for x in mine if x["id"] == row["inspection_id"]), None)
+    if r is None:
+        W._update(j, row["id"], state="uploaded", inspection_id=None)
+        return True
+    if r["outcome"] == "fail":
+        W._update(j, row["id"], state=W.FAIL_CLIP, **look)
+        return True
+    newer = any(x["kind"] == FINAL and x["id"] > r["id"] for x in mine)
+
+    def flip(was: str, now: str, vstate: str) -> bool:
+        with j.db.engine.begin() as c:
+            n = c.execute(inspections.update().where(inspections.c.id == r["id"]).where(inspections.c.outcome == was)
+                          .values(outcome=now, video_url=W.public_link(j.cfg, row["stock"]) if now == "pass" else "")).rowcount
+            if n:
+                c.execute(W.videos.update().where(W.videos.c.id == row["id"]).values(state=vstate, **look))
+        return bool(n)
+    if newer:  # a newer check stands: this video is only that old check's record
+        W._update(j, row["id"], state=W.FAIL_CLIP, **look)
+        return True
+    if not flip(W.SENDING, "pass", "attached"):  # the phone and the hourly run at the same moment: done once
+        return True
+    try:
+        car = j.k.snapshot().car(row["car_id"])
+        if car is not None:
+            j._write_car(car, {"final_inspection": j.db.get(f"final_summary:{r['id']}") or "Passed",
+                               "walkaround_video": W.public_link(j.cfg, row["stock"])}, r["inspector"], "walkaround video arrived")
+    except Exception as e:  # noqa: BLE001  (Kintone didn't take it)
+        flip("pass", W.SENDING, W.SENDING)
+        j.db.log("walkaround_finish_failed", car_id=row["car_id"], uid=row["ref"], error=repr(e)[:300])
+        return False
+    j.db.log("final_video_arrived", car_id=row["car_id"], person=r["inspector"], actor=r["inspector"], inspection=r["id"])
+    return True
+
+
+def waiting_video(rows: list[dict]) -> dict | None:
+    """The car's newest final check when all it lacks is its walkaround video."""
+    fin = [r for r in rows if r["kind"] == FINAL]
+    return fin[-1] if fin and fin[-1]["outcome"] == "sending" else None
 
 
 def _tell_buyer(j: "Jimmy", snap: Snapshot, car: Car, p: Person, details: str) -> None:
@@ -726,8 +798,9 @@ def result_html(j: "Jimmy", car: Car, r: dict, base: str, when: Any) -> str:
                        for ph in pics.get(k, []))
         rows.append(f"<tr><td>{escape(label)}</td><td class={escape(res)}>{escape(res.capitalize())}</td>"
                     f"<td>{extra}{'<div class=pics>' + imgs + '</div>' if imgs else ''}</td></tr>")
-    head = (f"<div class=t>{NAMES[r['kind']]}: <span class={'fail' if r['outcome'] == 'fail' else 'pass'}>"
-            f"{'Failed' if r['outcome'] == 'fail' else 'Passed'}</span></div>"
+    cls, word = {"pass": ("pass", "Passed"), "fail": ("fail", "Failed"), "sending": ("note", "Waiting for its video"),
+                 "replaced": ("note", "Replaced by a newer check")}.get(r["outcome"], ("note", r["outcome"]))
+    head = (f"<div class=t>{NAMES[r['kind']]}: <span class={cls}>{word}</span></div>"
             f"<div class=note>{when(r['ts'])} · {escape(r['inspector'] or '')}"
             f"{' · car was not here' if not r['car_present'] else ''} · Parts: {escape(r['parts'] or '?')}"
             f"{' · major mechanical, buyer told' if r['major_mech'] else ''}</div>")
@@ -769,7 +842,20 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
     last = {r["kind"]: r for r in rows}
     need = CHECKIN if needs_checkin(j, car, last) else FINAL if needs_final(j, car, last) else ""
     h = [f"<h2 id=inspect>Inspections</h2>"]
-    if need:
+    wait = waiting_video(rows)
+    if wait:  # checked; only the walkaround video is missing (Dec 22)
+        from . import walkaround as W
+        note, bad = W.waiting_note(j, wait)
+        h.append(f"<div class=card style='border-left:4px solid {'#c62828' if bad else '#a15c00'}'><div class=t>Final check saved, "
+                 f"waiting for its video</div><div class=note{' style=color:#c62828;font-weight:600' if bad else ''}>{escape(note)}</div>"
+                 "<div class=note>The car passes, and buyers get the video, once all of it is in.</div>")
+        if can_inspect(j, viewer, FINAL):
+            h.append(f"<details{' open' if bad else ''} style='margin-top:8px'><summary>Film it again</summary>"
+                     f"{W.refilm_html(j, f'{base}/video/start', car, me, wait['id'])}</details>"
+                     "<details style='margin-top:8px'><summary>Do the whole final check again</summary>"
+                     f"{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</details>")
+        h.append("</div>")
+    elif need:
         who = ", ".join(p.name for p in inspectors(j, snap, need)) or f"nobody has the {ROLE_NAMES[need]} role yet"
         since = (f" since {fmt_date(car.purchase_date)}" if need == CHECKIN and car.purchase_date else "")
         h.append(f"<div class=card style='border-left:4px solid #a15c00'><div class=t>Waiting for "
@@ -807,7 +893,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
         if rows and can_inspect(j, viewer, CHECKIN):
             h.append(f"<details><summary>Do a new {NAMES[CHECKIN].lower()}</summary>"
                      f"<div class=card>{form_html(j, snap, car, CHECKIN, f'{base}/inspect', me)}</div></details>")
-        if can_inspect(j, viewer, FINAL) and car.status in (IN_STOCK, PENDING):
+        if not wait and can_inspect(j, viewer, FINAL) and car.status in (IN_STOCK, PENDING):
             # a final check is always there for whoever does them, open steps or not (Marc, Dec 21)
             h.append(_final_anyway(j, snap, car, base, me, f"Do a {'new ' if rows else ''}final check"))
     return "".join(h)
@@ -836,7 +922,8 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
     for kind in (CHECKIN, FINAL):
         if not does(j, p, kind):
             continue
-        from . import roles
+        from . import roles, walkaround
+        last = latest(j) if kind == FINAL else {}
         for car in waiting(j, snap, kind):
             if not roles.covers_car(j, p, "Check In / Final Check", car):  # their locations only (Dec 17)
                 continue
@@ -852,9 +939,13 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
                           f"the {j.cfg.auction_location} run. "
                           + (f"{n_known} known issue{'s' if n_known != 1 else ''} to check. " if n_known else "")
                           + todo._run(car))
+            fin = last.get(car.id, {}).get(FINAL)
+            button = f"Start {NAMES[kind].lower()}"
+            if fin and fin["outcome"] == walkaround.SENDING:  # checked; nothing to do unless the video is stuck
+                detail, button = "Check saved. " + walkaround.waiting_note(j, fin)[0], "See this car's video"
             href = f"{carpage.path(j.cfg, car)}?me={todo.code(j.cfg, p.name, j.db)}#inspect"
             out.append(todo.Task(f"insp:{car.id}:{kind}", NAMES[kind], car.label, detail,
-                                 [("open", f"Start {NAMES[kind].lower()}")], href=href,
+                                 [("open", button)], href=href,
                                  urgent=bool(kind == FINAL and car.target_sale
                                              and j.cutoff_for(car.target_sale) <= j.today() + timedelta(days=1))))
     return out
@@ -865,6 +956,8 @@ def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
     from . import carpage
     out = []
     today = j.today()
+    from . import walkaround
+    last = latest(j)
     for kind in (CHECKIN, FINAL):
         cars = waiting(j, snap, kind)
         who = ", ".join(p.name for p in inspectors(j, snap, kind))
@@ -887,10 +980,13 @@ def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
             else:
                 done = max((s.completed for s in c.steps if s.completed), default=None)
                 failed = final_fail(j, c)
+                fin = last.get(c.id, {}).get(FINAL)
+                if fin and fin["outcome"] == walkaround.SENDING:
+                    failed = "Check saved. " + walkaround.waiting_note(j, fin)[0]
                 rows.append(f"<tr><td>{link}<br><small>{ymm}</small></td><td>{fmt_date(done) if done else ''}</td>"
                             f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td>"
                             f"<td>{fmt_date(j.cutoff_for(c.target_sale)) + ' 6 PM' if c.target_sale else ''}</td>"
-                            f"<td>{escape(failed.capitalize()) if failed else ''}</td></tr>")
+                            f"<td>{escape(failed[:1].upper() + failed[1:]) if failed else ''}</td></tr>")
         head = ("<tr><th>Car</th><th>Stocked</th><th>Days waiting</th><th>Where</th><th>Target run</th></tr>"
                 if kind == CHECKIN else
                 "<tr><th>Car</th><th>Recon done</th><th>Target run</th><th>Drive by</th><th>Last result</th></tr>")
@@ -909,6 +1005,9 @@ def auction_cell(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> t
     dis = knownissues.auction_note(j, car) if fin else ""
     if fin and fin["outcome"] == "pass" and not needs_final(j, car, last):
         return f"Passed {fmt_date(_ts_date(j, fin['ts']))}.{link}{dis}", "yes"
+    if fin and fin["outcome"] == "sending":
+        from . import walkaround
+        return f"Checked {fmt_date(_ts_date(j, fin['ts']))}. {escape(walkaround.waiting_note(j, fin)[0])}{dis}", "no"
     if fin and fin["outcome"] == "fail":
         return f"Failed {fmt_date(_ts_date(j, fin['ts']))}, redo in progress.{link}{dis}", "no"
     if car.open_steps():
@@ -917,10 +1016,9 @@ def auction_cell(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> t
 
 
 # the walkaround video button on the final inspection (jimmy/walkaround.py)
-from .walkaround import CSS as _VIDEO_CSS, JS as _VIDEO_JS  # noqa: E402
+from .walkaround import CSS as _VIDEO_CSS  # noqa: E402  (its script, static/videoqueue.js, is on every staff page)
 
 CSS += _VIDEO_CSS
-JS += _VIDEO_JS
 from .knownissues import CSS as _KNOWN_CSS, JS as _KNOWN_JS  # noqa: E402
 
 CSS += _KNOWN_CSS

@@ -316,6 +316,8 @@ def test_turned_back_final_keeps_the_uploaded_video(make):
     snap = j.k.snapshot()
     fran = snap.person("Fran Final")
     car = snap.car(cid)
+    from .test_walkaround import FakeStream
+    j.stream = FakeStream()
     W._insert(j, car_id=cid, stock=car.stock, source="cloudflare", ref="abc123uid", state="uploading", by="Fran Final")
     ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(["pdr"], v_pdr="__manager__", video_uid="abc123uid"), {})
     assert not ok and "PDR: add a photo" in msg

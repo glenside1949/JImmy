@@ -39,6 +39,11 @@ def main(argv: list[str]) -> int:
         j = build()
         r = j.run()
         _reports(j)
+        try:  # final checks whose walkaround video arrived after the phone was put away
+            from .walkaround import sweep
+            print(f"walkaround videos arrived={sweep(j)}")
+        except Exception as e:  # noqa: BLE001
+            j.db.log("walkaround_sweep_failed", error=repr(e)[:300])
         try:  # car walkaround videos to Glenside's YouTube channel (jimmy/walkyt.py)
             from .walkyt import hourly as walk_hourly
             print(walk_hourly(j))
