@@ -21,7 +21,7 @@ def link(j: "Jimmy") -> str:
     return todo.page_link(j.cfg, BOARD, j.db)
 
 
-def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
+def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", quiet: bool = False) -> str:
     """me = a manager's own list code when they open the board from their list:
     the search box and car links then open car pages they can edit."""
     from . import crtrack, inspections, notthere, pulled, salecal, search, teamasks
@@ -55,7 +55,8 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
            "background:#fff;border-radius:10px;overflow:hidden;margin-top:12px;font-size:14px}"
            + priority.BOARD_CSS + "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}"
            + search.BOX_CSS)
-    j.db.log("board_opened")
+    if not quiet:  # (the background copy: nobody opened it)
+        j.db.log("board_opened")
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header>{AVATAR}<h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "

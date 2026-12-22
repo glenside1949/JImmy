@@ -52,6 +52,13 @@ def does(v: Person, step_type: str) -> bool:
 
 
 def record(j: "Jimmy", snap: Snapshot, v: Person, today: date) -> dict[str, Any]:
+    """This vendor's load and on-time record. The recon board asks for every vendor once per step with
+    no vendor, so a page works each vendor out once (speed.memo)."""
+    from .speed import memo
+    return dict(memo(("vendor_record", id(snap), v.name, today), lambda: (_record(j, snap, v, today), snap))[0])
+
+
+def _record(j: "Jimmy", snap: Snapshot, v: Person, today: date) -> dict[str, Any]:
     open_steps = [(c, s) for c in snap.cars for s in c.steps if s.vendor == v.name and s.is_open]
     finished = [s for c in snap.cars for s in c.steps
                 if s.vendor == v.name and s.status == DONE and s.completed and (s.original_due or s.due)]

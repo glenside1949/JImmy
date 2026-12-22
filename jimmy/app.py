@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hmac
 import re
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import httpx
@@ -11,6 +12,7 @@ from html import escape
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from . import imagefix
 from . import photos as P
@@ -20,9 +22,22 @@ from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
 from .wiring import build
 
-app = FastAPI(title="Jimmy")
+from . import offloop, speed  # noqa: E402
+
+
+@asynccontextmanager
+async def _running(_app: FastAPI):  # noqa: ANN202
+    """While the web service runs, the recon board and Owner home are kept ready (savedpages.py)."""
+    from . import savedpages
+    stop = savedpages.start(jimmy)
+    yield
+    stop()
+
+
+app = FastAPI(title="Jimmy", lifespan=_running)
+app.router.route_class = offloop.OffLoopRoute  # saving a form or answering a text never freezes other people's pages
 jimmy = build()
-from . import speed  # noqa: E402
+jimmy.db.keep_settings()  # owner settings: one read every few seconds, not 60 per click (db.py)
 
 speed.turn_on()  # pages reuse a Kintone / sheet read from the last few seconds (speed.py)
 speed.install(app)  # and ask the database each kind of question once per page
@@ -110,7 +125,7 @@ async def back_to_my_list(req: Request, call_next):  # noqa: ANN001, ANN201
     html = body.decode("utf-8", "replace")
     label = "Back to my list"
     try:
-        if _who(m.group(1))[1] == board.BOARD:
+        if hmac.compare_digest(await run_in_threadpool(todo.code, jimmy.cfg, board.BOARD, jimmy.db), m.group(1)):
             label = "Back to the board"
     except Exception:  # noqa: BLE001  (the page itself already decided who may see it)
         pass
@@ -128,7 +143,10 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
     (jimmy/readonly.py). Sign-in, sign-out and asking Jimmy a question still work.
     Texts and emails that come in are kept in the History log, not acted on."""
     from .readonly import BILL_PAGE, NOTICE, POST_ALLOWED, POST_ALLOWED_PREFIXES, load
-    load(jimmy.cfg, jimmy.db)  # the Owner settings switch, saved in Jimmy's database
+    if jimmy.db.settings_kept():
+        load(jimmy.cfg, jimmy.db)  # from memory
+    else:
+        await run_in_threadpool(load, jimmy.cfg, jimmy.db)  # the Owner settings switch, saved in Jimmy's database
     if not jimmy.cfg.read_only or req.method != "POST":
         return await call_next(req)
     path = req.url.path.rstrip("/") or "/"

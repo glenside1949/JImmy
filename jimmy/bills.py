@@ -135,7 +135,8 @@ def docs(j: "Jimmy", **where: Any) -> list[dict]:
         # each person's list asks for their own: read them once for the page (speed.py)
         every = speed.rows(("bill_docs", where["status"]), lambda: _docs(j, status=where["status"]))
         return [d for d in every if d["assigned_to"] == where["assigned_to"]]
-    return _docs(j, **where)
+    key = ("bill_docs", tuple(sorted((k, tuple(v) if isinstance(v, (list, tuple, set)) else v) for k, v in where.items())))
+    return speed.rows(key, lambda: _docs(j, **where))
 
 
 def _docs(j: "Jimmy", **where: Any) -> list[dict]:

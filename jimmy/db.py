@@ -8,6 +8,7 @@ reminders already went out).
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime
 from typing import Any, Iterable
 
@@ -210,6 +211,9 @@ class DB:
         elif url.startswith("postgresql://"):
             url = "postgresql+psycopg://" + url[len("postgresql://"):]
         self.engine: Engine = create_engine(url, future=True, pool_pre_ping=True)
+        self._settings: tuple[float, dict[str, str]] | None = None  # every "setting:" entry, web service only
+        self._settings_gen = 0
+        self.settings_seconds = 0.0  # 0 = always read (hourly run, tests); keep_settings() turns it on
         self.clock = utcnow  # Jimmy replaces this with his own clock
 
         @event.listens_for(self.engine, "before_cursor_execute")
@@ -409,10 +413,46 @@ class DB:
             return [_row(r) for r in c.execute(select(contact_state))]
 
     # ---- kv ---------------------------------------------------------------
+    def keep_settings(self, seconds: float = 5.0) -> None:
+        """Web service: read every "setting:" entry in one go and use it for a few seconds. Each request
+        starts by applying about 60 owner settings (readonly.load); one database trip each made every
+        screen slow once the whole team was on Jimmy (Marc, Dec 22). put() drops the copy, so a change
+        made here shows at once."""
+        self.settings_seconds = seconds
+
+    def settings_kept(self) -> bool:
+        """The settings are in memory, so reading them makes no database trip."""
+        s = self._settings
+        return bool(self.settings_seconds) and s is not None and time.monotonic() - s[0] < self.settings_seconds
+
+    def _all_settings(self) -> dict[str, str]:
+        s = self._settings
+        if s is not None and time.monotonic() - s[0] < self.settings_seconds:
+            return s[1]
+        gen = self._settings_gen
+        got = self.get_prefix("setting:")
+        if gen == self._settings_gen:  # nothing was saved meanwhile
+            self._settings = (time.monotonic(), got)
+        return got
+
+    def _drop_settings(self) -> None:
+        self._settings_gen += 1
+        self._settings = None
+
     def get(self, key: str, default: str | None = None) -> str | None:
+        if self.settings_seconds and key.startswith("setting:"):
+            return self._all_settings().get(key, default)
+        from .speed import active, memo
+        if active():  # drawing a page: the same entry is read once, not once per car
+            v = memo(("kv", key), lambda: self._get(key))
+            return default if v is None else v[0]
+        v = self._get(key)
+        return default if v is None else v[0]
+
+    def _get(self, key: str) -> tuple | None:
         with self.engine.connect() as c:
             r = c.execute(select(kv.c.value).where(kv.c.key == key)).first()
-        return r[0] if r else default
+        return tuple(r) if r else None
 
     def get_prefix(self, prefix: str) -> dict[str, str]:
         """Every kv entry whose key starts with prefix, in one query."""
@@ -420,11 +460,15 @@ class DB:
             return {r[0]: r[1] for r in c.execute(select(kv.c.key, kv.c.value).where(kv.c.key.startswith(prefix)))}
 
     def put(self, key: str, value: str) -> None:
-        with self.engine.begin() as c:
-            if c.execute(select(kv.c.key).where(kv.c.key == key)).first():
-                c.execute(update(kv).where(kv.c.key == key).values(value=value))
-            else:
-                c.execute(insert(kv).values(key=key, value=value))
+        try:
+            with self.engine.begin() as c:
+                if c.execute(select(kv.c.key).where(kv.c.key == key)).first():
+                    c.execute(update(kv).where(kv.c.key == key).values(value=value))
+                else:
+                    c.execute(insert(kv).values(key=key, value=value))
+        finally:
+            if key.startswith("setting:"):  # after the save is in the database, so the next read has it
+                self._drop_settings()
 
     def ping(self) -> bool:
         with self.engine.connect() as c:
@@ -489,6 +533,14 @@ class DB:
         vals.setdefault("escalations", 0)
         with self.engine.begin() as c:
             return c.execute(insert(estimates).values(**vals)).inserted_primary_key[0]
+
+    def estimate(self, est_id: int) -> dict | None:
+        """One estimate. A page that asks for many (every to-do about one) reads them all once."""
+        from . import speed
+        if not speed.active():
+            return next(iter(self.estimates(id=[est_id])), None)
+        e = speed.memo("estimates_by_id", lambda: {x["id"]: x for x in self.estimates()}).get(est_id)
+        return dict(e) if e else None
 
     def estimates(self, **where: Any) -> list[dict]:
         q = select(estimates).order_by(estimates.c.id)

@@ -767,6 +767,19 @@ def page(title: str, sub: str, body: str) -> str:
             f"<header>{AVATAR}<h1>{escape(title)}</h1><p>{sub}</p></header><main>{body}</main>{FOOTER}</body></html>")
 
 
+# One press per form: on a slow connection a second press emailed a second code (which cancels the first)
+# or used the code twice ("That code didn't work"). The button comes back after 20 seconds.
+ONE_PRESS = """<script>
+document.querySelectorAll('.login form').forEach(function(f){
+ var b=f.querySelector('button'),was=b.textContent,on=false;
+ function back(){on=false;b.textContent=was;b.style.opacity=''}
+ f.addEventListener('submit',function(e){if(on){e.preventDefault();return}
+  on=true;b.textContent='One moment...';b.style.opacity='.6';setTimeout(back,20000)});
+ addEventListener('pageshow',back);
+});
+</script>"""
+
+
 def login_page(step: str = "email", email: str = "", flash: str = "", nxt: str = "", err: bool = False) -> str:
     f = f"<p class='flash{' err' if err else ''}'>{escape(flash)}</p>" if flash else ""
     n = f"<input type=hidden name=next value='{escape(nxt)}'>"
@@ -785,7 +798,7 @@ def login_page(step: str = "email", email: str = "", flash: str = "", nxt: str =
                 f"<p><button>Sign in</button></p><p class=muted>This device stays signed in for {REMEMBER_DAYS} days.</p></form>"
                 "<p><a href='/dashboard/login'>Use a different email</a></p>")
     return page("Jimmy dashboard", "Glenside Auto Sales · owners and managers",
-                f"<div class='card login'>{f}{form}</div>")
+                f"<div class='card login'>{f}{form}</div>" + ONE_PRESS)
 
 
 def asks_page(j: "Jimmy", snap: Snapshot) -> str:
@@ -1065,6 +1078,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
     from . import auction, board, carmap, carpage, cover, people, scorecard, search, speed, todo
+    from . import savedpages as _saved
+    _saved.install(app, j)  # a save shows on the recon board right away
     speed.install(app)  # one database read per kind of question while a page is drawn
 
     def ip_ua(req: Request) -> tuple[str, str]:
@@ -1145,7 +1160,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return page("Jimmy dashboard", "Glenside Auto Sales · owners and managers",
                     f"<div class='card login'><h2>Sign in as {escape(e)}?</h2>"
                     f"<form method=post action='/dashboard/login/verify'><input type=hidden name=email value='{escape(e)}'>"
-                    f"<input type=hidden name=code value='{escape(c)}'><button>Sign in on this device</button></form></div>")
+                    f"<input type=hidden name=code value='{escape(c)}'><button>Sign in on this device</button></form></div>" + ONE_PRESS)
 
     @app.post("/dashboard/login/verify")
     async def login_verify(req: Request) -> Response:
@@ -1172,12 +1187,22 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     # -- pages --
     @app.get("/dashboard", response_class=H)
-    def overview(req: Request, loc: str = "", msg: str = "") -> str:
-        from . import procloc
+    def overview(req: Request, loc: str = "", msg: str = "", refresh: str = "") -> Any:
+        from . import procloc, savedpages
         snap, u = need(req)
+        if refresh:
+            savedpages.of(j).work_out("board")
+            return RedirectResponse("/dashboard", status_code=303)
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
         from . import training
-        page_ = board.render(j, view, me=me(u), msg=msg).replace("<main>", "<main>" + training.page_link("board"), 1)
+        if view is snap:  # all locations: the saved copy (Marc, Dec 22); worked out now after a change made here
+            html = savedpages.of(j).show("board", me(u), now=bool(msg), saved=req.cookies.get(savedpages.COOKIE, ""))
+            if msg:
+                html = html.replace("<main>", f"<main><p style='background:#e8f5e9;color:#1b5e20;padding:10px;"
+                                              f"border-radius:8px'>{escape(msg)}</p>", 1)
+        else:
+            html = board.render(j, view, me=me(u), msg=msg)
+        page_ = html.replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
     @app.get("/dashboard/locations", response_class=H)
@@ -1206,10 +1231,13 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         return RedirectResponse("/dashboard/videos", status_code=303)
 
     @app.get("/dashboard/home", response_class=H)
-    def owner_home(req: Request) -> str:
-        from . import owner
+    def owner_home(req: Request, refresh: str = "") -> Any:
+        from . import savedpages
         snap, u = need(req, owner=True)
-        return adapt(j, _vid(owner.render(j, snap), "ownerhome"), u, "/home")
+        if refresh:
+            savedpages.of(j).work_out("home")
+            return RedirectResponse("/dashboard/home", status_code=303)
+        return adapt(j, _vid(savedpages.of(j).show("home", saved=req.cookies.get(savedpages.COOKIE, "")), "ownerhome"), u, "/home")
 
     @app.get("/dashboard/activity", response_class=H)
     def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",
