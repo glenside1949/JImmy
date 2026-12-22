@@ -1078,6 +1078,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
     from . import auction, board, carmap, carpage, cover, people, scorecard, search, speed, todo
+    from . import savedpages as _saved
+    _saved.install(app, j)  # a save shows on the recon board right away
     speed.install(app)  # one database read per kind of question while a page is drawn
 
     def ip_ua(req: Request) -> tuple[str, str]:
@@ -1194,7 +1196,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
         from . import training
         if view is snap:  # all locations: the saved copy (Marc, Dec 22); worked out now after a change made here
-            html = savedpages.of(j).show("board", me(u), now=bool(msg))
+            html = savedpages.of(j).show("board", me(u), now=bool(msg), saved=req.cookies.get(savedpages.COOKIE, ""))
             if msg:
                 html = html.replace("<main>", f"<main><p style='background:#e8f5e9;color:#1b5e20;padding:10px;"
                                               f"border-radius:8px'>{escape(msg)}</p>", 1)
@@ -1235,7 +1237,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if refresh:
             savedpages.of(j).work_out("home")
             return RedirectResponse("/dashboard/home", status_code=303)
-        return adapt(j, _vid(savedpages.of(j).show("home"), "ownerhome"), u, "/home")
+        return adapt(j, _vid(savedpages.of(j).show("home", saved=req.cookies.get(savedpages.COOKIE, "")), "ownerhome"), u, "/home")
 
     @app.get("/dashboard/activity", response_class=H)
     def activity(req: Request, show: str = "", who: str = "", days: int = 7, hq: str = "", htype: str = "",

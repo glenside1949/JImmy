@@ -83,6 +83,7 @@ def test_an_old_copy_is_never_shown(site):
 def test_the_background_work_keeps_going_after_a_failure(site, monkeypatch):
     j, c, n = site
     turns = iter([False, False, True])
+    monkeypatch.setattr(savedpages, "EVERY", 0.0)
 
     def bad(_j):  # noqa: ANN001, ANN202
         raise RuntimeError("Kintone down")
@@ -104,3 +105,43 @@ def test_the_web_service_starts_it():
     with TestClient(web.app) as c:
         assert savedpages.of(web.jimmy).on and c.get("/health").status_code == 200
     assert not savedpages.of(web.jimmy).on
+
+
+def test_your_own_save_shows_right_away_and_others_soon(site):
+    j, c, n = site
+    s = savedpages.of(j)
+    c.get("/dashboard")
+    s.changed.clear()
+    r = c.post("/dashboard/pulled", data={"action": "nothing"}, follow_redirects=False)
+    assert r.status_code < 400 and savedpages.COOKIE in r.headers["set-cookie"]
+    assert s.changed.is_set()  # the background work makes everyone's new copy
+    c.get("/dashboard")
+    assert len(n) == 2  # worked out again for the person who saved
+    c.get("/dashboard")
+    assert len(n) == 2  # that copy is newer than the save
+    c.cookies.set(savedpages.COOKIE, "9" * 400)
+    assert c.get("/dashboard").status_code == 200
+
+
+def test_signing_in_or_asking_is_not_a_save(site):
+    j, c, n = site
+    assert savedpages.COOKIE not in c.cookies
+
+
+def test_a_save_wakes_the_background_work_early(make, monkeypatch):
+    import threading
+    import time
+    j = make()
+    n = []
+    monkeypatch.setattr(savedpages, "PAGES", {"board": lambda _j: n.append(time.monotonic()) or "<main>"})
+    monkeypatch.setattr(savedpages, "SOONEST", 0.2)
+    s, stop = savedpages.Saved(j), threading.Event()
+    t = threading.Thread(target=s.loop, args=(lambda sec: stop.wait(min(sec, 0.02)),), daemon=True)
+    t.start()
+    time.sleep(0.6)
+    assert len(n) == 1  # nothing saved: waits for its next round
+    s.changed.set()
+    time.sleep(0.6)
+    stop.set()
+    t.join(2)
+    assert len(n) == 2

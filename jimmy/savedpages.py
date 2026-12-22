@@ -4,19 +4,24 @@ ago so it doesnt calculate when opening").
 Working them out takes several seconds with every car, person and to-do in it. The web service now works
 them out in the background every EVERY seconds and keeps the finished page, in memory and in Jimmy's
 database, so they open right away, also just after a restart. The page says when it was updated and has a
-Refresh button. After a change made on the page itself (it comes back with a message) it is worked out
-again on the spot, so people see what they just did.
+Refresh button.
+
+A save shows right away: any save on a device leaves a short-lived cookie with its time, and that
+person's next opening works the page out again when the copy is older than their save. Everyone
+else gets the new copy a little later: any save also wakes the background work, at most every
+minute.
 
 A copy older than TOO_OLD is never shown (Kintone down, the background work stuck): the page is worked
 out while the person waits, and shows the problem if there is one, as before."""
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from html import escape
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from . import speed
 from .util import fmt_time, utcnow
@@ -25,6 +30,10 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 EVERY = 300.0
+SOONEST = 120.0  # after someone saves: a new copy, but never more often than this
+COOKIE = "jimmy_saved"  # when this device last saved something (seconds since 1970)
+NOT_SAVES = ("/dashboard/login", "/dashboard/logout", "/dashboard/ask", "/dashboard/help", "/dashboard/tour", "/training",
+             "/twilio", "/email", "/admin")
 TOO_OLD = timedelta(minutes=20)
 KEY = "savedpage:"
 ME = "SAVEDPAGE-MY-CODE"  # stands in for the viewer's own list code; swapped in when the page is shown
@@ -50,6 +59,7 @@ class Saved:
     def __init__(self, j: "Jimmy"):
         self.j = j
         self.on = False  # the background work is running (web service); otherwise every page is worked out live
+        self.changed = threading.Event()  # something was saved since the last round
         self._kept: dict[str, tuple[datetime, str]] = {}
         self._one = {name: threading.Lock() for name in PAGES}  # one calculation of a page at a time
 
@@ -81,9 +91,11 @@ class Saved:
                 pass
         return self._kept.get(name)
 
-    def show(self, name: str, me: str = "", now: bool = False) -> str:
-        """The page with when it was updated. now=True: work it out first."""
+    def show(self, name: str, me: str = "", now: bool = False, saved: str = "") -> str:
+        """The page with when it was updated. now=True: work it out first. saved = this device's COOKIE."""
         kept = self._latest(name) if self.on and not now else None
+        if kept is not None and re.fullmatch(r"\d{1,12}(\.\d{1,6})?", saved or "") and kept[0].timestamp() < float(saved):
+            kept = None
         if kept is None or utcnow() - kept[0] > TOO_OLD:
             kept = self.work_out(name)
         at, html = kept
@@ -98,6 +110,7 @@ class Saved:
         pause = 5.0  # let the web service finish starting first
         while not wait(pause):
             t = time.monotonic()
+            self.changed.clear()
             for name in PAGES:
                 try:
                     self.work_out(name)
@@ -106,7 +119,13 @@ class Saved:
                         self.j.db.log("saved_page_failed", page=name, error=repr(e)[:300])
                     except Exception:  # noqa: BLE001
                         pass
-            pause = max(60.0, EVERY - (time.monotonic() - t))
+            end = t + EVERY
+            pause = SOONEST
+            while time.monotonic() + pause < end and not self.changed.is_set():
+                if wait(min(5.0, end - time.monotonic())):  # a save cuts the wait short
+                    return
+                pause = max(0.0, SOONEST - (time.monotonic() - t))
+            pause = max(0.0, min(pause, end - time.monotonic()))
 
 
 def of(j: "Jimmy") -> Saved:
@@ -114,6 +133,23 @@ def of(j: "Jimmy") -> Saved:
     if s is None:
         s = j._saved_pages = Saved(j)
     return s
+
+
+def install(app: Any, j: "Jimmy") -> None:
+    """Notice every save, for the person who made it and for the background work."""
+    if getattr(app.state, "jimmy_saves_noticed", False):
+        return
+    app.state.jimmy_saves_noticed = True
+
+    @app.middleware("http")
+    async def notice_saves(req, call_next):  # noqa: ANN001, ANN202
+        resp = await call_next(req)
+        if req.method == "POST" and resp.status_code < 400:
+            of(j).changed.set()  # texts and emails change cars too
+            if not req.url.path.startswith(NOT_SAVES):
+                resp.set_cookie(COOKIE, f"{time.time():.3f}", max_age=900, httponly=True, samesite="lax",
+                                secure=j.cfg.public_base_url.startswith("https"), path="/")
+        return resp
 
 
 def start(j: "Jimmy") -> Callable[[], None]:
