@@ -175,10 +175,48 @@ def from_postmark(data: dict) -> dict:
         files.append({"name": (a.get("Name") or "file")[:200], "ctype": (a.get("ContentType") or "")[:100],
                       "blob": blob})
     full = data.get("FromFull") or {}
-    return {"message_id": str(data.get("MessageID") or "")[:300],
+    head = next((h.get("Value") for h in data.get("Headers") or [] if str(h.get("Name", "")).lower() == "message-id"), "")
+    return {"message_id": clean_id(str(head or data.get("MessageID") or "")),
             "from_addr": (full.get("Email") or data.get("From") or "")[:300],
             "from_name": (full.get("Name") or "")[:200],
             "subject": (data.get("Subject") or "")[:500], "text": text[:MAX_TEXT], "files": files}
+
+
+def clean_id(mid: str) -> str:
+    """The email's own Message-ID header: the same whether it came in live or from an old mailbox file."""
+    return mid.strip().strip("<>").strip()[:300]
+
+
+SEEN = "email:seen:"  # + a hash of the Message-ID: Jimmy got this email, whatever he did with it
+
+
+def _seen_key(mid: str) -> str:
+    return SEEN + hashlib.sha256(mid.encode()).hexdigest()[:40]
+
+
+def seen(j: "Jimmy", mid: str) -> bool:
+    return bool(mid) and bool(j.db.get(_seen_key(mid)))
+
+
+def mark_seen(j: "Jimmy", mid: str) -> None:
+    if mid:
+        j.db.put(_seen_key(mid), j.now().isoformat())
+
+
+def top_id(j: "Jimmy") -> int:
+    with j.db.engine.connect() as c:
+        return c.execute(select(inbox_emails.c.id).order_by(inbox_emails.c.id.desc()).limit(1)).scalar() or 0
+
+
+RE_RE = re.compile(r"^\s*re\s*:", re.I)
+
+
+def is_reply(subject: str) -> bool:
+    return bool(RE_RE.match(subject or ""))
+
+
+def first_line(text: str) -> str:
+    return next((x.strip() for x in (text or "").splitlines() if x.strip()), "")
 
 
 def html_to_text(h: str) -> str:
@@ -221,6 +259,18 @@ def match_cars(snap: Snapshot, text: str) -> dict[str, str]:
         c = stocks.get(m.group(1))
         if c is not None:
             out.setdefault(c.id, f"stock {c.stock} in the email")
+    # "20 Fusion 183567" (Kevin, Dec 22): a bare number counts only next to that car's own model
+    tails: dict[str, list[Car]] = {}
+    for c in snap.cars:
+        for k in {c.stock.strip().upper(), c.vin.strip().upper()[-6:]}:
+            if len(k) >= 5:
+                tails.setdefault(k, []).append(c)
+    for line in t.splitlines():
+        for tok in re.findall(r"\b[A-Z0-9]{5,8}\b", line):
+            hits = [c for c in tails.get(tok, []) if c.model.split()
+                    and re.search(rf"\b{re.escape(c.model.split()[0].upper())}\b", line)]
+            if len(hits) == 1:
+                out.setdefault(hits[0].id, f"{hits[0].model} {tok} in the email")
     return out
 
 
@@ -326,9 +376,10 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
 
 # ---- filing ----------------------------------------------------------------------------------------
 def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body: str, sender: Person | None,
-         why: str, status: str = NEW, result: str = "") -> int | None:
+         why: str, status: str = NEW, result: str = "", archive: bool = False) -> int | None:
     """Keep one incoming email (email = from_postmark(...); None when only the body is known). Returns its id,
-    or None if this Message-ID is already here."""
+    or None if this Message-ID is already here. archive: from an old mailbox file (inboximport.py): kept with its
+    own date for a person, read later, and nothing is done or sent."""
     email = email or {"message_id": "", "from_addr": from_addr, "from_name": "", "subject": "", "text": body,
                       "files": []}
     old = by_message_id(j, email.get("message_id", ""))
@@ -354,7 +405,8 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
             key = ""
         files.append({"name": f.get("name"), "ctype": f.get("ctype"), "key": key, "size": len(blob)})
     text = (email.get("text") or body or "")[:MAX_TEXT]
-    eid = _ins(j, ts=now, message_id=email.get("message_id") or None, from_addr=(email.get("from_addr") or from_addr)[:300],
+    eid = _ins(j, ts=(email.get("ts") or now) if archive else now, message_id=email.get("message_id") or None,
+               from_addr=(email.get("from_addr") or from_addr)[:300],
                from_name=email.get("from_name") or "", sender=sender.name if sender else None,
                sender_kind=sender.kind if sender else "unknown", subject=email.get("subject") or "", body=text,
                files=files, why=why, status=status, result=result or None, car_ids=[], car_how={}, texted=0,
@@ -362,6 +414,8 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
     j.db.log("inbox_filed", email_id=eid, from_addr=(email.get("from_addr") or from_addr)[:200],
              person=sender.name if sender else None, subject=(email.get("subject") or "")[:300], why=why,
              status=status, files=len(files))
+    if archive:
+        return eid
     read(j, snap, eid)
     if status == NEW:
         from . import arbmail  # an arbitration email Jimmy is sure about goes on Sales ARB / Purchase ARB itself
@@ -751,6 +805,8 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         _upd(j, eid, status=DISMISSED, handled_by=p.name, handled_ts=j.now(), result="Not about our cars.", plan=None)
         j.db.log("inbox_dismissed", email_id=eid, person=p.name, actor=p.name)
         return "Set aside: not about our cars."
+    if what == "bill":
+        return to_bills(j, snap, p, r)
     cars, missing = _cars_from_form(j, snap, r, form)
     if missing:
         return f"No car with stock or VIN {', '.join(missing)}. Nothing done."
@@ -778,6 +834,30 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
             return "Tick a suggestion or type what Jimmy should do (or press Just file it)."
         return run(j, snap, p, r, cars, clean_actions(j, snap, picked, cars))
     return "Nothing changed."
+
+
+def _papers(r: dict) -> list[dict]:
+    return [f for f in r["files"] or [] if f.get("key") and
+            ((f.get("ctype") or "").startswith("image/") or f.get("ctype") == "application/pdf"
+             or re.search(r"\.(pdf|jpe?g|png|heic)$", f.get("name") or "", re.I))]
+
+
+def to_bills(j: "Jimmy", snap: Snapshot, p: Person, r: dict) -> str:
+    """A person says the attachment is a bill: on to Office > Invoices, which never files a paper twice."""
+    from . import bills, imagefix
+    said = []
+    for f in _papers(r):
+        blob, ctype = imagefix.fix(j.photo_store.get(f["key"]), f.get("ctype") or "", f.get("name") or "")
+        if re.search(r"\.pdf$", f.get("name") or "", re.I):
+            ctype = "application/pdf"  # some mail programs send a PDF as application/octet-stream
+        res = bills.ingest(j, snap, source="email", blob=blob, ctype=ctype, sender=snap.person(p.name), by=p.name,
+                           from_addr=r["from_addr"] or "", message=f"{r['subject'] or ''}\n{r['body'] or ''}"[:2000])
+        said.append(res["reply"][:1].upper() + res["reply"][1:])
+    if not said:
+        return "There's no photo or PDF on this one."
+    _say(j, r["id"], p.name, "Sent the attachment to Invoices.")
+    j.db.log("inbox_to_bills", email_id=r["id"], person=p.name, actor=p.name, papers=len(said))
+    return " ".join(said) + " See Office > Invoices. Press Resolved here when the email is done."
 
 
 # ---- to-do items -----------------------------------------------------------------------------------
@@ -972,6 +1052,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                 "<div class=btns><button name=action value=do>Do it</button>"
                 + ("<button class=sec name=action value=file>Just file it to the cars</button>"
                    "<button class=sec name=action value=dismiss>Not about our cars</button>" if r["status"] == NEW else "")
+                + ("<button class=sec name=action value=bill>It's a bill: put it on Invoices</button>" if _papers(r) else "")
                 + "<button class='sec ok' name=action value=resolve>Resolved</button></div>")
     arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN else ""
     hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
@@ -1114,6 +1195,9 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         snap, u = need(req)
         b = body(j, snap, "/dashboard/emails", lambda c: "/dashboard" + carpage.path(j.cfg, c), furl, msg,
                  viewer=u.person if u.person.kind == "team" else None)
+        if u.owner:
+            from . import inboximport
+            b += inboximport.card()
         return adapt(j, page(NAME, f"Glenside Auto Sales · emails and texts about our cars · {count_new(j)} to check", b),
                      u, "/emails")
 
@@ -1127,6 +1211,9 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             p = Person(id="", name=u.name, kind="team", role=u.role)
         msg = act(j, snap, p, form)
         return go("/dashboard/emails" + (f"#e{form['id']}" if str(form.get("id", "")).isdigit() else ""), msg)
+
+    from . import inboximport  # an owner brings in old emails from a mailbox file
+    inboximport.register(app, j, need, go, edited)
 
     @app.get("/dashboard/emails/{eid}/file/{i}")
     def ib_file(req: Request, eid: int, i: int) -> Response:

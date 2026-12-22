@@ -300,9 +300,11 @@ def announce_html(sheet: Sheet) -> str:
 RIGHT = {"run", "days", "miles"} | set(MONEY)
 
 
-def html_table(sheet: Sheet, base: str | None = None) -> str:
+def html_table(sheet: Sheet, base: str | None = None, edit: bool = False) -> str:
     """Inline styles only, so it looks the same in every email app. Unless base is None,
-    each Stock Number links to the car's dashboard page (base + /dashboard/car/...)."""
+    each Stock Number links to the car's dashboard page (base + /dashboard/car/...).
+    edit (dashboard only): cars can be moved (runorder.py)."""
+    from . import runorder
     th = "style='border:1px solid #999;padding:3px 4px;background:#eef1f5;font-size:11px;white-space:nowrap'"
     out = [f"<thead><tr>{''.join(f'<th {th}>{escape(lbl)}</th>' for _k, lbl in COLUMNS)}</tr></thead><tbody>"]
     for r in sheet.rows:
@@ -313,12 +315,16 @@ def html_table(sheet: Sheet, base: str | None = None) -> str:
                 v_html = f"<a href='{escape(base)}/dashboard{escape(r['_path'])}'>{escape(v)}</a>"
             elif k == "sold" and r.get("_pulled"):
                 v_html = f"<b style='color:#c62828'>PULLED: {escape(r['_pulled'])}</b>"
+            elif k == "run" and edit:
+                v_html = runorder.cell(v, r.get("stock", ""))
             else:
                 v_html = escape(v)
             al = "right" if k in RIGHT else "left"
-            cells.append(f"<td style='border:1px solid #ccc;padding:2px 4px;font-size:11px;text-align:{al};"
+            cells.append(f"<td{' class=ron' if edit and k == 'run' else ''} style='border:1px solid #ccc;padding:2px 4px;font-size:11px;text-align:{al};"
                          f"white-space:nowrap'>{v_html}</td>")
         tint = " style='background:#fdecea'" if r.get("_pulled") else ""
+        if edit:
+            tint += runorder.row_attrs(r["_car"], r.get("stock", ""))
         out.append(f"<tr{tint}>{''.join(cells)}</tr>")
     return f"<table style='border-collapse:collapse;font-family:Arial,sans-serif'>{''.join(out)}</tbody></table>"
 
@@ -533,11 +539,14 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
                    "<button>Email this sheet to me now</button></form><p class=muted style='margin-bottom:0'>Who gets it "
                    "and where each column comes from: <a href='/dashboard/settings/reports#auction'>Settings &gt; Auction sheet &amp; Ask Jimmy</a>."
                    "</p></div>")
-    from . import runnum
+    from . import runnum, runorder
     byid = {c.id: c for c in snap.cars}
     out.append(runnum.note(j, [byid[r["_car"]] for r in sheet.rows], {r["_car"]: r["run"] for r in sheet.rows}))
-    tbl = html_table(sheet, "") if sheet.rows else "<p>No cars for this sale.</p>"
-    out.append(f"<div class=tw style='overflow-x:auto'>{tbl}</div>{announce_html(sheet)}")
+    edit = bool(sheet.rows) and sheet.sale >= j.today()  # (this page is owners only)
+    if edit:
+        out.append(runorder.bar(sheet.sale, "/dashboard/auction/order", sum(not r["run"] for r in sheet.rows)))
+    tbl = html_table(sheet, "", edit) if sheet.rows else "<p>No cars for this sale.</p>"
+    out.append(f"<div class=tw style='overflow-x:auto'>{tbl}</div>{announce_html(sheet)}{runorder.JS if edit else ''}")
     return "".join(out)
 
 

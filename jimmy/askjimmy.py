@@ -109,8 +109,8 @@ DEFAULT_CAP = float(os.environ.get("JIMMY_AI_MONTHLY_CAP", "100") or 100)
 PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
-                 "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
+                 "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations", "car_reports"]
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
 NOTES = {
     # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
     "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
@@ -119,7 +119,10 @@ NOTES = {
                 "sum(dj_payments.amount where status='active')",
     "dj_payments": "payments received for dj_sales (sale_id; NULL = a receipt line not matched to a car yet): paid_date, "
                    "amount, unapplied, kind (Manheim, NextGear, ETF, Check, Kintone = paid before Jimmy, Other), reference, "
-                   "file_id, status active/void/notours (always filter status='active')",
+                   "file_id, status active/void/notours, or money that is NOT a sale's: arb (other Manheim credit), out (we paid "
+                   "Manheim, or NextGear paid it for a car we bought), advance (NextGear loan on a car), withdrawal (NextGear "
+                   "unapplied funds to our bank, no car). For sale money always filter status='active'. kind NextGear + "
+                   "reference 'Manheim paid the floor plan' = worked out for a floored car, not on a report",
     "cost_estimates": "estimates Billing put on a car on Office > Cost review for costs with no bill yet: car_id, kind, amount, "
                       "note, added_by, status active/removed/billed (filter status='active'). ref 'kintone' or 'step:...' with a "
                       "status other than active = that Kintone or vendor estimate no longer counts",
@@ -132,6 +135,11 @@ NOTES = {
                    "by, ts, status. The newest row per vin+field wins if status='active' ('reverted' = back to Kintone)",
     "title_cars": "Kintone's title list as last uploaded on Office > Titles, one row per VIN; data is JSON with the same "
                   "field names as title_edits. title_status YES or VALIDATED = we have the title; anything else = we don't",
+    "car_reports": "Carfax and condition report PDFs from Google Drive (jimmy/carreports.py): kind (carfax / cr), name, vin, "
+                   "car_id (joins cars_current.car_id), status (always filter status='read' for the reports in use), read_at, "
+                   "flags (JSON list), reading (JSON as read: a cr has rows [{description, condition}], grade, light, "
+                   "announcements, serious; a carfax has owners, damage [{date, accident, severity, where}], title_brands, "
+                   "open_recalls, service_records, last_service_date)",
     "cars_current": "one row per car Jimmy has seen (in_open_list false once it sold or left). purchase_date, sold_date, "
                     "target_sale = Target Run Date (the Friday Manheim sale it's planned for), off_track Yes/No, "
                     "days_behind, friday_slips, current_location/location_type, total_recon_cost",
@@ -155,6 +163,11 @@ NOTES = {
                      "not in Kintone), channel, lane, run, buyer, sale_price, sell_fee, other_charges (+ extra_charges), "
                      "sale_invoice_balance, total_balance, invoice_status PAID/UNPAID, arb_status ('' / In progress / "
                      "Buyer withdrew = undone sale / Buyer bought = buyer kept it), title_status. Updated by each upload",
+    "manheim_report": "every column of the same Manheim Sales export (jimmy/salesreport.py), one row per vin + sale_ts: adds "
+                      "year, make, model, trim, exterior_color, interior_color, odometer, odometer_unit, facilitating_location, "
+                      "vehicle_location, pickup_phone, pickup_address1, pickup_address2, pickup_city, pickup_state, pickup_zip, "
+                      "psi_status, seller. sale_ts '' = a charge with no sale. No car_id: join cars_current on vin. Use "
+                      "manheim_sales for money totals",
     "ng_units": "NextGear floor plan from the uploaded Exportable Inventory reports: one row per car per report "
                 "(report_run). current = on the newest report (filter current for today's floor). vin, stock, car_id, "
                 "principal, interest, fee, total, due_date, flooring_date, days_on_floor, last_paid, vehicle_status, "

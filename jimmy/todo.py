@@ -35,7 +35,8 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 # held team notices that the page already shows as tasks
-COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
+COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge",
+                 "car_reports"}
 
 
 # ---- links -------------------------------------------------------------------
@@ -394,12 +395,18 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # sold cars still without a title, and title follow ups due, for the title clerk (jimmy/titles.py, Dec 21)
     from . import titles
     out.extend(titles.tasks(j, snap, p))
+    # pending and sold cars due for their weekly follow-up, one item (jimmy/carstatus.py, Dec 22)
+    from . import carstatus
+    out.extend(carstatus.tasks(j, snap, p))
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))
     # cars on the next run without a good CR, one item for whoever manages CRs (jimmy/crtrack.py, Dec 21)
     from . import crtrack
     out.extend(crtrack.tasks(j, snap, p))
+    # Carfax and condition reports a person should look at (jimmy/carreports.py, Dec 22)
+    from . import carreports
+    out.extend(carreports.tasks(j, snap, p))
     # cars Jimmy flagged as may need pulling from this week's run: Rob decides (jimmy/pulled.py, Dec 21)
     from . import pulled
     out.extend(pulled.tasks(j, snap, p))
@@ -1018,7 +1025,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     from . import training as _training  # the video link at the top (Marc, Dec 16)
     html.append(_training.top_link(p, j))
     if p.kind == "team":
-        html.append(_training.slim_link("mylist", "your list").replace("margin:6px 0 10px", "margin:0 0 10px;text-align:center"))
+        html.append(_training.list_link(p).replace("margin:6px 0 10px", "margin:0 0 10px;text-align:center"))
     if p.kind == "team":
         from . import cover
         html.append(cover.banner(j, p))

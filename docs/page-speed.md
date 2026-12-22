@@ -27,7 +27,16 @@ slow with this live, look at the CPU graphs in Render > jimmy-web and jimmy-db >
 open from that copy, with "Updated 9:20 AM" and a Refresh button. After a change on the board itself, or for one
 location, the page is worked out live. A copy older than 20 minutes is never shown. Live that morning, before this:
 board 9 to 14 seconds, Owner home about 6.
-Your own save shows on your next opening; everyone else's copy is redone within about two minutes of any save.
+Your own save shows on your next opening; everyone else's copy is redone within about a minute and a half of any save.
 
 Also Dec 22: each vendor's record, each estimate and each step's photos are read or worked out once per page
 instead of once per to-do, which halved the board, Owner home, My list and People.
+
+**The other heavy pages (Dec 22, later):** Costs looked every line up twice (143 trips on test data, now 20). Vendors,
+Settings and People read one entry per vendor or person: `db.get()` now reads a whole kind ("welcome:", "agreement:")
+once a page asks for a fourth entry of it. Arbitration reads all its photos and videos once instead of per row.
+
+**Is it the website or the database?** Each page's `Server-Timing` header gives its total time, its database time
+and the number of trips (browser tools > Network > the page > Timing). GitHub > Actions > Deploy to Render > Run
+workflow > status prints the website's size, CPU and memory. Dec 22: moving the website from 0.5 to 1 CPU left My
+list at about 3.5 seconds, which points at the database (0.1 CPU).

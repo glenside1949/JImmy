@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from jimmy import auction, board, carpage, inspections as I, people, priority, todo
+from jimmy import auction, board, carpage, inspections as I, people, priority, salecal, todo
 from jimmy.models import DONE, Car, Person
 
 PIC = (b"\xff\xd8 fake jpeg", "image/jpeg")
@@ -27,9 +27,8 @@ def _new_car(j, cid="c9", stock="4999", target=date(2026, 12, 18)):
 
 
 def _ok(j, cid):
-    """Every known issue on the car marked Fixed (the final form requires a mark on each)."""
-    from jimmy import knownissues
-    return {f"ki_{i['key']}": "fixed" for i in knownissues.issues(j, j.k.snapshot().car(cid))}
+    """None of the known issues are still on the car (the final form's one question)."""
+    return {"ki_any": "none"}
 
 
 def _form(fails=(), **extra):
@@ -219,7 +218,8 @@ def test_inspect_route_with_photos(tmp_path, monkeypatch):
     page = c.get(f"{path}?me={me}").text
     assert "Waiting for check-in inspection" in page and "Save check-in inspection" in page
     assert "Save check-in" not in c.get(path).text  # the Kintone link is view only
-    data = _form(["glass"], me=me, kind="checkin", v_glass="__manager__")
+    data = _form(["glass"], me=me, kind="checkin", v_glass="__manager__",
+                 run_date=salecal.sale_for(j.today(), j=j).isoformat())
     r = c.post(f"{path}/inspect", data=data, files=[("p_glass", ("g.jpg", b"jpegbytes", "image/jpeg"))],
                follow_redirects=False)
     assert r.status_code == 303 and "Check-in%20saved" in r.headers["location"]
@@ -316,6 +316,8 @@ def test_turned_back_final_keeps_the_uploaded_video(make):
     snap = j.k.snapshot()
     fran = snap.person("Fran Final")
     car = snap.car(cid)
+    from .test_walkaround import FakeStream
+    j.stream = FakeStream()
     W._insert(j, car_id=cid, stock=car.stock, source="cloudflare", ref="abc123uid", state="uploading", by="Fran Final")
     ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(["pdr"], v_pdr="__manager__", video_uid="abc123uid"), {})
     assert not ok and "PDR: add a photo" in msg
@@ -421,3 +423,54 @@ def test_fix_failed_clips_once(make):
     assert W.current(j, car_id=cid) is not None
     assert W.fix_failed_clips(j) == 1 and W.current(j, car_id=cid) is None
     assert W.fix_failed_clips(j) == 0
+
+
+def test_checkin_lists_every_vendor_and_step_types_alone_count(make):
+    """Marc's inspector, Dec 22: only in-house people showed on a Fail, because no vendor had days or prices filled in."""
+    j = make()
+    cid = _new_car(j)
+    _fake(j).vendors.append(Person(id="v20", name="Zed Upholstery", kind="vendor", email="z@example.com"))
+    _fake(j).vendors.append(Person(id="v21", name="Old Shop", kind="vendor", contact_status="Inactive"))
+    _fake(j).vendors.append(Person(id="v22", name="Seat Guys", kind="vendor", step_types=["upholstery"]))
+    snap = j.k.snapshot()
+    ivy, car = snap.person("Ivy Inspector"), snap.car(cid)
+    pick, opts = I.vendor_choices(j, snap, car, "upholstery", I.CHECKIN)
+    assert pick == "Seat Guys"
+    rest = I.other_vendors(snap, opts)
+    assert "Zed Upholstery" in rest and "Old Shop" not in rest and "Seat Guys" not in rest
+    html = I.form_html(j, snap, car, I.CHECKIN, "/car/x/y/inspect", "m")
+    assert "<optgroup label='Other vendors'>" in html and "<option>Zed Upholstery</option>" in html
+    ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, _form(["upholstery"], v_upholstery="Zed Upholstery"), {})
+    assert ok and "Sent to Zed Upholstery" in msg
+    assert j.k.snapshot().car(cid).open_steps()[0].vendor == "Zed Upholstery"
+
+
+def test_checkin_sets_the_target_run_date(make):
+    j = make()
+    cid = _new_car(j, target=None)
+    snap = j.k.snapshot()
+    ivy, car = snap.person("Ivy Inspector"), snap.car(cid)
+    assert ivy.role == "Check-in Inspector"  # not a manager
+    box = I.run_date_box(j, car)
+    assert "required" in box and "Pick a sale" in box and "may go back" in box
+    assert "value='2026-12-22'" in box and "value='2026-12-25'" not in box  # the moved holiday sale
+    for bad, why in (("2026-12-25", "no sale on"), ("2026-12-23", "sale day"), ("2026-12-04", "passed"), ("x", "pick one"),
+                     ("", "pick the sale"), ("back", "pick a sale")):
+        ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, _form(run_date=bad), {})
+        assert not ok and why in msg, msg
+    ok, msg = I.save(j, snap, car, ivy, I.CHECKIN, _form(["glass"], v_glass="Bucks Glass Co", run_date="2026-12-22"),
+                     {"p_glass": [PIC]})
+    assert ok and "planned back from the Target Run Date" in msg
+    assert j.k.snapshot().car(cid).target_sale == date(2026, 12, 22)
+    assert any((e["data"] or {}).get("field") == "target_sale" and e["actor"] == ivy.name for e in j.db.events("field_change"))
+
+
+def test_no_run_date_only_when_the_car_may_go_back(make):
+    j = make()
+    cid = _new_car(j, target=None)
+    snap = j.k.snapshot()
+    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN,
+                     _form(["glass"], v_glass="Bucks Glass Co", run_date="back", arb="1", arb_reason="Frame damage"),
+                     {"p_glass": [PIC]})
+    assert ok and "because the car may go back" in msg, msg
+    assert j.k.snapshot().car(cid).target_sale is None

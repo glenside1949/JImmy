@@ -100,7 +100,7 @@ def test_checkin_stamps_processing_location_and_inspectors_see_their_locations(m
     assert "name=checkin_loc" in I.form_html(j, snap, car, I.CHECKIN, "/x/inspect", "")
     mine = {p: [t.title for t in I.tasks(j, snap, snap.person(p))] for p in ("Ivy Inspector", "Ben Darrah")}
     assert not any("5101" in t for t in mine["Ivy Inspector"]) and any("5101" in t for t in mine["Ben Darrah"])
-    form = {f"r_{k}": "pass" for k, _ in I.CATEGORIES} | {"parts": "No", "checkin_loc": "Wyandotte Road",
+    form = {f"r_{k}": "pass" for k, _ in I.CATEGORIES} | {"parts": "No", "checkin_loc": "Wyandotte Road", "run_date": "2027-01-08",
                                                            "car_absent": "1"}
     ok, msg = I.save(j, snap, car, snap.person("Ben Darrah"), I.CHECKIN, form, {})
     assert ok, msg

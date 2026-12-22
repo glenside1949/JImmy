@@ -39,7 +39,7 @@ class FakeStream:
     def start(self, size, name):
         FakeStream.n += 1; uid = f"{FakeStream.n:032x}"
         return f"https://upload.videodelivery.net/tus/{uid}", uid
-    def details(self, uid): return {}
+    def details(self, uid): return {"readyToStream": True}
     def delete(self, uid): pass
 j.stream = FakeStream()
 j.cfg.cf_account_id, j.cfg.cf_stream_token = "sample", "sample"

@@ -1,0 +1,503 @@
+"""Where the money for each sale went (Marc, Dec 22: "here are the two financial reports we can pull from manheim and
+Nextgear ... Ideally between these two reports they equal the money due from the sale import. These payments might
+also be from previous sales where the title was held up so they should be put on all cars.").
+
+Part of Deal Jacket Closing (dealjacket.py): the same upload box, the same dj_sales / dj_payments tables. A tile per sale
+that still has money due sits at the top of that page; pressing one filters the list on the same page to that sale (Marc,
+Dec 22: "just add it to the deal jacket closing"): due = paid to us + paid to NextGear + still due.
+
+Manheim "Payment History" (Excel), one line per payment:
+* Credits are money to us. A credit with a VIN goes on that car's sale, whatever the sale date (the invoice date is the
+  sale's date, so a car whose title was held up lands on its old sale). Its payment # and invoice # are the same as on
+  the "Seller Payment Remittance" report, so uploading both never counts a payment twice.
+* A credit that isn't a sale's money (a $200 adjustment on a car we still have) is kept on the car as other money and
+  never lowers what a sale owes.
+* Charges are money WE paid Manheim: "Check Received" is Manheim receiving our check, "Floor plan" is NextGear paying
+  Manheim for a car we BOUGHT. Kept for the record (on the car when there's a VIN), never counted as sale money.
+
+NextGear "Disbursement Detail" (Excel): money NextGear sent out. "[Paid from Unapplied Funds]" is one bank transfer for
+many cars, with no VINs, so it can't be split by car; it's kept as a withdrawal. A line with a VIN is a floor plan
+advance on that car (a loan, not sale money).
+
+Floored cars: Manheim pays NextGear, not us, and neither report lists those cars. Jimmy knows them from the files
+already uploaded: on the Manheim Sales export a floored car has no Sell fee (checked against Kintone's purchase type on
+the December files: every floored car, no cash car), and it leaves the NextGear inventory once it's paid off. So a car
+added from the Sales export is settled as "paid to NextGear" when Manheim shows the sale PAID with no sell fee and a
+NextGear report run after the sale day no longer has it. A car that came from Kintone's Owed list is never settled this
+way: Kintone says someone still has to look at it.
+"""
+from __future__ import annotations
+
+import io
+import re
+from datetime import datetime
+from html import escape
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import select, update
+
+from .db import _row
+from .models import SOLD, Snapshot
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .engine import Jimmy
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+SETTLED = "Manheim paid the floor plan"  # reference of the payment Jimmy works out for a floored car
+SMALL = 100.0  # an auction charge (inspection $50 ...) the Sales export doesn't show separately
+# dj_payments.status for money that isn't a sale's: arb = other money to us, out = we paid Manheim,
+# advance = NextGear loan on a car, withdrawal = unapplied funds sent to our bank
+OTHER = {"arb": "Other money from Manheim", "out": "Paid to Manheim", "advance": "NextGear floor plan advance",
+         "withdrawal": "NextGear unapplied funds to our bank"}
+
+
+# ---- reading the two reports ----------------------------------------------------------------------
+def _sheet(blob: bytes) -> list[list]:
+    import openpyxl
+    ws = openpyxl.load_workbook(io.BytesIO(blob), read_only=True, data_only=True).worksheets[0]
+    ws.reset_dimensions()  # Manheim's file says it is one cell big; read what's there
+    return [["" if v is None else v for v in r] for r in ws.iter_rows(values_only=True)]
+
+
+def _head(rows: list[list], *need: str) -> tuple[int, list[str]] | None:
+    from .dealjacket import _norm
+    for i, r in enumerate(rows[:30]):
+        names = [_norm(str(x)) for x in r]
+        if all(n in names for n in need):
+            return i, names
+    return None
+
+
+def kind_of(blob: bytes) -> str:
+    """'history' (Manheim Payment History), 'disbursement' (NextGear Disbursement Detail) or ''."""
+    if blob[:2] != b"PK":
+        return ""
+    try:
+        rows = _sheet(blob)
+    except Exception:  # noqa: BLE001
+        return ""
+    if _head(rows, "payment date", "type of payment", "vin", "charges", "credits"):
+        return "history"
+    if _head(rows, "vin", "pd date", "voided") and any("disbursement detail" in str(r[0]).lower() for r in rows[:5] if r):
+        return "disbursement"
+    return ""
+
+
+def _money(v: Any) -> float:
+    from .dealjacket import _num
+    s = str(v).strip()
+    n = _num(s.strip("()"))
+    return 0.0 if n is None else (-n if s.startswith("(") else n)
+
+
+def parse_history(blob: bytes) -> list[dict]:
+    from .dealjacket import _iso, _vin
+    rows = _sheet(blob)
+    hit = _head(rows, "payment date", "type of payment", "vin", "charges", "credits")
+    if hit is None:
+        return []
+    at, names = hit
+    out = []
+    for r in rows[at + 1:]:
+        g = {n: r[i] for i, n in enumerate(names) if n and i < len(r)}
+        charge, credit = _money(g.get("charges", "")), _money(g.get("credits", ""))
+        if not _iso(g.get("payment date")) or not (charge or credit):
+            continue
+        out.append({
+            "paid_date": _iso(g["payment date"]), "number": str(g.get("payment", "")).strip(),
+            "type": str(g.get("type of payment", "")).strip(), "invoice": str(g.get("invoice", "")).strip(),
+            "invoice_date": _iso(g.get("invoice date")), "location": str(g.get("location", "")).strip().title(),
+            "vin": _vin(g.get("vin")),
+            "ymm": " ".join(str(g[k]) for k in ("year", "make", "model", "trim") if g.get(k) not in ("", None)),
+            "charge": charge, "credit": credit})
+    return out
+
+
+def parse_disbursement(blob: bytes) -> list[dict]:
+    """One dict per line NextGear sent, voided lines and the Grand Totals left out."""
+    from .dealjacket import _vin
+    rows = _sheet(blob)
+    hit = _head(rows, "vin", "pd date", "voided")
+    if hit is None:
+        return []
+    at, names = hit
+    disb = [i for i, n in enumerate(names) if "disb" in n]
+    out = []
+    for r in rows[at + 1:]:
+        g = {n: r[i] for i, n in enumerate(names) if n and i < len(r)}
+        when = g.get("pd date")
+        amt = round(sum(_money(r[i]) for i in disb if i < len(r)), 2)
+        if not isinstance(when, (datetime, str)) or not when or not amt or str(g.get("voided", "")).strip():
+            continue
+        out.append({"when": when if isinstance(when, str) else f"{when:%Y-%m-%d %H:%M}", "amount": amt,
+                    "vin": _vin(g.get("vin")), "stock": str(g.get("stock", "")).strip(),
+                    "name": str(g.get("dealer name", "")).strip(" []"), "ymm": str(g.get("vehicle description", "")).strip(),
+                    "bank": str(g.get("profile", "")).strip().title(), "check": str(g.get("check", "")).strip()})
+    return out
+
+
+# ---- filing them ----------------------------------------------------------------------------------
+def _in_already(j: "Jimmy", ref: str, vin: str, fid: int) -> bool:
+    """That payment # + invoice # for that car came in on another file (the remittance report shows the amount before
+    Manheim's deductions, so the amounts may differ)."""
+    from .dealjacket import dj_payments as t
+    with j.db.engine.begin() as c:
+        return c.execute(select(t.c.id).where(t.c.reference == ref[:120], t.c.vin == vin[:32], t.c.status != "void",
+                                              t.c.file_id != fid)).first() is not None
+
+
+def _sale_for(j: "Jimmy", ln: dict) -> tuple[dict | None, bool]:
+    """(the sale this credit pays, is the car on our sold list at all)."""
+    from . import dealjacket as D
+    mine = [s for s in D.sales(j) if s["vin"] == ln["vin"] and s["status"] != "void"]
+    if not mine:
+        return None, False
+    amt, inv = ln["credit_amount"], D._date(ln["invoice_date"])
+    near = [s for s in mine if inv and D._date(s["sold_date"] or "") and abs((D._date(s["sold_date"]) - inv).days) <= 3]
+    if near:
+        s = min(near, key=lambda s: abs((D._date(s["sold_date"]) - inv).days))
+        return (s, True) if amt >= (s["expected"] or 0) / 2 else (None, True)
+    # the invoice date isn't a sale's date: only a payment for just about what a sale still owes is that sale's money
+    owing = [s for s in mine if s["status"] == "open" and abs(s["owed"] - amt) <= SMALL]
+    return (owing[0] if len(owing) == 1 else None), True
+
+
+def drop_worked_out(j: "Jimmy", sale_id: int) -> None:
+    """A real payment line for the car came in: it replaces the one Jimmy worked out."""
+    from .dealjacket import dj_payments as t
+    with j.db.engine.begin() as c:
+        c.execute(update(t).where(t.c.sale_id == sale_id, t.c.reference == SETTLED, t.c.status == "active").values(
+            status="void", voided_by="Jimmy", voided_at=j.now(), note="Replaced by the payment on Manheim's report"))
+
+
+def small_charge(j: "Jimmy", sale_id: int) -> None:
+    """Manheim paid the sale less a small charge its Sales export doesn't list: what it paid is what was due."""
+    from . import dealjacket as D
+    s = D.sale(j, sale_id)
+    if s is None or s["origin"] != "manheim" or not 0.004 < s["owed"] <= SMALL or s["received"] < 0.9 * (s["expected"] or 0):
+        return
+    note = f"Manheim kept {D._m(s['owed'])} more in charges; expected {D._m(s['expected'])} -> {D._m(s['received'])}"
+    with j.db.engine.begin() as c:
+        c.execute(update(D.dj_sales).where(D.dj_sales.c.id == sale_id).values(
+            expected=s["received"], updated=j.now(), notes=((s["notes"] or "") + "\n" + note).strip()[:4000]))
+    j.db.log("deal_jacket_expected", car_id=s["car_id"] or None, person="Jimmy", sale=sale_id, stock=s["stock"], why=note)
+
+
+def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind: str) -> str:
+    import hashlib
+
+    from sqlalchemy import insert
+
+    from . import dealjacket as D
+    lines = parse_history(blob) if kind == "history" else parse_disbursement(blob)
+    what = "Manheim payment history" if kind == "history" else "NextGear disbursements"
+    if not lines:
+        return f"{what} {filename}: no payments in it. Nothing changed."
+    sha = hashlib.sha256(blob).hexdigest()
+    with j.db.engine.begin() as c:
+        old = c.execute(select(D.dj_files).where(D.dj_files.c.sha == sha)).first()
+    if old:
+        return f"{filename}: already uploaded {D._d(old.ts.date())} by {old.by}. Nothing changed."
+    D.sync_manheim(j, snap)  # sales uploaded on the other page are on the list before their payments look for them
+    key = f"dealjacket/{j.now():%Y-%m}/{sha[:24]}.xlsx"
+    j.photo_store.put(key, blob, XLSX)
+    with j.db.engine.begin() as c:
+        fid = c.execute(insert(D.dj_files).values(
+            ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=XLSX, reference="",
+            source="manheim" if kind == "history" else "nextgear", lines=len(lines), by=by)).inserted_primary_key[0]
+    n = (_file_history if kind == "history" else _file_disbursement)(j, snap, by, fid, lines)
+    with j.db.engine.begin() as c:
+        c.execute(update(D.dj_files).where(D.dj_files.c.id == fid).values(matched=n["matched"]))
+    j.db.log("deal_jacket_receipt", person=by, actor=by, file_id=fid, filename=filename, source=kind, lines=len(lines),
+             **{k: v for k, v in n.items() if k != "say"})
+    return f"{what} {filename}: {n['say']}"
+
+
+def _file_history(j: "Jimmy", snap: Snapshot, by: str, fid: int, lines: list[dict]) -> dict:
+    from . import dealjacket as D
+    n = {"matched": 0, "closed": 0, "other": 0, "waiting": 0, "out": 0, "duplicates": 0}
+    for ln in lines:
+        ref = f"Manheim payment {ln['number']} / invoice {ln['invoice']}".strip()
+        floor = bool(re.search(r"floor|nextgear", ln["type"], re.I))
+        base = {"by": by, "paid_date": ln["paid_date"], "reference": ref, "vin": ln["vin"], "file_id": fid,
+                "kind": "NextGear" if floor else "Manheim",
+                "description": " · ".join(x for x in (ln["ymm"], ln["type"], ln["location"]) if x)}
+        if D._same_ref(j, ref, ln["vin"], abs(ln["charge"] or ln["credit"])) or (
+                ln["vin"] and ln["invoice"] and _in_already(j, ref, ln["vin"], fid)):
+            n["duplicates"] += 1
+            continue
+        if ln["credit"] >= 0:  # a charge, or a credit Manheim took back
+            note = "Manheim took back a credit" if ln["credit"] > 0 else (
+                "NextGear paid Manheim for this car when we bought it" if floor and ln["vin"] else "We paid Manheim")
+            D._add_payment(j, None, amount=abs(ln["charge"] or ln["credit"]), status="out", note=note, **base)
+            n["out"] += 1
+            continue
+        amt = ln["credit_amount"] = -ln["credit"]
+        s, sold = _sale_for(j, ln)
+        if s is None:
+            stocked = any(D._vin(c.vin) == ln["vin"] and c.status != SOLD for c in snap.cars)
+            other = bool(ln["vin"]) and (sold or stocked)
+            D._add_payment(j, None, amount=amt, status="arb" if other else "active",
+                           note="Not a sale payment (adjustment or arbitration)" if other else "", **base)
+            n["other" if other else "waiting"] += 1
+            continue
+        drop_worked_out(j, s["id"])
+        D._add_payment(j, s["id"], amount=amt, **base)
+        small_charge(j, s["id"])
+        n["matched"] += 1
+        n["closed"] += D._refresh(j, s["id"], by) == "closed"
+    n["say"] = f"{len(lines)} lines. {n['matched']} matched to a sale" + "".join(
+        f", {n[k]} {t}" for k, t in (("closed", "deal jackets now at $0"), ("other", "other credits kept on the car"),
+                                     ("out", "we paid Manheim (not sale money)"), ("duplicates", "already counted"),
+                                     ("waiting", "need a car (below)")) if n[k]) + "."
+    return n
+
+
+def _file_disbursement(j: "Jimmy", snap: Snapshot, by: str, fid: int, lines: list[dict]) -> dict:
+    from . import dealjacket as D
+    n = {"matched": 0, "duplicates": 0}
+    bank = 0.0
+    for ln in lines:
+        ref = " ".join(x for x in ("NextGear disbursement", ln["when"], ln["check"]) if x)
+        if D._same_ref(j, ref, ln["vin"], ln["amount"]):
+            n["duplicates"] += 1
+            continue
+        note = "Loan on the car, not sale money" if ln["vin"] else f"{ln['name']}, to {ln['bank'] or 'our bank'}"
+        D._add_payment(j, None, amount=ln["amount"], kind="NextGear", by=by, paid_date=D._iso(ln["when"]), reference=ref,
+                       vin=ln["vin"], stock=ln["stock"], description=ln["ymm"] or ln["name"], file_id=fid, note=note,
+                       status="advance" if ln["vin"] else "withdrawal")
+        n["matched"] += bool(ln["vin"])
+        bank += 0 if ln["vin"] else ln["amount"]
+    n["say"] = "; ".join(x for x in (
+        f"{D._m(bank)} of unapplied funds sent to our bank (NextGear doesn't say for which cars)" if bank else "",
+        f"{n['matched']} floor plan advances kept on their cars" if n["matched"] else "",
+        f"{n['duplicates']} already in" if n["duplicates"] else "") if x) + "."
+    return n
+
+
+def paid_file_days(j: "Jimmy") -> set:
+    """Days (local) a Manheim payment report came in, for the daily upload to-do."""
+    from .dealjacket import dj_files as f
+    from .util import local
+    with j.db.engine.begin() as c:
+        rows = c.execute(select(f.c.ts).where(f.c.source == "manheim").order_by(f.c.id.desc()).limit(20)).all()
+    return {local(j.cfg, r.ts).date() for r in rows}
+
+
+def last_payment(j: "Jimmy") -> str:
+    """Newest payment date from a Manheim report: the next export starts there (overlap is harmless)."""
+    from .dealjacket import dj_payments as t
+    with j.db.engine.begin() as c:
+        r = c.execute(select(t.c.paid_date).where(t.c.reference.like("Manheim payment %"), t.c.paid_date != "")
+                      .order_by(t.c.paid_date.desc()).limit(1)).first()
+    return r[0] if r else ""
+
+
+# ---- floored cars: Manheim pays NextGear -------------------------------------------------------------
+def through_floor_plan(m: dict) -> bool:
+    """Manheim's Sales export: settled, and no Sell fee on the line = the money went to the floor plan."""
+    return m["invoice_status"] == "PAID" and m["sell_fee"] is None and abs(m["sale_invoice_balance"] or 0) < 0.005
+
+
+def settle_floored(j: "Jimmy") -> int:
+    from . import dealjacket as D
+    from . import statements as S
+    run = S.last_run(j)
+    if not run:
+        return 0
+    ms = {(m["vin"], m["sale_ts"]): m for m in S.sales(j)}
+    current = {u["vin"] for u in S.current_units(j)}
+    n = 0
+    for s in D.sales(j, status="open"):
+        m = ms.get((s["vin"], s["manheim_ts"]))
+        if (m is None or s["origin"] != "manheim" or s["owed"] <= 0.004 or not through_floor_plan(m)
+                or run[:10] <= m["sale_date"] or s["vin"] in current
+                or any(p["reference"] == SETTLED for p in s["payments"])):  # a person voided it: leave it alone
+            continue
+        D._add_payment(j, s["id"], amount=s["owed"], kind="NextGear", by="Jimmy", paid_date=run[:10], reference=SETTLED,
+                       vin=s["vin"], stock=s["stock"] or "",
+                       note=f"Worked out: Manheim shows it paid with no sell fee, and it's off NextGear's {D._d(run)} report")
+        D._refresh(j, s["id"], "Jimmy")
+        n += 1
+    return n
+
+
+def _payoffs(j: "Jimmy") -> dict[str, tuple[str, float]]:
+    """VIN -> (report run, total) from the newest NextGear report the car was on."""
+    from . import statements as S
+    with j.db.engine.begin() as c:
+        rows = c.execute(select(S.ng_units.c.vin, S.ng_units.c.report_run, S.ng_units.c.total)
+                         .order_by(S.ng_units.c.report_run))
+        return {r.vin: (r.report_run, r.total or 0.0) for r in rows}
+
+
+def _fee(ms: list[dict], m: dict | None) -> float:
+    """A floored car's auction fee isn't on Manheim's file; the fee goes by price, so take it from the closest-priced
+    sale that shows one (OVE has its own, lower fees)."""
+    if m is None:
+        return 0.0
+    if m["sell_fee"] is not None:
+        return m["sell_fee"]
+    known = [x for x in ms if x["sell_fee"] is not None and x["sale_price"] and (x["channel"] == "OVE") == (m["channel"] == "OVE")]
+    return min(known, key=lambda x: abs(x["sale_price"] - (m["sale_price"] or 0)))["sell_fee"] if known else 0.0
+
+
+# ---- on Deal Jacket Closing -------------------------------------------------------------------------------------
+def lineup(j: "Jimmy", day: str) -> dict:
+    """One sale day: every sale with where its money is. due = us + nextgear + kintone + waiting, always."""
+    from . import dealjacket as D
+    from . import statements as S
+    every = S.sales(j)
+    ms = {(m["vin"], m["sale_ts"]): m for m in every}
+    current, run, off = {u["vin"] for u in S.current_units(j)}, S.last_run(j), _payoffs(j)
+    rows = []
+    for s in D.sales(j):
+        if (s["sold_date"] or "") != day or s["status"] in ("undone", "void"):
+            continue
+        live = [p for p in s["payments"] if p["status"] == "active" and p["amount"]]
+        ng = round(sum(p["amount"] for p in live if p["kind"] == "NextGear"), 2)
+        kin = round(sum(p["amount"] for p in live if p["kind"] == "Kintone"), 2)
+        r = {**s, "to_ng": ng, "kintone": kin, "to_us": round(s["received"] - ng - kin, 2),
+             "due": round(s["expected"] or 0, 2), "payoff": None, "left": None}
+        if ng and s["vin"] in off and off[s["vin"]][1]:
+            r["payoff"] = off[s["vin"]][1]
+            m = ms.get((s["vin"], s["manheim_ts"]))
+            worked_out = any(p["reference"] == SETTLED for p in live)
+            r["left"] = round(ng - r["payoff"] - (_fee(every, m) if worked_out and m and _gross(s, m) else 0), 2)
+        r["why"] = _why(r, ms.get((s["vin"], s["manheim_ts"])), current, run) if s["owed"] > 0.004 else ""
+        rows.append(r)
+    t = {k: round(sum(r[k] or 0 for r in rows), 2) for k in ("due", "to_us", "to_ng", "kintone", "owed", "payoff", "left")}
+    return {"rows": rows, "totals": t}
+
+
+def _gross(s: dict, m: dict) -> bool:
+    """What we expect still has the auction fee in it (a floored car straight off the Sales export)."""
+    return abs((s["expected"] or 0) - (m["sale_price"] or 0)) < 0.005
+
+
+def _why(s: dict, m: dict | None, current: set[str], run: str) -> str:
+    if m is None:
+        return "Not on a Manheim Sales file yet"
+    if m["invoice_status"] != "PAID":
+        absent = (m["title_status"] or "").lower() in ("absent", "exception")
+        return "Manheim hasn't paid: title " + m["title_status"].lower() if absent else "Manheim hasn't paid yet"
+    if not through_floor_plan(m):
+        return "Manheim says paid to us: upload the payment report"
+    if run[:10] <= m["sale_date"]:
+        return "Manheim paid NextGear: upload a NextGear inventory from after the sale"
+    return "Manheim says paid, still on NextGear" if s["vin"] in current else \
+        "Manheim paid, off NextGear, Kintone still says owed: check"
+
+
+def open_sales(j: "Jimmy") -> list[dict]:
+    """One entry per sale day that still has money due, newest first (Marc, Dec 22: "a tile of each sale that has an
+    open amount due. It would show sale date, cars sold, amount due from sale"). Undone sales don't count."""
+    from . import dealjacket as D
+    by: dict[str, dict] = {}
+    for s in D.sales(j):
+        if s["status"] in ("undone", "void"):
+            continue
+        t = by.setdefault(s["sold_date"] or "", {"day": s["sold_date"] or "", "sold": 0, "owing": 0, "owed": 0.0, "full": False})
+        t["sold"] += 1
+        t["full"] = t["full"] or bool(s["manheim_ts"])  # else only the cars on Kintone's Owed list are here
+        if s["status"] == "open" and s["owed"] > 0.004:
+            t["owing"] += 1
+            t["owed"] = round(t["owed"] + s["owed"], 2)
+    return sorted((t for t in by.values() if t["owing"]), key=lambda t: t["day"], reverse=True)
+
+
+CSS = (".sales{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin:0 0 14px}"
+       ".sales a{display:block;background:#fff;border:1px solid #ddd;border-top:4px solid #c62828;border-radius:10px;"
+       "padding:10px 14px;color:inherit;text-decoration:none!important}.sales a.on{background:#2f3237;color:#fff}"
+       ".sales a *{text-decoration:none!important}.sales b{display:block;font-size:20px;margin:2px 0}.sales small{display:block}.sales a.on small{color:#ddd}")
+
+
+def tiles(j: "Jimmy", day: str) -> str:
+    """Top of Deal Jacket Closing. Pressing a tile filters the list below to that sale; pressing it again shows all."""
+    from . import dealjacket as D
+    ts = open_sales(j)
+    if not ts:
+        return ""
+    return f"<style>{CSS}</style><h2>Sales with money due ({len(ts)})</h2><div class=sales>" + "".join(
+        f"<a href='/dashboard/dealjacket{'' if t['day'] == day else '?sale=' + (t['day'] or 'none')}#list'"
+        f"{' class=on' if t['day'] == day else ''}><small>Sale {D._d(t['day']) or 'date missing'}</small>"
+        f"<small>{t['sold']} car{'' if t['sold'] == 1 else 's'} {'sold' if t['full'] else 'on file'}</small>"
+        f"<b>{D._m(t['owed'])}</b><small>due on {t['owing']} car{'' if t['owing'] == 1 else 's'}</small></a>" for t in ts) + "</div>"
+
+
+def sale_list(j: "Jimmy", snap: Snapshot, day: str) -> str:
+    """The list for one sale: where its money is, the cars still waiting and why, then the paid ones."""
+    from . import dealjacket as D
+    got = lineup(j, day)
+    rows, t = got["rows"], got["totals"]
+    m = D._m
+    head = "<div class=tiles>" + "".join(
+        f"<div class=tile>{a}<b>{m(v) or '$0.00'}</b><small>{b}</small></div>" for a, v, b in (
+            (f"Due from {len(rows)} cars", t["due"], "floored cars: before the auction fee"),
+            ("Paid to us", round(t["to_us"] + t["kintone"], 2),
+             f"{m(t['kintone'])} of it before Jimmy (Kintone)" if t["kintone"] else ""),
+            ("Paid to NextGear", t["to_ng"], f"about {m(t['left'])} left over for us" if t["left"] else ""),
+            ("Still due", t["owed"], f"{sum(1 for r in rows if r['owed'] > 0.004)} cars"))) + "</div>"
+
+    def table(rs: list[dict], last: str, cell: Any) -> str:
+        return (f"<table><tr><th>Car</th><th class=num>Due</th><th class=num>Paid to us</th><th class=num>Paid to NextGear"
+                f"</th><th>{last}</th></tr>" + "".join(
+                    f"<tr><td>{D._carcell(j, snap, r)}</td><td class=num>{m(r['due'])}</td><td class=num>"
+                    f"{m(r['to_us'] + r['kintone']) if r['to_us'] + r['kintone'] else ''}</td><td class=num>"
+                    f"{m(r['to_ng']) if r['to_ng'] else ''}</td><td>{cell(r)}</td></tr>" for r in rs) + "</table>")
+
+    wait = sorted((r for r in rows if r["owed"] > 0.004), key=lambda r: (r["why"], -r["owed"]))
+    paid = sorted((r for r in rows if r["owed"] <= 0.004), key=lambda r: -r["due"])
+    out = (f"<h2 id=list>Sale {D._d(day) or 'date missing'}</h2><p><a href='/dashboard/dealjacket'>Show all sales</a></p>"
+           f"{head}")
+    if wait:
+        out += f"<h3>Not paid yet ({len(wait)})</h3><div class='card dj'>" + table(
+            wait, "Still due", lambda r: f"<b>{m(r['owed'])}</b><br><small>{escape(r['why'])}</small>") + "</div>"
+    if paid:
+        out += (f"<h3>Paid ({len(paid)})</h3><div class='card dj'><p class=muted style='margin-top:0'>Left over is the "
+                "sale money minus the payoff on the car's last NextGear report. It's an estimate: NextGear adds interest "
+                "up to the day it's paid, and for floored cars Jimmy goes by the auction fee of a car sold at about the same "
+                "price.</p>"
+                + table(paid, "Left over (about)", lambda r: m(r["left"]) if r["left"] is not None else "") + "</div>")
+    return out
+
+
+def other_section(j: "Jimmy") -> str:
+    """Money on the two reports that isn't a sale's, newest first."""
+    from . import dealjacket as D
+    with j.db.engine.begin() as c:
+        ps = [_row(r) for r in c.execute(select(D.dj_payments).where(D.dj_payments.c.status.in_(OTHER))
+                                         .order_by(D.dj_payments.c.paid_date.desc(), D.dj_payments.c.id).limit(40))]
+    if not ps:
+        return ""
+    return (f"<h2>Not sale money</h2><details class='card dj'><summary>{len(ps)} lines</summary><p class=muted style='margin-top:0'>On Manheim's or "
+            "NextGear's report, but not a payment for a car we sold. For the record; nothing to do.</p>"
+            + other_table(ps, True) + "</details>")
+
+
+def other_table(ps: list[dict], car: bool) -> str:
+    from . import dealjacket as D
+    return ("<table><tr><th>Date</th>" + ("<th>Car</th>" if car else "") + "<th>What</th><th class=num>Amount</th></tr>"
+            + "".join(f"<tr><td>{D._d(p['paid_date'])}</td>"
+                      + (f"<td>{'..' + escape(p['vin'][-8:]) if p['vin'] else ''}</td>" if car else "")
+                      + f"<td>{escape(OTHER.get(p['status'], p['kind']))}<br><small>{escape(p['note'] or '')}"
+                        f"{' · ' if p['note'] and p['description'] else ''}{escape(p['description'] or '')}<br>"
+                        f"{escape(p['reference'] or '')}</small></td><td class=num>{D._m(p['amount'])}</td></tr>" for p in ps)
+            + "</table>")
+
+
+def car_rows(j: "Jimmy", vin: str, sale_ids: list[int]) -> str:
+    """Car page: every payment for the car, whichever sale it belongs to, and its other auction money."""
+    from . import dealjacket as D
+    t = D.dj_payments
+    vin = D._vin(vin)
+    with j.db.engine.begin() as c:
+        ps = [_row(r) for r in c.execute(select(t).where(t.c.status.in_(("active", *OTHER)))
+                                         .where(t.c.sale_id.in_(sale_ids) | ((t.c.vin == vin) & (t.c.vin != "")))
+                                         .order_by(t.c.paid_date.desc(), t.c.id.desc()))]
+    if not ps:
+        return ""
+    for p in ps:
+        if p["status"] == "active":
+            p["kind"] = "Paid to NextGear" if p["kind"] == "NextGear" else f"Paid to us ({p['kind']})"
+    return "<h3>Payments</h3>" + other_table(ps, False)

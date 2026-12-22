@@ -417,6 +417,7 @@ def render(j: "Jimmy", snap: Snapshot, days: int = DEFAULT_DAYS, base: str = "",
                     f"<th>Spend</th><th>Turnaround</th><th>On time</th><th>Cars there now (days, +past target)</th>"
                     f"<th>Holding cost past target</th><th>What to do</th></tr>"
                     + "".join(_row(j, c, me) for c in rows) + "</table>")
+    from . import notusing
     j.db.log("vendor_scorecard_opened", days=days)
     back = escape(base.rsplit("/vendors", 1)[0]) if base else ""
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -429,6 +430,7 @@ def render(j: "Jimmy", snap: Snapshot, days: int = DEFAULT_DAYS, base: str = "",
             f"<div class=bad><b>{over_cars}</b>past their target now</div>"
             f"<div class=bad><b>{_money(over_now)}</b>holding cost past target, now</div>"
             f"<div><b>{_money(over_period)}</b>past-target cost, last {days} days</div></div>"
+            + notusing.card(j, snap, "vendor")  # vendors with work who aren't using Jimmy (Marc, Dec 22)
             + "".join(secs)
             + f"<p class=mut>Spend = approved estimates (Transport and in-house: invoice or book price). Turnaround = "
             f"drop-off to finished, calendar days, against each vendor's own target (default Mechanical 5, Body 7). "

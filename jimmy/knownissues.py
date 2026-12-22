@@ -2,8 +2,8 @@
 issue in the CR when we buy it or on the initial inspection. The final inspection needs
 to flag this").
 
-Before a car goes to the sale, the final inspector has to say what happened to every
-issue we already knew about. The final inspection form lists them at the top:
+Before a car goes to the sale, the final inspector checks every issue we already knew
+about. The final inspection form lists them at the top, to read:
 
 * Pre-Existing Conditions from Kintone's Purchase Type section (the CR damage list),
   one line each.
@@ -16,16 +16,25 @@ issue we already knew about. The final inspection form lists them at the top:
 * Arbitration: the car's Arbitration list row (any status) and Kintone's Purchase ARB
   Requested = Yes with its notes.
 
-Each one must be marked Fixed, Not fixed (disclose) or Doesn't apply. Doesn't apply
-needs a note saying why; the others can have one. The marks are saved with the
-inspection (table known_issue_marks).
+The list has no buttons of its own (Marc's inspector, Dec 22: each category already gets a
+Pass or Fail). Every issue is still settled when the check is saved:
+
+* its category failed (only when the issue plainly belongs to one category): Not fixed;
+* everything else is covered by one question after the categories, "Are any of these known
+  issues still on the car?": No clears them all, Yes shows the list to tick, and a ticked
+  one is Not fixed. A Pass alone never clears an issue, because a car can pass with a dent
+  we decided to live with, and that dent has to be announced.
+
+The marks are saved with the inspection (table known_issue_marks). Checks before Dec 22
+have Fixed / Not fixed / Doesn't apply marks, one tap each.
 
 A "Not fixed" issue stays on the car until a later final check marks it fixed:
 * car page: a red "Disclose at sale" card;
 * recon board: a "Disclose" tag on the car's card;
 * the Thursday auction list: in the Final check column;
 * the Thursday auction sheet email and PDF: an "Announce at the sale" list under the table;
-* the buyer (else the escalation owner) and the recon manager get one text per final check.
+* the buyer (else the escalation owner) and the recon manager get one text per final check,
+  about the ticked ones (a failed category already has its redo step).
 
 An issue added after the car's final check (a new arbitration, say) shows on the car
 page as not checked yet, so it isn't missed.
@@ -46,10 +55,25 @@ if TYPE_CHECKING:  # pragma: no cover
     from .engine import Jimmy
     from .models import Car, Person, Snapshot
 
-FIXED, DISCLOSE, NA = "fixed", "disclose", "na"
-MARKS = [(FIXED, "Fixed"), (DISCLOSE, "Not fixed: disclose"), (NA, "Doesn't apply")]
-MARK_LABEL = dict(MARKS)
-NOTE_NEEDED = {NA}
+DISCLOSE, GONE = "disclose", "gone"
+# fixed / na: only on final checks saved before Dec 22
+MARK_LABEL = {DISCLOSE: "Not fixed: disclose", GONE: "Not on the car now", "fixed": "Fixed", "na": "Doesn't apply"}
+# the one question, form field ki_any
+NONE_LEFT, SOME_LEFT = "none", "some"
+
+# words that place an issue in an inspection category. Used only to read a category's Fail as "not fixed",
+# and only when the words point to exactly one category; anything else is asked.
+_WORDS = {
+    "body": r"bumper|paint|scratch|scrape|fender|quarter panel|rust|frame|grille|mirror|dent",
+    "pdr": r"pdr|ding|dent|hail",
+    "glass": r"windshield|glass|window",
+    "upholstery": r"upholstery|seat|carpet|headliner|interior",
+    "mechanical": r"engine|transmission|brake|abs|suspension|battery|alternator|exhaust|strut|misfire|mechanical",
+    "fluids": r"oil|coolant|fluid|leak",
+    "wheels": r"tire|wheel|rim",
+    "detail": r"detail|odor|smell|stain",
+}
+_CAT_RE = {k: re.compile(rf"\b(?:{v})(?:s|ed|ing)?\b", re.I) for k, v in _WORDS.items()}
 
 known_issue_marks = Table(
     "known_issue_marks",
@@ -61,7 +85,7 @@ known_issue_marks = Table(
     Column("issue_key", String(80)),
     Column("source", String(200)),
     Column("text", Text),
-    Column("mark", String(12)),  # fixed / disclose / na
+    Column("mark", String(12)),  # disclose / gone (before Dec 22: fixed / disclose / na)
     Column("note", Text),
     Column("by", String(200)),
 )
@@ -199,44 +223,59 @@ def unchecked(j: "Jimmy", car: "Car") -> list[dict]:
     return [i for i in issues(j, car) if i["key"] not in done]
 
 
+def category(i: dict) -> str:
+    """The one inspection category this issue belongs to, or '' when it isn't clear."""
+    if i["key"].startswith(("chk:", "fin:")):  # a Fail at an earlier inspection: its own category
+        return i["key"].rsplit(":", 1)[1]
+    hits = [k for k, rx in _CAT_RE.items() if rx.search(i["text"])]
+    return hits[0] if len(hits) == 1 else ""
+
+
+def _failed(i: dict, form: dict[str, str]) -> bool:
+    k = category(i)
+    return bool(k) and form.get(f"r_{k}") == "fail"
+
+
 def validate(j: "Jimmy", car: "Car", form: dict[str, str]) -> list[str]:
-    errs = []
-    for n, i in enumerate(issues(j, car), 1):
-        m = form.get(f"ki_{i['key']}", "")
-        short = i["text"][:40] + ("..." if len(i["text"]) > 40 else "")
-        if m not in MARK_LABEL:
-            errs.append(f"Known issue {n} ({short}): pick Fixed, Not fixed or Doesn't apply")
-        elif m in NOTE_NEEDED and not form.get(f"kn_{i['key']}", "").strip():
-            errs.append(f"Known issue {n} ({short}): say why it doesn't apply")
-    return errs
+    ask = [i for i in issues(j, car) if not _failed(i, form)]
+    if not ask:
+        return []
+    ans = form.get("ki_any", "")
+    if ans not in (NONE_LEFT, SOME_LEFT):
+        return ["Known issues: say if any are still on the car"]
+    if ans == SOME_LEFT and not any(form.get(f"ki_{i['key']}") for i in ask):
+        return ["Known issues: tick the ones still on the car"]
+    return []
 
 
 def save(j: "Jimmy", car: "Car", inspection_id: int, by: str, form: dict[str, str],
          items: list[dict] | None = None) -> list[dict]:
-    """Save the marks of one final inspection. Returns the saved marks."""
+    """Settle every known issue at one final inspection. Returns the saved marks; auto = read
+    from a failed category instead of ticked."""
     items = items if items is not None else issues(j, car)
     now = j.now()
     out = []
     with j.db.engine.begin() as c:
         for i in items:
-            m = form.get(f"ki_{i['key']}", "")
-            if m not in MARK_LABEL:
-                continue
+            auto = _failed(i, form)
+            left = auto or (form.get("ki_any") == SOME_LEFT and bool(form.get(f"ki_{i['key']}")))
             row = dict(ts=now, car_id=str(car.id), inspection_id=inspection_id, issue_key=i["key"][:80],
-                       source=i["source"][:200], text=i["text"], mark=m, note=form.get(f"kn_{i['key']}", "").strip()[:1000],
-                       by=by)
+                       source=i["source"][:200], text=i["text"], mark=DISCLOSE if left else GONE,
+                       note=form.get(f"kn_{i['key']}", "").strip()[:1000] if left and not auto else "", by=by)
             c.execute(insert(known_issue_marks).values(**row))
-            out.append(row)
+            out.append({**row, "auto": auto})
     if out:
         j.db.log("known_issues_marked", car_id=car.id, actor=by, person=by, inspection=inspection_id,
-                 marks=[{"source": r["source"], "text": r["text"], "mark": r["mark"], "note": r["note"]} for r in out])
+                 marks=[{"source": r["source"], "text": r["text"], "mark": r["mark"], "note": r["note"],
+                         "auto": r["auto"]} for r in out])
     return out
 
 
 def alert(j: "Jimmy", snap: "Snapshot", car: "Car", by: "Person", saved: list[dict], manager: str) -> list[str]:
     """One text to the buyer (else the escalation owner) and the recon manager when a final
-    check leaves known issues not fixed. Returns who was told."""
-    bad = [m for m in saved if m["mark"] == DISCLOSE]
+    check leaves known issues not fixed. Not for a failed category's: those have a redo step.
+    Returns who was told."""
+    bad = [m for m in saved if m["mark"] == DISCLOSE and not m.get("auto")]
     if not bad:
         return []
     from . import carpage, templates as T
@@ -261,44 +300,60 @@ def alert(j: "Jimmy", snap: "Snapshot", car: "Car", by: "Person", saved: list[di
 # ---- page parts ---------------------------------------------------------------------------------
 CSS = """.ki{background:#fff8e1;border:1px solid #f0d58c;border-radius:8px;padding:8px 10px;margin:6px 0 12px}
 .ki>b{font-size:16px}.ki .kii{border-top:1px solid #f0e3b5;padding:8px 0}.ki .kii:first-of-type{border-top:0}
-.ki .src{font-size:12px;color:#7a5b00;font-weight:600}.ki .txt{font-size:15px;margin:2px 0 6px}.ki .went{font-size:12px;color:#555}
-.ki .pf3{display:flex;flex-wrap:wrap;gap:6px}.ki .pf3 label{border:1px solid #ccd;border-radius:8px;padding:7px 10px;font-size:14px;
-cursor:pointer;background:#fff}.ki .pf3 input{display:none}.ki .pf3 label.on.fixed{background:#2e7d32;border-color:#2e7d32;color:#fff}
-.ki .pf3 label.on.disclose{background:#c62828;border-color:#c62828;color:#fff}.ki .pf3 label.on.na{background:#555;border-color:#555;color:#fff}
-.ki textarea{margin-top:6px}.dis{border-left:4px solid #c62828}.dis ul{margin:4px 0 0;padding-left:18px}.dis li{margin:2px 0}
+.ki .src,.kq .src{font-size:12px;color:#7a5b00;font-weight:600}.ki .txt{font-size:15px;margin:2px 0 6px}.ki .went{font-size:12px;color:#555}
+.kq{border-top:1px solid #eee;padding:10px 0}
+.kq .kt{display:none;border-top:1px solid #f0e3b5;padding:6px 0}.kq .kl{display:none;background:#fff8e1;border-radius:8px;padding:8px;margin-top:8px}
+.kq .kt label{display:flex;gap:8px;align-items:flex-start;font-size:15px;font-weight:400;color:#222;margin:0;cursor:pointer}
+.kq .kt input{width:20px;height:20px;flex:none;margin:0}.kq .kn{display:none;margin-top:6px}
+.dis{border-left:4px solid #c62828}.dis ul{margin:4px 0 0;padding-left:18px}.dis li{margin:2px 0}
 .kires td{font-size:13px}.kires .fixed{color:#2e7d32;font-weight:600}.kires .disclose{color:#c62828;font-weight:600}
-.kires .na{color:#555;font-weight:600}"""
+.kires .na,.kires .gone{color:#555;font-weight:600}"""
 
-JS = """<script>(function(){document.querySelectorAll('form.insp').forEach(function(f){
-function p(){f.querySelectorAll('.ki .pf3 label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
-f.querySelectorAll('.ki .kii').forEach(function(k){var v=(k.querySelector('input[type=radio]:checked')||{}).value,
-t=k.querySelector('textarea');if(t)t.placeholder=v=='na'?"Why it doesn't apply (required)":v=='disclose'?
-'What to announce, if more than the issue (optional)':'Note (optional)'})}
+JS = """<script>(function(){document.querySelectorAll('form.insp').forEach(function(f){var q=f.querySelector('.kq');if(!q)return;
+function p(){var some=(q.querySelector('input[name=ki_any]:checked')||{}).value=='some',n=0;
+q.querySelectorAll('.kt').forEach(function(k){var c=k.dataset.cat,x=c&&f.querySelector('input[name=r_'+c+'][value=fail]:checked'),
+t=k.querySelector('input').checked;k.style.display=x?'none':'block';if(!x)n++;k.querySelector('.kn').style.display=t?'block':'none'});
+q.style.display=n?'block':'none';q.querySelector('.kl').style.display=some?'block':'none'}
 f.addEventListener('change',p);p()})})();</script>"""
 
 
 def form_box(j: "Jimmy", car: "Car") -> str:
-    """The Known issues block at the top of the final inspection form."""
+    """The Known issues list at the top of the final inspection form: to read, no buttons."""
     items = issues(j, car)
     if not items:
         return ("<div class='ki note' style='background:#f6f8fa;border-color:#e3e6ea'>No known issues from the CR, "
                 "purchase info, check-in or arbitration for this car.</div>")
     before = latest_marks(j, car.id)
     h = [f"<div class=ki><b>Known issues ({len(items)})</b><div class=note style='margin:2px 0 6px'>From the CR, "
-         "purchase info, check-in and arbitration. Mark every one before you save. Not fixed ones are disclosed "
-         "at the sale and the buyer is told.</div>"]
+         "purchase info, check-in and arbitration. Look for these as you go: nothing to tap here.</div>"]
     for n, i in enumerate(items, 1):
-        k = escape(i["key"], quote=True)
         prev = before.get(i["key"])
         was = (f"<div class=went>Last final check: {escape(MARK_LABEL.get(prev['mark'], prev['mark']))}"
                f"{' · ' + escape(prev['note']) if prev.get('note') else ''}</div>") if prev else ""
         h.append(f"<div class=kii><div class=src>{n}. {escape(i['source'])}</div><div class=txt>{escape(i['text'])}</div>"
-                 + (f"<div class=went>→ {escape(i['went'])}</div>" if i["went"] else "") + was
-                 + "<div class=pf3>" + "".join(f"<label class={v}><input type=radio name='ki_{k}' value={v}>{escape(lbl)}"
-                                               f"</label>" for v, lbl in MARKS) + "</div>"
-                 f"<textarea name='kn_{k}' rows=1 placeholder='Note (optional)'></textarea></div>")
+                 + (f"<div class=went>→ {escape(i['went'])}</div>" if i["went"] else "") + was + "</div>")
     h.append("</div>")
     return "".join(h)
+
+
+def question(j: "Jimmy", car: "Car") -> str:
+    """After the categories: one question for every known issue a Fail didn't settle."""
+    items = issues(j, car)
+    if not items:
+        return ""
+    rows = []
+    for i in items:
+        k = escape(i["key"], quote=True)
+        rows.append(f"<div class=kt data-cat='{category(i)}'><label><input type=checkbox name='ki_{k}' value=1>"
+                    f"<span>{escape(i['text'])}<br><span class=src>{escape(i['source'])}</span></span></label>"
+                    f"<div class=kn><textarea name='kn_{k}' rows=1 placeholder='What to announce, if more than this "
+                    "(optional)'></textarea></div></div>")
+    return ("<div class=kq><div class=ich><b>Are any of the known issues still on the car?</b><span class='pf pf2'>"
+            f"<label class=pass><input type=radio name=ki_any value={NONE_LEFT}>No</label>"
+            f"<label class=fail><input type=radio name=ki_any value={SOME_LEFT}>Yes</label></span></div>"
+            "<div class=note>Say Yes even if the car passes with it, like a small dent we're leaving.</div>"
+            "<div class=kl><div class=note>Tick what's still there. It's disclosed at the sale and the buyer is told."
+            f"</div>{''.join(rows)}</div></div>")
 
 
 def result_html(j: "Jimmy", inspection_id: int, car_id: str) -> str:

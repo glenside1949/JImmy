@@ -92,6 +92,8 @@ out = json.dumps(codes)
   }
   async function shot(name, hls = []) {
     await p.waitForLoadState('networkidle');
+    // the "video sent" bar is pinned to the screen: it would land mid-page in a full-page shot (p_video films it)
+    await p.addStyleTag({ content: '#jvq{display:none !important}' });
     const boxes = [];
     for (const h of hls) { try { boxes.push(await box(h)); } catch (e) { console.log('no box', name, String(h)); } }
     await p.evaluate(() => window.scrollTo(0, 0));  // the pinned "Back to my list" bar stays at the top of the shot
@@ -108,6 +110,9 @@ out = json.dumps(codes)
   await p.goto(page('Nick Inspector'));
   const ic = card('stock 254931').first();
   await shot('p_insp_list', [ic]);
+  // find a car on the list you're on, and the Run list button (Dec 22)
+  await p.locator('#lfq').fill('highlander');
+  await shot('p_list_find', [p.locator('.lfbar .srch'), p.locator('a.lfrun')]);
   await submit(ic.locator('a:has-text("Start check-in inspection")'));
   const f = p.locator('form.insp').first();
   for (const [key, _] of [['body'], ['pdr'], ['glass'], ['upholstery'], ['mechanical'], ['fluids'], ['wheels'], ['detail']])
@@ -126,6 +131,9 @@ out = json.dumps(codes)
   await shot('p_checkin_arb', [f.locator('.arbbox')]);
   // where it's checked in = its processing location (Dec 17)
   await f.locator('select[name=checkin_loc]').selectOption('Salem');
+  const rd = f.locator('select[name=run_date]');  // required since Dec 22
+  if (!(await rd.inputValue())) await rd.selectOption({ index: 1 });
+  await shot('p_checkin_run', [rd]);
   await shot('p_checkin_loc', [f.locator('select[name=checkin_loc]'), f.locator('label:has-text("Checked in at")')]);
   await shot('p_checkin_form', [f.locator('.ic[data-label="Body Damage"]'), f.locator('.ic[data-label="Glass"]')]);
   await shot('p_checkin_save', [f.locator('button.save'), f.locator('.ic:has-text("Parts needed?")')]);  // with Which parts?
@@ -215,6 +223,8 @@ for c in k.cars:
 msgs = [(m["person"], m["body"]) for m in sorted(j.db.messages(), key=lambda m: m["id"]) if m["id"] > n0 and m["direction"] != "in"]
 out = json.dumps({"vendor": vr, "parts": pr, "msgs": msgs})`));
   console.log('statuses', JSON.stringify(js));
+  // the board opens from a saved copy (Dec 22): say this device just saved something, so it's worked out now
+  await ctx.addCookies([{ name: 'jimmy_saved', value: String(Math.floor(Date.now() / 1000) + 60), url: B }]);
   await p.goto(B + '/dashboard/board');
   await p.evaluate(() => document.querySelectorAll('*').forEach(e => { if (getComputedStyle(e).position !== 'fixed') return;
     if (e.getBoundingClientRect().top > 200) e.style.display = 'none'; else e.style.position = 'absolute'; }));
@@ -242,18 +252,33 @@ out = json.dumps({"vendor": vr, "parts": pr, "msgs": msgs})`));
   const g = p.locator('form.insp').first();
   // the walkaround video goes straight from the phone to Cloudflare Stream: answer the upload here (nothing leaves this machine)
   const vsize = fs.statSync(M('walkaround.mp4')).size;
-  await p.route('https://upload.videodelivery.net/**', r => r.fulfill({ status: 204, headers: {
-    'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'PATCH, HEAD, OPTIONS',
-    'Access-Control-Expose-Headers': 'Upload-Offset', 'Upload-Offset': String(vsize), 'Tus-Resumable': '1.0.0' } }));
+  // part of the video arrives, the rest waits until the box and the bar are filmed (p_video)
+  let sentParts = 0, letGo; const filmed = new Promise(r => { letGo = r; });
+  await p.route('https://upload.videodelivery.net/**', async r => {
+    if (r.request().method() === 'PATCH' && ++sentParts > 1) await filmed;
+    const at = r.request().method() === 'PATCH' ? (sentParts > 1 ? vsize : Math.floor(vsize * 0.42)) : 0;
+    await r.fulfill({ status: r.request().method() === 'PATCH' ? 204 : 200, headers: {
+      'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'PATCH, HEAD, OPTIONS',
+      'Access-Control-Expose-Headers': 'Upload-Offset', 'Upload-Offset': String(at), 'Tus-Resumable': '1.0.0' } });
+  });
   await g.locator('input.wvf').setInputFiles(M('walkaround.mp4'));
   await p.waitForSelector('form.insp .wv.done', { timeout: 30000 }).catch(e => console.log('upload?', e.message));
+  await p.waitForSelector('#jvq', { timeout: 10000 }).catch(e => console.log('bar?', e.message));
+  await p.waitForTimeout(1500);
+  await g.locator('.wv').evaluate(e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 200));
+  const inView = async l => { const x = await l.boundingBox(); return [x.x, x.y, x.width, x.height]; };
+  meta.p_video = { boxes: [await inView(g.locator('.wv')), await inView(p.locator('#jvq'))], focus: 0, height: 844 };
+  await p.screenshot({ path: 'shots/p_video.png' });
+  letGo();
+  await p.waitForFunction(() => window.JimmyVideos.jobs().then(l => l.every(x => x.status === 'done')), null, { timeout: 30000 })
+    .catch(e => console.log('sent?', e.message));
   for (const key of ['body', 'pdr', 'glass', 'upholstery', 'mechanical', 'fluids', 'wheels', 'detail']) await pick(g, 'r_' + key, 'pass');
   await pick(g, 'parts', 'No');
-  // every known issue marked first (PR 121): one fixed, one disclosed
-  const kis = g.locator('.ki .kii');
-  for (let i = 0; i < await kis.count(); i++) await kis.nth(i).locator('label:has(input[type=radio])').nth(i ? 1 : 0).click();
+  // known issues: a list to read, then one question after the categories (Dec 22): one is still there
+  await g.locator('.kq label:has(input[value=some])').click();
+  await g.locator('.kq .kt input').last().check();
   await shot('p_known', [g.locator('.ki')]);
-  await shot('p_final_form', [g.locator('.wv'), g.locator('.ic[data-label="Body Damage"]')]);
+  await shot('p_final_form', [g.locator('.ic[data-label="Body Damage"]'), g.locator('.kq')]);
   await submit(g.locator('button.save'));
   await shot('p_final_saved', [p.locator('#iflash, .flash').first()]);
 

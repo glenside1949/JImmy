@@ -25,13 +25,13 @@ def _ready_for_final(j, clock):
     return cid
 
 
-def _marks(items, **by_text):
-    """Form fields marking each issue: by_text maps a word in the issue to (mark, note)."""
-    f = {}
+def _left(items, **by_text):
+    """The one question's answer: by_text maps a word in an issue still on the car to its note. None = No."""
+    f = {"ki_any": "some" if by_text else "none"}
     for i in items:
-        mark, note = next((v for w, v in by_text.items() if w.lower() in i["text"].lower()), ("fixed", ""))
-        f[f"ki_{i['key']}"] = mark
-        f[f"kn_{i['key']}"] = note
+        for w, note in by_text.items():
+            if w.lower() in i["text"].lower():
+                f[f"ki_{i['key']}"], f[f"kn_{i['key']}"] = "1", note
     return f
 
 
@@ -50,22 +50,46 @@ def test_known_issues_listed_from_cr_light_checkin_and_arbitration(make, clock):
     # the final form lists them at the top, inspector's list says how many
     fran = snap.person("Fran Final")
     page = carpage.render(j, snap, snap.car(cid), "/car/x/y", fran, todo.code(j.cfg, fran.name, j.db))
-    assert f"Known issues ({len(items)})" in page and "Not fixed: disclose" in page
+    assert f"Known issues ({len(items)})" in page and "still on the car?" in page
+    box = K.form_box(j, snap.car(cid))
+    assert "<input" not in box and "<textarea" not in box  # a list to read, no buttons (Dec 22)
     task = next(t for t in todo.tasks_for(j, snap, fran) if t.id == f"insp:{cid}:final")
     assert f"{len(items)} known issues to check" in task.detail
 
 
-def test_every_known_issue_must_be_marked_and_na_needs_a_note(make, clock):
+def test_one_question_settles_the_known_issues(make, clock):
     j = make()
     cid = _ready_for_final(j, clock)
     snap = j.k.snapshot()
     fran = snap.person("Fran Final")
     ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video=YT), {})
-    assert not ok and "Known issue 1 (Rear Bumper · Cracked): pick Fixed" in msg
-    items = K.issues(j, snap.car(cid))
-    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video=YT, **_marks(items, tires=("na", ""))), {})
-    assert not ok and "say why it doesn't apply" in msg
+    assert not ok and "say if any are still on the car" in msg
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video=YT, ki_any="some"), {})
+    assert not ok and "tick the ones still on the car" in msg
     assert not K.marks(j, cid)
+    ok, _ = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video=YT, ki_any="none"), {})
+    assert ok and {m["mark"] for m in K.marks(j, cid)} == {K.GONE} and not K.disclosures(j, snap.car(cid))
+
+
+def test_failed_category_keeps_its_known_issues_on_the_disclose_list(make, clock):
+    j = make()
+    cid = _ready_for_final(j, clock)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    by = {i["text"]: K.category(i) for i in K.issues(j, snap.car(cid))}
+    assert by["Rear Bumper · Cracked"] == "body" and by["Check Engine Light · On"] == "mechanical"
+    assert by["Needs tires"] == "wheels" and by["glass problem"] == "glass"
+    assert K.category({"key": "pre:1", "text": "RF Door · Dent"}) == ""  # body or PDR: asked, not guessed
+    before = len(j.sms.sent)
+    # wheels failed: no need to tick the tires; the rest are answered No
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(["wheels"], ki_any="none"), {"p_wheels": [PIC]})
+    assert ok, msg
+    assert [m["text"] for m in K.disclosures(j, snap.car(cid))] == ["Needs tires"]
+    assert not [b for _, b in j.sms.sent[before:] if "NOT fixed" in b]  # it has a redo step, no text
+    # a later pass clears it
+    snap = j.k.snapshot()
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video=YT, ki_any="none"), {})
+    assert ok and not K.disclosures(j, snap.car(cid)), msg
 
 
 def test_not_fixed_is_flagged_everywhere_and_buyer_told(make, clock):
@@ -75,8 +99,7 @@ def test_not_fixed_is_flagged_everywhere_and_buyer_told(make, clock):
     fran = snap.person("Fran Final")
     items = K.issues(j, snap.car(cid))
     sent_before = len(j.sms.sent)
-    form = _form(video=YT, **_marks(items, engine=("disclose", "Code P0420"), tires=("na", "Put new tires on at check-in"),
-                                    frame=("disclose", "")))
+    form = _form(video=YT, **_left(items, engine="Code P0420", frame=""))
     ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, form, {})
     assert ok and "Final check passed" in msg and "2 known issues not fixed" in msg and "Ben Catanese" in msg
     texts = [b for _, b in j.sms.sent[sent_before:] if "NOT fixed" in b]
@@ -87,7 +110,7 @@ def test_not_fixed_is_flagged_everywhere_and_buyer_told(make, clock):
     assert [m["text"] for m in K.disclosures(j, car)] == ["Check Engine Light · On", "Frame damage not announced"]
     # car page card, the saved marks under the result, board tag, auction list, auction sheet
     page = carpage.render(j, snap, car, "/car/x/y")
-    assert "Disclose at sale: 2 known issues not fixed" in page and "Put new tires on at check-in" in page
+    assert "Disclose at sale: 2 known issues not fixed" in page and "Not on the car now" in page
     assert "Disclose 2" in board.render(j, snap)
     al = auction.render(j, snap, date(2026, 12, 18))
     assert "Disclose:</b> Check Engine Light · On (Code P0420); Frame damage not announced" in al
@@ -105,7 +128,7 @@ def test_fixed_at_a_later_final_clears_it_and_new_issue_shows_unchecked(make, cl
     snap = j.k.snapshot()
     fran = snap.person("Fran Final")
     items = K.issues(j, snap.car(cid))
-    I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video=YT, **_marks(items, engine=("disclose", ""))), {})
+    I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video=YT, **_left(items, engine="")), {})
     assert len(K.disclosures(j, j.k.snapshot().car(cid))) == 1
     # a new arbitration reason after the final check is "not checked yet"
     a = arbitration.for_car(j, cid)
@@ -117,7 +140,7 @@ def test_fixed_at_a_later_final_clears_it_and_new_issue_shows_unchecked(make, cl
     assert "1 known issue added since the final check" in K.car_card(j, car, None)
     # the buyer had it fixed; the next final check marks everything fixed
     items = K.issues(j, car)
-    ok, _ = I.save(j, snap, car, fran, I.FINAL, _form(video=YT, **_marks(items)), {})
+    ok, _ = I.save(j, snap, car, fran, I.FINAL, _form(video=YT, **_left(items)), {})
     assert ok and not K.disclosures(j, car) and not K.unchecked(j, car) and K.car_card(j, car, None) == ""
 
 

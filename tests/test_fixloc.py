@@ -81,7 +81,7 @@ def test_pages_and_car_page_buttons(make, monkeypatch):
     assert "Tap where it really is" in html
     r = c.post(path + "/act", data={"me": dan, "action": "move_car", "where": "other", "other": "Sample Body Shop"},
                follow_redirects=False)
-    assert r.status_code == 303 and "#move" in r.headers["location"]
+    assert r.status_code == 303 and "msg=Moved" in r.headers["location"]  # shown at the top of the page
     assert _snap(j).car(car.id).current_location == "Sample Body Shop"
 
 

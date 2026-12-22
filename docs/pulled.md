@@ -35,3 +35,5 @@ how it was found, where the car was, Manheim told (no / yes with who and when / 
   no driver move to the auction (an open one is cancelled).
 * Texts: when Manheim must be told (car at the auction, or pulled after the cutoff), one text to the person who
   pulled it and the escalation owner with their board link. Never in read-only mode.
+  Cars moved with Change date on the run list (`jimmy/runmove.py`) are pulled with the note as well; those that Manheim must
+  be told about go out as one text for all of them, on the next hourly run.

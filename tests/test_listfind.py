@@ -79,3 +79,19 @@ def test_list_and_run_list_name_the_same_sale_on_sale_day(make, clock):
     assert "Auction list for Fri 12/18" in todo.render(j, snap, snap.person("Sam Manager"), "/t/x")
     html = auction.render(j, snap, base="/t/x", csv_base="/t/x")
     assert "/t/x/auction?sale=2026-12-22'>Next run" in html
+
+
+def test_everyone_with_work_has_the_box(make):
+    """Marc, Dec 22: a search at the top of everybody's list. Vendors search only their own jobs."""
+    j = make(lean=True)
+    j.run()
+    snap = j.k.snapshot()
+    small = 0
+    for p in snap.team + snap.vendors:
+        n = len(todo.tasks_for(j, snap, p))
+        html = todo.render(j, snap, p, "/t/x")
+        assert ("id=lfq" in html) == (p.kind == "team" or n > 0), (p.name, n)
+        if p.kind == "vendor" and n:
+            small += n < 4
+            assert "/t/x/search" not in html and html.index("id=lfq") < html.index("data-k=")
+    assert small, "the sample has a vendor with only a few jobs"
