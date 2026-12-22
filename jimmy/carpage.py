@@ -574,8 +574,6 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- the Manheim post-auction sales report, every field, closed until tapped (Marc, Dec 22): Owners and Billing
     from . import salesreport
     h.append(salesreport.section(j, car.vin, viewer))
-    from .inspections import JS as INSPECT_JS
-    h.append(f"</main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{shell.staff_extras()}</body></html>")
     from .inspections import JS as INSPECT_JS, OPEN_JS as INSPECT_OPEN_JS
     h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{INSPECT_OPEN_JS}{shell.staff_extras()}</body></html>")
     page = "".join(h)
