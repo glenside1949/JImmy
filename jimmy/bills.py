@@ -5,7 +5,7 @@ some ... it would be [filed] to the car").
 How it works
   * Anyone forwards the paper: a photo or screenshot texted to Jimmy's number, an email
     with the PDF or photo attached to Jimmy's address, or an upload on the dashboard
-    (Cars > Invoices). Bill.com can feed the same door later: ingest(source="billcom").
+    (Office > Invoices). Bill.com can feed the same door later: ingest(source="billcom").
   * Claude reads the whole page once (brain.read_bill): vendor, invoice number, date,
     total, and one line per car (year, make, model, the stock number or VIN characters
     written for it, amount). Crossed-out values: the rewritten value is used. A number at
@@ -1120,7 +1120,7 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
 
 
 def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
-    """Cars > Invoices on the dashboard: upload, what needs a person, statements, everything received."""
+    """Office > Invoices on the dashboard: upload, what needs a person, statements, everything received."""
     from . import billcom
     ds = list(reversed(docs(j)))
     need = [d for d in ds if d["status"] in ("review", "need_vendor")]
@@ -1267,7 +1267,7 @@ def register_staff(app: Any, j: "Jimmy") -> None:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Invoices (managers and owners), and the Bill.com settings form."""
+    """Dashboard: Office > Invoices (managers and owners), and the Bill.com settings form."""
     from fastapi import HTTPException
     from fastapi.responses import HTMLResponse, Response
 
@@ -1279,9 +1279,10 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/bills", response_class=HTMLResponse)
     def inbox(req: Request, msg: str = "") -> str:
         snap, u = need(req)
+        from . import training
         n = len(docs(j, status=["review", "need_vendor"]))
         return adapt(j, page("Invoices", f"Glenside Auto Sales · forwarded bills · {n} need a person",
-                             inbox_body(j, snap, msg)), u, "/bills")
+                             training.page_link("invoices") + inbox_body(j, snap, msg)), u, "/bills")
 
     @app.post("/dashboard/bills")
     async def upload(req: Request) -> Response:

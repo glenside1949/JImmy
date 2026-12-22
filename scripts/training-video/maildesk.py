@@ -1,4 +1,4 @@
-"""Mail Desk feature video: sample emails and the pages to film (Marc, Dec 19). Sample data only.
+"""Inbox feature video: sample emails and the pages to film (Marc, Dec 19). Sample data only.
 
 Run from the work folder:  PYTHONPATH=$R python $S/maildesk.py   -> html/*.html + plan.json, then  node $S/maildesk.js
 Each shot is a page saved as HTML; plan.json says how to film it (desk or phone, what to scroll to, what to ring).
@@ -45,7 +45,7 @@ k = FakeKintone.from_file(os.path.join(R, "tests", "fixtures", "kintone_sample.j
 for i, p in enumerate(k.team):
     p.email = p.email or f"person{i}@example.com"
 k.team.append(Person(id="t30", name="Kim Office", kind="team", role="Billing", mobile="717-555-0230",
-                     email="kim@example.com", tags={"Billing": ["All"], "Mail Desk": ["All"]}))
+                     email="kim@example.com", tags={"Billing": ["All"], "Inbox": ["All"]}))
 sms, email = FakeSms(), FakeEmail()
 j = Jimmy(cfg, db, k, Outbox(cfg, db, sms, email, k), FakeBrain(), now=lambda: clock[0])
 j.sms, j.email = sms, email
@@ -84,6 +84,10 @@ READS = {
 
 
 def read_email(**kw):
+    if kw["subject"].startswith("Text from"):  # a teammate's text: one suggestion per task (sample read)
+        d = FakeBrain().read_email(**kw)
+        d["summary"] = "Ben says the Ford Escape was arbitrated and returned; he asks for a $200 Trans Exotic charge and to take it out of inventory."
+        return d
     d = json.loads(json.dumps(READS.get(kw["subject"], {"summary": kw["subject"], "cars": [], "suggestions": []})))
     if kw["subject"] == "Unit ready for pickup":  # learned: what people did with Ace's emails before
         stock = next((c["stock"] for c in kw["cars"] if c["stock"] in kw["text"]), "")
@@ -201,6 +205,43 @@ arrive("Unit ready for pickup", "Stock 4821 is ready for pickup at our yard.", "
 m5 = I.rows(j)[0]["id"]
 save("m_alone", dash(sam), at=f"#e{m5}", hl=[f"#e{m5} .hd", f"#e{m5} .learn"])
 save("m_stats", dash(sam), top=True, hl=[".ib .tot div:last-child"])
+# Dec 21: an arbitration email on a car we sold: Jimmy puts it on Sales ARB and a person checks it off
+arrive("S--2017 Chevrolet Silverado, VIN# 3GCUKREC5HG251990", "Good morning,\nI have a 2017 Chevrolet Silverado, VIN# "
+       "3GCUKREC5HG251990 being arbitrated for transmission slipping. The vehicle is going to Manheim PA for inspection."
+       "\nSample Claims, Arbitration Services", "arbitration@manheim.example", "Manheim Arbitration Services", "m7",
+       minutes=3)
+m7 = eid("S--2017 Chevrolet Silverado, VIN# 3GCUKREC5HG251990")
+save("m_arbok", dash(kim), at=f"#e{m7}", hl=[f"#e{m7} .arbq", f"#e{m7} .arbq .btns"])
+# Dec 21: an arbitration email Jimmy isn't sure about (the car is still in stock): one tap puts it on the right page
+arrive("Arbitration - 2019 Honda Accord", "Good morning,\nThe 2019 Honda Accord VIN 1HGCV1F30KA004821 is being "
+       "arbitrated for a check engine light. Results to follow.\nSample Claims, Arbitration Services",
+       "arbitration@manheim.example", "Manheim Arbitration Services", "m6", minutes=5)
+m6 = eid("Arbitration - 2019 Honda Accord")
+save("m_arb", dash(kim), at=f"#e{m6}", hl=[f"#e{m6} .arbq", f"#e{m6} .arbq .btns"])
+# Dec 21: a teammate texts a screenshot with two asks (Marc: Danny's EcoSport text)
+import io  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+im = Image.new("RGB", (390, 520), "white")
+dr = ImageDraw.Draw(im)
+dr.rectangle((0, 0, 390, 60), fill=(20, 60, 130))
+dr.text((14, 18), "Past purchases (sample)", fill="white", font_size=22)
+dr.rectangle((14, 80, 376, 112), fill=(250, 226, 190))
+dr.text((24, 86), "Arbitration - Buyer Withdrew", fill=(120, 70, 0), font_size=18)
+dr.text((24, 130), "2018 Ford Escape SE", fill=(20, 60, 160), font_size=18)
+dr.text((24, 160), "1FMCU0F79JUA04790", fill="black", font_size=16)
+dr.text((24, 470), "SAMPLE - NOT A REAL PAGE", fill=(190, 40, 40), font_size=16)
+buf = io.BytesIO()
+im.save(buf, "PNG")
+esc = snap.car("c2")
+j.brain.read_arbitration = lambda **kw: {
+    "is_arbitration": True, "side": "purchase", "side_why": "a Past purchases page", "vin": esc.vin, "stock": "",
+    "car": "2018 Ford Escape", "event": "sale_undone", "reason": "", "reason_type": "", "amount": None,
+    "paid_by": "unknown", "buyer": "", "claim_no": "", "location": "", "original_from": "Ben Catanese",
+    "original_date": "", "summary": "We returned the Escape to the seller (buyer withdrew).", "sure": True}
+j.handle_inbound("sms", ben.mobile, "This has been arbed, take it out of inventory. Please someone send a bill for "
+                 "$200 for Trans Exotic. It's not a real bill.", media=[(buf.getvalue(), "image/png")])
+m8 = I.rows(j)[0]["id"]
+save("m_text", dash(kim), at=f"#e{m8}", hl=[f"#e{m8} .arbq", f"#e{m8} .sug"])
 car = snap.car("c1")
 save("m_car", dash(sam, "/dashboard" + carpage.path(cfg, car)), at="#emails", hl=["#emails", "#emails + .card"])
 json.dump(plan, open("plan.json", "w"), indent=1)

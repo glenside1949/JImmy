@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import imagefix
 from . import photos as P
-from . import board, carmap, carpage, todo
+from . import board, carmap, carpage, shell, todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -67,6 +67,14 @@ def _page_error_alert(path: str, error: str) -> None:
 
 install_error_pages(app, jimmy.db.log, _page_error_alert)  # friendly 404 / 403 / 500 pages for people; JSON for API calls
 
+try:  # once: remove the final checks half saved by the Dec 21 'recon_steps' crash
+    from . import inspections as _insp
+    _insp.undo_half_saved(jimmy)
+    from . import walkaround as _wk
+    _wk.fix_failed_clips(jimmy)
+except Exception as _e:  # noqa: BLE001
+    jimmy.db.log("half_saved_cleanup_failed", error=repr(_e)[:300])
+
 
 @app.middleware("http")
 async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
@@ -82,6 +90,35 @@ async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
     fixed = Response(data, status_code=resp.status_code, background=resp.background)
     fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
         (b"content-length", str(len(data)).encode())]  # (raw headers keep every Set-Cookie)
+    return fixed
+
+
+_SUBPAGE = re.compile(r"^/t/([^/]+)/(?!car/)[^.]+$")  # /t/<code>/<page>, not files or the one-car view
+
+
+@app.middleware("http")
+async def back_to_my_list(req: Request, call_next):  # noqa: ANN001, ANN201
+    """Dec 21 (Marc's inspector): every page opened from someone's Jimmy list (search, board,
+    auction list, Fix locations, Help, Costs, ...) gets a bar pinned at the top back to that list.
+    The car page adds its own (jimmy/carpage.py); the one-car view already has its button."""
+    resp = await call_next(req)
+    m = _SUBPAGE.match(req.url.path)
+    if (not m or req.method != "GET" or resp.status_code != 200
+            or not resp.headers.get("content-type", "").startswith("text/html")):
+        return resp
+    body = b"".join([chunk async for chunk in resp.body_iterator])
+    html = body.decode("utf-8", "replace")
+    label = "Back to my list"
+    try:
+        if _who(m.group(1))[1] == board.BOARD:
+            label = "Back to the board"
+    except Exception:  # noqa: BLE001  (the page itself already decided who may see it)
+        pass
+    out = shell.add_back_bar(html, f"/t/{m.group(1)}", label)
+    data = out.encode("utf-8") if out is not html else body
+    fixed = Response(data, status_code=resp.status_code, background=resp.background)
+    fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
+        (b"content-length", str(len(data)).encode())]
     return fixed
 
 
@@ -118,7 +155,7 @@ async def read_only_guard(req: Request, call_next):  # noqa: ANN001, ANN201
         return Response(EMPTY_TWIML, media_type="application/xml")
     if path == "/email/inbound":
         # Every email goes on to Jimmy in read-only mode too: Ask Jimmy and forwarded invoices are answered
-        # or kept in Jimmy's DB, and anything else lands on Cars > Mail Desk for a person (inbox.py,
+        # or kept in Jimmy's DB, and anything else lands on Office > Inbox for a person (inbox.py,
         # Marc Dec 19). The engine itself sends nothing and writes nothing to Kintone in read-only mode.
         return await call_next(req)
     jimmy.db.log("edit_blocked", path=path[:200], reason="read-only mode")
@@ -257,7 +294,7 @@ async def email_inbound(req: Request, token: str = "") -> dict:
         blob = base64.b64decode(a.get("Content", ""))
         if imagefix.accepted(blob, ctype, a.get("Name", "")):  # iPhone HEIC can come as application/octet-stream
             media.append(imagefix.fix(blob, ctype, a.get("Name", "")))
-    from . import inbox  # the whole email, for Cars > Mail Desk (non-invoice emails, Marc Dec 19)
+    from . import inbox  # the whole email, for Office > Inbox (non-invoice emails, Marc Dec 19)
     em = inbox.from_postmark(data)
     if inbox.by_message_id(jimmy, em["message_id"]) is not None:  # Postmark retried: already handled
         jimmy.db.log("email_retry_ignored", message_id=em["message_id"], from_addr=sender[:200])
@@ -475,8 +512,10 @@ def car_purchase_file(c: str, vin: str, item: str, idx: int, me: str = "") -> Re
     """CR report, Carfax or a check-in photo, downloaded from Kintone with Jimmy's token (purchase.py).
     Same rule as the car page's purchase info: vendors can't open them."""
     from . import purchase
+    from . import carmoney
     snap, car = _car(c, vin)
-    if not purchase.visible(_viewer(snap, me)):
+    v = _viewer(snap, me)
+    if not purchase.visible(v) or (item in purchase.MONEY_KEYS and not carmoney.can_see(jimmy, v)):
         raise HTTPException(403)
     return purchase.response(purchase.file_for(jimmy, car, item, idx))
 
@@ -537,6 +576,12 @@ from . import inbox as _inbox  # noqa: E402  /t/<code>/emails: incoming emails f
 _inbox.register_staff(app, jimmy)
 from . import costs as _costs  # noqa: E402
 _costs.register_staff(app, jimmy)
+from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card (Owners and Billing)
+_carmoney.register_staff(app, jimmy, _car, _viewer)
+from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
+_fixloc.register_staff(app, lambda: jimmy)
+from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pulled from run card (managers)
+_pulled.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)
@@ -604,14 +649,14 @@ def car_search(c: str, q: str = "") -> str:
 
 
 @app.get("/t/{c}/board", response_class=HTMLResponse)
-def my_board(c: str) -> str:
+def my_board(c: str, msg: str = "") -> str:
     """The recon board opened from a manager's own list: its search box opens
     car pages they can edit, with their name on every change."""
     from . import search
     snap, p = _me(c)
     if not search.can_edit(jimmy, p):
         raise HTTPException(404)
-    return board.render(jimmy, snap, me=c)
+    return board.render(jimmy, snap, me=c, msg=msg)
 
 
 @app.get("/t/{c}/cover", response_class=HTMLResponse)
@@ -692,7 +737,9 @@ def auction_list(c: str, sale: str = "") -> str:
         day = _date.fromisoformat(sale) if sale else None
     except ValueError:
         day = None
-    return auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "", csv_base=f"/t/{c}")
+    from . import training
+    page_ = auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "", csv_base=f"/t/{c}")
+    return page_.replace("<main>", "<main><div class=noprint>" + training.slim_link("auction", "the auction list") + "</div>", 1)
 
 
 @app.get("/t/{c}/auction/videos.csv")
@@ -789,6 +836,10 @@ dashboard.register(app, jimmy)
 from . import training  # noqa: E402  public training videos: /training/team, /training/vendors
 
 training.register(app, jimmy)
+
+from . import watchstats  # noqa: E402  watch stats on those videos: POST /training/watch (Reports > Training video views)
+
+watchstats.register(app, jimmy)
 
 from . import overview  # noqa: E402  public "What Jimmy does": /about (team) and /about/vendors
 

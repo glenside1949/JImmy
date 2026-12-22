@@ -49,7 +49,7 @@ FOCUS: dict[str, tuple[str, Callable[["Jimmy", "Task", "Score"], bool]]] = {
 # Inspection duties (Marc, Dec 11), ticked on the People page or set on the Team tab
 INSPECTS = {"checkin": "Check-in Inspector (newly stocked cars)", "final": "Final Inspector (before the Manheim run)",
             # Marc, Dec 15: "Arbitration also needs a permission or role so that we can assign it to somebody"
-            "arbitration": "Arbitration (submits and follows up cars flagged for arbitration)",
+            "arbitration": "Purchase ARB (submits and follows up arbitrations on cars we bought)",
             # Marc, Dec 17: the office tracks down credit card receipts and small costs (costs.py)
             "costs": "Costs (enters receipts and small recon costs)"}
 
@@ -268,7 +268,7 @@ def render(j: "Jimmy", snap: "Snapshot", editor: "Person | None", base: str, fla
             continue
         pr = profile(j, p)
         n, nu = len(todo.tasks_for(j, snap, p)), 0
-        duties = [r + ("" if v == [roles.ALL] else " · " + " + ".join(v))
+        duties = [roles.role_label(r) + ("" if v == [roles.ALL] else " · " + " + ".join(v))
                   for r, v in roles.tags(j, p).items() if not ("Admin" in roles.tags(j, p) and r == "Owner")]
         out.append(f"<div class=p><div class=n>{escape(p.name)} <span class=ti>· {escape(pr['title'])}</span></div>"
                    f"<div class=sm>{str(n) + ' on their list' if n else 'Nothing on their list'}"
@@ -353,7 +353,7 @@ def role_table() -> str:
     rows = [(r, roles.CAN_DO[r], roles.CANT_DO[r], sc) for r, sc, _, _ in roles.ROLES4]
     rows.append(("Vendor", roles.VENDOR_CAN_DO, roles.VENDOR_CANT_DO, False))
     return ("<tr><th align=left>Role</th><th align=left>Can</th><th align=left>Can't</th></tr>" + "".join(
-        f"<tr><td><b>{escape(r)}</b>{'<br><span class=sm>per location</span>' if sc else ''}</td>"
+        f"<tr><td><b>{escape(roles.role_label(r))}</b>{'<br><span class=sm>per location</span>' if sc else ''}</td>"
         f"<td>{escape(c)}</td><td>{escape(n)}</td></tr>" for r, c, n, sc in rows))
 
 
@@ -374,9 +374,9 @@ def _contact_fields(j: "Jimmy", mobile: str, email: str, tags: dict, top: bool =
             if x != roles.ALL and not scoped:
                 cells.append("<td></td>")
                 continue
-            cells.append(f"<td><input type=checkbox name=rt value='{escape(r + '|' + x)}' aria-label='{escape(r)} {escape(x)}'"
+            cells.append(f"<td><input type=checkbox name=rt value='{escape(r + '|' + x)}' aria-label='{escape(roles.role_label(r))} {escape(x)}'"
                          f"{' checked' if x in have else ''}></td>")
-        rows.append(f"<tr title='{escape(what)}'><td>{escape(r)}</td>{''.join(cells)}</tr>")
+        rows.append(f"<tr title='{escape(what)}'><td>{escape(roles.role_label(r))}</td>{''.join(cells)}</tr>")
     return (f"<label>Mobile<input type=tel name=mobile inputmode=tel value='{escape(mobile)}' "
             f"placeholder='215-784-7052'></label><label>Email<input type=email name=email value='{escape(email)}' "
             f"placeholder='name@glensideauto.com'></label><input type=hidden name=rt_form value=1>"
@@ -415,7 +415,7 @@ def filters(j: "Jimmy", snap: "Snapshot", role_f: str, loc_f: str) -> str:
         return f"<a class='{'on' if on else ''}' href='?{q}'>{escape(text)}</a>"
     counts = {r: sum(1 for p in team if roles.matches(j, p, r, loc_f)) for r in roles.NAMES}
     rl = [link("", loc_f, f"Everyone ({sum(1 for p in team if roles.matches(j, p, '', loc_f))})", not role_f)] + [
-        link(r, loc_f, f"{r} ({n})", role_f == r) for r, n in counts.items() if n or role_f == r]
+        link(r, loc_f, f"{roles.role_label(r)} ({n})", role_f == r) for r, n in counts.items() if n or role_f == r]
     none = [p.name for p in team if not roles.tags(j, p)]
     lo = [link(role_f, "", "All locations", not loc_f)] + [link(role_f, x, x, loc_f == x) for x in roles.locations(j)]
     warn = (f"<p class='flash bad'>No role yet: {escape(', '.join(none))}. Every person needs at least one role "

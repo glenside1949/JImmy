@@ -12,7 +12,7 @@ How it works
   note and the receipt (photo or PDF; required when paid by credit card).
 * Three ways in:
     - the car page: "Add a cost" (team with the Costs duty, managers and owners);
-    - Costs page (dashboard Cars > Costs, or /t/<code>/costs from the person's own list):
+    - Costs page (dashboard Office > Costs, or /t/<code>/costs from the person's own list):
       a quick-entry grid for a stack of receipts, one row per receipt and car; a receipt
       for several cars is attached once and "same receipt as the row above" on the rest;
     - receipts forwarded to Jimmy (text or email, bills.py) since the cutoff show on the
@@ -587,6 +587,8 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
     """Car page: costs entered in Jimmy (team only, never vendors); the add form for people who can add."""
     if viewer is not None and getattr(viewer, "kind", "") == "vendor":
         return ""
+    from . import kintonecosts  # this car's Kintone boxes, brought over now if the hourly run hasn't yet
+    kintonecosts.auto(j, j.k.snapshot(), car)
     ls = lines(j, car.id)
     adder = can_edit_costs(j, viewer)
     if not ls and not adder:
@@ -788,7 +790,7 @@ def _file_response(j: "Jimmy", x: dict | None) -> Any:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Costs (owners and managers)."""
+    """Dashboard: Office > Costs (owners and managers)."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage
@@ -805,6 +807,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         top = ("<div class=card><p style='margin:0'><a href='/dashboard/costs/kintone'><b>Bring over Kintone costs</b></a>"
                " · the Vehicle Costing boxes from before the cutoff, for cars in stock or pending</p></div>"
                if getattr(u, "owner", False) else "")
+        from . import training
+        top = training.page_link("costspage") + top
         return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", top + body(snap, msg, month)),
                      u, "/costs")
 

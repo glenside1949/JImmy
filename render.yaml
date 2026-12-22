@@ -85,6 +85,10 @@ envVarGroups:
         sync: false            # Cloudflare API token with Stream: Edit
       - key: CF_STREAM_KEEP_DAYS
         value: "365"           # nightly job deletes walkaround videos this many days after filming (0 = never)
+      - key: YOUTUBE_CLIENT_ID
+        sync: false            # Google Cloud OAuth client: training videos to YouTube (jimmy/youtube.py, docs/youtube.md)
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
 
 services:
   - type: web

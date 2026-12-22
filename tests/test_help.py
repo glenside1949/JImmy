@@ -90,7 +90,7 @@ def test_vendors_dont_get_help(j):
 def test_help_works_in_read_only_mode_and_beats_ask_jimmy(j):
     j.cfg.read_only = True
     j.handle_inbound("sms", "+17175550206", "help where do I upload a bill")
-    assert "Cars > Invoices" in texts_to(j, "+17175550206")[-1] or "Text" in texts_to(j, "+17175550206")[-1]
+    assert "Office > Invoices" in texts_to(j, "+17175550206")[-1] or "Text" in texts_to(j, "+17175550206")[-1]
     # Ben has Prompt Permission, so in read-only any text of his is an Ask, except a Help question
     j.handle_inbound("sms", "+17175550201", "Help how do I cover for someone on vacation?")
     assert H.runs(j, "Ben Catanese") and not A.runs(j, "Ben Catanese")

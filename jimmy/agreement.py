@@ -983,7 +983,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any) -> None:
     from fastapi.responses import HTMLResponse, Response
 
     from . import consent
-    from .dashboard import adapt
+    from .dashboard import _vid, adapt
 
     def sender(req: Request):
         snap, u = need(req)
@@ -998,7 +998,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any) -> None:
     @app.get("/dashboard/agreement", response_class=HTMLResponse)
     def agreement_list(req: Request, msg: str = "", bad: int = 0) -> str:
         snap, u = sender(req)
-        return adapt(j, list_page(j, snap, u.owner, msg, bool(bad)), u, "/agreement")
+        return adapt(j, _vid(list_page(j, snap, u.owner, msg, bool(bad)), 'agreementpage'), u, "/agreement")
 
     @app.get("/dashboard/agreement/edit", response_class=HTMLResponse)
     def agreement_edit(req: Request, msg: str = "", bad: int = 0) -> str:

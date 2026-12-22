@@ -19,6 +19,10 @@ Short videos with a voiceover and captions, made from Jimmy's real pages with ma
 * /training/vendors  How Jimmy works for vendors (welcome email, signing the agreement and text consent,
                      insurance, their page, estimate + before photos then wait for approval, changes need
                      approval, completed photos, final invoice, job statuses, replying to texts, the first-time tour). About 3.5 minutes.
+* /training/purchasearb, /training/salesarb, /training/carmoney, /training/dealjacket  One per money page (Marc,
+                     Dec 21: "make videos for each of the pages", "all pages should have a video"): Office > Purchase ARB,
+                     Office > Sales ARB, the car page's Purchase and floor plan card, Office > Deal Jacket Closing. Each page
+                     shows its own video at the top (page_link). Filmed by scripts/training-video/moneypages.py.
 
 The pages are public (no names, no data) so a link can be texted or emailed to anyone. Files live in
 jimmy/static/training/ (<kind>.mp4, .vtt captions, .jpg poster). To remake them after the pages change, see
@@ -39,15 +43,15 @@ if TYPE_CHECKING:
 DIR = Path(__file__).resolve().parent / "static" / "training"
 
 VIDEOS: dict[str, dict[str, str]] = {
-    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "3 min",
+    "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "3½ min",
              "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-             "covers": "The first-time tour, the morning link, your list in order, how your roles and locations bring you your work, checking items off, when a vendor is waiting on us, asking a teammate, and Help."},
+             "covers": "The first-time tour, the morning link, your list in order, how your roles and locations bring you your work, checking items off, when a vendor is waiting on us, moving a car by text, asking a teammate, and Help."},
     "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "3½ min",
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
                           "final invoices, and replying to Jimmy's texts."},
     # Marc, Dec 15: a narrated version of the team guide "How a car moves through Jimmy"
-    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "8½ min",
+    "process": {"label": "Car process", "for": "For the Glenside team", "title": "How a car moves through Jimmy", "short": "How a car moves through Jimmy", "length": "9 min",
                 "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "One car from the check-in inspection (where it's checked in, and flagging it for arbitration) to the Manheim auction: "
                           "roles by location and who gets the work, recon steps, vendors, driver "
@@ -65,13 +69,183 @@ VIDEOS: dict[str, dict[str, str]] = {
               "covers": "The old Kintone Vehicle Costing boxes on every car (one line per box, dated 12/17, paid to Kintone's vendor), "
                         "entering new costs, late bills from before 12/18 without counting them twice, the card statement, "
                         "and what to do when a Kintone amount is wrong."},
-    # Marc, Dec 19-20: the Mail Desk (inbox.py) feature video and how-to, for whoever checks it (Connor)
-    "maildesk": {"label": "Mail Desk", "for": "For whoever checks the Mail Desk", "title": "Mail Desk: emails about our cars",
-                 "short": "Mail Desk", "length": "3 min", "who": "Glenside's Mail Desk", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+    # Marc, Dec 19-20: the Inbox (inbox.py) feature video and how-to, for whoever checks it (Connor)
+    "maildesk": {"label": "Inbox", "for": "For whoever checks the Inbox", "title": "Inbox: emails and texts about our cars",
+                 "short": "Inbox", "length": "3 min", "who": "Glenside's Inbox", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                  "covers": "Emails about our cars that aren't invoices: Jimmy's read and the cars it found, fixing what's wrong, suggestions and "
                            "telling Jimmy what to do, sending an email to someone or tagging them, keeping it open until it's resolved, "
                            "and how Jimmy learns to handle a sender's emails on its own."},
+    # Marc, Dec 21: "make videos for each of the pages" (and "all pages should have a video"): one per money page,
+    # shown on the page itself (page_link) and on Help for the people who can open that page.
+    "mylist": {"label": "Your Jimmy list", "for": "For the Glenside team", "title": "Your Jimmy list",
+               "short": "Your Jimmy list", "length": "2 min", "who": "Glenside employees",
+               "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+               "covers": "The morning link, Do this next, your list in order, answering and tapping Done, asking a teammate, Help, "
+                         "and the links at the bottom."},
+    "carpage": {"label": "The car page", "for": "For the Glenside team", "title": "The car page",
+                "short": "The car page", "length": "2 min", "who": "Glenside employees",
+                "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "One car at a glance: on track, run date, where the days went, where it is, team notes and @asks, "
+                          "recon steps, history, costs, and finding any car."},
+    "board": {"label": "Recon board", "for": "For owners and managers", "title": "The recon board",
+              "short": "Recon board", "length": "1½ min", "who": "Glenside's owners and managers",
+              "ask": "Questions? Text Jimmy HELP and your question.",
+              "covers": "The numbers at the top, picking a location, cars by step, each car card, what's below the columns, "
+                        "and the board on a phone."},
+    "pulled": {"label": "Pulled from run", "for": "For owners and managers", "title": "Cars pulled from the run",
+               "short": "Pulled from run", "length": "2 min", "who": "Glenside's owners and managers",
+               "ask": "Questions? Text Jimmy HELP and your question.",
+               "covers": "The red tile and card on the recon board, telling Manheim, Jimmy's May need pulling flags for Rob, the reason "
+                         "on the car's tile, pulling a car by hand, the auction list, and every week in Reports."},
+    "fixloc": {"label": "Fix car locations", "for": "For the Glenside team", "title": "Fix car locations",
+               "short": "Fix car locations", "length": "2 min", "who": "Glenside employees",
+               "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+               "covers": "Moving a car in one tap from your list: Check these first, our lots vs Manheim Auto Auction, several "
+                         "cars at once, somewhere else, finding a car, and from the car page."},
+    "purchasearb": {"label": "Purchase ARB", "for": "For owners, managers and the Purchase ARB role", "title": "Purchase ARB: arbitrating cars we bought",
+                    "short": "Purchase ARB", "length": "2½ min", "who": "Glenside's Purchase ARB team",
+                    "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                    "covers": "The numbers at the top, the Purchase ARB role, cars flagged at check-in, submitting and following up, "
+                              "money received, cars Kintone marked for ARB, bringing in Kintone's ARB report, and stats by auction and buyer."},
+    "salesarb": {"label": "Sales ARB", "for": "For owners, managers and the Sale ARB role", "title": "Sales ARB: cars a buyer arbitrated after we sold them",
+                 "short": "Sales ARB", "length": "2½ min", "who": "Glenside's Sale ARB team",
+                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                 "covers": "What sale arbitrations cost us, the Sale ARB role, bringing in Kintone's export, cost by month and reason, "
+                           "each car's cost, filling in buybacks, repairs and resales, logging a claim and picking its outcome."},
+    "carmoney": {"label": "Purchase and floor plan", "for": "For owners and billing", "title": "Purchase and floor plan on each car",
+                 "short": "Purchase and floor plan", "length": "1½ min", "who": "Glenside's owners and billing office",
+                 "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                 "covers": "The car page card: purchase price, Cash or Floorplan, dates paid and floored, principal, Int & Fees, where each "
+                           "number comes from, fixing one, and the buyer's order and title."},
+    "dealjacket": {"label": "Deal Jacket Closing", "for": "For owners and billing", "title": "Deal Jacket Closing: money owed on sold cars",
+                   "short": "Deal Jacket Closing", "length": "2½ min", "who": "Glenside's owners and billing office",
+                   "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                   "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
+                             "(not owed), matching a payment, recording one by hand, and closing at $0."},
+    "titles": {"label": "Titles", "for": "For owners and the Titles role", "title": "Titles: every car's title, in stock and sold",
+               "short": "Titles", "length": "2 min", "who": "Glenside's title clerk and owners",
+               "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+               "covers": "The buckets, the red one for sold cars with no title after 16 days, changing a car right in the list, "
+                         "notes, Title Follow Up dates, the money, and what Kintone sees."},
+    "costreview": {"label": "Cost review", "for": "For owners and billing", "title": "The cost review before each sale",
+                   "short": "Cost review", "length": "2½ min", "who": "Glenside's owners and billing office",
+                   "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                   "covers": "Every car running the next sale: costs by type, a missing purchase price, adding estimates, the Floor, "
+                             "the Reviewed tick, when the real bill comes in, and the auction sheet."},
+    "auction": {"label": "Auction list", "for": "For the Glenside team", "title": "The auction list",
+                "short": "Auction list", "length": "2 min", "who": "Glenside employees",
+                "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "The sale day and cutoff, walkaround video links, each car's row, ready and not ready, what's still to do, "
+                          "printing it, and the drivers' list on a phone."},
+    "people": {"label": "People and roles", "for": "For owners and managers", "title": "People and roles",
+               "short": "People and roles", "length": "2 min", "who": "Glenside's owners and managers",
+               "ask": "Questions? Text Jimmy HELP and your question.",
+               "covers": "What each role can do, roles by location, finding people, each person's card, editing roles, text consent, "
+                         "who can use Ask Jimmy, adding a person, and locations."},
+    "costspage": {"label": "Costs", "for": "For billing", "title": "The Costs page",
+                  "short": "Costs", "length": "3 min", "who": "Glenside's billing office",
+                  "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                  "covers": "One row per receipt, credit card receipts, one receipt for several cars, Kintone's boxes, No match yet, "
+                            "doubles and voids, texted and forwarded receipts, and the card statement."},
+    "invoices": {"label": "Invoices", "for": "For billing", "title": "The Invoices page",
+                 "short": "Invoices", "length": "1½ min", "who": "Glenside's billing office",
+                 "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                 "covers": "Vendor invoices filed to each car once, bills with no stock number, paid vs unpaid, and Bill.com."},
+    "ownerhome": {"label": "Owner home", "for": "For owners", "title": "Owner home",
+                  "short": "Owner home", "length": "2 min", "who": "Glenside's owners",
+                  "ask": "Questions? Text Jimmy HELP and your question.",
+                  "covers": "Days from purchase to sale, cars in recon and ready for the sale, holding cost, underwater, recon "
+                            "spend, approval speed, second quotes, the weekly trend, vendors, the team, the scorecard and goals."},
+    "map": {"label": "Inventory map", "for": "For owners and managers", "title": "The inventory map",
+            "short": "Map", "length": "1 min", "who": "Glenside's owners and managers",
+            "ask": "Questions? Text Jimmy HELP and your question.",
+            "covers": "Pins for lots, vendors and the auction, tapping a pin, cars at risk, and cars with no position."},
+    "underwater": {"label": "Underwater", "for": "For owners and managers", "title": "Underwater cars",
+                   "short": "Underwater", "length": "1½ min", "who": "Glenside's owners and managers",
+                   "ask": "Questions? Text Jimmy HELP and your question.",
+                   "covers": "Cost so far vs the MMR at purchase, underwater cars, the cushion on the rest, cars Jimmy can't "
+                             "tell yet, and entering MMRs."},
+    "crtracker": {"label": "CR tracker", "for": "For owners, managers and CR Disputes", "title": "The CR tracker",
+                  "short": "The CR tracker", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
+                  "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                  "covers": "Which cars on a run still need a CR or a new one, saving a new CR, cars that didn't sell, and "
+                            "drilling down to lists."},
+    "crdrops": {"label": "CR drops", "for": "For owners, managers and CR Disputes", "title": "CR drops",
+                "short": "CR drops", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
+                "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "Money at stake, each drop and who fights it, disputing and notes, closing as Raised or Lost, "
+                          "typing a sale CR, and the car page."},
+    "statements": {"label": "Auction & NextGear", "for": "For owners and billing", "title": "Auction & NextGear files",
+                   "short": "Auction & NextGear", "length": "1 min", "who": "Glenside's owners and billing office",
+                   "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                   "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, and each car's numbers."},
+    'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
+           "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Which cars are on it, the 8 PM email and PDF, pulled cars, every car's numbers and Floor, the next sale, and who gets it."},
+    'days': {"label": 'Where the days go', "for": 'For owners and managers', "title": 'Where the days go',
+           "short": 'Where the days go', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'One bucket per day, the average sold car, each sold car, and what each car in stock is waiting on today.'},
+    'locations': {"label": 'Locations', "for": 'For owners and managers', "title": 'Locations',
+           "short": 'Locations', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'Which location a car belongs to, each location side by side, the best in each column, and picking a period.'},
+    'scorecard': {"label": 'Vendor scorecard', "for": 'For owners and managers', "title": 'The vendor scorecard',
+           "short": 'Vendor scorecard', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Spend and cars past target, vendors by type, score and turnaround, what to do, and each vendor's paperwork."},
+    'ask': {"label": 'Ask Jimmy', "for": 'For people with Prompt Permission', "title": 'Ask Jimmy',
+           "short": 'Ask Jimmy', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'Asking in plain words, the answer, starter reports, scheduling a report, and AI spend.'},
+    'builder': {"label": 'Report builder', "for": 'For people with Prompt Permission', "title": 'The report builder',
+           "short": 'Report builder', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": 'Saying what report you want and when, examples, checking it, and My reports.'},
+    'teamasks': {"label": 'Team asks', "for": 'For owners and managers', "title": 'Team asks',
+           "short": 'Team asks', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": "Every open @ask, who's waiting on whom, what's overdue, and asking from your own list."},
+    'covering': {"label": "Who's covering", "for": 'For owners and managers', "title": "Who's covering",
+           "short": "Who's covering", "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": "Who's out now, setting up a cover, for a while or for good, and what the person covering gets."},
+    'settings': {"label": 'Settings', "for": 'For owners', "title": 'Settings',
+           "short": 'Settings', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'Searching settings, the launch checklist, the grouped cards and their status, and the History log.'},
+    'consentpage': {"label": 'Text consent', "for": 'For owners and managers', "title": 'Text consent',
+           "short": 'Text consent', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": "Who signed, sending links to everyone not asked yet, texting only people who signed, and each person's row."},
+    'agreementpage': {"label": 'Vendor agreement', "for": 'For owners and managers', "title": 'Vendor agreement',
+           "short": 'Vendor agreement', "length": '1 min', "who": "Glenside's owners and managers",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'The one link vendors sign, approving the wording, inviting a vendor, each vendor at a glance, and the download.'},
+    'history': {"label": 'History log', "for": 'For owners', "title": 'The History log',
+           "short": 'History log', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'Searching everything Jimmy did by kind, days or in plain words, and what each entry shows.'},
+    'helppage': {"label": 'Help', "for": 'For everyone', "title": 'Help',
+           "short": 'Help', "length": '1 min', "who": 'Everyone at Glenside',
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'Asking how to do something, common questions, the training videos, and Help on your own list.'},
+    'about': {"label": 'What Jimmy does', "for": 'For everyone', "title": 'What Jimmy does',
+           "short": 'What Jimmy does', "length": '1 min', "who": 'Everyone at Glenside',
+           "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
+           "covers": 'What Jimmy is for, the team and vendor versions, jumping to a part, and every feature in one line.'},
+    # Marc, Dec 21: watch stats on the videos Jimmy hosts, under Reports (watchstats.py)
+    'videostats': {"label": 'Training video views', "for": 'For owners', "title": 'Training video views',
+           "short": 'Training video views', "length": '1½ min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Who watched which training video and how much, who hasn't watched theirs yet, and how Jimmy knows who watched."},
 }
+# Which videos go with which dashboard page (shown on the page: page_link)
+MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
+         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
+         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -85,6 +259,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Answered', 'It goes back to them, and drops off your list.'),
         ('A vendor is waiting on us', 'When a vendor is stuck waiting on Glenside (keys, a title, an answer), the manager gets a text right away. No answer in 2 working hours? A reminder. After 4, the owner hears.'),
         ('Check it off', 'Finished a job? Tap Done. It disappears and the next one moves up.'),
+        ('Moved a car? Text Jimmy', 'Text the stock number and where the car is, like "Move 254903 to Keystone Collision". Saved with your name. Or tap Fix car locations on your list.'),
         ('Not what we bought? Flag it', 'On the check-in inspection, tick Arbitrate this car, say why, and add photos or a short video of the problem. It goes on the Arbitration list and to the person with the Arbitration role.'),
         ('Ask a teammate', 'Pick the person, type what you need, add the stock number (always the last 6 of the VIN), and tap Send. It lands at the top of their list.'),
         ('Need help? Just ask', 'Open Need help, ask in your own words, and tap Ask.'),
@@ -103,7 +278,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Send your estimate first', "Tap Send estimate. Enter the total and the work, then add the estimate and a few BEFORE photos. Photos straight from your phone's camera are fine, iPhone too."),
         ('Wait for approval', 'No work until Glenside approves the estimate.'),
         ('Approval comes in writing', 'Any change to the job needs a new approval before the extra work.'),
-        ('Tell us where the job stands', "Tap Car's here or Working on it. Waiting on something? Say what: a part and the date it arrives, or something you need from Glenside."),
+        ('Tell us where the job stands', "Tap Car's here or Working on it. Waiting on something? Open Something else and say what: a part and the date it arrives, or something you need from Glenside."),
         ('Waiting on us? We hear about it', 'You can text it too. Waiting on Glenside goes straight to your Glenside contact, and Jimmy keeps after it until you have an answer.'),
         ('Finished? Add completed photos', 'Open the car, add your completed photos, and tap Done.'),
         ('Send your final invoice', 'Tap Send final invoice on the car, email it to jimmy@glensideauto.com, or text a photo of it to Jimmy. Put the stock number (last 6 of the VIN) on it.'),
@@ -111,10 +286,10 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
-        ('Pass or Fail, eight areas', "Every Fail needs details and a photo, unless the car isn't here. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
+        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. You can change it, or give it to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
-        ('Parts, notes, save', "Parts needed? Yes puts a Parts task on the list of whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
+        ('Parts, notes, save', "Parts needed? Tap Yes and say which parts: it goes on a Parts task for whoever has Parts at the car's location. A major mechanical issue texts the buyer."),
         ('Each Fail becomes a recon step', 'With the vendor, your notes and your photos, so the vendor sees exactly what you saw.'),
         ("Work goes to that location's people", "This car was checked in at Salem, so its parts went to Kevin, who has Parts at Salem. Detail goes the same way, and any step can be given to an in-house person at the car's location."),
         ('Roles by location, on People', 'Owners give each person one or more roles on Settings > People, for All locations or for some. Filter People by role or by location.'),
@@ -133,14 +308,14 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Which location does it best?', 'Reports > Locations puts our locations side by side: in stock, off track, days in stock, days to sale, days to check-in, recon dollars per car, and cars sold on their first run date.'),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for its final check, on the list of whoever has Check In / Final Check at its location.'),
-        ('Same form, plus the walkaround video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step and marks the car off track.'),
+        ('Same form, plus the walkaround video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step, marks the car off track, and saves without the video.'),
         ('Ready for the Manheim run', "The video's link goes on the car page, in Kintone and on the auction list."),
         ('Buyers watch it at the sale', 'One public link per car: jimmy.glensideauto.com/v/ and the stock number. No sign-in, any phone or computer. Named Glenside Auto Sales - VIN - Year - Make - Model.'),
         ("Thursday's auction list", "A preview at noon, the final list at 5 PM. Download walkaround video links (CSV) exports every video link for the sale. Every car's last stop is Manheim Auto Auction."),
     ],
     'billing': [
         ('Sign in with an email code', 'Billing signs in to the dashboard with a code sent to your email. You see every car: the recon board, car pages, Invoices and Costs.'),
-        ('Costs from Friday on go in Jimmy', "Open Cars > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
+        ('Costs from Friday on go in Jimmy', "Open Office > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
         ('One row per receipt', 'The car (stock number, always the last 6 of the VIN: start typing and Jimmy suggests it), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
         ('Credit card? Attach the receipt', "A credit card line without its receipt isn't saved. Attach a photo or the PDF. Small costs need no approval."),
         ('One receipt, several cars', 'One row per car. Attach the receipt on the first row, and tick Same receipt as the row above on the rest.'),
@@ -175,8 +350,8 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('The old line stays, crossed out', 'Import voids the old amount and adds the new one. Nothing is deleted: the old line stays listed, crossed out, with who changed it and why.'),
     ],
     'maildesk': [
-        ('One place for car emails', 'The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Cars > Invoices.'),
-        ('Jimmy reads it and finds the cars', "A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Mail Desk."),
+        ('One place for car emails', 'The auction, transporters, banks, other dealers, and anything your team forwards to jimmy@glensideauto.com. Invoices still go to Office > Invoices.'),
+        ('Jimmy reads it and finds the cars', "A one-line summary, who it's really from, which of our cars it's about, and whether it's urgent. Urgent ones also text whoever runs the Inbox."),
         ('Not right? Fix it', "Untick a wrong car, add the right one by stock number or VIN, or tell Jimmy what to do instead. A car Jimmy couldn't match is listed, so nothing is missed."),
         ('Tick a suggestion, press Do it', 'Jimmy suggests the next step, like asking the drivers to take the cars to Manheim today. Tick it and press Do it.'),
         ('Or tell Jimmy in your own words', 'Type what you want: alert the drivers, move it up our to-do list, send it to someone to approve.'),
@@ -187,8 +362,320 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ("It stays open until it's resolved", "Every answer and comment stays on the email. It doesn't go away until someone presses Resolved."),
         ('Jimmy learns from your team', "Jimmy remembers how your team handled each sender's emails, and suggests the same next time."),
         ('Then it handles them on its own', "An owner or manager can press Let Jimmy handle these on its own. Jimmy then does it by itself when it's sure, and anything it isn't sure about still comes to a person."),
-        ('Less and less work for people', 'The top of the Mail Desk shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
+        ('Less and less work for people', 'The top of the Inbox shows how much Jimmy handled alone in the last 30 days. It should keep growing.'),
+        ('Arbitration emails: check what Jimmy did', "Jimmy puts arbitration emails on Sales ARB or Purchase ARB by itself, then waits for a person. Open it, then press Checked: it's right, or Wrong: remove it."),
+        ('Not sure? You pick the page', "When Jimmy isn't sure which car or which way it goes, it says why. Check the car and tap Put it on Sales ARB or Put it on Purchase ARB."),
+        ('Texts with a screenshot and several asks', 'A teammate texts jimmy a screenshot and two or three asks. Jimmy puts the arbitration on its page for you to check, and each other ask gets its own tick-box.'),
         ("On every car's page", 'Each car shows the emails about it, and a note in Team notes.'),
+    ],
+    'purchasearb': [
+        ('The numbers at the top', 'Cars open, dollars still requested, dollars received, win rate, how much of what we asked for came back, and days open. Last 90 days or all time.'),
+        ('One person runs it', 'Tick Purchase ARB for them on Settings > People. They can sign in to this page only. With nobody ticked, new cars go to whoever bought them.'),
+        ('Flagged at check-in, it lands here', 'The inspector ticks Arbitrate this car, says why and adds photos. It shows as To submit, and the Purchase ARB person gets a text and a to-do at the top of their list.'),
+        ('Submit it, then type the date and amount', 'File the claim with the auction. Then type the date submitted and the amount requested, add a note, and press Save.'),
+        ('It moves to Submitted', 'The date moves it along. Every note is kept with who wrote it. Nothing back in 7 days? A Follow up arbitration to-do comes up.'),
+        ('Money back? Type it in', 'Type the amount and date received and it moves to Received. Denied or Withdrawn close it by hand.'),
+        ('Kintone says ARB requested', "Cars with Purchase ARB Requested in Kintone that aren't on the list yet. Press Add to the list or Add all, or Ignore one that doesn't need it. Nobody gets a text."),
+        ('Bring in a Kintone ARB report', 'Upload the Purchase ARB view from Kintone as a CSV. Each car comes in with its dates, notes and adjustment. Upload it again any time: nothing comes in twice.'),
+        ("The auction's emails update it too", 'Emails about our claims, sent or forwarded to jimmy@, update the car: money agreed goes in as Received, a denial as Denied, with a note from the email.'),
+        ('Which auctions and buyers it comes from', 'Open By auction and by buyer to see where arbitrations come from, how much came back, and how often we win.'),
+        ("On the car's page too", 'The team sees the Arbitration card on the car, with its photos and notes. Vendors never see it.'),
+    ],
+    'salesarb': [
+        ('What sale arbitrations cost us', 'Claims and cost over the last 12 months, cost per claim, cars back in stock and what they cost to hold each day, and pending claims.'),
+        ('One person works the claims', 'Tick Sale ARB for them on Settings > People. They can sign in to this page only. A pending claim sits on their list until it has an outcome. No texts.'),
+        ("Bring in Kintone's export", 'Upload an Inventory export from Kintone (CSV) with the Arbitration columns. Cars that sold since stay on the page. Upload again to update: anything typed in Jimmy is never overwritten.'),
+        ('By month, why, where we bought it, outcome', 'See which months, which reasons, which auctions we bought from, and which outcomes cost us the most.'),
+        ('Costliest cars first', 'Each car shows its total and every claim: undone sale charges, repairs after it came back, a lower resale price, and holding cost at $27 a day.'),
+        ("Fill in what Kintone doesn't know", "Bought back on, repairs after, resold on and resale price. Leave Repairs blank and Jimmy adds the car's cost lines from the return to the resale."),
+        ('A new claim? Log it', 'Stock number or VIN, the sale, the buyer, the claim number and why. It goes on the list as Pending.'),
+        ("The auction's emails add claims by themselves", 'Arbitration emails sent or forwarded to jimmy@ go on Sales ARB as Pending, with the reason and a note from the email, tagged Not checked yet until someone checks it off in the Inbox.'),
+        ('And update them', 'An adjustment to keep it sold, an unwound sale or a denial updates the open claim. Amounts only when the email gives one. Not sure? It waits in the Inbox.'),
+        ('Pending claims sit on top', "Open and ready to work, with who it's assigned to."),
+        ('Pick the outcome', 'Buyer withdrew (car back), price adjustment (sale stands), denied, or the buyer dropped the claim. Type the adjustment or charges, add a note, and Save.'),
+        ("On the car's page too", 'The Sales ARB card shows every claim on the car and what it cost. Team only, never vendors.'),
+    ],
+    'carmoney': [
+        ("On every car's page", 'Purchase price, Cash or Floorplan, date we paid, date floored, principal, and Int & Fees. Only Owners and Billing see this card.'),
+        ('Each number says where it came from', 'Typed in Jimmy wins, then the newest NextGear report, then Kintone. Cash or Floorplan is worked out when nobody typed it, and says so.'),
+        ('A cash car', 'Paid and never floored: Jimmy calls it Cash, and the floor plan lines just say cash car.'),
+        ('Missing or wrong? Fix or fill in', 'Open Fix or fill in, type the right value, and Save. Leave a box blank to use Kintone or NextGear.'),
+        ('Saved, with who typed it', 'The card shows it was typed in Jimmy, by whom and when. Nothing is written back to Kintone.'),
+        ("Add the buyer's order and the title", "Pick a photo or PDF under Buyer's order or Title and press Upload. More than one is fine, like the title's front and back."),
+        ('The paperwork stays with the car', 'Tap one to open it full size.'),
+        ('Wrong file? Remove it with a reason', "Removing a file needs a reason, and it stays in the car's history."),
+    ],
+    'dealjacket': [
+        ("Start from Kintone's Owed list", "Owners and Billing open Office > Deal Jacket Closing. Upload Kintone's sold-cars list (CSV) once. Cars at $0 come in closed. Upload it again any time: nothing comes in twice."),
+        ("What we're owed, at a glance", 'Owed to us, cars waiting, cars sold over 7 days ago, and NextGear unapplied funds, shown on their own and not counted in owed.'),
+        ('Every sold car that still owes', "Sold for, the auction's fees, received, owed, unapplied funds, title turned in, and whether the buyer paid Manheim or the car is still on NextGear."),
+        ('Upload the Manheim payment receipts', "Drop in Manheim's Seller Payment Remittance report, NextGear statements, PDFs or photos. Several at once is fine."),
+        ('Jimmy takes each payment off', "Jimmy finds each car's payment and takes it off what's owed. The same file twice is refused, and the same payment on two papers is counted once."),
+        ('Unapplied funds are not owed', "NextGear's leftover after a payoff shows beside the car and in the total, but never keeps a car on the list."),
+        ("A payment Jimmy couldn't match", 'It waits under Needs a car. Type the stock number or VIN and press Match, or press Not ours.'),
+        ('Open a car to see its payments', "What it sold for, the fees, what we should be paid, what came in and what's still owed, with every payment and its paper."),
+        ('Record a payment by hand', "A check or ETF that isn't on a paper: type the amount, how, the date and the number, and Save. Or press Paid in full. A wrong payment can be voided."),
+        ('At $0 the deal jacket closes', 'The car drops off the Owed list and moves to Closed, with the date. Undone sales have their own tab.'),
+        ("On the car's page too", "Owners and Billing see what the car's sale still owes, right on its page."),
+    ],
+    'mylist': [
+        ('One link, every morning', "Jimmy texts you one link each morning. It's yours: no sign-in. Bookmark it or add it to your home screen."),
+        ('Do this next', 'The top card says what matters most right now, and what comes after it.'),
+        ('In order, top first', "Jimmy sorts your list by what it costs us if it waits. A teammate's @ask always comes first."),
+        ('Answer or tap Done', 'Type your answer and tap Send answer, or tap Done. It goes back to whoever asked, and onto the car.'),
+        ("One tap when it's done", 'Each item has its button, like Picked up and Delivered. Tap it and the item drops off your list.'),
+        ('Ask someone on the team', 'Pick who you need, say what you need, add a stock number and a due date, and tap Send.'),
+        ('Need help?', 'Ask how to do something in your own words, or tap a common question.'),
+        ('Everything else, at the bottom', 'Fix car locations, the auction list, the training videos and What Jimmy does.'),
+    ],
+    'carpage': [
+        ('The car at a glance', "Open a car from your list, the board or Find a car. The top says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
+        ('Where the days went', "How many days it's been in stock, and where the days went. Tap Day by day for each one."),
+        ('Where it is', 'Its location right now. Not right? Tap where it really is. Saved with your name.'),
+        ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
+        ('Recon steps', 'Every step with its vendor or department, status and dates. Managers move dates or change the vendor here. The last stop is always Manheim Auto Auction.'),
+        ("The car's whole history", 'Every text, estimate, approval, move, cost and note, newest first. Search it by word.'),
+        ('On the dashboard', 'Owners, managers and billing see the same page on the dashboard, with Edit this car for managers.'),
+        ('Costs', 'Every cost on the car by Kintone box, with its receipt. Billing adds costs here or on the Costs page.'),
+        ('Find any car', 'Type a stock number, the last 6 of the VIN, or words like white Camry, and tap the car.'),
+    ],
+    'board': [
+        ('The numbers at the top', 'Cars in recon, on track, off track, with no run date, and waiting for check-in or the final check. Find a car by stock, VIN or words.'),
+        ('Pick a location', 'All locations, or just one lot.'),
+        ('Cars by step', 'One column per step: how many cars, how many need attention, the open work in dollars, and a bar of on track, at risk and off track.'),
+        ('Each car card', 'Stock number, car, vendor or person, status, days in this step and in stock, and the run date. A check mark means on track. Tap it to open the car.'),
+        ("Pulled from this week's run", "A car taken off this week's sale shows in red: the reason, who pulled it, its new run date, and whether Manheim was told. Cars Jimmy flags as may need pulling show in amber until Rob decides."),
+        ('Below the columns', "Cars waiting for an inspection, team asks that are overdue, who's covering for whom, and cars by run date."),
+        ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
+    ],
+    'titles': [
+        ('Office, then Titles', 'Every car is in one bucket: running, in stock or sold, with or without a title. Tap a bucket to see its cars.'),
+        ('Start with the red one', 'CRITICAL is sold cars with no title 16 or more days after the sale. The buyer can arbitrate, and we lose the sale. Oldest sale first.'),
+        ('See the next ones coming', 'Sold without title counts down each car: days since the sale, and how many days until it turns critical.'),
+        ('Change it right in the list', 'Tap any box to change it. Pick YES when the title is here. It saves by itself, and the car moves to its new bucket.'),
+        ('Add a note', "Tap the notes box. Today's date is already there, so just type. Older notes stay underneath. Tap Save."),
+        ('Title Follow Up', 'Set a Title Follow Up date and the car shows under Follow ups due that day. After you follow up, set the next date.'),
+        ('On your Jimmy list too', 'Sold cars that turn critical and follow ups that are due show on your own Jimmy list. Nobody gets an extra text.'),
+        ('The money', 'Net Sold For, ETF or Check, Floorplan Payoff and Unapplied Funds are here too. Owed adds itself up, or comes from Deal Jacket Closing.'),
+        ('Saved in Jimmy, not Kintone', "What you type stays in Jimmy. If Kintone changes the same box later, Jimmy shows you Kintone's value. Tap Use it to take it."),
+    ],
+    'pulled': [
+        ("Pulled from this week's run", "On the recon board, a red tile counts the cars pulled from this sale's run, with the reasons. An amber tile counts the cars Jimmy flagged as may need pulling."),
+        ('Each pulled car, and why', 'The card lists each car: the reason, who pulled it and when, where it is now, its new run date, and whether Manheim was told.'),
+        ('Tell Manheim, then tap', "Red means Manheim still has it on the run. Call them, then tap Manheim told. Wasn't on their run? Tap that instead."),
+        ('Jimmy flags, Rob decides', 'Jimmy never pulls a car itself. A failed final check at the auction or after the cutoff, a run date moved off this sale, or a car not ready at the 6 PM cutoff shows as May need pulling. Rob gets one text and taps Pull it or Keep it on the run.'),
+        ("The reason is on the car's tile", "In Cars by step, a pulled car's tile says which run it came off and why. A flagged car's tile says May need pulling, in amber."),
+        ('Pull a car by hand', 'Type the stock number or last 6 of the VIN, pick why, say what happened, and pick the new run date. Tap Pull it.'),
+        ('On the auction list too', "The car's row says PULLED and why, and Jimmy won't set up its drive to Manheim."),
+        ('Every week, in Reports', 'The board starts over the day after each sale. Reports, then Pulled from run keeps every week: why cars get pulled, and each car.'),
+        ('On your phone', 'Managers see the same card on the board from their own Jimmy list.'),
+    ],
+    'fixloc': [
+        ('From your own Jimmy list', 'Tap Fix car locations near the bottom of your list. Everyone on the team can move cars. No sign-in.'),
+        ('Check these first', "Cars nobody in Jimmy has confirmed yet: blank, Unknown, or only Kintone's old Vehicle Location."),
+        ('Tap where it really is', "Each car shows where Jimmy has it now. Tap the lot it's on, or Manheim Auto Auction. Our Manheim lot and the auction are different buttons."),
+        ('Saved with your name', 'The car moves and drops off Check these first. Every move is logged with your name and the time.'),
+        ('Move several at once', 'Tick the cars, then tap one place in the bar at the bottom. Handy when a whole row is on the Manheim lot.'),
+        ('Somewhere else?', 'At a vendor or another place: open Somewhere else, pick or type it, and tap Save.'),
+        ('Find a car fast', "Type a stock number, the last 6 of the VIN, a make or a color. All cars in stock shows every car, to fix one that's wrong."),
+        ("From any car's page too", 'Open a car from your list. Under Where it is, tap where it really is.'),
+        ('Or text Jimmy', "Text the stock number and where the car is, like \"Move 254904 to Keystone Collision\". Our lots, the auction, vendors and Jimmy's list of places work."),
+        ('Managers: Cars > Fix locations', 'Owners and managers have the same page on the dashboard.'),
+    ],
+    'auction': [
+        ('Office, then Auction list', 'The sale day and the cutoff are at the top. Download the walkaround video links for the auction listing.'),
+        ('One row per car', 'Stock, vin, the car, and where it is now.'),
+        ('Ready, and on the move', 'Ready means recon is done. Move to auction shows the driver and the pickup.'),
+        ("Not ready? See what's left", 'Still to do lists the steps left and where the car is. These are the cars to chase.'),
+        ('Print it', 'Print gives a paper copy, with a column for drivers and notes.'),
+        ('The team opens it from their list', 'Drivers and the team open it from their own Jimmy list. No sign-in.'),
+        ('Same list on the phone', 'Drivers tap Picked up and Delivered on their own list, at the car, like every other move.'),
+    ],
+    'people': [
+        ('Settings, then People', "Roles and permissions shows what each role can and can't do. Owners see this part."),
+        ('A role can be for one location', 'Each role has its own line. Most roles can be for all locations, or just one.'),
+        ('Find people by role or location', 'Tap a role or a location to see just those people.'),
+        ('One card per person', 'Their roles, and what Jimmy watches for them and puts on their list.'),
+        ('Edit phone, email and roles', 'Owners change a phone, an email or roles. Tick a role for all locations or just one.'),
+        ('Text consent and Ask Jimmy', 'Send the text consent link and the welcome email from the card. Prompt Permission turns Ask Jimmy on or off.'),
+        ('Add a person', 'Name, mobile, email, and their roles, then tap Add.'),
+        ('Locations and in-house work', 'Owners keep the list of locations, and who does each kind of in-house work.'),
+    ],
+    'costspage': [
+        ('Costs from Friday on go in Jimmy', "Open Office > Costs. Costs through Thursday 12/17 stay in Kintone. From Friday 12/18, enter them here, never in Kintone's Vehicle Costing boxes."),
+        ('One row per receipt', 'The car (stock number, always the last 6 of the VIN: start typing and Jimmy suggests it), type, how it was paid, who was paid, the amount, the date, what it was for, and the receipt.'),
+        ('Credit card? Attach the receipt', "A credit card line without its receipt isn't saved. Attach a photo or the PDF. Small costs need no approval."),
+        ('One receipt, several cars', 'One row per car. Attach the receipt on the first row, and tick Same receipt as the row above on the rest.'),
+        ('Filed in the right Kintone box', "Credit card buys count in the Credit Card box. Everything else counts in its type's box: Transport, Parts, Service, Body, PDR, Detail or Other."),
+        ('Stock number not found? It waits', "A cost for a stock number Kintone doesn't have yet is still saved, on the No match yet list. Jimmy checks again every hour and files it when the car shows up. A typo? File it. Not our car? Not ours."),
+        ('Jimmy catches doubles', "Same car, amount, date and store as another line? It's saved, but marked Possible duplicate until one is voided."),
+        ('Void it, never delete it', 'Open Void, say why, and tap Void it. The line stays listed, crossed out, with who and why.'),
+        ('Text or email a receipt', "Text a photo of the receipt to Jimmy with the stock number, or email it to jimmy@glensideauto.com. Jimmy always asks who it's from."),
+        ('Forwarded receipts wait for you', 'They show on the Costs page, read and matched to the car. Pick the type and how it was paid, then tap Add as a cost.'),
+        ('Match the card statement', "At the bottom of Costs: the month's credit card total, and a CSV of the credit card lines to check against the card statement."),
+    ],
+    'invoices': [
+        ('Vendor invoices file themselves', "Final invoices that vendors send are read and filed to each car. A stock number that doesn't match goes to whoever sent it. Statements are kept, never counted."),
+        ('No stock number or VIN? It comes to you', "A bill with a car that has no stock number or VIN goes on every Billing person's list, and at the top of Costs. Open it, type the stock number, or leave the line off if it isn't ours. The first of you to sort it clears it for all."),
+        ('Only unpaid invoices go to Bill.com', 'Jimmy reads whether an invoice is paid. Not paid: emailed to Bill.com for payment, once. Already paid, like a PAID stamp, a zero balance or a card payment: not sent, and added as a cost on the car.'),
+        ('Paid or not? You decide', "When Jimmy can't tell, you get a Paid or not? item: tap Not paid to send it to Bill.com, or Already paid. You can change it any time on the invoice's page."),
+    ],
+    'ownerhome': [
+        ('Days from purchase to sale', 'The number that matters most: average days from purchase to sale over 30 days, against the goal of 12.'),
+        ('Cars in recon, ready for the sale', 'How many cars are in recon and how many are off track, and how many are ready for the next sale.'),
+        ('What waiting costs', 'Holding cost to date at $20 overhead + $7 interest per car per day, cars underwater, and recon spend per car vs the $1,220 baseline.'),
+        ('Approvals and second quotes', 'How long estimates wait for an answer, in working hours, and second quotes on repairs over $1,000.'),
+        ('The trend, week by week', 'Days from purchase to sale for the cars that left each week. Hover a point for the count.'),
+        ('Where the cars are, and the next sale', 'Cars in recon by stage, and every car not yet ready for the next sale, with its stage.'),
+        ('The most expensive cars', 'The cars costing the most to hold, estimates waiting on an approval, and repairs over $1,000 with or without a second quote.'),
+        ('Approval speed by person', "Each approver's average and longest wait. Jimmy reminds them at 2 hours and hands it to Ben at 4."),
+        ('Vendors and the team', "Vendor spend and scores for 30 days, and each person's open items, urgent items and @asks."),
+        ('Partner scorecard and goals', 'Last week vs this week, and each goal with its target, warning and alert levels.'),
+    ],
+    'map': [
+        ('Cars, then Map', 'Each pin is a place, with how many cars are there now.'),
+        ('Lots, vendors and auctions', 'Turn lots, vendors or auctions on and off. The colors tell them apart; Phone GPS shows where a car was last checked in from a phone.'),
+        ('Tap a pin', 'See every car there: its step, its run date, and a link to the car.'),
+        ('Just the cars at risk', 'Off track only shows the cars at risk of missing their sale. Pick a status to see only in stock or pending.'),
+        ('No map position?', "Cars Jimmy can't place are listed under the map. Fix them on Fix car locations."),
+    ],
+    'underwater': [
+        ('Office, then Underwater', 'Cost so far = purchase price + recon + $27 a day. Underwater = cost so far is more than the MMR at purchase.'),
+        ('Underwater, worst first', 'Days in stock, purchase, recon, holding, cost so far, the MMR, and how far under.'),
+        ('Above water, closest first', 'Cushion = how much room is left. Underwater in = days until holding cost eats the cushion, with no more recon.'),
+        ("Can't tell yet", 'Jimmy needs both a purchase price and an MMR at purchase. It never guesses either one.'),
+        ('Enter MMRs at purchase', 'One car per line: stock number or vin, then the MMR. Pasting from a spreadsheet works. A 0 clears it.'),
+    ],
+    'crtracker': [
+        ('Office, then CR tracker', 'The top line counts the cars ready for the next sale. Each tile is a status: tap it to see those cars.'),
+        ('Work these first', 'Cars on the next run without a good CR, and why: no CR yet, an old one, or a Kintone note that says fix it.'),
+        ('Got a new CR? Save it', 'Tap Update, type the number and the date, and Save new CR. A CR entered in Kintone shows up by itself.'),
+        ("Didn't sell? You decide", "A car that ran and didn't sell shows as Decide on its next run. Tap CR still good, or Redo CR."),
+        ('By run, by number, by age', 'Tap a color or a bar to see just those cars, like the CRs under 3.5 or over 30 days old.'),
+        ('The full list', 'Filter by status and run, search by stock, VIN, note or location, and download it.'),
+        ('On the car page too', "The car's Condition report card says if its CR is ready for the run."),
+    ],
+    'crdrops': [
+        ('Office, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),
+        ('Each drop, biggest first', "Incoming CR, sale CR, how far it dropped and what it costs, and who's fighting it."),
+        ('Fight it, and keep notes', 'Set Disputed and the date, add a note, and save. Type the CR after the dispute: it closes as Raised or Lost.'),
+        ('Type a sale CR', 'Stock number or vin and the sale CR. Lower than the incoming CR? It goes on the list.'),
+        ('On the car page too', "The car's Condition report card shows both CRs, the drop and the fight."),
+    ],
+    'statements': [
+        ('Office, then Auction & NextGear', 'Jimmy shows the latest Manheim sale date it has. Export Sales from that date on: overlap is fine.'),
+        ('Upload both files', 'Manheim: the Sales export (CSV). NextGear: the Exportable Inventory (Excel). Several at once is fine.'),
+        ('Never counted twice', 'Each file is listed with what Jimmy found. The same file twice is refused, and a sale already in Jimmy is updated, never added twice.'),
+        ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
+    ],
+    'costreview': [
+        ("It's on your list the day before", 'Billing gets a Cost review item on their Jimmy list the day before each sale. It clears when every car is reviewed.'),
+        ('Office, then Cost review', 'Every car running the next sale, the same cars as the auction list. The top shows how many are reviewed and the totals.'),
+        ('One row per car', 'Purchase price, then costs by type: Transport, Parts, Service, Body, PDR, Detail, Other and Card. Then estimates, the Floor and the title status.'),
+        ("See what's behind a number", 'Tap cost lines under a car to see each cost and who was paid.'),
+        ('No purchase price, no Floor', 'A car with no purchase price is marked No price. Type the price right there and Save.'),
+        ("Add an estimate for what isn't billed yet", "Type the amount, pick the type, say what it's for, then Add estimate. A number typed in Kintone's Estimates counts too."),
+        ('The Floor adds itself up', 'Floor = purchase price, less any ARB credit, plus costs, plus estimates.'),
+        ('Mark reviewed', 'When a car looks right, tap Mark reviewed. The row turns green, with your name and the time.'),
+        ('When the real bill comes in', "Jimmy asks if a new cost is the bill for your estimate. Tap Yes, drop the estimate, so it isn't counted twice. Then review the car again."),
+        ('Go straight to what needs a look', 'The buttons show only some cars: still to review, no purchase price, no estimate, or title not in.'),
+        ('Your Floors go on the auction sheet', 'The auction sheet uses these numbers. Jimmy emails it at 8 PM the night before the sale, so finish before then.'),
+    ],
+    'auctionsheet': [
+        ('Reports, then Auction sheet', 'The same cars as the auction list: every car whose Target Run Date is this sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale.'),
+        ('Every car, every number', 'Run #, days in stock, CR, the car, source and buyer, paid, ARB, recon, estimates, principal, Floor and title status.'),
+        ('Pulled cars are marked', 'A car pulled from this run stays on the sheet with PULLED in red under Sold Price, and the top line counts them.'),
+        ('Download it, or look ahead', 'Download the PDF any time. Next sale shows the sheet for the sale after.'),
+        ('Email it now, or change who gets it', 'Email this sheet to me now sends it right away. Who gets it, and where each column comes from, is in Settings.'),
+    ],
+    'days': [
+        ('Reports, then Where the days go', 'Every day from purchase to sale goes in one bucket: what the car was waiting on. If two overlap, the one holding it up most wins.'),
+        ('The average sold car', 'How many days the average sold car waited on each thing. It fills in as cars bought since Jimmy started sell.'),
+        ('Each sold car', 'Every sold car, its days, its split, and where most of its days went.'),
+        ('Cars in stock now', "Each car in stock so far, longest first, and what it's waiting on today."),
+    ],
+    'locations': [
+        ('Reports, then Locations', 'Each car belongs to the location that checked it in: Manheim, Wyandotte Road or Salem.'),
+        ('Side by side', 'In stock, off track, at risk, days in stock, sold, days to sale, days to check-in, recon per car, and sold on the first run date. A star marks the best.'),
+        ('Pick a period', 'Sold counts cars sold or gone in the period you pick: 30, 60, 90 or 180 days.'),
+    ],
+    'scorecard': [
+        ('Reports, then Vendor scorecard', "Pick a period. Spend, cars at vendors now, cars past their target, and what that's costing us."),
+        ('Grouped by type', 'Mechanical, Body, Detail and the rest, each with its vendors.'),
+        ('Score and cars there now', "Each vendor's score, spend, turnaround and on time. Cars there now show their days and how far past target."),
+        ('What to do', 'Jimmy says what to do: call them today, send fewer jobs until they catch up, or wait for more history.'),
+        ('Paperwork at a glance', 'Badges show text consent, the vendor agreement and the insurance certificate.'),
+    ],
+    'ask': [
+        ('Reports, then Ask Jimmy', "Type it, or tap the mic and say it, then tap Ask Jimmy. Jimmy only reads: he can't change anything or text anyone."),
+        ('The answer', 'A short answer first, then the details, with what it cost.'),
+        ('Starter reports', 'Ready-made questions. Tap Ask now, or Schedule it.'),
+        ('Get it every week', 'Pick the day and time, and email or text. Jimmy sends it on schedule.'),
+        ('AI spend', "Owners see the month's AI spend against the cap, and who has Prompt Permission."),
+    ],
+    'builder': [
+        ('Reports, then Report builder', 'Say what you want, when, and PDF or CSV. Type it or tap the mic, then Build my report.'),
+        ('Start from an example', 'Tap an example to put it in the box, and change it if you like.'),
+        ('Check it, then save', "Jimmy shows the report's name, what's in it, when it runs and the file type. Fix anything, then save."),
+        ('My reports', "Every report you've built, when it runs next, and its files."),
+    ],
+    'teamasks': [
+        ('Team, then Team asks', 'Every open @ask, soonest due first. People answer from their own list or the car page.'),
+        ("Who's waiting on whom", "Who it's waiting on, who asked, and the car it's about."),
+        ("The ask and when it's due", 'Overdue asks show in red, with how many days over.'),
+        ('Asking is one tap away', 'Anyone asks from their own list: pick who, say what, add the stock number and a due date. It goes to the top of their list.'),
+    ],
+    'covering': [
+        ('Team, then Covering', "Out now shows who's out today and who's covering for them."),
+        ('Who is out, and who covers', "Pick the person who's out, and the person who covers."),
+        ('For a while, or for good', 'Out for a while: sick day or vacation, goes back by itself. Permanent: new role, left, new hire; moves open work now.'),
+        ('Pick the days, and save', 'First and last day out, an optional note, then Save. Every change is logged with your name.'),
+    ],
+    'settings': [
+        ('Settings, then Settings home', 'Search for any setting by a word, like MMR or consent.'),
+        ('The launch checklist', "What's done, and what still needs doing. Tap Fix to go straight to it."),
+        ('Grouped cards', 'People, vendors, Kintone, texting, approvals, reports, videos, the TV board and security. Each card shows its status.'),
+        ('Type a word, see just that', 'The cards narrow to the settings that match.'),
+        ('History and all settings', 'Security & history has the History log and sign-ins. All owner settings on one page is at the bottom.'),
+    ],
+    'consentpage': [
+        ('Settings, then Text consent', 'How many signed. Each link opens a private page to sign; the signed copy is kept on their record.'),
+        ('Not signed yet', "Everyone who hasn't signed. Send to everyone not asked yet, in one tap."),
+        ('Only text people who signed', 'The switch is in Settings > Texting & consent.'),
+        ('One row per person', 'Their consent, agreement and insurance badges, and a button to text or email them the link.'),
+    ],
+    'agreementpage': [
+        ('Settings, then Vendor agreement', 'One private link asks a vendor to sign the agreement, their text consent, and upload their insurance certificate.'),
+        ('An owner approves the wording first', 'No vendor gets a link until an owner reads the wording and presses Approve this version.'),
+        ('Invite a vendor', 'Press Send welcome on their row: one email with their work page and the vendor training video.'),
+        ('Every vendor at a glance', 'Agreement, insurance, text consent and welcome for each vendor. View as vendor shows their screens.'),
+        ('Download them all', 'A spreadsheet of every signed agreement.'),
+    ],
+    'history': [
+        ('Settings, then History log', 'Search everything Jimmy did, newest first.'),
+        ('Pick the kind and the days', 'Texts and emails, changes, estimates, moves, notes, sign-ins or Ask Jimmy, over 1 to 365 days.'),
+        ('Or just say it', "Type or tap the mic: 'keystone estimate last week'. Dates, kinds and names all work."),
+        ('When, who, what, and the car', 'Each entry shows when, who, what happened, and the car.'),
+    ],
+    'helppage': [
+        ('Help, then ask', "Type or tap the mic and say it, then tap Ask. Help explains how to use Jimmy; it can't see cars or numbers."),
+        ('Common questions', 'Tap one to ask it.'),
+        ('Every training video', 'The videos for your role, with a link to the page with all of them.'),
+        ('On your list, too', 'The team asks from their own list, or texts Jimmy the word help and the question.'),
+    ],
+    'about': [
+        ('Help, then What Jimmy does', 'Staff and vendors can read it without signing in. The training videos are at the top.'),
+        ('What Jimmy is for', 'Get every car from purchase to the Manheim sale faster, toward 12 days. People decide; Jimmy reminds, records and ranks.'),
+        ('Jump to a part', 'How it runs, how everyone uses it, a car from check-in to the auction, vendors, team tools, owners, and safety.'),
+        ('Every feature, one line each', 'Each feature says what it does and where to find it.'),
+    ],
+    'videostats': [
+        ('Reports, then Training video views', 'Plays, people who watched, how many watched to the end, and time watched. Pick a period. Owners only.'),
+        ("Haven't watched their video yet", "Vendors who haven't watched the vendor video, and team members who haven't watched the team video. Tap a name to see their plays."),
+        ('By video', "Page opens, plays, people, plays by someone not known, watched to the end, and the average watched. Then YouTube's own numbers. Tap a video to see who watched it."),
+        ('By person', 'Each person, the videos they played, and how much of each.'),
+        ("One person's plays", 'When, which video, how much, phone or computer, and how Jimmy knew who it was.'),
+        ('How Jimmy knows who watched', "Signed in to the dashboard, or opened their own Jimmy list or welcome email link on that phone. Skipping ahead doesn't count. No outside trackers."),
     ],
 }
 
@@ -200,8 +687,13 @@ def kind_for(p: "Person") -> str:
     return "vendors" if getattr(p, "kind", "") == "vendor" else "team"
 
 
+# Public link names that differ from the kind (Marc, Dec 21: the Mail Desk is now the Inbox; /training/maildesk keeps working)
+URL_NAME = {"maildesk": "inbox"}
+KIND_OF = {v: k for k, v in URL_NAME.items()}
+
+
 def path(kind: str) -> str:
-    return f"/training/{kind}"
+    return f"/training/{URL_NAME.get(kind, kind)}"
 
 
 def url(j: "Jimmy", kind: str) -> str:
@@ -238,6 +730,25 @@ def help_line(p: "Person") -> str:
             f"Watch the {escape(VIDEOS[k]['length'])} video</a>.</p>")
 
 
+def page_link(kind: str) -> str:
+    """A small "watch how this page works" card at the top of a dashboard page (Marc, Dec 21: "put the videos on
+    the pages"). Opens the video page (player + step-by-step guide) in a new tab."""
+    v = VIDEOS[kind]
+    return (f"<a class=vidlink href='{path(kind)}' target=_blank rel=noopener style='display:flex;gap:12px;align-items:center;"
+            "text-decoration:none;color:inherit;background:#fff;border:1px solid #e1e4e8;border-radius:10px;padding:8px 12px;"
+            f"margin:0 0 12px;max-width:640px'><img src='{path(kind)}.jpg' alt='' style='width:120px;height:auto;"
+            "border-radius:6px;flex:none'><span><b style='color:#c62828'>&#9654; Watch how this page works</b> "
+            f"<span style='color:#666'>({escape(v['length'])} video)</span><br><span style='font-size:13px;color:#555'>"
+            f"{escape(v['covers'])}</span></span></a>")
+
+
+def slim_link(kind: str, what: str = "this page") -> str:
+    """One line, for pages where a card would be too much (every car page, every to-do page)."""
+    return (f"<p class=vidline style='margin:6px 0 10px;font-size:14px'><a href='{path(kind)}' target=_blank rel=noopener "
+            f"style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; How {escape(what)} works</a> "
+            f"<span style='color:#666'>({escape(VIDEOS[kind]['length'])} video)</span></p>")
+
+
 def guide_html(kind: str) -> str:
     """The step-by-step guide that goes with a video."""
     items = "".join(f"<li><b>{escape(t)}.</b> {escape(c)}</li>" for t, c in GUIDE[kind])
@@ -248,13 +759,33 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = ["team", "process", "billing", "costs", "maildesk", "vendors"] if both else [kind_for(p)] + (["process"] if kind_for(p) == "team" else [])
+    kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
+              "vendors"] if both else
+             [kind_for(p)] + (["process", "mylist", "carpage", "fixloc", "auction"] if kind_for(p) == "team" else []))
     if not both and j is not None and kind_for(p) == "team":
-        from . import costs, inbox
+        from . import arbitration, carmoney, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
-            kinds += ["billing", "costs"]
+            kinds += ["billing", "costs", "costspage", "invoices", "statements"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
+        if (p.role or "").lower() in ("owner", "manager"):
+            kinds += ["board", "pulled", "people", "map", "underwater", "crtracker", "crdrops", "days", "locations", "scorecard", "teamasks",
+                      "covering", "consentpage", "agreementpage"]
+            if (p.role or "").lower() == "owner":
+                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats"]
+        from . import askjimmy
+        if askjimmy.has_permission(j, p):
+            kinds += ["ask", "builder"]
+        if arbitration.handles(j, p):
+            kinds.append("purchasearb")
+        if salearb.handles(j, p):
+            kinds.append("salesarb")
+        if carmoney.can_see(j, p):
+            kinds += ["carmoney", "costreview"]
+        if titles.can_see(j, p):
+            kinds.append("titles")
+        if dealjacket.can_see(j, p):
+            kinds.append("dealjacket")
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
@@ -322,7 +853,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Mail Desk, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, the cost review, and how Jimmy works for vendors. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 
@@ -340,6 +871,7 @@ def register(app: Any, j: "Jimmy") -> None:
     @app.get("/training/{name}")
     def training(name: str):
         kind, _, ext = name.partition(".")
+        kind = KIND_OF.get(kind, kind)
         if kind not in VIDEOS:
             raise HTTPException(404)
         if not ext:

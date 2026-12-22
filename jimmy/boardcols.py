@@ -188,7 +188,7 @@ def columns(snap: Snapshot) -> list[tuple[str, list[Car]]]:
                                                c.stock))) for n in names]
 
 
-def _card(j: "Jimmy", c: Car, q: str) -> tuple[str, float]:
+def _card(j: "Jimmy", c: Car, q: str, pulls: dict | None = None) -> tuple[str, float]:
     from . import carpage
     st = c.open_steps()
     s = st[0] if st else None
@@ -207,6 +207,9 @@ def _card(j: "Jimmy", c: Car, q: str) -> tuple[str, float]:
         tags.append(jobstatus.tag(j, jobstatus.current(j, c, s)))
     pending = c.status == PENDING
     lvl, why = status(j, c)
+    if pulls and c.id in pulls:  # pulled from this week's run: the reason on the tile (Marc, Dec 21)
+        from . import pulled
+        tags.insert(0, pulled.tile_tag(pulls[c.id]))
     if pending:
         tags.append("<span class=tg>Pending</span>")
     elif c.off_track == "Yes" and c.days_behind:
@@ -247,10 +250,12 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
             "car", "No cars in recon", "When a car is bought and its recon steps are added in Kintone, it shows up "
             "here under the step it is on.")
     out = []
+    from . import pulled
+    pulls = pulled.by_car(j, pulled.current_sale(j), flags=True)
     for name, cars in cols:
         cards, total = [], 0.0
         for c in cars:
-            h, a = _card(j, c, q)
+            h, a = _card(j, c, q, pulls)
             cards.append(h)
             total += a
         lv = [status(j, c)[0] for c in cars]

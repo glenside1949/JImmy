@@ -1,7 +1,7 @@
 import os, sys, json, subprocess, numpy as np, soundfile as sf
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scenes import VENDOR, STAFF, PROCESS, BILLING, MAILDESK, KINTONECOSTS
+from scenes import VENDOR, STAFF, PROCESS, BILLING, MAILDESK, KINTONECOSTS, PURCHASEARB, SALESARB, CARMONEY, DEALJACKET, FIXLOC, CARPAGE, BOARD, MYLIST, AUCTION, PEOPLE, COSTSPAGE, INVOICES, OWNERHOME, CARMAP, UNDERWATER, CRDROPS, STATEMENTS, AUCTIONSHEET, DAYSPLIT, LOCSTATS, SCORECARD, ASKPAGE, BUILDER, TEAMASKS, COVERING, SETTINGSHOME, CONSENTPAGE, AGREEMENTPAGE, HISTORYLOG, HELPPAGE, ABOUTPAGE, PULLED, VIDEOSTATS, CRTRACKER, TITLES, COSTREVIEW
 W, H, FPS = 1920, 1080, 24
 FB = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"; FR = "/usr/share/fonts/opentype/inter/Inter-Regular.otf"
 FS = "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
@@ -106,6 +106,16 @@ def build(name, V):
         if not sc.get("card"):
             hpx = shot.size[1] / 2
             y0, y1 = sc.get("pan", (0, 0)); maxy = max(0, hpx - 844)
+            if "pan" not in sc and V.get("autopan") and sc.get("hl") and sc["hl"][0] < len(m["boxes"]):
+                y0 = y1 = max(0, round(m["boxes"][sc["hl"][0]][1] - 220))  # page videos: open on the first ringed box
+            elif "pan" in sc and sc.get("hl"):
+                # a fixed pan that no longer shows its ringed boxes (the page grew since): start on the first ringed
+                # box and end on the last
+                rb = [m["boxes"][k] for k in sc["hl"] if k < len(m["boxes"])]
+                top_in = lambda b, y: y - 10 <= b[1] <= y + 700
+                if not all(top_in(b, y0) or top_in(b, y1) for b in rb):
+                    y0 = max(0, round(rb[0][1] - 220))
+                    y1 = max(y0, round(rb[-1][1] - 220))
             y0, y1 = min(y0, maxy), min(y1, maxy)
             if shot.size[1] < 1688:
                 pad = Image.new("RGB", (780, 1688), (243, 244, 246)); pad.paste(shot, (0, 0)); shot = pad
@@ -140,4 +150,4 @@ def build(name, V):
     print(name, round(total, 1), "s")
 
 for nm in sys.argv[1:]:
-    build(nm, {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING, "maildesk": MAILDESK, "kintonecosts": KINTONECOSTS}[nm])
+    build(nm, {"vendor": VENDOR, "staff": STAFF, "process": PROCESS, "billing": BILLING, "maildesk": MAILDESK, "kintonecosts": KINTONECOSTS, "purchasearb": PURCHASEARB, "salesarb": SALESARB, "carmoney": CARMONEY, "dealjacket": DEALJACKET, "fixloc": FIXLOC, "carpage": CARPAGE, "board": BOARD, "mylist": MYLIST, "auction": AUCTION, "people": PEOPLE, "costspage": COSTSPAGE, "invoices": INVOICES, "ownerhome": OWNERHOME, "map": CARMAP, "underwater": UNDERWATER, "crdrops": CRDROPS, "statements": STATEMENTS, "auctionsheet": AUCTIONSHEET, "days": DAYSPLIT, "locations": LOCSTATS, "scorecard": SCORECARD, "ask": ASKPAGE, "builder": BUILDER, "teamasks": TEAMASKS, "covering": COVERING, "settings": SETTINGSHOME, "consentpage": CONSENTPAGE, "agreementpage": AGREEMENTPAGE, "history": HISTORYLOG, "helppage": HELPPAGE, "about": ABOUTPAGE, "pulled": PULLED, "videostats": VIDEOSTATS, "crtracker": CRTRACKER, "titles": TITLES, "costreview": COSTREVIEW}[nm])

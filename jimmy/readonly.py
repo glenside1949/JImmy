@@ -40,7 +40,9 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/admin/run",
                 "/admin/deploy-report",  # the nightly deploy reporting in: History log + alert only (safety.py)
+                "/dashboard/crs", "/dashboard/crs/settings",  # CR tracker: Jimmy's own database (crtrack.py)
                 "/dashboard/crdrops", "/dashboard/crdrops/settings",  # CR drops: Jimmy's own database (crdrop.py)
+                "/dashboard/salearb", "/dashboard/salearb/import",  # sale arbitrations: Jimmy's own database (salearb.py)
                 "/dashboard/arbitration",  # the Arbitration list is kept in Jimmy's own database (arbitration.py)
                 "/dashboard/underwater",  # MMRs are saved in Jimmy's own database, never in Kintone
                 "/dashboard/agreement",  # vendor agreement links, wording and insurance certificates (agreement.py)
@@ -56,9 +58,11 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/emails",  # incoming non-invoice emails: Jimmy's own database (inbox.py)
                 "/dashboard/bills",  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
                 "/dashboard/checkin-import/upload", "/dashboard/checkin-import/locations")  # old Kintone check-ins: Jimmy's own database (checkinimport.py)
-POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/reports/builder", "/dashboard/bills/",
+POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/costreview", "/dashboard/dealjacket",  # Deal Jacket Closing: Jimmy's own database (dealjacket.py)
+                         "/dashboard/titles",  # Titles: Jimmy's own database (titles.py)
+                         "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
-BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs|emails)|(/dashboard)?/car/[^/]+/[^/]+/cost"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
+BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs|emails)|(/dashboard)?/car/[^/]+/[^/]+/(cost|money)"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
              r"|/dashboard/car/[^/]+/[^/]+/crdrop|(/dashboard)?/car/[^/]+/[^/]+/arb(/video/start)?|/dashboard/arbitration/video/start)$")  # arbitration photos/video: Jimmy's own database + Cloudflare (arbitration.py)
 KEY = "setting:read_only"
 
@@ -82,7 +86,7 @@ def load(cfg: Any, db: Any) -> bool:
     from . import search
     search.HIDDEN = cfg.hidden_fields
     from . import walkaround
-    walkaround.load(cfg, db)  # the walkaround video's Kintone field (Settings > Walkaround videos)
+    walkaround.load(cfg, db)  # the walkaround video's Kintone field (Settings > Videos)
     from . import pilot
     pilot.load(cfg, db)  # test mode, test email/phone and pilot list set in Jimmy win over Render
     return cfg.read_only

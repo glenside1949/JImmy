@@ -57,7 +57,7 @@ def position(j: "Jimmy", car: Car) -> dict | None:
     fresh = car.gps_lat is not None and car.gps_at and (not car.location_since or car.gps_at > car.location_since)
     if fresh:
         return {"lat": car.gps_lat, "lng": car.gps_lng, "label": f"Phone GPS ({car.gps_by})" if car.gps_by else "Phone GPS"}
-    place = carmap._match(carmap.locations(j), car.current_location)
+    place = carmap.place_for(j, carmap.locations(j), car.current_location)
     if place and place.get("lat") is not None:
         return {"lat": place["lat"], "lng": place["lng"], "label": place["name"]}
     if car.gps_lat is not None:
@@ -157,6 +157,15 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
             text = f"Arbitration: {_say(int(d.get('photos') or 0), bool(d.get('video')))} added ({who})"
         elif kind == "arb_note":
             text = f"Arbitration note ({who}): {str(d.get('text', ''))[:120]}"
+        elif kind == "purchase_money_saved":
+            from .carmoney import LABEL as _ML
+            text = "Purchase and floor plan: " + ", ".join(_ML.get(f, f) for f in d.get("fields") or []) + f" updated ({who})"
+        elif kind in ("purchase_doc_added", "purchase_doc_removed"):
+            from .carmoney import DOC_LABEL as _DL
+            text = (f"{_DL.get(d.get('doc', ''), 'Paperwork')} {'uploaded' if kind.endswith('added') else 'removed'} "
+                    f"({who})")
+        elif kind == "purchase_doc_opened":
+            continue
         elif kind == "major_mechanical":
             text = f"Major mechanical issue sent to {e['person'] or 'the buyer'}: {d.get('details', '')[:120]}"
         else:
@@ -317,6 +326,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
          f"{''.join(f' <small style=font-weight:400>· {escape(x)}</small>' for x in (car.color,) if x)}</h1>"
          f"<p>Stock {escape(car.stock)} · VIN {escape(car.vin or '?')} · {escape(car.status)}"
          f"</p></header><main>"]
+    if getattr(viewer, "kind", "") != "vendor":  # the page's own video (Marc, Dec 21: "all pages should have a video")
+        from . import training
+        h.append(training.slim_link("carpage", "the car page"))
 
     # ---- status
     h.append(f"<div class=card>{badge}<div class=kv style='margin-top:10px'>"
@@ -346,6 +358,11 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- purchase info from Kintone's Purchase Type section (Marc, Dec 14); never for vendors
     from . import purchase
     h.append(purchase.car_card(car, base, viewer))
+    # ---- purchase and floor plan money + buyer's order and title (Marc, Dec 21): Owners and Billing only
+    from . import carmoney
+    money_flash = flash[len("Purchase: "):] if flash.startswith("Purchase: ") else ""
+    flash = "" if money_flash else flash
+    h.append(carmoney.car_section(j, car, base, viewer, me, money_flash))
     if flash and flash.startswith(("Not saved yet", "Check-in saved", "Final check")):
         h.append(f"<p class=flash id=iflash>{escape(flash)}</p>")
         flash = ""
@@ -359,6 +376,9 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- arbitration: the car isn't what we thought we bought (Marc, Dec 15); team only
     from . import arbitration
     h.append(arbitration.car_section(j, car, viewer, base, me))
+    # ---- sale arbitrations: a buyer arbitrated it after we sold it, and what that cost (Dec 21); team only
+    from . import salearb
+    h.append(salearb.car_section(j, car, viewer, base, me))
 
     # ---- CR: the grade we bought it on vs the grade it's selling with (Marc, Dec 18); team only
     from . import crdrop
@@ -385,6 +405,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     if car.gps_at:
         h.append(f"<b>Last GPS</b><span>{_when(j, car.gps_at)}{' · ' + escape(car.gps_by) if car.gps_by else ''}</span>")
     h.append("</div>")
+    from . import fixloc  # anyone on the team can move the car in one tap (Marc, Dec 21)
+    h.append(fixloc.car_box(j, car, base, viewer, me))
     if pos:
         h.append(f"<div id=map></div><script>var P={json.dumps(pos).replace('</', '<\\/')};"
                  "window.addEventListener('load',function(){var m=document.getElementById('map');"
@@ -506,6 +528,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- Manheim and NextGear money from uploaded statements (Marc, Dec 17): Owners only
     from . import statements
     h.append(statements.car_section(j, car, viewer))
+    from . import dealjacket  # Deal Jacket Closing: money owed on this car's sale (Owners and Billing, Dec 21)
+    h.append(dealjacket.car_section(j, car, viewer))
 
     # ---- photos
     pics = [p for p in j.db.photos(car_id=car.id) if p["phase"] not in ("checkin", "final", "arb")]  # those show under Inspections / Arbitration
@@ -543,7 +567,10 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
         h.append("Nothing matches." if not pq.empty else "Nothing yet.")
     from .inspections import JS as INSPECT_JS
     h.append(f"</div></main>{FOOTER}{SPEECH_JS}{INSPECT_JS}{shell.staff_extras()}</body></html>")
-    return "".join(h)
+    page = "".join(h)
+    if viewer is not None and me:  # opened from their own Jimmy list: a pinned way back (Dec 21)
+        page = shell.add_back_bar(page, f"/t/{me}")
+    return page
 
 
 def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> tuple[str, str]:
@@ -565,6 +592,9 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
         msg = teamasks.answer(j, snap, p, ask_id, form.get("answer", ""), done=form.get("done") == "1")
     elif action == "edit_car":
         msg = search.edit_car(j, snap, p, car, form)
+    elif action == "move_car":
+        from . import fixloc
+        msg = fixloc.car_act(j, snap, car, p, form)
     elif action == "procloc":
         from . import procloc
         msg = procloc.act(j, car, p, form)
@@ -582,4 +612,4 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
         msg = search.edit_step(j, snap, p, car, s, form)
     else:
         msg = "Unknown action."
-    return msg, ("#notes" if action in ("comment", "answer_ask") else "")
+    return msg, ("#notes" if action in ("comment", "answer_ask") else "#move" if action == "move_car" else "")

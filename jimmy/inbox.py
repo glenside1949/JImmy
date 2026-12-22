@@ -1,4 +1,4 @@
-"""Mail Desk: incoming emails (Marc, Dec 19: "We get a lot of other emails about cars that are not invoices, like ... the
+"""Inbox: incoming emails (Marc, Dec 19: "We get a lot of other emails about cars that are not invoices, like ... the
 car has to be picked up somewhere or ... it's Friday after the auction and these five cars are not here. When an
 email comes in that's not an invoice, we need it to go to an incoming email dashboard and ideally it would apply it
 to the car. At first we want a human to check it and also have a prompt under it so that it could be checked off
@@ -10,7 +10,7 @@ What lands here
 * Every email to Jimmy that Jimmy doesn't fully handle by itself and that isn't a bill: from senders not on our
   lists (the auction, a transporter, another dealer), anything forwarded by the team (Fwd:), a vendor email Jimmy
   couldn't read, attachments that aren't an invoice, estimate or statement, and every email while Jimmy is in
-  read-only mode. Invoices, estimates and statements keep going to Cars > Invoices (bills.py) as before.
+  read-only mode. Invoices, estimates and statements keep going to Office > Invoices (bills.py) as before.
 * Emails Jimmy did handle itself (a vendor's "4821 done Thursday") are listed too, under "Jimmy handled", so
   nothing that came in is invisible.
 * Postmark can send the same email twice (a retry): one row per Message-ID.
@@ -20,8 +20,8 @@ What Jimmy does with it (nothing without a person, to start)
   VIN or description, only cars on our list; a VIN or stock number in the text is matched without Claude), cars
   it mentions that aren't ours, whether it's urgent, and suggested next steps ("Ask the drivers to pick up 4821
   and 4790 at Manheim, due today").
-* A person checks it on Cars > Mail Desk (owners, managers, Billing) or from their own list (whoever has
-  the Mail Desk role on Settings > People; nobody -> the escalation owner). They untick wrong cars, add
+* A person checks it on Office > Inbox (owners, managers, Billing) or from their own list (whoever has
+  the Inbox role on Settings > People; nobody -> the escalation owner). They untick wrong cars, add
   missed ones, tick suggestions, or type what they want in the prompt box. A typed instruction is turned into a
   plan first ("Jimmy will: ask Dan Driver, due today ...") and only runs after they press Do it.
 * What can run: an ask to people or to everyone with a role (Drivers, Parts ...) at the top of their list (a
@@ -66,9 +66,9 @@ from .util import fmt_date, fmt_time
 if TYPE_CHECKING:  # pragma: no cover
     from .engine import Jimmy
 
-NAME = "Mail Desk"  # the feature's name on the menu, lists and videos (Marc, Dec 19: "give it an appropriate name")
-ROLE = "Mail Desk"
-GROUP = "Mail Desk"
+NAME = "Inbox"  # the feature's name on the menu, lists and videos (Marc, Dec 19: "give it an appropriate name")
+ROLE = "Mail Desk"  # the stored role key on People (shown as "Inbox", roles.LABEL)
+GROUP = "Inbox"
 NEW, WAITING, DONE, DISMISSED, AUTO = "new", "waiting", "done", "dismissed", "auto"
 OPEN = (NEW, WAITING)
 MAX_TEXT = 20000
@@ -357,8 +357,15 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
              person=sender.name if sender else None, subject=(email.get("subject") or "")[:300], why=why,
              status=status, files=len(files))
     read(j, snap, eid)
-    if status == NEW and not auto_handle(j, snap, eid):
-        urgent_text(j, snap, eid)
+    if status == NEW:
+        from . import arbmail  # an arbitration email Jimmy is sure about goes on Sales ARB / Purchase ARB itself
+        try:
+            done = arbmail.handle(j, snap, eid)
+        except Exception as e:  # noqa: BLE001  never lose the email over it: a person still sees it
+            j.db.log("arbmail_failed", email_id=eid, error=repr(e)[:300])
+            done = False
+        if not done and not auto_handle(j, snap, eid):
+            urgent_text(j, snap, eid)
     return eid
 
 
@@ -396,7 +403,7 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
 
 
 def checkers(j: "Jimmy", snap: Snapshot) -> list[Person]:
-    """Whoever has the Mail Desk role (Settings > People), else the escalation owner."""
+    """Whoever has the Inbox role (Settings > People), else the escalation owner."""
     from . import roles
     ps = [p for p in snap.team if p.contact_status != "Inactive" and roles.has(j, p, ROLE)]
     if ps:
@@ -693,7 +700,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
     eid = int(form["id"]) if str(form.get("id", "")).isdigit() else 0
     r = get(j, eid)
     if r is None or p is None or not (can_check(j, p) or is_assigned(r, p.name)):
-        return f"Only owners, managers, Billing, whoever has {ROLE} and people it was sent to can work on emails."
+        return f"Only owners, managers, Billing, whoever has the {NAME} role and people it was sent to can work on emails."
     what = form.get("action", "")
     if what == "reopen":
         _upd(j, eid, status=NEW, plan=None)
@@ -701,6 +708,18 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         return "Back on the list."
     if what in ("trust", "untrust"):
         return set_rule(j, p, r["sender_key"] or "", what == "trust")
+    if what in ("arb_ok", "arb_undo"):  # Jimmy put it on Sales ARB / Purchase ARB: a person checks it (arbmail.py)
+        if r["status"] in (DONE, DISMISSED):
+            return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
+        from . import arbmail
+        if ((r["reading"] or {}).get("arb_done") or {}).get("checked_by"):
+            return "Already checked."
+        return arbmail.check(j, p, r) if what == "arb_ok" else arbmail.undo(j, p, r)
+    if what in ("arb_sale", "arb_purchase"):  # "Put it on Sales ARB / Purchase ARB" (arbmail.py)
+        if r["status"] in (DONE, DISMISSED):
+            return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
+        from . import arbmail
+        return arbmail.by_hand(j, snap, p, r, "sale" if what == "arb_sale" else "purchase", form.get("arb_car", ""))
     if r["status"] in (DONE, DISMISSED):
         return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
     if what == "comment":
@@ -804,7 +823,9 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
 
 
 # ---- pages -----------------------------------------------------------------------------------------
-CSS = (".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{border-top:0}"
+CSS = (".ib .arbq{background:#fff7e6;border:1px solid #f0d9a8;border-radius:6px;padding:8px 10px;margin:6px 0;"
+       "font-size:14px}.ib .arbq.done{background:#eef7ee;border-color:#bfdcbf}"
+       ".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{border-top:0}"
        ".ib .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ib .sub{font-weight:700;font-size:16px}"
        ".ib .sum{margin:6px 0;font-size:15px}.ib .cars label{display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;"
        "background:#f3f5f8;border-radius:14px;padding:3px 10px;font-size:14px}.ib .cars small{color:#666}"
@@ -946,6 +967,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                 + ("<button class=sec name=action value=file>Just file it to the cars</button>"
                    "<button class=sec name=action value=dismiss>Not about our cars</button>" if r["status"] == NEW else "")
                 + "<button class='sec ok' name=action value=resolve>Resolved</button></div>")
+    arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN else ""
     hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
             "or send it to someone who knows. It stays here until someone presses Resolved.</p>")
     form = f"<form method=post action='{post_to}'>{idf}{cars_html}{hint}{main}</form>"
@@ -959,7 +981,39 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
             f"<form method=post action='{post_to}' class=row>{idf}<input type=text name=comment "
             "placeholder='Comment. Type @name to tag someone.'><button class=sec name=action value=comment>Comment</button>"
             "</form></div>")
-    return f"<div class=em id=e{r['id']}>{head}{summ_html}{th}{full}{form}{talk}</div>"
+    return f"<div class=em id=e{r['id']}>{head}{summ_html}{arb_html}{th}{full}{form}{talk}</div>"
+
+
+NOT_SURE = "it wasn't sure"
+
+
+def arb_box(rd: dict, post_to: str, idf: str) -> str:
+    """An arbitration email Jimmy wasn't sure about (arbmail.py): one tap puts it on the right page."""
+    d = rd.get("arb") or {}
+    if not d:
+        return ""
+    done = rd.get("arb_done") or {}
+    if done:
+        from . import arbmail
+        href = arbmail.page_href(done["side"], done["id"]) if done.get("id") else ""
+        if done.get("checked_by"):
+            return (f"<p class='arbq done'><b>Checked by {escape(done['checked_by'])}:</b> {escape(done.get('text') or '')}"
+                    + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "") + "</p>")
+        return (f"<form method=post action='{post_to}' class='arbq done'>{idf}<b>Jimmy did this. Check it:</b> "
+                f"{escape(done.get('text') or '')}"
+                + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "")
+                + "<div class=btns><button class='sec ok' name=action value=arb_ok>Checked: it's right</button>"
+                + ("<button class=sec name=action value=arb_undo>Wrong: remove it</button>" if done.get("new") else "")
+                + "</div></form>")
+    car = d.get("vin") or d.get("stock") or ""
+    side = {"sale": "a buyer's claim on a car we sold", "purchase": "our claim on a car we bought"}.get(d.get("side"), "")
+    return (f"<form method=post action='{post_to}' class=arbq>{idf}<b>Arbitration?</b> "
+            + (f"Jimmy thinks it's {escape(side)}, but " if side else "")
+            + f"Jimmy didn't put it on a page by itself: {escape(rd.get('arb_why') or NOT_SURE)}. "
+            f"<span style='white-space:nowrap'>Car: <input type=text name=arb_car value='{escape(car, quote=True)}' "
+            "placeholder='VIN or stock' style='width:190px'></span>"
+            "<div class=btns><button class=sec name=action value=arb_sale>Put it on Sales ARB</button>"
+            "<button class=sec name=action value=arb_purchase>Put it on Purchase ARB</button></div></form>")
 
 
 def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any, flash: str = "",
@@ -983,10 +1037,10 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
            "other dealers, anything forwarded to Jimmy. Jimmy reads each one and guesses the cars; you check it, then "
            "tick a suggestion, tell Jimmy what to do (alert the drivers, put it at the top of someone's list), or send it "
            "to someone to approve or answer. It stays here until someone presses Resolved. Filing puts a note on each "
-           "car. Invoices still go to Cars &gt; Invoices.</p>"
+           "car. Invoices still go to Office &gt; Invoices.</p>"
            f"<p style='margin:8px 0 0;font-size:14px'><b>Who checks them:</b> {escape(who)}"
-           + (f" (nobody has the {ROLE} role, so the escalation owner)" if ch and not by_role else "")
-           + f". Set it on Settings &gt; People (role {ROLE}).</p></div>") if show_all else ""
+           + (f" (nobody has the {NAME} role, so the escalation owner)" if ch and not by_role else "")
+           + f". Set it on Settings &gt; People (role {NAME}).</p></div>") if show_all else ""
     def items(rs: list[dict]) -> str:
         return "".join(item_html(j, snap, r, post_to, car_href, file_url, hidden, viewer) for r in rs)
     sec = (f"<div class=card><h3 style='margin-top:0'>To check ({len(new)})</h3>"
@@ -1000,7 +1054,7 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     sec_closed = (f"<div class=card><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
                   + items(closed) + "</details></div>") if closed else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Mail Desk? <a href='/training/maildesk' target=_blank "
+    fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Inbox? <a href='/training/inbox' target=_blank "
            "rel=noopener>&#9654; Watch the 3-minute how-to</a> (step-by-step guide under the video).</p>")
     return f"<style>{CSS}</style><div class=ib>{fl}{top}{sec}{sec_prog}{sec_auto}{sec_closed}</div>"
 
@@ -1023,7 +1077,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:
         items.append(f"<li>{st}{sub} <small class=muted>{escape(fmt_time(j.cfg, r['ts']))} · "
                      f"{escape(rd.get('original_from') or r['from_name'] or r['from_addr'] or '')}</small><br>"
                      f"<small>{escape(_short(rd.get('summary') or '', 200))}</small></li>")
-    return f"<h2 id=emails>Emails about this car <small class=muted>(Mail Desk)</small></h2><div class=card><ul style='margin:0;padding-left:18px'>{''.join(items)}</ul></div>"
+    return f"<h2 id=emails>Emails about this car <small class=muted>(Inbox)</small></h2><div class=card><ul style='margin:0;padding-left:18px'>{''.join(items)}</ul></div>"
 
 
 def auto_share(j: "Jimmy") -> str:
@@ -1040,7 +1094,7 @@ def count_new(j: "Jimmy") -> int:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Mail Desk."""
+    """Dashboard: Office > Inbox."""
     from fastapi.responses import HTMLResponse, Response
 
     from . import carpage
@@ -1054,7 +1108,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         snap, u = need(req)
         b = body(j, snap, "/dashboard/emails", lambda c: "/dashboard" + carpage.path(j.cfg, c), furl, msg,
                  viewer=u.person if u.person.kind == "team" else None)
-        return adapt(j, page(NAME, f"Glenside Auto Sales · emails about our cars · {count_new(j)} to check", b),
+        return adapt(j, page(NAME, f"Glenside Auto Sales · emails and texts about our cars · {count_new(j)} to check", b),
                      u, "/emails")
 
     @app.post("/dashboard/emails")
@@ -1088,7 +1142,7 @@ def _file(j: "Jimmy", eid: int, i: int) -> Any:
 
 
 def register_staff(app: Any, j: "Jimmy") -> None:
-    """/t/<code>/emails: whoever has the Mail Desk role checks them from their own list."""
+    """/t/<code>/emails: whoever has the Inbox role checks them from their own list."""
     from urllib.parse import quote
 
     from fastapi import HTTPException
