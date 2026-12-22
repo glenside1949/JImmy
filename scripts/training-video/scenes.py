@@ -853,6 +853,33 @@ UNDERWATER = dict(
       vo="That's Underwater. Watch the cushion, and sell the cars before they sink. Thanks!"),
 ])
 
+NOTTHERE = dict(
+ title="Not at the auction yet", tag="Not at auction yet", autopan=True,
+ scenes=[
+ dict(card=True, t="Not at the auction yet", s="Which cars due for the sale still have to get there?",
+      vo="Here's the list of cars that are due at the auction, and aren't there yet. It takes about a minute."),
+ dict(shot="nt_top", hl=[0], t='Office, then Not at auction yet',
+      c="The big number is how many cars due for the next sale aren't at Manheim Auto Auction.",
+      vo="Open Office, then Not at auction yet. The big number is how many cars due for the next sale aren't at Manheim Auto Auction. Our own Manheim lot doesn't count as there. Cars pulled from the run are left out."),
+ dict(shot="nt_why", hl=[0, 1], t="Why they aren't there",
+      c='Ready, needs a ride. On the way. Still being worked on. Tap one to jump to those cars.',
+      vo='Under it is why. Ready, needs a ride. On the way. Or still being worked on. Tap one to jump to those cars. Where they are now counts the cars at each place.'),
+ dict(shot="nt_ready", hl=[0], t='Ready, needs a ride',
+      c='Recon is done. The list is in order of where the cars are, so one trip can get several.',
+      vo="These cars are done, and only need a driver. They're in order of where they are, so one trip can get several."),
+ dict(shot="nt_work", hl=[0], t='Still being worked on',
+      c="What's left on each car, where it is, and when it's due.",
+      vo="These can't go yet. You see what's left on each car, where it is, and when it's due. These are the ones to chase."),
+ dict(shot="nt_mark", hl=[0, 1], t='Already there? Say so',
+      c="Tap It's there, or tick several cars and use the red button. It's saved with your name.",
+      vo="Is a car already there? Tap It's there. Or tick several cars, and use the red button at the bottom. It's saved with your name, and the car comes off this list."),
+ dict(shot="nt_phone", hl=[0], t='On your phone too',
+      c='The link is at the bottom of your own Jimmy list, with the count. No sign-in.',
+      vo="The team can open it from the bottom of their own Jimmy list. The link shows the count, and there's no sign-in."),
+ dict(card=True, t="Get the list to zero", s="Office > Not at auction yet",
+      vo="That's it. Get the list to zero before six PM the day before the sale. Thanks!"),
+])
+
 CRTRACKER = dict(
  title="CR tracker", tag="CR tracker",
  scenes=[

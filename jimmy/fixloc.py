@@ -108,9 +108,21 @@ def resolve(j: "Jimmy", where: str, other: str = "") -> tuple[str, str] | None:
     return (place["name"] if place else text), ltype
 
 
+def _finish_drive(j: "Jimmy", car: "Car", who: str) -> None:
+    """Someone said the car is at the auction: its open drive there is done, so the driver's list and the
+    sale-morning "not yet at the auction" text drop it."""
+    for x in j.db.jobs(car_id=car.id):
+        if x["to_loc"] == j.cfg.auction_location:
+            j.db.update_job(x["id"], status="delivered", driver=x["driver"] or who, delivered_ts=j.now())
+            j.db.log("transport_delivered", car_id=car.id, job_id=x["id"], driver=x["driver"] or who, to_loc=x["to_loc"],
+                     actor=who)
+
+
 def set_location(j: "Jimmy", car: "Car", loc: str, ltype: str, who: str, how: str) -> bool:
     """Save where the car is, logged with who and how. Returns True when it changed."""
     from .search import write_car
+    if ltype == LOC_AUCTION and loc == j.cfg.auction_location:
+        _finish_drive(j, car, who)
     if (car.location_source or "") == "Kintone import":
         # that location was only read from Kintone, never saved in Jimmy: save the whole move
         car.current_location, car.location_type = "", ""
