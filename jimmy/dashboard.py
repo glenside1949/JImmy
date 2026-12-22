@@ -50,6 +50,7 @@ from .models import Person, Snapshot
 from .util import AVATAR, AVATAR_PATH, FOOTER, fmt_date, fmt_time, local
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -1349,7 +1350,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             size = int(body.get("size") or 0)
         except (ValueError, TypeError, AttributeError):
             raise HTTPException(400)
-        return JSONResponse(walkaround.start(j, car_, u.name, size, str(body.get("name", ""))[:200]))
+        return JSONResponse(await run_in_threadpool(
+            walkaround.start, j, car_, u.name, size, str(body.get("name", ""))[:200],
+            str(body.get("replaces") or "")[:64], body.get("about")))
 
     @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
     def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:

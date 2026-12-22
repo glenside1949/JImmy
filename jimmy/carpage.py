@@ -139,9 +139,11 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
             text = "Back on track"
         elif kind == "inspection_saved":
             name = "Check-in inspection" if d.get("kind") == "checkin" else "Final inspection"
-            text = (f"{name} {'passed' if d.get('outcome') == 'pass' else 'failed: ' + ', '.join(d.get('fails') or [])}"
+            text = (f"{name} {'passed' if d.get('outcome') == 'pass' else 'saved, waiting for its walkaround video' if d.get('outcome') == 'sending' else 'failed: ' + ', '.join(d.get('fails') or [])}"
                     f" ({who})" + (f", {len(d.get('steps_added') or [])} step(s) added" if d.get("steps_added") else "")
                     + (", walkaround video added" if d.get("video") else ""))
+        elif kind == "final_video_arrived":
+            text = f"Walkaround video arrived: final inspection passed ({who})"
         elif kind == "step_added":
             text = f"Step added: {d.get('type')}" + (f" for {d.get('vendor')}" if d.get("vendor") else "") \
                 + (f" ({who}, from the {str(d.get('source', '')).replace('_', ' ')})" if d.get("source") else "")

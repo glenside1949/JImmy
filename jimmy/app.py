@@ -102,6 +102,9 @@ async def photo_upload_helper(req: Request, call_next):  # noqa: ANN001, ANN201
     body = b"".join([chunk async for chunk in resp.body_iterator])
     html = body.decode("utf-8", "replace")
     out = imagefix.add_client_js(html)
+    if req.url.path.startswith(("/dashboard", "/t/", "/car/")):  # carries on sending videos this phone still holds
+        from . import walkaround
+        out = walkaround.add_queue(out)
     data = out.encode("utf-8") if out is not html else body
     fixed = Response(data, status_code=resp.status_code, background=resp.background)
     fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
@@ -454,7 +457,29 @@ async def car_video_start(c: str, vin: str, req: Request) -> Response:
         size = int(body.get("size") or 0)
     except (TypeError, ValueError):
         size = 0
-    return JSONResponse(walkaround.start(jimmy, car, p.name, size, str(body.get("name", ""))[:200]))
+    return JSONResponse(await run_in_threadpool(
+        walkaround.start, jimmy, car, p.name, size, str(body.get("name", ""))[:200],
+        str(body.get("replaces") or "")[:64], body.get("about")))
+
+
+@app.post("/video/status")
+async def video_status(req: Request) -> Response:
+    """A phone asks about the walkarounds it sent: {uids: [...]} -> {uid: {state, saved}}. No sign-in: it
+    only answers for upload ids that phone was given, and says nothing else about the car."""
+    from fastapi.responses import JSONResponse
+    from . import walkaround
+    try:
+        uids = (await req.json()).get("uids")
+    except (ValueError, AttributeError):
+        raise HTTPException(400)
+    return JSONResponse(await run_in_threadpool(walkaround.status, jimmy, uids if isinstance(uids, list) else []))
+
+
+@app.get("/videoqueue.js")
+def video_queue_js() -> Response:
+    """Keeps walkaround videos on the phone and sends them (jimmy/static/videoqueue.js)."""
+    from . import walkaround
+    return Response(walkaround.JS, media_type="text/javascript", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 # ---- arbitration photos and video from the car page (jimmy/arbitration.py, Dec 17); team only
