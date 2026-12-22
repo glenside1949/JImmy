@@ -54,15 +54,28 @@ def _match(locs: list[dict], name: str) -> dict | None:
 
 
 def place_for(j: "Jimmy", locs: list[dict], name: str) -> dict | None:
-    """_match, then our own lots by their other names ("Manheim lot" = the sheet's "Glenside lot")."""
+    """_match, then the auction by Kintone's name for it ("MAA - At Sale to Run"), then our own
+    lots by their other names ("Manheim lot" = the sheet's "Glenside lot")."""
     got = _match(locs, name)
     if got is not None:
         return got
+    if (name or "").lower().split()[:1] == ["maa"]:
+        return _match(locs, j.cfg.auction_location)
     from . import roles
     own = roles.match_location(j, name)
-    if not own:
-        return None
-    return next((x for x in locs if roles.match_location(j, x.get("name") or "") == own), None)
+    return own_lot(j, locs, own) if own else None
+
+
+def own_lot(j: "Jimmy", locs: list[dict], own: str) -> dict | None:
+    """The Locations tab row for one of our own locations: by name or other spelling, else the only
+    Lot row that has its first word ("Wyandotte Road" = the sheet's "Wyandotte Storage")."""
+    from . import roles
+    got = next((x for x in locs if roles.match_location(j, x.get("name") or "") == own), None)
+    if got is not None:
+        return got
+    word = own.lower().split()[0]
+    rows = [x for x in locs if (x.get("type") or "").lower() == "lot" and word in x["name"].lower().split()]
+    return rows[0] if len(rows) == 1 else None
 
 
 def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
@@ -101,7 +114,9 @@ def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
         p["active"] = not names & inactive
         pinned |= names
     no_pin = sorted(v.name for v in snap.vendors if v.name.lower() not in inactive | pinned and not v.on_site)
-    return {"places": list(places.values()), "gps": gps_cars, "unplaced": unplaced, "no_pin": no_pin}
+    from . import roles
+    no_lot = [own for own in roles.locations(j) if own_lot(j, locs, own) is None]
+    return {"places": list(places.values()), "gps": gps_cars, "unplaced": unplaced, "no_pin": no_pin, "no_lot": no_lot}
 
 
 CSS = """body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#f4f5f7}
@@ -145,6 +160,9 @@ function draw(){
  var un=D.unplaced.filter(shown);
  document.getElementById('count').textContent=total+' cars on the map'+(un.length?', '+un.length+' without a position':'');
  document.getElementById('side').innerHTML=un.length?'<b>No map position</b><ul>'+un.map(carLine).join('')+'</ul>':'';
+ if(D.no_lot.length){var nl=document.createElement('p');
+   nl.textContent='Our locations that can\u2019t show on the map yet: '+D.no_lot.join(', ')+
+     '. Add a row with Coordinates on the Locations tab of the Jimmy Lists sheet.';document.getElementById('side').prepend(nl)}
  if(allv&&D.no_pin.length){var np=document.createElement('p');
    np.textContent='Vendors with no address on the map yet: '+D.no_pin.join(', ');document.getElementById('side').appendChild(np)}
  pts=items.map(function(i){return[i.lat,i.lng]});

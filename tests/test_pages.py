@@ -215,3 +215,23 @@ def test_gps_on_tap_and_map(make, clock):
     assert "Sample Mechanic" not in d["no_pin"] and d["no_pin"]  # vendors we have no address for are named
     page = carmap.render(j, j.k.snapshot())
     assert "Inventory map" in page and "Show all vendors" in page
+
+
+def test_map_places_our_lots_and_the_auction(make, clock):
+    """Marc, Dec 22: "our Salem location isnt showing on the map"."""
+    from jimmy import carmap
+    j = make()
+    auction = j.cfg.auction_location
+    locs = j.k.locations = [
+        {"name": "Glenside lot", "type": "Lot", "lat": 40.16, "lng": -76.38},
+        {"name": "Wyandotte Storage", "type": "Lot", "lat": 40.15, "lng": -75.12},
+        {"name": "Wyandotte Tires", "type": "Vendor", "vendor": "Wyandotte Tires", "lat": 40.15, "lng": -75.12},
+        {"name": auction, "type": "Auction", "lat": 40.14, "lng": -76.38},
+    ]
+    def at(name):
+        return (carmap.place_for(j, locs, name) or {}).get("name")
+    assert at("Manheim lot") == "Glenside lot" and at("Wyandotte Road lot") == "Wyandotte Storage"
+    assert at("MAA - At Sale to Run") == auction and at("Salem lot") is None
+    assert carmap.data(j, j.k.snapshot())["no_lot"] == ["Salem"]
+    locs.append({"name": "Salem", "type": "Lot", "lat": 40.0, "lng": -76.0})
+    assert at("Salem lot") == "Salem" and carmap.data(j, j.k.snapshot())["no_lot"] == []
