@@ -43,19 +43,28 @@ def off_site(snap: Snapshot, vendor_name: str) -> bool:
     return bool(vendor_name) and not (v and v.on_site)
 
 
+def home(j: "Jimmy", car: Car | None = None) -> str:
+    """The lot this car comes back to: its processing location (where it was checked in, so its in-house work,
+    its people and its final check are there), else the main lot. Named like the move buttons ("Salem lot")."""
+    from . import procloc, roles
+    from .fixloc import lot_label
+    loc = (procloc.saved(j, car.id).get("loc") if car is not None else "") or roles.match_location(j, j.cfg.home_location)
+    return lot_label(loc) if loc else j.cfg.home_location
+
+
 def _next_stop(j: "Jimmy", snap: Snapshot, car: Car, after: Step | None) -> str:
     for s in car.open_steps():
         if after is not None and s.order <= after.order:
             continue
         if s.vendor and off_site(snap, s.vendor):
             return s.vendor
-        return j.cfg.home_location  # next work is in-house or on site
+        return home(j, car)  # next work is in-house or on site
     # recon finished: the last stop is always the auction (Marc, Dec 10). Straight
     # there if its sale is this week and the auction run is due; otherwise the lot.
     run = auction_run_date(j, car)
     if run and j.today() >= run:
         return j.cfg.auction_location
-    return j.cfg.home_location
+    return home(j, car)
 
 
 def _pulled(j: "Jimmy", car: Car, sale: date) -> bool:
@@ -130,14 +139,14 @@ def plan(j: "Jimmy", snap: Snapshot) -> None:
             nxt = next((s for s in car.open_steps() if s.vendor), None)
             if (nxt and nxt.status == SCHEDULED and off_site(snap, nxt.vendor)
                     and (nxt.drop_off is None or nxt.drop_off <= today + timedelta(days=1))):
-                job = dict(kind="to_vendor", step_id=nxt.id, from_loc=car.current_location or j.cfg.home_location,
+                job = dict(kind="to_vendor", step_id=nxt.id, from_loc=car.current_location or home(j, car),
                            to_loc=nxt.vendor, due=(nxt.drop_off or today).isoformat())
         # (c) auction run: from the cutoff day (the day before the sale) until the sale
         fri = sale
         if (job is None and run_day and car.status == IN_STOCK
                 and salecal.effective(car.target_sale) == fri and car.steps and not car.open_steps()
                 and car.location_type != LOC_AUCTION and not _pulled(j, car, fri)):
-            job = dict(kind="auction_run", step_id=None, from_loc=car.current_location or j.cfg.home_location,
+            job = dict(kind="auction_run", step_id=None, from_loc=car.current_location or home(j, car),
                        to_loc=j.cfg.auction_location, due=max(j.cutoff_for(fri), today).isoformat())
         if job:
             jid = j.db.add_job(car_id=car.id, **job)
@@ -210,12 +219,14 @@ def apply_job(j: "Jimmy", snap: Snapshot, who: Person, job_id: int, action: str,
         j.db.log("location_change", car_id=car.id, new=f"In transit to {jb['to_loc']}", source=f"driver {who.name}")
         return [f"{car.label}: picked up, headed to {jb['to_loc']}"]
     if action in ("dropped_off", "location", "done"):
+        from . import roles
         dest = where or jb["to_loc"]
         j.db.update_job(job_id, status="delivered", driver=jb["driver"] or who.name, delivered_ts=now)
         j.db.log("transport_delivered", car_id=car.id, job_id=job_id, driver=who.name, to_loc=dest)
         if dest == j.cfg.auction_location:
             ltype = LOC_AUCTION
-        elif dest == j.cfg.home_location or dest.lower() in ("lot", "our lot", "glenside"):
+        elif dest == j.cfg.home_location or dest.lower() in ("lot", "our lot", "glenside") \
+                or roles.match_location(j, dest):
             ltype = LOC_LOT
         else:
             ltype = LOC_VENDOR

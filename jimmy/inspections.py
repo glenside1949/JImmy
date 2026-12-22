@@ -16,7 +16,9 @@ What Jimmy does with it:
 * Check-in. Next to each Fail is a vendor box, filled in with Jimmy's top pick
   for that kind of work (assign.suggest). On save each Fail becomes a recon
   step on the car with that vendor, the details and the photos, and the steps
-  are planned back from the Target Run Date right away. Parts = Yes becomes a
+  are planned back from the Target Run Date right away. The vendor is told when
+  the form is saved, unless the car may go back (arbitration, major mechanical):
+  then its manager sends the step with one tap. Parts = Yes becomes a
   Parts step for the Parts department (Joey). A Fail whose kind of step is
   already open on the car is added to that step's notes instead.
 * Final check, done when recon is finished, before the Manheim run. Same form,
@@ -405,6 +407,7 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
         by_type.setdefault(step_type(j, k), []).append(k)
     manager = _recon_manager(j, snap, p)
     made: list[str] = []
+    to_vendor: list[str] = []  # steps with a vendor picked on the form: sent to them once everything is saved
     for typ, keys in by_type.items():
         note = f"{tag} {fmt_date(j.today())} ({p.name}): " + " / ".join(
             f"{LABEL[k]}: {results[k]['details']}" for k in keys)
@@ -422,6 +425,7 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
                           p.name, f"{kind} inspection")
             if pick and not existing.vendor:
                 j._write_step(car, existing, {"vendor": pick}, p.name, f"{kind} inspection: vendor")
+                to_vendor.append(existing.id)
             elif inhouse and not existing.vendor:
                 roles.mark_inhouse(j, existing.id, inhouse, p.name, prev_owner=existing.owner)
                 j._write_step(car, existing, {"owner": inhouse}, p.name, f"{kind} inspection: in-house {inhouse}")
@@ -432,6 +436,8 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
             sid = j.k.add_step(car.id, {"type": typ, "vendor": pick, "owner": owner, "notes": note,
                                         "status": NOT_SCHEDULED})
             made.append(sid)
+            if pick:
+                to_vendor.append(sid)
             if inhouse:  # given to one in-house person by name (jimmy/roles.py)
                 roles.mark_inhouse(j, sid, inhouse, p.name, prev_owner=manager)
             j.db.log("step_added", car_id=car.id, step_id=sid, actor=p.name, type=typ, vendor=pick, owner=owner,
@@ -513,6 +519,18 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     told = knownissues.alert(j, snap2, car2, p, marked, manager) if n_dis else []
     if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
         j._friday_target(car2, snap2)
+    # the vendors picked on the form get the job now (before Dec 22 the steps sat at Not scheduled: no vendor was
+    # told and no driver move was set up). A car that may go back (arbitration, major mechanical) waits: its
+    # manager sends each step with one tap on their list.
+    hold = kind == CHECKIN and (major or form.get("arb") == "1")
+    sent: list[str] = []
+    if not hold:
+        from . import assign
+        for sid in to_vendor:
+            st = next((x for x in car2.steps if x.id == sid), None)
+            if st is not None and st.status == NOT_SCHEDULED and st.vendor:
+                assign.start(j, snap2, p, car2, st, f"picked at the {NAMES[kind].lower()}")
+                sent.append(st.vendor)
 
     if kind == CHECKIN:
         msg = ("Check-in saved: everything passed." if not fails else
@@ -529,6 +547,10 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
                 "Final check passed. Ready for the Manheim run.") if not fails else
                f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
+    if sent:
+        msg += f" Sent to {', '.join(dict.fromkeys(sent))}."
+    elif to_vendor and hold:
+        msg += " The vendors haven't been told yet, because the car may go back: the manager sends each job from their list."
     if kind == FINAL and fails:  # at the auction or past the cutoff: flagged as pulled from this run (pulled.py)
         from . import pulled
         try:

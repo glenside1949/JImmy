@@ -124,7 +124,8 @@ For cars that aren't what we thought we were buying.
 ### Departments and drivers
 - **Parts:** a morning list of cars needing parts ordered, on order, or late, for the cars at your location. Parts orders without approval.
 - **In-house Detail, Wash, Mechanic, Wheel and Misc:** detail steps go to Internal Detail at the car's location. Any other step can be given to an in-house person instead of a vendor: pick **In-house: name** in the vendor box on the car page or the check-in. It shows on their list when ready to start, due or late.
-- **Drivers:** pickup when a car is done at an off-site vendor, drop-off at the next one, and Thursday's auction run. Vendors who work on-site need no move.
+- **Drivers:** pickup when a car is done at an off-site vendor, drop-off at the next one, and Thursday's auction run. Vendors who work on-site need no move. A car comes back to the lot it was checked in at (Salem cars to the Salem lot), else the main lot.
+- **Vendors picked at an inspection get the job when it's saved:** they're told, it's on their list, and the driver move is set up. If the car may go back (arbitration or a major mechanical issue), nobody is told until the step's manager taps **Send to [vendor]** on their list.
 
 ### Small recon costs (Dec 17)
 - **Every little cost goes in Jimmy** from Fri Dec 18: credit card receipts, parts runs, small services. Type, paid by (credit card, vendor bill, cash or check), paid to, amount, date, what it was for and the receipt.

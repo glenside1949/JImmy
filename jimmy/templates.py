@@ -169,7 +169,7 @@ def approval_request(car: Car, step: Step, ests: list[dict], book, recon_so_far:
 def vendor_approved(car: Car, step: Step, amount: float, kind: str, due) -> str:
     what = "the extra work" if kind == "supplement" else step_name(step.type)
     return (f"{SIGN}: approved, ${amount:,.0f} for {what} on {car.label}. Please start. "
-            f"Due {fmt_date(due)}. When finished, text COMPLETED photos. Any change to the work needs "
+            f"{f'Due {fmt_date(due)}. ' if due else ''}When finished, text COMPLETED photos. Any change to the work needs "
             f"approval first. {STOP}")
 
 
