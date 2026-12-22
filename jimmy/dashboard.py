@@ -1189,8 +1189,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     # -- pages --
     @app.get("/dashboard", response_class=H)
     def overview(req: Request, loc: str = "", msg: str = "", refresh: str = "") -> Any:
-        from . import procloc, savedpages
+        from . import assign, boardmove, procloc, savedpages
         snap, u = need(req)
+        can_move = assign.can_manage(j, u.person)
         if refresh:
             savedpages.of(j).work_out("board")
             return RedirectResponse("/dashboard", status_code=303)
@@ -1202,7 +1203,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
                 html = html.replace("<main>", f"<main><p style='background:#e8f5e9;color:#1b5e20;padding:10px;"
                                               f"border-radius:8px'>{escape(msg)}</p>", 1)
         else:
-            html = board.render(j, view, me=me(u), msg=msg)
+            html = board.render(j, view, me=me(u), msg=msg, can_move=can_move)
+        if not can_move:  # the saved copy is made for people who can drag cars
+            html = boardmove.view_only(html)
         page_ = html.replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
@@ -1626,6 +1629,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     pulled.register(app, j, need, go, edited)
     from . import teamscore  # Reports > Team scorecard: details, checks, drivers, response time (Dec 22)
     teamscore.register(app, j, need)
+    from . import boardmove  # Recon board: drag a car to another step on a computer (Dec 22)
+    boardmove.register(app, j, need, go, edited)
     from . import kintonecosts  # Office > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
     kintonecosts.register(app, j, need, go, edited)
     from . import statements  # Office > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)

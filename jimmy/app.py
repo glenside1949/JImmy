@@ -604,6 +604,8 @@ from . import notthere as _notthere  # noqa: E402  /t/<code>/auction/missing: du
 _notthere.register_staff(app, lambda: jimmy, lambda c: _who(c))
 from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pulled from run card (managers)
 _pulled.register_staff(app, lambda: jimmy, lambda c: _me(c))
+from . import boardmove as _boardmove  # noqa: E402  /t/<code>/move: drag a car on the board (managers)
+_boardmove.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import help as _help  # noqa: E402
 
 _help.register_staff(app, jimmy)
@@ -678,7 +680,7 @@ def my_board(c: str, msg: str = "") -> str:
     snap, p = _me(c)
     if not search.can_edit(jimmy, p):
         raise HTTPException(404)
-    return board.render(jimmy, snap, me=c, msg=msg)
+    return board.render(jimmy, snap, me=c, msg=msg, can_move=True)
 
 
 @app.get("/t/{c}/cover", response_class=HTMLResponse)

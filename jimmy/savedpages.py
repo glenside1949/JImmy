@@ -44,7 +44,7 @@ CSS = ("<style>.upd{display:flex;gap:10px;align-items:center;font-size:14px;colo
 
 def _board(j: "Jimmy") -> str:
     from . import board
-    return board.render(j, j.k.snapshot(), me=ME, quiet=True)
+    return board.render(j, j.k.snapshot(), me=ME, can_move=True, quiet=True)
 
 
 def _home(j: "Jimmy") -> str:

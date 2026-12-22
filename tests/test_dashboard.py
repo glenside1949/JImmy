@@ -183,7 +183,7 @@ def test_board_columns_swipe_and_empty_states(site):
     j, c, _ = site
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard").text
-    assert "<div class=cols>" in page and "Cars by step" in page and "scroll-snap-type:x mandatory" in page
+    assert "<div class=cols data-move=" in page and "Cars by step" in page and "scroll-snap-type:x mandatory" in page
     cols = boardcols.columns(j.k.snapshot())
     assert cols and all(cars for _, cars in cols)
     names = [n for n, _ in cols]
