@@ -77,12 +77,15 @@ class Render:
             raise Problem(f"Render API {method} {path} answered {code}: {out}")
         return out
 
-    def service_id(self, name: str) -> str:
+    def service(self, name: str) -> dict:
         for row in self.call("GET", f"/services?name={name}&limit=20") or []:
             s = row.get("service", row)
             if s.get("name") == name:
-                return s["id"]
+                return s
         raise Problem(f"no Render service named {name}")
+
+    def service_id(self, name: str) -> str:
+        return self.service(name)["id"]
 
     def deploys(self, sid: str) -> list[dict]:
         return [row.get("deploy", row) for row in self.call("GET", f"/services/{sid}/deploys?limit=20") or []]
@@ -251,8 +254,10 @@ def rollback(r: Render) -> int:
 
 def status(r: Render) -> int:
     for name in [WEB] + CRONS:
-        d = r.live(r.service_id(name)) or {}
-        print(f"{name}: {(d.get('commit') or {}).get('id', '?')[:7]} live since {d.get('finishedAt', '?')}")
+        s = r.service(name)
+        d = r.live(s["id"]) or {}
+        size = (s.get("serviceDetails") or {}).get("plan", "?")  # should match "plan:" in render.yaml
+        print(f"{name}: {(d.get('commit') or {}).get('id', '?')[:7]} live since {d.get('finishedAt', '?')}, size {size}")
     print("health:", healthy(tries=1))
     return 0
 
