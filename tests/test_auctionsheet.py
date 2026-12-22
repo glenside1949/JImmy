@@ -169,7 +169,7 @@ def test_pulled_car_stays_on_the_sheet_marked_pulled(make, clock):
     snap = _setup(j)
     sale = date(2026, 12, 18)
     before = len(auctionsheet.build(j, snap, sale).rows)
-    pulled.pull(j, snap, snap.car("c1"), sale, "Title or paperwork", "", "Sam Manager", "by hand", tell=False)
+    pulled.pull(j, snap, snap.car("c1"), sale, "Title or paperwork", "", "Sam Manager", "by hand")
     sh = auctionsheet.build(j, snap, sale)
     r = next(r for r in sh.rows if r["_car"] == "c1")
     assert len(sh.rows) == before and r["sold"] == "PULLED"
