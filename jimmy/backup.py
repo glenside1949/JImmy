@@ -73,12 +73,20 @@ def run_backup(cfg: Config, db: DB, k: Any, now: datetime | None = None, uploade
             f.write(blob)
         written.append(path)
     up = uploader or (S3Uploader(cfg) if cfg.backup_bucket else None)
+    verified = False
     if up:
         for name, blob in files.items():
             up.put(f"jimmy/{name}", blob)
+        if hasattr(up, "get"):  # read every file back: a backup only counts once it can be restored
+            for name, blob in files.items():
+                back = up.get(f"jimmy/{name}")
+                if back != blob:
+                    raise RuntimeError(f"backup file jimmy/{name} reads back different from what was uploaded")
+                json.loads(gzip.decompress(back))
+            verified = True
     if new_events:
         db.put("backup_last_event_id", str(new_events[-1]["id"]))
-    db.log("backup_done", files=list(files), events=len(new_events), uploaded=bool(up),
+    db.log("backup_done", files=list(files), events=len(new_events), uploaded=bool(up), verified=verified,
            bytes=sum(len(b) for b in files.values()))
     return written
 
@@ -93,3 +101,6 @@ class S3Uploader:
 
     def put(self, key: str, blob: bytes) -> None:
         self.s3.put_object(Bucket=self.bucket, Key=key, Body=blob, ContentType="application/gzip")
+
+    def get(self, key: str) -> bytes:
+        return self.s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()

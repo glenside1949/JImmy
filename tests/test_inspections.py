@@ -222,3 +222,196 @@ def test_inspect_route_with_photos(tmp_path, monkeypatch):
     assert any(s.type == "Glass" for s in car.open_steps()) and not I.needs_checkin(j, car)
     data["me"] = ""
     assert c.post(f"{path}/inspect", data=data).status_code == 403  # no list code: not allowed
+
+
+def test_skip_checkin_and_do_final_check(make):
+    """A car going straight to the sale: final check without a check-in (Marc, Dec 21)."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran, ivy = snap.person("Fran Final"), snap.person("Ivy Inspector")
+    page = carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=fran)
+    assert "Skip the check-in and do the final check" in page
+    # a check-in-only inspector doesn't get the skip
+    assert "Skip the check-in" not in carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=ivy)
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video="https://youtu.be/dQw4w9WgXcQ"), {})
+    assert ok, msg
+    snap = j.k.snapshot()
+    assert cid not in [c.id for c in I.waiting(j, snap, I.CHECKIN)]
+    assert cid not in [c.id for c in I.waiting(j, snap, I.FINAL)]
+    assert "Skip the check-in" not in carpage.render(j, snap, snap.car(cid), "/car/x/y", viewer=fran)
+
+
+def test_final_check_offered_even_with_open_steps(make):
+    """Marc, Dec 21: a final check is always there for final-check people, with what's still open."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+           {"p_pdr": [PIC]})
+    snap = j.k.snapshot()
+    car = snap.car(cid)
+    assert car.open_steps() and not I.needs_final(j, car, I.latest(j).get(cid, {}))
+    page = carpage.render(j, snap, car, "/car/x/y", viewer=fran)
+    assert "Do a new final check" in page and "Recon steps still open: PDR" in page
+    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(video="https://youtu.be/dQw4w9WgXcQ"), {})
+    assert ok and "Still open: PDR" in msg
+    # a car with open steps and no inspections at all (e.g. started before Jimmy)
+    assert "Do a final check" in carpage.render(j, snap, snap.car("c1"), "/car/x/y", viewer=fran)
+
+
+def test_final_fail_when_kintone_has_no_steps_table(make, monkeypatch):  # noqa: D103
+    """Dec 21: KeyError 'recon_steps' crashed final checks. Jimmy keeps the step itself."""
+    from jimmy.kintone import NoStepsTable
+    from jimmy.lean import is_local
+    j = make(lean=True)
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    inner = _fake(j)
+
+    def no_table(car_id, values):
+        raise NoStepsTable("the Inventory record has no 'recon_steps' table")
+    monkeypatch.setattr(inner, "add_step", no_table)
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(["pdr"], v_pdr="__manager__", video="https://youtu.be/dQw4w9WgXcQ"), {"p_pdr": [PIC]})
+    assert ok, msg
+    car = j.k.snapshot().car(cid)
+    st = car.open_steps()
+    assert len(st) == 1 and is_local(st[0].id) and st[0].type == "PDR" and st[0].notes.startswith("Final check")
+    j.k.update_step(st[0].id, {"status": DONE, "completed": date(2026, 12, 21)})
+    car = j.k.snapshot().car(cid)
+    assert not car.open_steps() and I.needs_final(j, car, I.latest(j).get(cid, {}))
+    j.run()
+
+
+def test_crash_while_saving_leaves_nothing_half_saved(make, monkeypatch):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+
+    def boom(*a, **k):
+        raise KeyError("recon_steps")
+    monkeypatch.setattr(_fake(j), "add_step", boom)
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(["pdr"], v_pdr="__manager__", video="https://youtu.be/dQw4w9WgXcQ"), {"p_pdr": [PIC]})
+    assert not ok and msg.startswith("Not saved") and "KeyError" in msg
+    assert not [r for r in I.all_rows(j, cid)]
+    assert cid in [c.id for c in I.waiting(j, j.k.snapshot(), I.CHECKIN)]  # still waiting, nothing recorded
+
+
+def test_turned_back_final_keeps_the_uploaded_video(make):
+    """Marc, Dec 21: a final check turned back (missing photo) keeps the walkaround already uploaded."""
+    from jimmy import walkaround as W
+    j = make(cf_account_id="acct", cf_stream_token="tok")
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    car = snap.car(cid)
+    W._insert(j, car_id=cid, stock=car.stock, source="cloudflare", ref="abc123uid", state="uploading", by="Fran Final")
+    ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(["pdr"], v_pdr="__manager__", video_uid="abc123uid"), {})
+    assert not ok and "PDR: add a photo" in msg
+    html = I.form_html(j, snap, car, I.FINAL, "/car/x/y/inspect", "me")
+    assert "value='abc123uid'" in html and "Video already uploaded" in html
+
+
+def test_undo_half_saved_removes_only_crashed_checks(make):
+    import json as _json
+    from sqlalchemy import insert as _ins
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ok, _ = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _form(["pdr"], v_pdr="__manager__"),
+                   {"p_pdr": [PIC]})
+    assert ok
+    res = {k: {"result": "pass", "details": "", "vendor": "", "photos": 0, "step_id": ""} for k, _ in I.CATEGORIES}
+    res["pdr"]["result"] = "fail"
+    with j.db.engine.begin() as c:
+        c.execute(_ins(I.inspections).values(ts=j.now(), car_id=cid, kind="final", inspector="Ben", outcome="fail",
+                                             car_present=1, results=_json.dumps(res), parts="No", notes="",
+                                             video_url="", major_mech=0))
+    assert len(I.all_rows(j, cid)) == 2
+    gone = I.undo_half_saved(j)
+    assert len(gone) == 1 and [r["kind"] for r in I.all_rows(j, cid)] == ["checkin"]
+    assert I.undo_half_saved(j) == []  # once only
+
+
+def test_failed_final_check_needs_no_video(make):
+    """Marc, Dec 21: car pouring smoke at Manheim, can't film it. A Fail saves without the walkaround."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(), {})
+    assert not ok and "Walkaround video" in msg  # passing still needs it
+    ok, msg = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                     _form(["mechanical"], v_mechanical="__manager__", d_mechanical="white smoke"),
+                     {"p_mechanical": [PIC]})
+    assert ok and "off track" in msg, msg
+    car = j.k.snapshot().car(cid)
+    assert car.off_track == "Yes" and [s.type for s in car.open_steps()] == ["Mechanical"]
+
+
+def test_photo_optional_for_detail_and_parts_notes_go_on_parts_step(make):
+    """Marc's inspector, Dec 21: detail doesn't need a photo; Parts = Yes says which parts."""
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ivy = snap.person("Ivy Inspector")
+    ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN, _form(["body"], v_body="__manager__"), {})
+    assert not ok and "Body Damage: add a photo" in msg
+    ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN,
+                     _form(["detail", "mechanical"], v_detail="__manager__", v_mechanical="__manager__", parts="Yes",
+                           parts_notes="LF headlight assembly", notes="general note"), {})
+    assert ok, msg
+    car = j.k.snapshot().car(cid)
+    parts = [s for s in car.open_steps() if s.type == "Parts"]
+    assert parts and "LF headlight assembly" in parts[0].notes and "general note" not in parts[0].notes
+    html = I.form_html(j, snap, car, I.CHECKIN, "/car/x/y/inspect", "me")
+    assert "Which parts?" in html and "Detail photos (optional)" in html and "Body Damage photos (required)" in html
+
+
+def test_failed_check_clip_never_becomes_the_walkaround(make):
+    """Marc, Dec 21: only the full walkaround from a passing final check is the car's video."""
+    from jimmy import walkaround as W
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    fran = snap.person("Fran Final")
+    # a failed check with a short smoke clip: nothing public
+    ok, _ = I.save(j, snap, snap.car(cid), fran, I.FINAL,
+                   _form(["mechanical"], v_mechanical="__manager__", video="https://youtu.be/smokeclip01"), {})
+    assert ok
+    car = j.k.snapshot().car(cid)
+    assert not car.walkaround_video and W.current(j, car_id=cid) is None and W.link_for(j, car) == ""
+    assert W.rows(j, car_id=cid)[-1]["state"] == W.FAIL_CLIP
+    # fixed, then a passing check with the full walkaround: that's the one
+    redo = car.open_steps()[0]
+    _fake(j).update_step(redo.id, {"status": DONE, "completed": date(2026, 12, 21)})
+    snap = j.k.snapshot()
+    ok, _ = I.save(j, snap, snap.car(cid), fran, I.FINAL, _form(video="https://youtu.be/fullwalk001"), {})
+    assert ok
+    assert W.current(j, car_id=cid)["ref"] == "fullwalk001"
+    # a later failed check doesn't replace it
+    snap = j.k.snapshot()
+    I.save(j, snap, snap.car(cid), fran, I.FINAL,
+           _form(["detail"], v_detail="__manager__", video="https://youtu.be/smokeclip02"), {})
+    assert W.current(j, car_id=cid)["ref"] == "fullwalk001"
+    assert "fullwalk001" in W.csv_for(j, [j.k.snapshot().car(cid)]) or W.link_for(j, j.k.snapshot().car(cid))
+
+
+def test_fix_failed_clips_once(make):
+    from jimmy import walkaround as W
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    car = snap.car(cid)
+    ok, _ = I.save(j, snap, car, snap.person("Fran Final"), I.FINAL,
+                   _form(["mechanical"], v_mechanical="__manager__", video="https://youtu.be/smokeclip01"), {})
+    rid = W.rows(j, car_id=cid)[-1]["id"]
+    W._update(j, rid, state="attached")  # as the old code left it
+    assert W.current(j, car_id=cid) is not None
+    assert W.fix_failed_clips(j) == 1 and W.current(j, car_id=cid) is None
+    assert W.fix_failed_clips(j) == 0

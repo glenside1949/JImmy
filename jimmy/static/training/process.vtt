@@ -21,296 +21,311 @@ It shows on the list of whoever has the check in and final check role at the car
 00:00:28.764 --> 00:00:30.677
 Tap Start check-in inspection.
 
-00:00:31.777 --> 00:00:37.519
+00:00:31.777 --> 00:00:38.214
 The form starts with what the buyer knew at purchase, like the light and the condition report.
 
-00:00:37.519 --> 00:00:40.390
+00:00:38.214 --> 00:00:41.432
 Then mark each of the eight areas Pass or Fail.
 
-00:00:40.390 --> 00:00:44.361
-Every Fail needs details, and a photo, unless the car isn't here.
+00:00:41.432 --> 00:00:43.144
+Every Fail needs details.
 
-00:00:44.361 --> 00:00:48.637
+00:00:43.144 --> 00:00:51.019
+Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here, and the other photos are optional.
+
+00:00:51.019 --> 00:00:56.292
+If it needs parts, tap Yes and say which parts, so they go on the Parts task.
+
+00:00:56.292 --> 00:01:01.085
 Take the photos right from the phone's camera, iPhone photos included.
 
-00:00:48.637 --> 00:00:51.081
+00:01:01.085 --> 00:01:03.824
 Jimmy shrinks them, so they upload fast.
 
-00:00:51.081 --> 00:00:53.830
+00:01:03.824 --> 00:01:06.906
 Jimmy fills in his vendor pick for each Fail.
 
-00:00:53.830 --> 00:00:59.083
+00:01:06.906 --> 00:01:12.795
 You can change it, or give the job to one of our own in-house people at this location.
 
-00:01:00.183 --> 00:01:04.447
+00:01:13.895 --> 00:01:18.158
 Checked in at says which of our locations is checking the car in.
 
-00:01:04.447 --> 00:01:06.415
+00:01:18.158 --> 00:01:20.126
 It starts on where the car is.
 
-00:01:06.415 --> 00:01:11.728
+00:01:20.126 --> 00:01:25.439
 That becomes the car's processing location for good, even while it's at a vendor.
 
-00:01:11.728 --> 00:01:18.615
+00:01:25.439 --> 00:01:32.327
 Its in-house work goes to that location's people, and the location gets the credit in the location stats.
 
-00:01:19.715 --> 00:01:25.383
+00:01:33.427 --> 00:01:39.095
 If the car isn't what we thought we were buying, tick Arbitrate this car, and say why.
 
-00:01:25.383 --> 00:01:31.578
+00:01:39.095 --> 00:01:45.290
 Frame or flood damage, the engine, the miles, the title, or anything that was announced wrong.
 
-00:01:31.578 --> 00:01:33.094
+00:01:45.290 --> 00:01:46.806
 The reason is required.
 
-00:01:33.094 --> 00:01:36.060
+00:01:46.806 --> 00:01:49.771
 Add photos, or a short video, of the problem.
 
-00:01:36.060 --> 00:01:38.894
+00:01:49.771 --> 00:01:52.605
 They're the proof the auction will ask for.
 
-00:01:39.994 --> 00:01:40.903
+00:01:53.705 --> 00:01:54.605
 Parts needed?
 
-00:01:40.903 --> 00:01:46.284
-Yes puts a parts task on the list of whoever has parts at the car's location.
+00:01:54.605 --> 00:01:56.611
+Tap Yes, and say which parts.
 
-00:01:46.284 --> 00:01:51.386
+00:01:56.611 --> 00:02:02.285
+That goes on a parts task, on the list of whoever has parts at the car's location.
+
+00:02:02.285 --> 00:02:07.336
 A major mechanical issue texts the buyer, so they can decide on a return.
 
-00:01:51.386 --> 00:01:53.413
+00:02:07.336 --> 00:02:09.343
 Add your notes, and tap Save.
 
-00:01:54.513 --> 00:01:59.678
+00:02:10.443 --> 00:02:15.608
 Each Fail becomes a recon step, with the vendor, your notes and your photos.
 
-00:01:59.678 --> 00:02:02.193
+00:02:15.608 --> 00:02:18.123
 The vendor sees exactly what you saw.
 
-00:02:03.293 --> 00:02:10.093
+00:02:19.223 --> 00:02:26.023
 This car was checked in at Salem, so its parts order went straight to Kevin, who has parts at Salem.
 
-00:02:10.093 --> 00:02:12.133
+00:02:26.023 --> 00:02:28.063
 Detail work goes the same way.
 
-00:02:12.133 --> 00:02:21.042
+00:02:28.063 --> 00:02:36.972
 And any step, like mechanical or wheels, can be given to one of our in-house people at the car's location, right in the vendor box.
 
-00:02:22.142 --> 00:02:25.708
+00:02:38.072 --> 00:02:41.638
 Owners set this up on the People page, in Settings.
 
-00:02:25.708 --> 00:02:31.021
+00:02:41.638 --> 00:02:46.951
 Each person gets one or more roles, for all locations, or just some of them.
 
-00:02:31.021 --> 00:02:36.265
+00:02:46.951 --> 00:02:52.195
 You can filter People by role, or by location, to see who does what, where.
 
-00:02:37.365 --> 00:02:43.497
+00:02:53.295 --> 00:02:59.427
 Every role lists what it can, and can't do, so whoever manages people can pick the right ones.
 
-00:02:43.497 --> 00:02:49.826
+00:02:59.427 --> 00:03:05.756
 Billing, for example, sees every car and its history, and adds costs and notes, and nothing else.
 
-00:02:49.826 --> 00:02:51.457
+00:03:05.756 --> 00:03:07.387
 Vendors aren't on People.
 
-00:02:51.457 --> 00:02:55.306
+00:03:07.387 --> 00:03:11.236
 They stay on the vendors list, and only see their own cars.
 
-00:02:56.406 --> 00:02:59.428
+00:03:12.336 --> 00:03:15.358
 A flagged car goes on the Arbitration list.
 
-00:02:59.428 --> 00:03:07.581
+00:03:15.358 --> 00:03:23.511
 Its car page shows why, who flagged it, who it's assigned to, and the photos and video, and more can be added later.
 
-00:03:07.581 --> 00:03:09.057
+00:03:23.511 --> 00:03:24.987
 Vendors never see it.
 
-00:03:10.157 --> 00:03:18.735
+00:03:26.087 --> 00:03:34.665
 Whoever has the arbitration role, set on the People page, gets one text, and Submit arbitration goes near the top of their list.
 
-00:03:18.735 --> 00:03:23.426
+00:03:34.665 --> 00:03:39.356
 Arbitration windows are short, so it stays there until it's submitted.
 
-00:03:24.526 --> 00:03:29.079
+00:03:40.456 --> 00:03:45.009
 Owners and managers track it on the dashboard's Arbitration list.
 
-00:03:29.079 --> 00:03:36.013
+00:03:45.009 --> 00:03:51.943
 Date submitted, amount requested, amount received, date received, and notes, until the money is in.
 
-00:03:36.013 --> 00:03:41.337
+00:03:51.943 --> 00:03:57.267
 The photos and video download in one zip file, ready to send to the auction.
 
-00:03:42.437 --> 00:03:47.526
+00:03:58.367 --> 00:04:03.456
 A person enters the Target Run Date, the Friday sale the car is aimed at.
 
-00:03:47.526 --> 00:03:51.082
+00:04:03.456 --> 00:04:07.012
 The car must be done by six PM the Thursday before.
 
-00:03:51.082 --> 00:03:57.496
+00:04:07.012 --> 00:04:13.426
 Jimmy plans every step backward from there, and its last stop is always the Manheim auction.
 
-00:03:57.496 --> 00:04:02.725
+00:04:13.426 --> 00:04:18.655
 A car that slips is flagged off track, and its manager hears about it once.
 
-00:04:03.825 --> 00:04:09.984
+00:04:19.755 --> 00:04:25.914
 For a step with no vendor, Jimmy ranks the vendors by speed, workload and on-time record.
 
-00:04:09.984 --> 00:04:12.614
+00:04:25.914 --> 00:04:28.544
 A person always decides, with one tap.
 
-00:04:13.714 --> 00:04:19.185
+00:04:29.644 --> 00:04:35.115
 When a car needs to go to a vendor, or come back, Jimmy sets up a driver move.
 
-00:04:19.185 --> 00:04:22.482
+00:04:35.115 --> 00:04:38.412
 Drivers tap Picked up and Delivered at the car.
 
-00:04:22.482 --> 00:04:27.111
+00:04:38.412 --> 00:04:43.041
 Only a driver's tap, at the car, changes where Jimmy thinks it is.
 
-00:04:28.211 --> 00:04:33.321
+00:04:44.141 --> 00:04:49.251
 When the car reaches the vendor, they send the estimate and a few before photos.
 
-00:04:33.321 --> 00:04:35.556
+00:04:49.251 --> 00:04:51.486
 No work starts until it's approved.
 
-00:04:35.556 --> 00:04:38.686
+00:04:51.486 --> 00:04:54.616
 And with no before photos, nobody can approve it.
 
-00:04:39.786 --> 00:04:43.458
+00:04:55.716 --> 00:04:59.388
 The car's buyer approves, up to one thousand dollars.
 
-00:04:43.458 --> 00:04:49.000
+00:04:59.388 --> 00:05:04.930
 Estimates come together in approval rounds, at ten, one, and the end of the day.
 
-00:04:49.000 --> 00:04:53.156
+00:05:04.930 --> 00:05:09.086
 Reply with the code, like 41 Y, or tap Approve on your list.
 
-00:04:53.156 --> 00:04:57.244
+00:05:09.086 --> 00:05:13.174
 After two working hours with no answer, you get a reminder.
 
-00:04:57.244 --> 00:04:59.114
+00:05:13.174 --> 00:05:15.044
 After four, it goes to Ben.
 
-00:05:00.214 --> 00:05:06.219
+00:05:16.144 --> 00:05:22.149
 Over one thousand dollars, Jimmy asks a second vendor for a quote, and Ben picks A or B.
 
-00:05:06.219 --> 00:05:12.225
+00:05:22.149 --> 00:05:28.155
 If a vendor finds more work later, the extra work needs a new approval before it's done.
 
-00:05:13.325 --> 00:05:18.526
+00:05:29.255 --> 00:05:34.456
 While the car is with a vendor, they keep its status current, with one tap or a text.
 
-00:05:18.526 --> 00:05:24.523
+00:05:34.456 --> 00:05:40.453
 Car here, Working on it, Waiting on parts, with the date the part arrives, or Waiting on Glenside.
 
-00:05:24.523 --> 00:05:27.950
+00:05:40.453 --> 00:05:43.880
 Working on it only counts once the estimate is approved.
 
-00:05:27.950 --> 00:05:30.765
+00:05:43.880 --> 00:05:46.695
 Every car on the recon board shows its status.
 
-00:05:30.765 --> 00:05:41.229
+00:05:46.695 --> 00:05:57.159
 Waiting on Glenside texts the manager right away, again after two working hours, and the owner after four, and the car sits in Vendors waiting on us until someone answers.
 
-00:05:42.329 --> 00:05:45.777
+00:05:58.259 --> 00:06:01.707
 On the recon board, every car card says how it's doing.
 
-00:05:45.777 --> 00:05:47.407
+00:06:01.707 --> 00:06:03.337
 A green check is on track.
 
-00:05:47.407 --> 00:05:52.862
+00:06:03.337 --> 00:06:08.792
 An amber mark is at risk, because its step is due today, tomorrow, or already past due.
 
-00:05:52.862 --> 00:05:56.123
+00:06:08.792 --> 00:06:12.053
 A red mark is off track, behind its Target Run Date.
 
-00:05:56.123 --> 00:06:04.274
+00:06:12.053 --> 00:06:20.204
 The tags show how many days the car has sat on this step, and how many days it's been in stock, amber at twelve and red at twenty.
 
-00:06:04.274 --> 00:06:07.158
+00:06:20.204 --> 00:06:23.088
 Each column says how many cars need attention.
 
-00:06:07.158 --> 00:06:10.105
+00:06:23.088 --> 00:06:26.035
 Owners can put the same board on the office TV.
 
-00:06:11.205 --> 00:06:18.477
+00:06:27.135 --> 00:06:34.407
 Because every car keeps its processing location, Reports, Locations can put our locations side by side.
 
-00:06:18.477 --> 00:06:30.055
+00:06:34.407 --> 00:06:45.985
 Cars in stock, off track, and at risk, days in stock, days from purchase to sale, and to check-in, recon dollars per car, and how many sold on their first run date.
 
-00:06:30.055 --> 00:06:32.879
+00:06:45.985 --> 00:06:48.809
 The best number in each row gets a star.
 
-00:06:32.879 --> 00:06:36.762
+00:06:48.809 --> 00:06:52.692
 The recon board can also show just one location's cars.
 
-00:06:37.862 --> 00:06:42.835
+00:06:53.792 --> 00:06:58.765
 When the work is finished, the vendor taps Done and adds completed photos.
 
-00:06:42.835 --> 00:06:50.966
+00:06:58.765 --> 00:07:06.896
 Once the approved estimate, the before photos and the completed photos are all in, the step is ready to pay, net fifteen.
 
-00:06:50.966 --> 00:06:53.990
+00:07:06.896 --> 00:07:09.920
 Then a driver takes the car to its next stop.
 
-00:06:55.090 --> 00:07:04.498
+00:07:11.020 --> 00:07:20.428
 When every recon step is done, the car waits for the final inspection, on the list of whoever has the check in and final check role at its location.
 
-00:07:05.598 --> 00:07:08.667
+00:07:21.528 --> 00:07:24.743
 It's the same form, plus the walkaround video.
 
-00:07:08.667 --> 00:07:14.337
+00:07:24.743 --> 00:07:30.683
 Tap Record or pick walkaround video, and film the walk around the car with the phone.
 
-00:07:14.337 --> 00:07:18.340
+00:07:30.683 --> 00:07:34.876
 It uploads on its own, straight to Glenside's video service.
 
-00:07:18.340 --> 00:07:21.743
+00:07:34.876 --> 00:07:38.440
 There's nothing else to post, and no link to paste.
 
-00:07:21.743 --> 00:07:24.478
+00:07:38.440 --> 00:07:41.306
 Set the camera to 720p, as the form says.
 
-00:07:24.478 --> 00:07:32.350
+00:07:41.306 --> 00:07:49.552
 Any Fail adds a redo step, with the same vendor filled in, and marks the car off track until a new final check passes.
 
-00:07:33.450 --> 00:07:34.180
+00:07:49.552 --> 00:07:55.702
+A car that fails can be saved without the video, like one that won't run, or is smoking.
+
+00:07:55.702 --> 00:07:57.170
+Only a pass needs it.
+
+00:07:58.270 --> 00:07:59.000
 All passed.
 
-00:07:34.180 --> 00:07:41.941
+00:07:59.000 --> 00:08:06.761
 The car is ready for the Manheim run, and the video's link goes on the car page, in Kintone, and on the auction list.
 
-00:07:43.041 --> 00:07:47.273
+00:08:07.861 --> 00:08:12.093
 Buyers watch it on a public Glenside page, while they bid.
 
-00:07:47.273 --> 00:07:49.974
+00:08:12.093 --> 00:08:14.794
 No sign-in, on any phone or computer.
 
-00:07:49.974 --> 00:07:56.396
+00:08:14.794 --> 00:08:21.216
 Every car has one link, slash v, slash its stock number, and a redo keeps the same link.
 
-00:07:56.396 --> 00:08:01.942
+00:08:21.216 --> 00:08:26.762
 Each video is named Glenside Auto Sales, then the VIN, year, make and model.
 
-00:08:03.042 --> 00:08:09.071
+00:08:27.862 --> 00:08:33.891
 On Thursday, Jimmy texts the auction list, a preview at noon and the final list at five.
 
-00:08:09.071 --> 00:08:15.373
+00:08:33.891 --> 00:08:40.193
 Download walkaround video links gives a spreadsheet of every car's video link for that sale.
 
-00:08:15.373 --> 00:08:21.197
+00:08:40.193 --> 00:08:46.017
 Each finished car gets a driver move to Manheim, its last stop, before Friday's sale.
 
-00:08:22.297 --> 00:08:23.817
+00:08:47.117 --> 00:08:48.637
 That's the whole trip.
 
-00:08:23.817 --> 00:08:28.309
+00:08:48.637 --> 00:08:53.129
 Inspect, plan, approve, repair, inspect again, and on to Manheim.
 
-00:08:28.309 --> 00:08:31.073
+00:08:53.129 --> 00:08:55.893
 For the details, read the written guide.
 
-00:08:31.073 --> 00:08:33.561
+00:08:55.893 --> 00:08:58.381
 Thanks for keeping every car moving.

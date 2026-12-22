@@ -245,6 +245,142 @@ FIND_SCHEMA = {
 }
 
 
+# Inbox (jimmy/inbox.py, Marc Dec 19): emails about our cars that aren't invoices
+EMAIL_SYSTEM = """You read emails sent or forwarded to Jimmy, the inventory and process manager at Glenside Auto Sales, a
+used-car dealer near Manheim, PA that buys cars at auctions, reconditions them with vendors and in-house staff, and sells
+them at Manheim Auto Auction on Fridays. These emails are NOT invoices: they come from the auction, transporters, other
+dealers, vendors and Glenside's own staff (often forwarded, so the real sender is in the quoted part). Examples: a car
+has to be picked up somewhere; after Friday's sale the auction says some cars never arrived; a title or gate pass is
+needed; arbitration news; a damage or problem report.
+
+Your job: say what the email is about, which of OUR cars it concerns, and what Glenside's team could do next.
+Rules:
+- summary: one or two short plain-English sentences a busy manager understands at a glance. Name the cars by stock number.
+- original_from: who really wrote it (the forwarded sender's name or company), or "" if it's the sender itself.
+- cars: only stock numbers from the car list you are given. Match by full or partial VIN, stock number, or a clear
+  year/make/model/color description. If a description could be more than one of our cars, list none of them and put
+  it in unmatched. why = a few words on how you matched it.
+- unmatched: cars the email mentions that you could not match to exactly one car on our list (as written).
+- urgent: true only when something is time-critical today (a car must be moved or picked up today, cars missing for a
+  sale, a deadline today or tomorrow). urgent_why: a few words, or "".
+- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Each is an ask that goes to the
+  top of people's to-do lists with one text: to_people = names from the team list, and/or to_roles = role names from
+  the team list (e.g. "Driver" for moving or picking up cars). text = what they should do, written to them, naming the
+  cars by stock number. due = "today", "tomorrow" or YYYY-MM-DD. label = the step in under 12 words. Leave it empty if
+  nothing needs doing (a newsletter, an ad, a plain FYI).
+- If you are shown how the team handled earlier emails from this sender, learn from it: when this email is the same
+  kind, suggest what they did (same people or roles, same kind of ask, same wording style), first.
+- One message can ask for several things ("this was arbed, take it out of inventory, and send a bill for $200 for
+  the transporter"): make ONE suggestion PER task, each to the role that does it (Billing for charges and bills), so
+  none gets lost. An arbitration itself is put on Purchase ARB / Sales ARB separately: don't make a suggestion for
+  recording it, only for the other tasks.
+- Never invent cars, people or roles. Never suggest paying, approving or buying anything."""
+EMAIL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "original_from": {"type": "string"},
+        "about_our_cars": {"type": "boolean"},
+        "cars": {"type": "array", "items": {"type": "object", "properties": {
+            "stock": {"type": "string"}, "why": {"type": "string"}}, "required": ["stock", "why"],
+            "additionalProperties": False}},
+        "unmatched": {"type": "array", "items": {"type": "string"}},
+        "urgent": {"type": "boolean"},
+        "urgent_why": {"type": "string"},
+        "suggestions": {"type": "array", "items": {"type": "object", "properties": {
+            "label": {"type": "string"}, "to_people": {"type": "array", "items": {"type": "string"}},
+            "to_roles": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"},
+            "due": {"type": "string"}, "stocks": {"type": "array", "items": {"type": "string"}}},
+            "required": ["label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+    },
+    "required": ["summary", "original_from", "about_our_cars", "cars", "unmatched", "urgent", "urgent_why",
+                 "suggestions"],
+    "additionalProperties": False,
+}
+ARB_EVENTS = ["new_claim", "update", "adjustment", "sale_undone", "denied", "claim_dropped", "not_arbitration"]
+ARB_SYSTEM = """You read one email about a car ARBITRATION for Glenside Auto Sales, a used-car dealer near Manheim, PA.
+Glenside BUYS cars at auctions and from dealers, and SELLS them at Manheim Auto Auction. An arbitration can be either way:
+- side "sale": a BUYER is arbitrating a car Glenside SOLD. The auction's arbitration department (e.g. Manheim / Cox
+  Automotive "Arbitration Services", an "Automotive Claims Specialist") writes to Glenside as the seller: "I have a
+  2013 Ram ... being arbitrated for ...", "the buyer filed a claim", "a small adjustment to keep this sold", "closed out
+  buyer bought", "the sale is being unwound / returned to you".
+- side "purchase": GLENSIDE is arbitrating a car it BOUGHT, against the seller: "your arbitration claim", "we received
+  your claim", "the seller agreed to an adjustment of $500 to you", "your claim was denied", "return the vehicle to the seller".
+- "unsure" when you can't tell which way it goes.
+The message may be a teammate's short text ("This has been arbed, take out of inventory") with a screenshot. Read the
+screenshot too: a Manheim account page listing "Past purchases" shows cars GLENSIDE BOUGHT, so "Arbitration - Buyer
+Withdrew" there means Glenside (the buyer) returned the car to the seller: side "purchase", event "sale_undone". On
+Glenside's selling pages ("sold", "seller"), "Buyer Withdrew" is side "sale", event "sale_undone". "Arbed" = arbitrated.
+Take the VIN from the screenshot when the words don't give one.
+Fill in:
+- is_arbitration: false for anything that isn't about an arbitration or claim on a car.
+- vin (17 characters, as written, or ""), stock ("" if none), car = year make model as written.
+- event: new_claim (a claim was just filed / the car is being arbitrated), update (inspection, location, more info,
+  nothing decided), adjustment (a price adjustment / credit was agreed, the sale stands), sale_undone (the sale is
+  unwound, the car goes back), denied (claim denied, sale stands, no money), claim_dropped (the claimant withdrew or
+  cancelled the claim, sale stands), not_arbitration.
+- reason: the problem claimed, in a few words ("structural damage; passenger lower bed side and door").
+  reason_type: one of Mechanical, Structural, CR, Title, Condition, Dealer Goodwill, Problem, In Transit, Other.
+- amount: the dollar amount of an adjustment/credit ONLY when a number is written; null otherwise ("a small
+  adjustment" = null). paid_by: who pays the adjustment: "glenside", "auction" (e.g. "I am going to help out from the
+  auction"), "seller", "buyer" or "unknown". For side sale, an adjustment Glenside pays is a cost to Glenside.
+- buyer, claim_no, location (where the car is or is going for inspection): as written, or "".
+- original_from: who wrote it (name and company), original_date: the date it was written (YYYY-MM-DD) or "".
+- summary: one short sentence for a busy manager.
+- sure: true only when the side, the car's VIN or stock and the event are all clear from the email."""
+ARB_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "is_arbitration": {"type": "boolean"},
+        "side": {"type": "string", "enum": ["sale", "purchase", "unsure"]},
+        "side_why": {"type": "string"},
+        "vin": {"type": "string"}, "stock": {"type": "string"}, "car": {"type": "string"},
+        "event": {"type": "string", "enum": ARB_EVENTS},
+        "reason": {"type": "string"},
+        "reason_type": {"type": "string", "enum": ["Mechanical", "Structural", "CR", "Title", "Condition",
+                                                   "Dealer Goodwill", "Problem", "In Transit", "Other", ""]},
+        "amount": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "paid_by": {"type": "string", "enum": ["glenside", "auction", "seller", "buyer", "unknown"]},
+        "buyer": {"type": "string"}, "claim_no": {"type": "string"}, "location": {"type": "string"},
+        "original_from": {"type": "string"}, "original_date": {"type": "string"},
+        "summary": {"type": "string"},
+        "sure": {"type": "boolean"},
+    },
+    "required": ["is_arbitration", "side", "side_why", "vin", "stock", "car", "event", "reason", "reason_type",
+                 "amount", "paid_by", "buyer", "claim_no", "location", "original_from", "original_date", "summary",
+                 "sure"],
+    "additionalProperties": False,
+}
+PLAN_SYSTEM = """A Glenside Auto Sales staff member checked an incoming email about some cars and typed what Jimmy should
+do about it. Turn their words into actions Jimmy can take. Jimmy can only do three things:
+- kind "ask": put a to-do at the TOP of people's lists, with one text to each. to_people = names from the team list
+  (first names are fine), to_roles = role names from the team list ("the drivers" = Driver). "Move it up on our to-do
+  list", "put it on my list" or "make it a priority" = an ask to the person typing (their own name) unless they name
+  others. text = what the person should do, written to them, naming the cars by stock number. due = "today" unless
+  they give a day.
+- kind "note": a note on the cars' pages (text = the note).
+- kind "assign": send the email itself to people to approve, decide, look into or give feedback ("send it to Rob to
+  approve", "get Ben's opinion", "have Diane check the title"). It stays on their list until they answer. to_people /
+  to_roles as above, text = what they need to do or answer.
+stocks = which of the given cars it's about (empty = all of them). Use only people, roles and stock numbers you are
+given. If they ask for something Jimmy can't do (pay, approve, email someone outside), do the parts Jimmy can and say
+what you left out in question. If it's unclear who to ask, return no actions and ask in question (one short sentence)."""
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "actions": {"type": "array", "items": {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["ask", "note", "assign"]},
+            "to_people": {"type": "array", "items": {"type": "string"}},
+            "to_roles": {"type": "array", "items": {"type": "string"}},
+            "text": {"type": "string"}, "due": {"type": "string"},
+            "stocks": {"type": "array", "items": {"type": "string"}}},
+            "required": ["kind", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+        "question": {"type": "string"},
+    },
+    "required": ["actions", "question"],
+    "additionalProperties": False,
+}
+
 def _date(v: Any) -> date | None:
     try:
         return date.fromisoformat(v) if v else None
@@ -312,6 +448,15 @@ class ClaudeBrain:
                           BILL_SCHEMA, BILL_SYSTEM, effort="high")
         return bill_from_dict(data)
 
+    def read_payments(self, blob: bytes, media_type: str) -> dict:
+        """Cars and amounts on a Manheim payment receipt or a NextGear statement (dealjacket.py)."""
+        if media_type.startswith("text/"):
+            block = {"type": "text", "text": "<document>\n" + blob.decode("utf-8", errors="replace")[:150000] + "\n</document>"}
+        else:
+            block = self._media_block(blob, media_type)
+        return self._call([block, {"type": "text", "text": "Read this document."}], PAYMENTS_SCHEMA, PAYMENTS_SYSTEM,
+                          effort="high")
+
     def read_reply(self, sender: str, sender_kind: str, text: str, items: list[dict], today: date) -> Reading:
         prompt = (
             f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
@@ -333,6 +478,41 @@ class ClaudeBrain:
         data = self._call([{"type": "text", "text": prompt}], FIND_SCHEMA, FIND_SYSTEM, effort="low")
         valid = {str(c["stock"]) for c in cars}
         return [m for m in data.get("matches", []) if str(m.get("stock")) in valid][:5]
+
+    def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+        """An incoming email that isn't an invoice (jimmy/inbox.py). past = how the team handled this sender's
+        earlier emails: Jimmy learns from them."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
+                  f"Our cars (stock, VIN end, car, color, status, where it is):\n{json.dumps(cars, default=str)}\n\n"
+                  f"Team (name, roles):\n{json.dumps(team)}\n\n"
+                  + (f"How Glenside's team handled earlier emails from this sender (newest first). Suggest the same "
+                     f"steps when this email is the same kind:\n{json.dumps(past, default=str)[:6000]}\n\n" if past else "")
+                  + f"Email from {sender} ({sender_is}).\nAttachments: {', '.join(files) or 'none'}\n"
+                  f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
+        data = self._call([{"type": "text", "text": prompt}], EMAIL_SCHEMA, EMAIL_SYSTEM, effort="low")
+        valid = {str(c["stock"]).upper() for c in cars}
+        data["cars"] = [m for m in data.get("cars", []) if str(m.get("stock", "")).upper() in valid]
+        return data
+
+    def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
+                   team: list[dict], today: date) -> dict:
+        """What a staff member typed under an incoming email -> asks and notes (jimmy/inbox.py)."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nThe person typing: {by}\n"
+                  f"Team (name, roles):\n{json.dumps(team)}\n\nCars this email is about: {json.dumps(cars)}\n\n"
+                  f"Email subject: {subject[:300]}\nJimmy's summary: {summary[:600]}\n<email>\n{text[:6000]}\n</email>\n\n"
+                  f"<instruction>\n{instruction[:2000]}\n</instruction>")
+        return self._call([{"type": "text", "text": prompt}], PLAN_SCHEMA, PLAN_SYSTEM, effort="low")
+
+    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date,
+                         images: list[tuple[bytes, str]] | None = None) -> dict:
+        """An email or text that mentions an arbitration (jimmy/arbmail.py): which side, which car, what happened.
+        images: its screenshots/PDFs (a Manheim page shows the VIN and the arbitration status)."""
+        prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nMessage from {sender}"
+                  f"{' with ' + str(len(images)) + ' picture(s) attached (above)' if images else ''}.\n"
+                  f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
+        blocks = [self._media_block(b, c) for b, c in (images or [])[:3]]
+        return self._call(blocks + [{"type": "text", "text": prompt}], ARB_SCHEMA, ARB_SYSTEM, effort="low")
 
     def read_invoice(self, image: bytes, media_type: str, items: list[dict]) -> InvoiceReading:
         block = self._media_block(image, media_type)
@@ -377,6 +557,87 @@ _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
 
 class FakeBrain:
     """Good-enough reader for tests: YES, DONE, a date, a stock number."""
+
+    def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+        """No AI: stock numbers that appear as words, and "pick up" / "not here" means the drivers."""
+        t = f"{subject}\n{text}"
+        hits = [c for c in cars if re.search(rf"\b{re.escape(str(c['stock']))}\b", t)]
+        low = t.lower()
+        drive = bool(re.search(r"pick ?up|not here|didn.t arrive|never arrived|missing|not at the", low))
+        stocks = [c["stock"] for c in hits]
+        sugg = [{"label": "Ask the drivers to get these cars", "to_people": [], "to_roles": ["Driver"],
+                 "text": f"Please get {', '.join(stocks) or 'the cars in this email'}: {subject}", "due": "today",
+                 "stocks": stocks}] if drive else []
+        bill = re.search(r"bill for \$\s?([\d,]+)(?: for ([^.]+))?", t, re.I)
+        if bill:  # one suggestion per task (Marc, Dec 21)
+            sugg.append({"label": f"Billing: add the ${bill.group(1)} charge", "to_people": [], "to_roles": ["Billing"],
+                         "text": f"Add a ${bill.group(1)} charge{' for ' + bill.group(2).strip() if bill.group(2) else ''}.",
+                         "due": "today", "stocks": stocks})
+        if re.search(r"out of\s+inventory", low):
+            sugg.append({"label": "Take the car out of inventory in Kintone", "to_people": [], "to_roles": ["Manager"],
+                         "text": "Take the car out of inventory in Kintone.", "due": "today", "stocks": stocks})
+        for p in past or []:  # learned: do what people did last time
+            for a in p.get("actions") or []:
+                if a.get("kind") == "ask" and not sugg:
+                    sugg.append({"label": "Same as last time: " + a["text"][:60], "to_people": a.get("to") or [],
+                                 "to_roles": [], "text": a["text"], "due": "today", "stocks": stocks})
+        m = re.search(r"^\s*from:\s*(.+)$", text, re.I | re.M)
+        return {"summary": subject or text[:120], "original_from": m.group(1).strip() if m else "",
+                "about_our_cars": bool(hits), "cars": [{"stock": s, "why": "stock number in the email"} for s in stocks],
+                "unmatched": [], "urgent": "urgent" in low or "today" in low, "urgent_why": "says today" if "today" in low else "",
+                "suggestions": sugg}
+
+    def read_arbitration(self, *, subject: str, sender: str, text: str, today: date,
+                         images: list[tuple[bytes, str]] | None = None) -> dict:
+        """No AI: the words auction arbitration emails use (pictures aren't read)."""
+        t = f"{subject}\n{text}"
+        low = t.lower()
+        sale = re.search(r"being arbitrated|buyer (has )?(filed|arbitrated)|keep (this|it) sold|buyer bought|"
+                         r"returned to you|unwound", low)
+        purchase = re.search(r"your (arbitration|claim)|seller (has )?(agreed|accepted|denied)|you (filed|submitted)|"
+                             r"return(ed)? to the seller", low)
+        side = "sale" if sale and not purchase else "purchase" if purchase and not sale else "unsure"
+        vin = next(iter(re.findall(r"\b[A-HJ-NPR-Z0-9]{17}\b", t.upper())), "")
+        st = re.search(r"\bstock\s*#?\s*([A-Z0-9-]{3,12})\b", t, re.I)
+        amt = re.search(r"\$\s?([\d,]+(?:\.\d\d)?)", t)
+        event = ("sale_undone" if re.search(r"unwound|undone|buy ?back|bought back|returned to (you|the seller)", low)
+                 else "denied" if "denied" in low else "claim_dropped" if re.search(r"withdr[ae]w|cancell?ed", low)
+                 else "adjustment" if re.search(r"adjustment|credit", low) else "new_claim")
+        why = re.search(r"arbitrated for ([^.]+)", t, re.I)
+        reason = why.group(1).strip() if why else ""
+        rtype = ("Structural" if re.search(r"structural|frame|subframe", low) else
+                 "Mechanical" if re.search(r"mechanical|engine|transmission|check engine", low) else
+                 "Title" if "title" in low else "Other" if reason else "")
+        fm = re.search(r"^\s*from:\s*(.+)$", text, re.I | re.M)
+        return {"is_arbitration": "arbitrat" in low or "claim" in low, "side": side, "side_why": "words in the email",
+                "vin": vin, "stock": st.group(1) if st else "", "car": "", "event": event, "reason": reason,
+                "reason_type": rtype, "amount": float(amt.group(1).replace(",", "")) if amt else None,
+                "paid_by": "auction" if "from the auction" in low else "unknown", "buyer": "", "claim_no": "",
+                "location": "", "original_from": fm.group(1).strip() if fm else sender, "original_date": "",
+                "summary": subject or text[:120], "sure": side != "unsure" and bool(vin or st)}
+
+    def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
+                   team: list[dict], today: date) -> dict:
+        low = instruction.lower()
+        acts = []
+        names = [p["name"] for p in team if p["name"].split()[0].lower() in re.findall(r"[a-z]+", low)]
+        roles = ["Driver"] if "driver" in low else []
+        if names or roles:
+            acts.append({"kind": "ask", "to_people": names, "to_roles": roles, "text": instruction, "due": "today",
+                         "stocks": []})
+        if re.search(r"to-?do|our list|my list|priority|move it up", low):
+            acts.append({"kind": "ask", "to_people": [by], "to_roles": [], "text": instruction, "due": "today",
+                         "stocks": []})
+        m = re.search(r"send (?:it|this) to (\w+)", low)
+        if m:
+            acts = [a for a in acts if not (a["kind"] == "ask" and a["to_people"] == [p["name"] for p in team
+                                                                                         if p["name"].split()[0].lower() == m.group(1)])]
+            acts.append({"kind": "assign", "to_people": [m.group(1)], "to_roles": [], "text": instruction, "due": "",
+                         "stocks": []})
+        if "note" in low:
+            acts.append({"kind": "note", "to_people": [], "to_roles": [], "text": instruction, "due": "", "stocks": []})
+        return {"actions": acts, "question": "" if acts else "Who should Jimmy ask?"}
 
     def find_cars(self, query: str, cars: list[dict], today: date) -> list[dict]:
         """No AI here: the closest cars by shared words."""
@@ -431,6 +692,13 @@ class FakeBrain:
         up = image.upper()
         return ("estimate" if b"ESTIMATE" in up else "statement" if b"STATEMENT" in up
                 else "invoice" if b"INVOICE" in up or b"BILLSHEET" in up else "vehicle")
+
+    def read_payments(self, blob: bytes, media_type: str) -> dict:
+        """Test documents are plain text: the JSON reading after PAYMENTS."""
+        txt = blob.decode(errors="ignore")
+        if "PAYMENTS" in txt:
+            return json.loads(txt.split("PAYMENTS", 1)[1])
+        return {"source": "other", "doc_date": None, "reference": None, "lines": [], "notes": "nothing readable"}
 
     def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
         """Test documents are plain text: a JSON BillReading after BILLSHEET, or the

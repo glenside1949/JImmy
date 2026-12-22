@@ -348,7 +348,7 @@ def box(action: str, q: str = "", hint: str = "Find a car: stock, VIN, model…"
 def current_step(car: Car) -> str:
     open_ = car.open_steps()
     if not open_:
-        return "Recon done" if car.steps else "No recon steps yet"
+        return "Recon done" if car.steps else "Waiting for check-in"
     s = next((x for x in open_ if x.status == AT_VENDOR), open_[0])
     out = f"{s.type}{' at ' + s.vendor if s.vendor else ''} · {s.status}"
     if s.due:
@@ -487,8 +487,9 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         d = _date(form["target_sale"])
         if d is False:
             return "That Target Run Date isn't a date."
-        if d is not None and d.weekday() != 4:
-            return "Target Run Date has to be a Friday (sale day)."
+        from . import salecal
+        if d is not None and salecal.bad_target(d, j):
+            return salecal.bad_target(d, j)
         if d != car.target_sale:
             write_car(j, car, {"target_sale": d}, p.name, why)
             done.append(f"Target Run Date {fmt_date(d) if d else 'cleared'}")
@@ -498,11 +499,8 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         ltype = LOC_TYPES.get(str((place or {}).get("type", "")).lower(), "")
         if loc == j.cfg.auction_location:
             ltype = "Auction"
-        ch = {"current_location": loc, "location_since": j.now(), "location_source": f"set by {p.name} on car page"}
-        if ltype:
-            ch["location_type"] = ltype
-        j.db.log("location_change", car_id=car.id, old=car.current_location, new=loc, source=ch["location_source"])
-        write_car(j, car, ch, p.name, why)
+        from . import fixloc
+        fixloc.set_location(j, car, loc, ltype, p.name, "on car page")
         done.append(f"location {loc}")
     return ("Saved: " + ", ".join(done) + ". Logged with your name.") if done else "Nothing changed."
 

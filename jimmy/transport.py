@@ -4,8 +4,8 @@ Glenside's own drivers move cars:
   * vendor pickup: a step is done at an off-site vendor, so the car must be
     picked up and taken to its next stop (next vendor, or back to the lot);
   * to vendor: the next step is at an off-site vendor and the car is at the lot;
-  * auction run: every car aimed at this Friday's sale and finished must be at
-    the auction by Friday.
+  * auction run: every car aimed at this week's sale (Friday, or the day a
+    holiday moved it to) and finished must be at the auction by the sale.
 Vendors that work at Glenside's building (on_site) need no move.
 
 Jobs live in Jimmy's database (transport_jobs) and every change is logged.
@@ -58,6 +58,12 @@ def _next_stop(j: "Jimmy", snap: Snapshot, car: Car, after: Step | None) -> str:
     return j.cfg.home_location
 
 
+def _pulled(j: "Jimmy", car: Car, sale: date) -> bool:
+    """Pulled from this sale's run (pulled.py): no drive to the auction."""
+    from . import pulled
+    return pulled.is_pulled(j, car.id, sale) is not None
+
+
 def auction_run_date(j: "Jimmy", car: Car) -> date | None:
     """The day the car is driven to the auction: the sale cutoff day (Thursday)
     before its Target Run Date."""
@@ -77,17 +83,22 @@ def last_stop(j: "Jimmy", car: Car) -> dict:
         state = "Driver move set up"
     elif car.open_steps():
         state = "After recon"
+    elif not car.steps:
+        state = "Waiting for check-in"
     else:
         state = "Recon done, waiting for the run"
     return {"to": j.cfg.auction_location, "by": run, "sale": car.target_sale, "state": state}
 
 
-def this_friday(today: date) -> date:
-    return today + timedelta(days=(4 - today.weekday()) % 7)
-
-
 def plan(j: "Jimmy", snap: Snapshot) -> None:
+    from . import salecal
     today = j.today()
+    sale = j.friday_for(today)  # the next sale whose cutoff is today or later...
+    if salecal.is_sale_day(today, j):
+        sale = today  # ...except on sale morning, when it's today's
+    # Auction-run moves start on the cutoff day. A late start (Jimmy down, or the
+    # sale day just moved) still makes them up to the sale morning.
+    run_day = j.cutoff_for(sale) <= today <= sale
     new: list[tuple[Car, dict]] = []
     for car in snap.cars:
         open_jobs = j.db.jobs(car_id=car.id)
@@ -121,12 +132,13 @@ def plan(j: "Jimmy", snap: Snapshot) -> None:
                     and (nxt.drop_off is None or nxt.drop_off <= today + timedelta(days=1))):
                 job = dict(kind="to_vendor", step_id=nxt.id, from_loc=car.current_location or j.cfg.home_location,
                            to_loc=nxt.vendor, due=(nxt.drop_off or today).isoformat())
-        # (c) Friday auction run
-        fri = this_friday(today)
-        if (job is None and today.weekday() == j.cfg.auction_run_list_weekday and car.status == IN_STOCK
-                and car.target_sale == fri and not car.open_steps() and car.location_type != LOC_AUCTION):
+        # (c) auction run: from the cutoff day (the day before the sale) until the sale
+        fri = sale
+        if (job is None and run_day and car.status == IN_STOCK
+                and salecal.effective(car.target_sale) == fri and car.steps and not car.open_steps()
+                and car.location_type != LOC_AUCTION and not _pulled(j, car, fri)):
             job = dict(kind="auction_run", step_id=None, from_loc=car.current_location or j.cfg.home_location,
-                       to_loc=j.cfg.auction_location, due=(fri - timedelta(days=1)).isoformat())
+                       to_loc=j.cfg.auction_location, due=max(j.cutoff_for(fri), today).isoformat())
         if job:
             jid = j.db.add_job(car_id=car.id, **job)
             j.db.log("transport_job_created", car_id=car.id, job_id=jid, **job)
@@ -139,11 +151,11 @@ def plan(j: "Jimmy", snap: Snapshot) -> None:
             if other:
                 j._send(p, T.new_moves(other), kind="dispatch", cars=[c for c, _ in other])
             if auction:
-                j._send(p, T.auction_run(this_friday(today), auction), kind="auction_run",
+                j._send(p, T.auction_run(sale, auction), kind="auction_run",
                         cars=[c for c, _ in auction])
 
-    # Friday morning: anything for today's sale still not at the auction
-    if today.weekday() == 4:
+    # Sale morning: anything for today's sale still not at the auction
+    if salecal.is_sale_day(today, j):
         k = f"auction_missing:{today}"
         missing = [jb for jb in j.db.jobs() if jb["kind"] == "auction_run"]
         if missing and not j.db.already_sent(k):

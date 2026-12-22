@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html import escape
 from typing import TYPE_CHECKING, Any
 
@@ -246,11 +246,12 @@ def week_numbers(j: "Jimmy", snap: Snapshot, gone: list[Gone], start: date) -> W
             due = s.original_due or s.due
             if due is None or s.completed <= due:
                 w.on_time += 1
-    for m in j.db.messages("out"):
+    from_start = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)  # the UTC day _d() reads from ts
+    for m in j.db.messages("out", since=from_start):
         d = _d(m.get("ts"))
         if d and start <= d <= end:
             w.texts += 1
-    w.slips = sum(1 for e in j.db.events("missed_run") if (d := _d(e["ts"])) and start <= d <= end)
+    w.slips = sum(1 for e in j.db.events("missed_run", since=from_start) if (d := _d(e["ts"])) and start <= d <= end)
     return w
 
 
@@ -437,11 +438,15 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
     sl = "".join(f"<tr><td>{car_link(c)}</td><td class=num>{c.friday_slips}</td><td>"
                  f"{f'{c.target_sale.month}/{c.target_sale.day}' if c.target_sale else 'none'}</td></tr>"
                  for c in sorted(slips_cars, key=lambda c: -c.friday_slips)[:8])
-    run_html = (f"<div class=sec><h3>This Friday's run: {sale.month}/{sale.day} <a href='/dashboard/auction'>auction list</a></h3>"
-                f"<p><b>{n_ready}</b> ready, <b>{len(run) - n_ready}</b> not ready. Cars must be done by Thursday 6 PM.</p>"
+    from . import salecal
+    cut = j.cutoff_for(sale)
+    run_html = (f"<div class=sec><h3>Next sale: {salecal.label(sale)}{escape(salecal.week_note(sale))} "
+                f"<a href='/dashboard/auction'>auction list</a></h3>"
+                f"<p><b>{n_ready}</b> ready, <b>{len(run) - n_ready}</b> not ready. Cars must be done by "
+                f"{salecal.label(cut)} 6 PM.</p>"
                 + (f"<table><tr><th>Not ready</th><th>Stage</th><th>Why</th></tr>{nr}</table>" if nr else "")
-                + (f"<h4 style='margin:12px 0 4px'>Friday slips</h4><table><tr><th>Car</th><th class=num>Slips</th><th>Now running</th></tr>{sl}</table>"
-                   if sl else "<p class=muted>No car in stock has slipped a Friday.</p>") + "</div>")
+                + (f"<h4 style='margin:12px 0 4px'>Missed sales</h4><table><tr><th>Car</th><th class=num>Slips</th><th>Now running</th></tr>{sl}</table>"
+                   if sl else "<p class=muted>No car in stock has missed a sale.</p>") + "</div>")
 
     # holding cost
     hc = "".join(f"<tr><td>{car_link(c)}</td><td class=num>{d}</td><td class=num>{_money(m)}</td></tr>" for c, d, m in hold[:8])
