@@ -200,7 +200,9 @@ def rows(key: Any, load: Callable[[], list]) -> list:
     import copy
     if not active():
         return load()
-    return copy.deepcopy(memo(key, load))
+    deep = copy.deepcopy  # text, numbers and dates can't change, so only lists and dicts inside a row need copying
+    return [{k: deep(v) if isinstance(v, (dict, list, set)) else v for k, v in x.items()} if type(x) is dict
+            else deep(x) for x in memo(key, load)]
 
 
 def install(app: Any) -> None:

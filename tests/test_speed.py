@@ -135,3 +135,81 @@ def test_event_and_message_filters(make):
     j.db.add_message(direction="out", channel="sms", person="a", body="y", car_ids=["123"], status="sent")
     assert [m["body"] for m in j.db.messages(car_id="12")] == ["x"]
     assert [m["body"] for m in j.db.messages(car_id="123")] == ["y"]
+
+
+# ---- Marc, Dec 22: Costs, Vendors, Settings, People and Arbitration opened slowly ----------------------
+def _reads(j):
+    from sqlalchemy import event
+    seen = []
+    event.listen(j.db.engine, "before_cursor_execute", lambda *a: seen.append(a[2]))
+    return seen
+
+
+def test_a_page_reads_one_kind_of_entry_together(make):
+    from jimmy import speed
+    j = make()
+    for i in range(30):
+        j.db.put(f"welcome:P{i}", str(i))
+    j.db.put("welcomeX:P1", "other")
+    seen = _reads(j)
+    with speed.page():
+        assert [j.db.get(f"welcome:P{i}") for i in range(30)] == [str(i) for i in range(30)]
+        assert j.db.get("welcome:nobody", "none") == "none"
+        assert len(seen) == 4
+        j.db.put("welcome:P9", "changed")  # a write in the middle of a page is seen by the rest of it
+        assert j.db.get("welcome:P9") == "changed"
+    assert j.db.get("welcome:P9") == "changed"
+
+
+def test_a_very_large_kind_stays_one_at_a_time(make, monkeypatch):
+    from jimmy import db, speed
+    monkeypatch.setattr(db, "KIND_MOST", 5)
+    j = make()
+    for i in range(10):
+        j.db.put(f"big:{i}", str(i))
+    with speed.page():
+        assert [j.db.get(f"big:{i}") for i in range(10)] == [str(i) for i in range(10)]
+
+
+def test_rows_copies_are_separate(make):
+    from jimmy import speed
+    with speed.page():
+        a = speed.rows("x", lambda: [{"n": 1, "notes": [{"t": "a"}]}])
+        a[0]["n"] = 2
+        a[0]["notes"][0]["t"] = "b"
+        assert speed.rows("x", lambda: []) == [{"n": 1, "notes": [{"t": "a"}]}]
+
+
+def test_double_cost_lines_are_found_the_same_way_on_a_page(make):
+    from jimmy import costs, speed
+    j = make()
+    vals = dict(car_id="1", written_car="1", kind="Parts", paid_by="Cash", paid_to="NAPA", amount=10.0,
+                paid_on=j.today(), status="active", ts=j.now())
+    with j.db.engine.begin() as c:
+        for v in (vals, {**vals, "paid_to": " napa"}, {**vals, "amount": 11.0}, {**vals, "status": "void"},
+                  {**vals, "car_id": "2"}, {**vals, "car_id": None}, {**vals, "car_id": None}):
+            c.execute(costs.cost_lines.insert().values(**v))
+    ids = [x["id"] for x in costs.lines(j)]
+    alone = [(costs.twin(j, i) or {}).get("id") for i in ids]
+    assert alone == [ids[1], ids[0], None, None, None, None, None]
+    seen = _reads(j)
+    with speed.page():
+        assert [(costs.twin(j, i) or {}).get("id") for i in ids] == alone
+    assert len(seen) == 1
+
+
+def test_arbitration_photos_and_videos_are_one_read_each(make):
+    from jimmy import arbitration as A, speed
+    j = make()
+    for car, step, phase in (("1", "arb1", "arb"), ("1", "arb1", "arb"), ("2", "arb2", "arb"), ("1", "s1", "before")):
+        j.db.add_photo(car_id=car, step_id=step, phase=phase, storage_key="k")
+    with j.db.engine.begin() as c:
+        for r, st in ((1, "attached"), (2, "waiting"), (2, "attached")):
+            c.execute(A.arb_videos.insert().values(arbitration_id=r, car_id=str(r), uid=f"u{r}{st}", state=st, ts=j.now()))
+    rs = [{"id": 1, "car_id": "1"}, {"id": 2, "car_id": "2"}, {"id": 3, "car_id": "3"}]
+    alone = [(A.photos_of(j, r), A.videos_of(j, r)) for r in rs]
+    assert [(len(p), len(v)) for p, v in alone] == [(2, 1), (1, 1), (0, 0)]
+    seen = _reads(j)
+    with speed.page():
+        assert [(A.photos_of(j, r), A.videos_of(j, r)) for r in rs] == alone
+    assert len(seen) == 2

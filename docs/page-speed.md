@@ -31,3 +31,7 @@ Your own save shows on your next opening; everyone else's copy is redone within 
 
 Also Dec 22: each vendor's record, each estimate and each step's photos are read or worked out once per page
 instead of once per to-do, which halved the board, Owner home, My list and People.
+
+**The other heavy pages (Dec 22, later):** Costs looked every line up twice (143 trips on test data, now 20). Vendors,
+Settings and People read one entry per vendor or person: `db.get()` now reads a whole kind ("welcome:", "agreement:")
+once a page asks for a fourth entry of it. Arbitration reads all its photos and videos once instead of per row.
