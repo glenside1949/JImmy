@@ -35,7 +35,8 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 # held team notices that the page already shows as tasks
-COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge"}
+COVERED_KINDS = {"team_ask", "morning_list", "dept_parts", "dept_detail", "dispatch", "auction_run", "approval", "approval_nudge",
+                 "car_reports"}
 
 
 # ---- links -------------------------------------------------------------------

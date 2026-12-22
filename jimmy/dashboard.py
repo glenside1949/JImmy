@@ -114,7 +114,8 @@ NAV = [item for _, items in MENU for item in items]  # flat list, same shape as 
 ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
 ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
              "/salearb": r"/dashboard/salearb",
-             "/titles": r"/dashboard/titles(/cell|/import)?"}
+             "/titles": r"/dashboard/titles(/cell|/import)?",
+             "/carreports": r"/dashboard/carreports"}
 
 
 def arb_may(u: "User", method: str, path: str) -> bool:
@@ -154,8 +155,8 @@ class User:
 
     @property
     def role_name(self) -> str:
-        """The role shown under their name. "ARB" also covers the Titles role, which has nothing to do with ARBs."""
-        return "Titles" if self.arb_pages == ("/titles",) else self.role
+        """The role shown under their name. "ARB" also covers roles that have nothing to do with ARBs: say those by name."""
+        return {("/titles",): "Titles", ("/carreports",): "Carfax & CRs"}.get(self.arb_pages, self.role)
 
     @property
     def arb_only(self) -> bool:
