@@ -627,6 +627,56 @@ def pulled_():
     save("pr_phone", get(f"/t/{code('Joey')}/board"), at="#pulled", off=80, hl=["#pulled"])
 
 
+def titles_():
+    """Office > Titles on made-up title data: every bucket filled, notes, follow ups, a value Kintone changed since."""
+    from datetime import date, timedelta
+
+    from jimmy import dealjacket, roles, titles as TT
+    today = j.today()
+    ago = lambda n: f"{today - timedelta(days=n):%m/%d/%Y}"  # noqa: E731
+    head = ("VIN,Stock Number,YEAR,MAKE,MODEL & TRIM,PURCHASE TYPE,Source,Date Floored,Date We Paid,Sold Date,Net Sold For,ETF or Check,"
+            "Floorplan Payoff,Unapplied Funds,Title Notes (Bobbi),Title Status,Title Follow Up\n")
+    m = lambda n: f"{(today - timedelta(days=n)).month}/{(today - timedelta(days=n)).day}"  # noqa: E731
+    data = [("254931", "2019", "Subaru", "Legacy Premium", "FLOORED", "Sample Auto Auction", 24, "8940", "", "7030.96", "1909.04", "PROBLEM", 0,
+             f"{m(3)} - EMAILED THE AUCTION FOR AN UPDATE.      {m(10)} - SELLER IS GETTING A DUPLICATE TITLE."),
+            ("254932", "2018", "Nissan", "Rogue SV", "CASH", "Sample Honda", 17, "10715", "", "", "", "NO", 0,
+             f"{m(5)} - CALLED THE SELLER. TITLE IS IN THE MAIL."),
+            ("254933", "2020", "Honda", "CR-V LX", "FLOORED", "Sample Auto Auction", 12, "17920", "", "15200", "2720", "NO", 2, f"{m(4)} - TRACKING NUMBER SENT."),
+            ("254934", "2017", "Toyota", "Corolla LE", "CASH", "Sample Honda", 10, "9530", "", "", "", "BANK", -3, ""),
+            ("254935", "2016", "Buick", "Encore", "CASH", "Sample VW", 3, "6745", "", "", "", "NO", -4, ""),
+            ("254936", "2021", "Kia", "Forte", "CASH", "Sample VW", 3, "11515", "11515", "", "", "YES", None, "")]
+    rows = "".join(",".join(["1HGCV1F30KA" + s, s, y, mk, mo, pt, src, ago(d + 30) if pt == "FLOORED" else "", ago(d + 6), ago(d), net, etf, pay, un,
+                             note, st, ago(fu) if fu is not None else ""]) + "\n"
+                   for s, y, mk, mo, pt, src, d, net, etf, pay, un, st, fu, note in data)
+    TT.import_csv(j, "Ben Catanese", "titles.csv", (head + rows).encode())
+    for i, car in enumerate(j.k.cars):
+        if car.status == "IN STOCK":
+            car.purchase = {**(car.purchase or {}), "title_status": "YES" if i % 3 else "NO"}
+    j.k.team.append(type(j.k.team[0])(id="tt1", name="Tina Titles", kind="team", email="tina@example.com", tags={"Titles": [roles.ALL]}))
+    for kind in ("team", "vendors", "dashboard"):
+        onboarding.mark_done(j, kind, "Tina Titles")
+    TINA, B = "tina@example.com", "/dashboard/titles"
+    row = lambda s: f"tr[data-vin='1HGCV1F30KA{s}']"  # noqa: E731
+    save("tt_top", get(B, TINA), desk=True, top=True, hl=[".bk"])
+    save("tt_crit", get(B + "?b=critical", TINA), desk=True, at=".bk", off=70, hl=[".bk a.critical", row("254931") + " td.days"])
+    save("tt_sold", get(B + "?b=sold_no", TINA), desk=True, at="#list", off=80, hl=[row("254933") + " td.days"])
+    save("tt_status", get(B + "?b=critical", TINA), desk=True, at="#list", off=80,
+         js=f"document.querySelector(\"{row('254932')} td[data-f=title_status]\").click()",
+         hl=[row("254932") + " td[data-f=title_status]"])
+    save("tt_note", get(B + "?b=critical", TINA), desk=True, at="#list", off=80,
+         js=f"document.querySelector(\"{row('254931')} td[data-f=notes_bobbi]\").click();"
+            "var t=document.querySelector('.ttl textarea');t.setRangeText('TITLE IS HERE.',t.selectionStart,t.selectionStart)",
+         hl=[row("254931") + " td[data-f=notes_bobbi]"])
+    save("tt_due", get(B + "?b=due", TINA), desk=True, at=".bk", off=70, hl=[".bk a.due", row("254931") + " td[data-f=follow_up]"])
+    save("tt_list", get(f"/t/{code('Tina Titles')}"), at=".card:has(a[href*='b=critical'])", off=190,
+         hl=[".card:has(a[href*='b=critical'])", ".card:has(a[href*='b=due'])"])
+    save("tt_owed", get(B + "?b=critical", TINA), desk=True, at="#list", off=80, js="document.querySelector('.ttl .tw').scrollLeft=1e5",
+         hl=[row("254931") + " td.owed"])
+    TT.save_cell(j, snap(), snap().person("Tina Titles"), {"vin": "1HGCV1F30KA254933", "field": "title_status", "value": "BANK", "was": "NO"})
+    TT.import_csv(j, "Ben Catanese", "titles.csv", (head + rows.replace("TRACKING NUMBER SENT.,NO", "TRACKING NUMBER SENT.,PROBLEM")).encode())
+    save("tt_kin", get(B + "?b=sold_no", TINA), desk=True, at="#list", off=80, hl=[row("254933") + " td[data-f=title_status]"])
+
+
 def costreview_():
     """Office > Cost review (Marc, Dec 21): Bea Billing checks Friday's cars on Thursday afternoon."""
     from datetime import date
@@ -698,7 +748,7 @@ def costreview_():
     save("cv_sheet", get("/dashboard/auction-sheet", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) p:first-child", "table.rt"])
 
 
-print(WHICH, {"costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+print(WHICH, {"titles": titles_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "statements": statements_,
                 "auction": auction_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
