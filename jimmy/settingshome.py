@@ -79,6 +79,8 @@ GROUPS = [
              "google sheet vendors team locations price book step templates goals share test connection key"),
         Item("Inventory fields (MMR, purchase price, miles)", "/dashboard/settings/connections#fields",
              "mmr purchase price miles odometer stock vin buyer source field kintone carfax cr arb purchase type hide"),
+        Item("Carfax and condition reports from Google Drive", "/dashboard/settings/connections#carreports",
+             "carfax condition report cr google drive folder share viewer pre-existing damage write into kintone cost limit"),
         Item("Import old check-ins (Kintone export)", "/dashboard/checkin-import",
              "import export csv check in checkin notes old cr date pre-existing carfax red green light arb "
              "requested adjustment vehicle location inventory review notes transition"),
@@ -399,9 +401,9 @@ def _people(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 
 def _connections(j: "Jimmy", snap: Snapshot, here: str) -> str:
-    from . import sheetsetup
+    from . import carreports, sheetsetup
     from .dashboard import _fields_card, kintone_card
-    return kintone_card(j) + sheetsetup.settings_card(j) + _fields_card(j, snap)
+    return kintone_card(j) + sheetsetup.settings_card(j) + carreports.settings_card(j, snap) + _fields_card(j, snap)
 
 
 def _texting_page(j: "Jimmy", snap: Snapshot, here: str) -> str:

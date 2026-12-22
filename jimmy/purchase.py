@@ -11,7 +11,8 @@ Notes, Pre-Existing Conditions, Check In Photos, Purchase ARB Requested + notes.
 * Files (CR report, Carfax, check-in photos) are never linked to Kintone
   directly. Jimmy downloads them with its own API token when someone taps one,
   through /car/<code>/<VIN>/kfile/<item>/<n>, so nobody needs a Kintone seat.
-* Vendors never see any of it. Jimmy never writes these fields.
+* Vendors never see any of it. Jimmy never writes these fields, except blank ones from a report, once an owner
+  turns that on (carreports.py, which also fills blanks here from the PDFs in Google Drive).
 """
 from __future__ import annotations
 
@@ -256,16 +257,20 @@ def _t(car: "Car", key: str) -> str:
 
 def section(car: "Car", base: str, compact: bool = False) -> str:
     """The grouped purchase info. compact = inside an inspection form (photos and files still tappable)."""
+    from . import carreports
     p = car.purchase or {}
-    out = []
+    out = [w] if (w := carreports.box(car)) else []
     light = p.get("light", "")
-    head = _kv([("Light", light_badge(light) if light else ""), ("Light notes", _t(car, "light_notes"))])
+    head = _kv([("Light", light_badge(light) + ("" if "light" not in (p.get("from_reports") or []) else
+                          " <span class=muted>(read from the report)</span>") if light else ""), ("Light notes", _t(car, "light_notes"))])
     if head:
         out.append(f"<h3>Red / Green Light</h3>{head}")
-    old = set(p.get("from_old") or [])
+    old, rep = set(p.get("from_old") or []), set(p.get("from_reports") or [])
 
     def o(key: str) -> str:  # filled from the imported old Kintone record (checkinimport.USE_KEYS)
-        return " <span class=muted>(old Kintone)</span>" if key in old else ""
+        # or read from the PDF in Google Drive (carreports.py)
+        return (" <span class=muted>(old Kintone)</span>" if key in old else
+                " <span class=muted>(read from the report)</span>" if key in rep else "")
     cr = _kv([("Incoming CR", f"<span class=cr>{_t(car, 'cr_score')}</span>{o('cr_score')}" if p.get("cr_score") else ""),
               ("CR date", escape(_date(p["cr_date"])) + o("cr_date") if p.get("cr_date") else ""),
               ("CR report", files_html(car, "cr_report", base))])
@@ -288,7 +293,7 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
     if chk or pre or pics:
         out.append("<h3>Check-in</h3>" + chk
                    + (f"<div style='margin-top:6px'><b style='font-size:14px;color:#555'>Pre-existing conditions "
-                      f"({pre.count('<li>')})</b>{pre}</div>" if pre else "")
+                      f"({pre.count('<li>')})</b>{o('pre_existing')}{pre}</div>" if pre else "")
                    + (f"<div style='margin-top:6px'><b style='font-size:14px;color:#555'>Check-in photos</b>{pics}</div>"
                       if pics else ""))
     # Purchase ARB Requested / Notes / Requested Adjustment show only with arbitration (Marc, Dec 17):
@@ -331,6 +336,13 @@ def file_for(j: "Jimmy", car: "Car", key: str, idx: int) -> tuple[bytes, str, st
     if not (0 <= idx < len(fs)):
         return None
     f = fs[idx]
+    if str(f["key"]).startswith("report:"):  # from the Google Drive folders, kept in Jimmy (carreports.py)
+        from . import carreports
+        kept = carreports.file_bytes(j, f["key"])
+        if kept is None:
+            return None
+        j.db.log("purchase_file_opened", car_id=car.id, item=key, name=f["name"])
+        return kept[0], kept[1], f["name"]
     raw = getattr(j, "kintone_raw", None)
     if raw is None or not hasattr(raw, "download"):
         return None

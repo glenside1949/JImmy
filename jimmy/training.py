@@ -186,6 +186,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                   "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                   "covers": "Which cars on a run still need a CR or a new one, saving a new CR, cars that didn't sell, and "
                             "drilling down to lists."},
+    "carreports": {"label": "Carfax & CRs", "for": "For owners, managers and CR Disputes", "title": "Carfax & CRs",
+                   "short": "Carfax & CRs", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
+                   "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                   "covers": "How reports in Google Drive fill in each car, the ones to look at, files with no car, and cars "
+                             "missing a Carfax or a condition report."},
     "crdrops": {"label": "CR drops", "for": "For owners, managers and CR Disputes", "title": "CR drops",
                 "short": "CR drops", "length": "1½ min", "who": "Glenside's owners, managers and CR Disputes",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -259,7 +264,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "ownerhome", "map", "underwater", "crtracker", "crdrops",
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
@@ -598,6 +603,14 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('The full list', 'Filter by status and run, search by stock, VIN, note or location, and download it.'),
         ('On the car page too', "The car's Condition report card says if its CR is ready for the run."),
     ],
+    'carreports': [
+        ('Office, then Carfax & CRs', "Jimmy checks both folders every hour. Tap Check now if you can't wait. Each tile jumps to its list."),
+        ('What it fills in', "The light, the grade, each damage item, Carfax notes and last service. What's already in Kintone always stays."),
+        ('On the check-in form too', 'Whoever checks the car in sees the warnings and the damage list first.'),
+        ('Need a look', "A warning light, structural damage, or a count that's off. Open the report, compare, press Checked."),
+        ('No car yet', 'Jimmy tries again every hour. Or type the stock number. Not our car? Tap Not ours.'),
+        ('Missing a report', 'Cars in stock with no Carfax or no condition report. Save the PDF with the VIN in its name.'),
+    ],
     'crdrops': [
         ('Office, then CR drops', 'Open drops, money at stake, and money won back. Each 0.1 lower is about $250.'),
         ('Each drop, biggest first', "Incoming CR, sale CR, how far it dropped and what it costs, and who's fighting it."),
@@ -837,7 +850,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "pulled", "people", "map", "underwater", "crtracker", "crdrops", "days", "locations", "scorecard", "teamasks",
+            kinds += ["board", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
                 kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats"]

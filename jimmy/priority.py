@@ -210,6 +210,8 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.dollars = round(size)
             sc.why = f"The lower CR costs about {_m(size)} at the sale"
             return sc
+        elif t.id == "carrep:look":  # Carfax and condition reports to check (carreports.py)
+            sc.why = "What the reports say is on the check-in form"
         elif t.id.startswith("costreview:"):
             sc.why = "The auction sheet goes out at 8 PM with these Floors"
         elif t.id.startswith("billflag:"):

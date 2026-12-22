@@ -109,7 +109,7 @@ DEFAULT_CAP = float(os.environ.get("JIMMY_AI_MONTHLY_CAP", "100") or 100)
 PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
-                 "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations"]
+                 "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations", "car_reports"]
 OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
 NOTES = {
     # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
@@ -132,6 +132,11 @@ NOTES = {
                    "by, ts, status. The newest row per vin+field wins if status='active' ('reverted' = back to Kintone)",
     "title_cars": "Kintone's title list as last uploaded on Office > Titles, one row per VIN; data is JSON with the same "
                   "field names as title_edits. title_status YES or VALIDATED = we have the title; anything else = we don't",
+    "car_reports": "Carfax and condition report PDFs from Google Drive (jimmy/carreports.py): kind (carfax / cr), name, vin, "
+                   "car_id (joins cars_current.car_id), status (always filter status='read' for the reports in use), read_at, "
+                   "flags (JSON list), reading (JSON as read: a cr has rows [{description, condition}], grade, light, "
+                   "announcements, serious; a carfax has owners, damage [{date, accident, severity, where}], title_brands, "
+                   "open_recalls, service_records, last_service_date)",
     "cars_current": "one row per car Jimmy has seen (in_open_list false once it sold or left). purchase_date, sold_date, "
                     "target_sale = Target Run Date (the Friday Manheim sale it's planned for), off_track Yes/No, "
                     "days_behind, friday_slips, current_location/location_type, total_recon_cost",
