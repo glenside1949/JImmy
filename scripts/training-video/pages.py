@@ -265,12 +265,15 @@ def pendingsold_():
 
     def mark(car, new, n=0, **f):
         x = snap().car(car.id)
-        print(car.stock, CS.car_act(j, x, marc, {"status": new, "sold_date": ago(n).isoformat(), **f}))
+        print(car.stock, CS.car_act(j, x, marc, {"status": new, "sold_date": ago(n).isoformat(), "sold_price": "9200", **f}))
         with j.db.engine.begin() as cn:  # marked n days ago
             cn.execute(CS.log.update().where(CS.log.c.car_id == car.id).values(ts=j.now() - timedelta(days=n)))
     save("ps_status", get(d, MARC), desk=True, at="#status", off=70, hl=["#status + .card .seg"])
     save("ps_sold", get(d, MARC), desk=True, at="#status", off=70, js="document.getElementById('stsold').click()",
+         type={"#status + .card input[name=sold_date]": today.isoformat(), "#status + .card input[name=sold_price]": "12,500"},
          select={"#status + .card select[name=how]": "Retail"}, hl=[".soldf"])
+    save("ps_needs", get(d, MARC), desk=True, at="#status", off=70,
+         js="document.getElementById('stsold').click();document.querySelector('.soldf .marksold').click()", hl=["#soldno"])
     mark(pend, "PENDING", 8)
     mark(retail, "SOLD", 9, how="Retail", note="Sold to a local buyer")
     mark(sold, "SOLD", 11, how="Auction")

@@ -517,7 +517,8 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'pendingsold': [
         ('Set it on the car page', "Open the car. Status is at the top: In stock, Pending or Sold. Pending means it's sold and waiting on payment."),
-        ('Marking it Sold', 'Tap Sold, enter the date, pick Auction, Retail or Other, and tap Mark it sold.'),
+        ('Marking it Sold', 'Tap Sold. Enter the sold date and the sold amount, pick Auction, Retail or Other, and tap Mark it sold.'),
+        ('No date or amount yet?', "Nobody can mark a car Sold without both. Put it as Pending until you get them: tap Mark it Pending instead."),
         ('Kintone changes too', "Jimmy changes the Status in Kintone. A sold car leaves the board, the run list and vendors' lists. Don't type Sold as a location."),
         ('Office, then Pending & sold', 'Every pending car, and every sold car still waiting on money or a title.'),
         ('What each car is waiting on', "Tags show it: Waiting on payment, Owed, No proof it's paid, No title. Money comes from Deal Jacket Closing and titles from Titles."),

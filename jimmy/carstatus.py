@@ -9,8 +9,10 @@ The status box (top of the car page)
 * Everyone on the team sees it. Owners and Managers change it (Marc's answer on Dec 22); vendors never see it.
 * It is Kintone's own Status: Jimmy writes it straight to the car's record, before anything else, so the two can't
   disagree. If Kintone refuses, nothing changes and the message says so. Nothing is written in read-only mode.
-* Sold asks for the date sold and how (auction, retail, other). The date goes in Kintone's Sold Date, because the
-  Titles page finds sold cars by it. A sold car leaves Kintone's open list, so it also leaves the board, the run list
+* Sold needs a sold date and a sold amount, for everyone, owners included; without both the car can only be Pending
+  (Marc, Dec 22). A pop-up says which one is missing and offers Pending; set_status refuses it too. Neither is ever
+  filled in for the person. Status, Sold Date and Sold Price (the price before auction fees; Net Sold For is worked out
+  by Kintone) go to Kintone in one write. The Titles page finds sold cars by the date. It also asks how it was sold. A sold car leaves Kintone's open list, so it also leaves the board, the run list
   and vendors' lists; its open driver moves are cancelled. It stays on the Pending & sold list, which can put it back.
 * "Sold" or "pending" typed as a location is refused and points here (fixloc.py).
 
@@ -19,6 +21,8 @@ The Pending & sold list (Office > Pending & sold)
   from the Titles page's rows (titles.rows), which already joins Kintone and Deal Jacket Closing: nobody types
   anything twice. A sold car comes off by itself once it's owed $0 and we have its title. A car marked sold in Jimmy
   whose money Jimmy can't see (a retail sale) stays until someone closes it by hand.
+* Jimmy can't stop someone setting SOLD in Kintone itself without a date or amount. Since RULE_FROM those cars are on
+  the list too, due right away, tagged with what's missing.
 * Each car is due 7 days after its last follow-up; before the first one, 7 days after it was marked or sold. A car
   with no date is due now.
 * A follow-up is a short note. It's saved in the car's Team notes too. Several cars can be ticked at once.
@@ -34,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from fastapi import Request
-from sqlalchemy import Column, DateTime, Integer, String, Table, Text, insert, select
+from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select
 
 from .db import _row, metadata
 from .models import IN_STOCK, LOC_AUCTION, PENDING, SOLD, Car
@@ -48,6 +52,7 @@ TITLE = "Pending & sold"
 PATH = "/dashboard/pendingsold"
 ROLE = "Pending & Sold"
 EVERY_DAYS = 7
+RULE_FROM = date(2026, 12, 22)  # Marc's rule: Sold needs a date and an amount. Older sales aren't chased for them.
 MAX_NOTE = 1000
 MAX_BULK = 300
 LABELS = {IN_STOCK: "In stock", PENDING: "Pending", SOLD: "Sold"}
@@ -65,6 +70,7 @@ log = Table(
     Column("kind", String(12)),  # status / note / closed / reopened
     Column("status", String(20)),  # the Kintone Status set (kind = status)
     Column("sold_date", String(10)),
+    Column("sold_price", Float),
     Column("how", String(20)),  # Auction / Retail / Other
     Column("note", Text),
     Column("by", String(200)),
@@ -122,8 +128,14 @@ def _add(j: "Jimmy", kind: str, by: str, *, vin: str, car_id: str = "", stock: s
         c.execute(insert(log).values(ts=j.now(), kind=kind, by=by, vin=vin, car_id=car_id, stock=stock, ymm=ymm, **more))
 
 
+def _amount(text: str) -> float | None:
+    """'$12,500' -> 12500.0; None when it isn't an amount over zero."""
+    t = re.sub(r"[$,\s]", "", text or "")
+    return (float(t) or None) if re.fullmatch(r"\d{1,7}(\.\d{1,2})?", t) else None
+
+
 def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ymm: str, old: str, new: str,
-               sold_date: str = "", how: str = "", note: str = "") -> tuple[bool, str]:
+               sold_date: str = "", sold_price: str = "", how: str = "", note: str = "") -> tuple[bool, str]:
     """Write the status to Kintone, then log it. Returns (saved?, message)."""
     from .titles import _vin
     if not can_set(j, p):
@@ -137,28 +149,34 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
     if not car_id:
         return False, "Not saved: Jimmy can't tell which Kintone record this is. Change it in Kintone."
     when: date | None = None
+    price: float | None = None
     if new == SOLD:
         try:
             when = date.fromisoformat((sold_date or "").strip())
         except ValueError:
-            return False, "Not saved: enter the date it was sold."
+            when = None
+        price = _amount(sold_price)
+        missing = " and ".join(x for x, ok in (("the sold date", when), ("the sold amount", price)) if not ok)
+        if when is None or price is None:
+            return False, (f"Not marked sold: it's missing {missing}. " + (
+                "It stays" if old == PENDING else "You have to put it as") + " Pending until you get the sold date and amount.")
         if when > j.today():
             return False, "Not saved: the date sold can't be in the future."
         if how not in HOW:
             return False, "Not saved: pick how it was sold."
     note = (note or "").strip()[:MAX_NOTE]
-    # back in stock: clear the Sold Date only when it's the one Jimmy put there (Kintone keeps old ones on purpose)
+    # not sold after all: clear the date and price only when Jimmy put them there (Kintone keeps old ones on purpose)
     mine = next((r for r in reversed(history(j).get(_vin(vin), [])) if r["kind"] == "status"), None)
     clear = old == SOLD and mine is not None and mine["status"] == SOLD
     try:
-        _store(j).set_status(car_id, new, when, clear_sold_date=clear)
+        _store(j).set_status(car_id, new, when, price, clear_sale=clear)
     except Exception as e:  # noqa: BLE001  (Kintone's own words; nothing was changed)
         j.db.log("car_status_failed", car_id=car_id, actor=p.name, person=p.name, new=new, error=str(e)[:300])
         return False, f"Not saved, Kintone refused it: {str(e)[:160]}"
     j.db.log("field_change", car_id=car_id, actor=p.name, record="car", field="status", old=old, new=new,
              reason="status box", how=how, sold_date=when.isoformat() if when else "", note=note)
     _add(j, "status", p.name, vin=_vin(vin), car_id=car_id, stock=stock, ymm=ymm, status=new, how=how if new == SOLD else "",
-         sold_date=when.isoformat() if when else "", note=note)
+         sold_date=when.isoformat() if when else "", sold_price=price, note=note)
     if note:
         _team_note(j, car_id, p.name, f"{LABELS[new]}: {note}")
     for x in j.db.jobs(car_id=car_id) if new != IN_STOCK else []:
@@ -183,7 +201,7 @@ def car_act(j: "Jimmy", car: Car, p: "Person", form: dict[str, str]) -> str:
     new = form.get("status", "")
     ok, msg = set_status(j, p, car_id=car.id, vin=car.vin, stock=car.stock,
                          ymm=" ".join(x for x in (car.year, car.make, car.model) if x), old=car.status, new=new,
-                         sold_date=form.get("sold_date", ""), how=form.get("how", ""), note=form.get("note", ""))
+                         sold_date=form.get("sold_date", ""), sold_price=form.get("sold_price", ""), how=form.get("how", ""), note=form.get("note", ""))
     if ok:
         n = len(car.open_steps())
         if new == SOLD and n:
@@ -207,12 +225,31 @@ border:1.5px solid #c9cdd3;background:#fff;color:#33373d;cursor:pointer}.stbox .
 _ON = {IN_STOCK: "on-in", PENDING: "on-pe", SOLD: "on-so"}
 
 
+POPUP = """<dialog id=soldno aria-labelledby=soldnot style="max-width:340px;border:0;border-radius:14px;padding:18px;box-shadow:0 8px 40px rgba(0,0,0,.35)">
+<h3 id=soldnot style="margin:0 0 6px">Not marked sold</h3><p style="margin:0 0 8px">You have to put it as Pending until you get the
+sold date and amount.</p><p style="margin:0 0 12px">Still missing: <b class=what></b></p><button type=button class=pend style="width:100%;margin:0 0 8px">Mark it Pending instead</button>
+<button type=button class=back style="width:100%;margin:0;background:#fff;color:#33373d;border:1.5px solid #c9cdd3">Go back and fill it in</button></dialog>
+<script>(function(){var d=document.getElementById('soldno'),f=null,first=null;
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.marksold');if(!b)return;
+f=b.form;var m=[],a=f.elements.sold_price;first=null;
+if(!f.elements.sold_date.value){m.push('the sold date');first=f.elements.sold_date}
+if(!(parseFloat(a.value.replace(/[$,\\s]/g,''))>0)){m.push('the sold amount');first=first||a}
+if(!m.length)return;e.preventDefault();var p=f.querySelector('button[value=PENDING]');
+d.querySelector('.what').textContent=m.join(' and ');d.querySelector('.pend').hidden=!p;
+d.showModal()});
+d.querySelector('.pend').onclick=function(){d.close();f.querySelector('button[value=PENDING]').click()};
+d.querySelector('.back').onclick=function(){d.close();if(first)first.focus()}})()</script>"""
+# first submit button in the form, so Enter in a box means Sold (and its checks), never the Pending button
+ENTER = f"<button class=marksold name=status value='{SOLD}' style='display:none' tabindex=-1 aria-hidden=true></button>"
+
+
 def _sold_fields(j: "Jimmy") -> str:
     today = j.today().isoformat()
     opts = "".join(f"<option>{h}</option>" for h in HOW)
-    return (f"<label>Date sold</label><input type=date name=sold_date value='{today}' max='{today}'>"
-            f"<label>How was it sold?</label><select name=how><option value=''>Pick one</option>{opts}</select>"
-            "<label>Note (optional)</label><input name=note maxlength=500 placeholder='Buyer, price, paperwork still needed'>")
+    return (f"<label>Sold date</label><input type=date name=sold_date max='{today}'>"
+            "<label>Sold amount</label><input type=text name=sold_price inputmode=decimal autocomplete=off placeholder='$ before auction fees'>"
+            f"<label>How was it sold?</label><select name=how required><option value=''>Pick one</option>{opts}</select>"
+            "<label>Note (optional)</label><input name=note maxlength=500 placeholder='Buyer, paperwork still needed'>")
 
 
 def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
@@ -236,14 +273,14 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             "Owners and managers: open this car from your Jimmy list to change it.")
     if cur == PENDING:
         hint = f"Pending = sold, waiting on payment. {hint}"
-    sold = ("<div class=soldf>" + _sold_fields(j) + f"<button class=go name=status value='{SOLD}'>Mark it sold</button>"
-            "<p class=hint>A sold car leaves the board, the run list and vendors' lists. It stays on Pending &amp; sold "
+    sold = ("<div class=soldf>" + _sold_fields(j) + f"<button class='go marksold' name=status value='{SOLD}'>Mark it sold</button>"
+            "<p class=hint>No sold date or amount yet? Mark it Pending. A sold car leaves the board, the run list and vendors' lists. It stays on Pending &amp; sold "
             "until it's paid and the title is in.</p></div>") if edit and cur != SOLD else ""
     form = (f"<form method=post action='{base}/act'><input type=hidden name=me value='{escape(me)}'>"
-            "<input type=hidden name=action value=car_status>"
+            f"<input type=hidden name=action value=car_status>{ENTER if sold else ''}"
             f"{'<input type=checkbox id=stsold aria-label=Sold>' if sold else ''}<div class=seg>{''.join(seg)}</div>{sold}</form>"
             if edit else f"<div class=seg>{''.join(seg)}</div>")
-    return f"<style>{CSS}</style><h2 id=status>Status</h2><div class='card stbox'>{form}<p class=hint>{hint}</p></div>"
+    return f"<style>{CSS}</style><h2 id=status>Status</h2><div class='card stbox'>{form}<p class=hint>{hint}</p></div>{POPUP if sold else ''}"
 
 
 # ---- the list --------------------------------------------------------------------------------------
@@ -266,6 +303,8 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
 def _rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
     from . import titles
     base, problem = titles.rows(j, snap)
+    undated, trouble = _undated(j)
+    problem = problem or trouble
     hist, today, out, seen = history(j), j.today(), [], set()
     for t in base:
         seen.add(t["vin"])
@@ -273,18 +312,39 @@ def _rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
         if not status:
             continue
         day = titles.carmoney._day(t["vals"].get("sold_date"))
+        no_amount = t["deal"] is None and not float(t["vals"].get("net_sold") or 0) and day is not None and day >= RULE_FROM
         out.append(_one(j, hist.get(t["vin"], []), today, vin=t["vin"], car_id=t["car_id"], stock=t["stock"], status=status,
                         ymm=" ".join(x for x in (t["year"], t["make"], t["vals"].get("model")) if x), sold_on=day,
-                        owed=t["owed"], has=t["has"], car=t["car"], in_kintone=t["kstatus"]))
+                        owed=t["owed"], has=t["has"], car=t["car"], in_kintone=t["kstatus"], no_date=False, no_amount=no_amount))
+    for u in undated:
+        vin = titles._vin(u["vin"])
+        if vin and vin not in seen:
+            seen.add(vin)
+            out.append(_one(j, hist.get(vin, []), today, vin=vin, car_id=u["car_id"], stock=u["stock"], status=SOLD,
+                            ymm=" ".join(x for x in (u["year"], u["make"], u["model"]) if x), sold_on=None, owed=None,
+                            has=False, car=None, in_kintone=SOLD, no_date=True, no_amount=False))
     for vin, evs in hist.items():  # marked sold in Jimmy, but Kintone's sold list didn't have it (or couldn't be read)
         last = next((e for e in reversed(evs) if e["kind"] == "status"), None)
         if vin in seen or last is None or last["status"] != SOLD:
             continue
         out.append(_one(j, evs, today, vin=vin, car_id=last["car_id"], stock=last["stock"], status=SOLD, ymm=last["ymm"],
-                        sold_on=titles.carmoney._day(last["sold_date"]), owed=None, has=False, car=None, in_kintone=SOLD))
+                        sold_on=titles.carmoney._day(last["sold_date"]), owed=None, has=False, car=None, in_kintone=SOLD,
+                        no_date=False, no_amount=False))
     out = [r for r in out if r["open"] or r["closed"]]
     out.sort(key=lambda r: (not r["due"], r["due_on"] or date.min, r["stock"]))
     return out, problem
+
+
+def _undated(j: "Jimmy") -> tuple[list[dict], str]:
+    """(cars set to SOLD in Kintone with no Sold Date, why they couldn't be read)."""
+    from . import titles
+    raw = getattr(j, "kintone_raw", None)
+    if raw is None or not hasattr(raw, "sold_undated"):
+        return [], ""
+    try:
+        return raw.sold_undated(max(RULE_FROM, j.today() - timedelta(days=titles.SOLD_DAYS))), ""
+    except Exception as e:  # noqa: BLE001  (the rest of the list still works)
+        return [], f"{e.__class__.__name__}: {e}"[:300]
 
 
 def _one(j: "Jimmy", evs: list[dict], today: date, **r: Any) -> dict:
@@ -293,7 +353,10 @@ def _one(j: "Jimmy", evs: list[dict], today: date, **r: Any) -> dict:
         marked = None  # changed in Kintone since
     touched = next((e for e in reversed(evs) if e["kind"] in ("note", "reopened")), None)
     ended = next((e for e in reversed(evs) if e["kind"] in ("closed", "reopened", "status")), None)
-    waits = []
+    if marked is not None and marked["sold_price"]:
+        r["no_amount"] = False
+    waits = [w for w, no in (("sold date", r["no_date"]), ("sold amount", r["no_amount"])) if no and r["status"] == SOLD]
+    missing = bool(waits)
     if r["status"] == PENDING:
         waits.append("payment")
     elif r["owed"] is None:
@@ -304,7 +367,7 @@ def _one(j: "Jimmy", evs: list[dict], today: date, **r: Any) -> dict:
     if not r["has"]:
         waits.append("title")
     closed = r["status"] == SOLD and ended is not None and ended["kind"] == "closed"
-    start = max([local(j.cfg, e["ts"]).date() for e in (marked, touched) if e is not None], default=r["sold_on"])
+    start = max([local(j.cfg, e["ts"]).date() for e in (marked, touched) if e is not None], default=None if missing else r["sold_on"])
     due_on = start + timedelta(days=EVERY_DAYS) if start else None
     is_open = bool(waits) and not closed
     return {**r, "waits": waits, "closed": ended if closed and waits else None, "open": is_open, "due_on": due_on,
@@ -392,17 +455,21 @@ def _card(j: "Jimmy", r: dict, show: str, money: bool, edit: bool) -> str:
         name = f"<a href='/dashboard{escape(carpage.path(j.cfg, r['car']), quote=True)}'>{name}</a>"
     tags = f"<span class='tag'>{LABELS[r['status']]}</span>"
     for w in r["waits"]:
-        text = {"title": "No title", "payment": "Waiting on payment", "proof it's paid": "No proof it's paid",
+        text = {"title": "No title", "sold date": "Missing sold date", "sold amount": "Missing sold amount", "payment": "Waiting on payment", "proof it's paid": "No proof it's paid",
                 "money owed": f"Owed ${r['owed']:,.2f}" if money and r["owed"] else "Money owed"}[w]
-        tags += f"<span class='tag w'>{escape(text)}</span>"
+        tags += f"<span class='tag {'r' if w in ('sold date', 'sold amount') else 'w'}'>{escape(text)}</span>"
     if r["status"] == SOLD and r["in_kintone"] == IN_STOCK:
         tags += "<span class='tag r'>Kintone still says In stock</span>"
     bits = []
     if r["sold_on"]:
         bits.append(f"Sold {fmt_date(r['sold_on'])}, {(j.today() - r['sold_on']).days} days ago")
+    gaps = [w for w in r["waits"] if w in ("sold date", "sold amount")]
+    if gaps:
+        bits.append(f"Marked Sold in Kintone without the {' or the '.join(gaps)}: fill it in on the car's Kintone record")
     m = r["marked"]
     if m:
-        bits.append(f"{('Sold ' + m['how'].lower() + ', marked') if m['how'] else 'Marked ' + LABELS[m['status']].lower()} "
+        amt = f" for ${m['sold_price']:,.2f}" if money and m["sold_price"] else ""
+        bits.append(f"{('Sold ' + m['how'].lower() + amt + ', marked') if m['how'] else 'Marked ' + LABELS[m['status']].lower()} "
                     f"by {escape(m['by'])} {fmt_date(local(j.cfg, m['ts']).date())}" + (f": {escape(m['note'])}" if m["note"] else ""))
     if e:
         bits.append(f"Last follow-up {fmt_date(local(j.cfg, e['ts']).date())}, {escape(e['by'])}"
@@ -428,7 +495,8 @@ def _card(j: "Jimmy", r: dict, show: str, money: bool, edit: bool) -> str:
     if edit and r["car_id"] and not r["closed"]:
         if r["status"] == PENDING:
             more += "<details><summary>Mark it sold</summary>" + form(
-                _sold_fields(j) + f"<input type=hidden name=status value='{SOLD}'><button name=action value=status>Mark it sold</button>") + "</details>"
+                f"<input type=hidden name=status value='{SOLD}'>" + _sold_fields(j)
+                + "<button class=marksold name=action value=status>Mark it sold</button>") + "</details>"
         if r["in_kintone"] in (PENDING, SOLD):
             more += "<details><summary>Sale fell through? Put it back in stock</summary>" + form(
                 f"<input type=hidden name=status value='{IN_STOCK}'><label>Note (optional)</label><input name=note>"
@@ -463,7 +531,7 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any, flash: str = "", show: str
             f"<p style='margin:4px 0;color:#555;font-size:14px'>Every pending car, and every sold car still waiting on money or a "
             f"title. <b>{escape(who)}</b> follows up on each one every week. A sold car comes off by itself when it's owed $0 "
             "and the title is in.</p>"
-            f"{cards}{bulk}</div>")
+            f"{cards}{bulk}</div>{POPUP if 'class=marksold' in cards else ''}")
     return page(TITLE, "Glenside Auto Sales · followed up every week until paid and titled", body)
 
 
@@ -501,7 +569,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             r = next((r for r in rows(j, snap)[0] if r["vin"] == vin), None)
             msg = "That car isn't on this list any more." if r is None else set_status(
                 j, u.person, car_id=r["car_id"], vin=vin, stock=r["stock"], ymm=r["ymm"], old=r["in_kintone"],
-                new=form.get("status", ""), sold_date=form.get("sold_date", ""), how=form.get("how", ""),
+                new=form.get("status", ""), sold_date=form.get("sold_date", ""), sold_price=form.get("sold_price", ""), how=form.get("how", ""),
                 note=form.get("note", ""))[1]
         else:
             msg = "Unknown action."
