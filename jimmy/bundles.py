@@ -175,7 +175,8 @@ def clear_all(j: "Jimmy", snap: "Snapshot", p: "Person", ids: str, act: Any) -> 
 LIVE_KINDS = {"off_track", "pull_flags", "cr_drop", "arbitration", "statements_nudge", "inbox_urgent"}
 # A person has to look: stays until "Got it" (or the car is sold), on its own card.
 MUST_SEE = {"problem", "work_without_approval", "needs_human", "major_mechanical", "waiting_on_glenside",
-            "waiting_on_glenside_nudge", "waiting_on_glenside_escalated", "pulled_from_run", "no_response_mgr", "alert"}
+            "waiting_on_glenside_nudge", "waiting_on_glenside_escalated", "pulled_from_run", "no_response_mgr", "alert",
+            "known_issue"}  # asks whether to fix it instead
 TODAY_ONLY = {"auction_missing", "auction_list"}
 FYI_DAYS = 3  # everything else is news: it clears itself after this many days (History keeps it)
 
