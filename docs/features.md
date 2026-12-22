@@ -142,7 +142,7 @@ For cars that aren't what we thought we were buying.
 ### Car locations and the map
 - When a driver or vendor taps Picked up, Delivered or Done, their phone shares its GPS location with the tap.
 - **Only a driver's tap can move a car,** and only if they're actually at the pickup or drop-off spot. A manager updating a car from the office never moves it.
-- **Inventory map** of the Manheim area: every lot, vendor and the auction as a pin with its car count. Tap a pin to see its cars. Filter by off track, status and so on.
+- **Inventory map** of the Manheim area: each lot, vendor and the auction shows as a pin with its car count while cars are there, and drops off when it's empty. Show all vendors adds the vendors with no cars. Tap a pin to see its cars. Filter by off track, status and so on.
 
 ### Each car's Jimmy page
 - Every car has its own page with its steps, vendors, photos, dates, location and full history. Kintone links to it.

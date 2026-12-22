@@ -365,6 +365,8 @@ def home_():
 def map_():
     M = "/dashboard/map"
     save("mp_top", get(M, MARC), desk=True, top=True, wait=4000, hl=["#map"])
+    save("mp_all", get(M, MARC), desk=True, top=True, wait=4000, js="document.getElementById('allv').click()",
+         hl=["#allv", "#map"])
     save("mp_bar", get(M, MARC), desk=True, top=True, wait=4000, hl=[".bar label:nth-of-type(1)", ".bar .legend"])
     save("mp_pin", get(M, MARC), desk=True, top=True, wait=4000,
          js="document.querySelectorAll('.leaflet-marker-icon')[0].click()", hl=[".leaflet-popup"])

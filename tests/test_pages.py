@@ -211,6 +211,7 @@ def test_gps_on_tap_and_map(make, clock):
     d = carmap.data(j, j.k.snapshot())
     assert any(x["stock"] == c.stock for x in d["gps"])  # on the road: placed by phone GPS
     empty = next(p for p in d["places"] if p["name"] == "Empty Glass Shop")
-    assert empty["vendor"] and empty["cars"] == []  # vendors show even with no cars
+    assert empty["vendor"] and empty["cars"] == [] and empty["active"]  # only drawn with "Show all vendors"
+    assert "Sample Mechanic" not in d["no_pin"] and d["no_pin"]  # vendors we have no address for are named
     page = carmap.render(j, j.k.snapshot())
-    assert "Inventory map" in page and "Empty Glass Shop" in page
+    assert "Inventory map" in page and "Show all vendors" in page

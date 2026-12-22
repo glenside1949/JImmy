@@ -1,5 +1,8 @@
-"""Inventory map (Marc, Dec 10): where every car is, with every vendor shown
-as a pin, even with no cars there. Tap a pin to list the cars at that place.
+"""Inventory map (Marc, Dec 10): where every car is. Tap a pin to list the cars there.
+
+Only places with a car there now get a pin: vendors, Manheim Auto Auction and our
+own lots all drop off the map when they're empty (Marc, Dec 22). The "Show all
+vendors" button adds the active vendors that have no car.
 
 Each car is placed by, in order:
 1. its last phone GPS fix (taken when a driver or vendor tapped Picked up,
@@ -89,7 +92,16 @@ def data(j: "Jimmy", snap: Snapshot) -> dict[str, Any]:
             gps_cars.append(item)
         else:
             unplaced.append(item)
-    return {"places": list(places.values()), "gps": gps_cars, "unplaced": unplaced}
+    # for the "Show all vendors" button: which empty vendor pins to add, and which vendors have no pin to add
+    inactive = {v.name.lower() for v in snap.vendors if v.contact_status == "Inactive"}
+    pinned = set()
+    for x in locs:
+        p = places[x["name"]]
+        names = {x["name"].lower(), (x.get("vendor") or "").lower()} - {""}
+        p["active"] = not names & inactive
+        pinned |= names
+    no_pin = sorted(v.name for v in snap.vendors if v.name.lower() not in inactive | pinned and not v.on_site)
+    return {"places": list(places.values()), "gps": gps_cars, "unplaced": unplaced, "no_pin": no_pin}
 
 
 CSS = """body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#f4f5f7}
@@ -99,6 +111,8 @@ header{background:#14365d;color:#fff;padding:10px 14px}h1{margin:0;font-size:18p
 #side{padding:8px 12px;font-size:13px}.pin{font-size:12px;font-weight:700;color:#fff;border-radius:16px;
 padding:3px 8px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);white-space:nowrap}
 .lot{background:#14365d}.vendor{background:#6a4c93}.auction{background:#2e7d32}.gpsdot{background:#ef6c00}
+.allv{font:inherit;padding:4px 12px;border:1px solid #14365d;border-radius:16px;background:#fff;color:#14365d;cursor:pointer}
+.allv[aria-pressed=true]{background:#14365d;color:#fff}
 .off{outline:3px solid #c62828}.legend span{margin-right:10px}.popup b{display:block;margin-bottom:4px}
 .popup li{margin:2px 0}.popup .o{color:#c62828}#fallback{position:relative;background:#e8ecef;width:100%;height:100%}
 #fallback div{position:absolute;transform:translate(-50%,-50%)}"""
@@ -111,21 +125,29 @@ function shown(c){var f=document.getElementById('f_off').checked,s=document.getE
 function carLine(c){return '<li'+(c.off?' class=o':'')+'><b style="display:inline">'+c.stock+'</b> '+c.car+
  ' &middot; '+c.step+' &middot; run '+c.run+(c.off?' &middot; OFF TRACK':'')+(c.gps?'<br><small>'+c.gps+'</small>':'')+'</li>'}
 function popup(p,cars){return '<div class=popup><b>'+p.name+'</b>'+(p.address?'<small>'+p.address+'</small>':'')+
- (cars.length?'<ul>'+cars.map(carLine).join('')+'</ul>':'<p>No cars here now.</p>')+'</div>'}
+ (cars.length?'<ul>'+cars.map(carLine).join('')+'</ul>':'<p>'+(p.cars&&p.cars.length?'No cars here match the filter.':'No cars here now.')+'</p>')+'</div>'}
 function label(p,cars){var off=cars.some(function(c){return c.off});
  return '<div class="pin '+kind(p)+(off?' off':'')+'">'+p.name+': '+cars.length+'</div>'}
-var layer=null,map=null;
+var layer=null,map=null,allv=false,pts=[];
+function fit(){if(map&&pts.length)map.fitBounds(pts,{padding:[40,40],maxZoom:14})}
+function setAll(on){allv=on;var b=document.getElementById('allv');b.setAttribute('aria-pressed',on);
+ b.textContent=on?'Show only places with cars':'Show all vendors'}
+function toggleAll(){setAll(!allv);if(allv)document.getElementById('f_vendor').checked=true;draw();fit()}
 function draw(){
  var tv={lot:document.getElementById('f_lot').checked,vendor:document.getElementById('f_vendor').checked,
    auction:document.getElementById('f_auction').checked};
  var items=[],total=0;
  D.places.forEach(function(p){if(!tv[kind(p)])return;var cars=p.cars.filter(shown);total+=cars.length;
+   if(!cars.length&&!(allv&&kind(p)=='vendor'&&p.active))return;  // empty places stay off the map
    items.push({lat:p.lat,lng:p.lng,html:label(p,cars),pop:popup(p,cars)})});
  D.gps.filter(shown).forEach(function(c){total++;items.push({lat:c.lat,lng:c.lng,
    html:'<div class="pin gpsdot'+(c.off?' off':'')+'">'+c.stock+'</div>',pop:popup({name:'Car '+c.stock+' (phone GPS)'},[c])})});
  var un=D.unplaced.filter(shown);
  document.getElementById('count').textContent=total+' cars on the map'+(un.length?', '+un.length+' without a position':'');
  document.getElementById('side').innerHTML=un.length?'<b>No map position</b><ul>'+un.map(carLine).join('')+'</ul>':'';
+ if(allv&&D.no_pin.length){var np=document.createElement('p');
+   np.textContent='Vendors with no address on the map yet: '+D.no_pin.join(', ');document.getElementById('side').appendChild(np)}
+ pts=items.map(function(i){return[i.lat,i.lng]});
  if(window.L&&map){if(layer)layer.remove();layer=L.layerGroup().addTo(map);
    items.forEach(function(i){L.marker([i.lat,i.lng],{icon:L.divIcon({html:i.html,className:'',iconSize:null})})
      .bindPopup(i.pop).addTo(layer)});return}
@@ -137,12 +159,11 @@ function draw(){
    el.innerHTML=i.html;el.onclick=function(){document.getElementById('side').innerHTML=i.pop};fb.appendChild(el)});
 }
 window.addEventListener('load',function(){
- if(window.L){var pts=D.places.map(function(p){return[p.lat,p.lng]}).concat(D.gps.map(function(c){return[c.lat,c.lng]}));
-   map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
+ if(window.L){map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
      attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
-   if(pts.length)map.fitBounds(pts,{padding:[40,40]});else map.setView([40.1634,-76.3950],11)}
+   map.setView([40.1634,-76.3950],11)}
  else document.getElementById('map').innerHTML='<div id=fallback></div>';
- draw()});
+ draw();fit()});
 """
 
 
@@ -161,6 +182,7 @@ def render(j: "Jimmy", snap: Snapshot) -> str:
         "<div class=bar><label><input type=checkbox id=f_lot checked onchange=draw()> Lots</label>"
         "<label><input type=checkbox id=f_vendor checked onchange=draw()> Vendors</label>"
         "<label><input type=checkbox id=f_auction checked onchange=draw()> Auctions</label>"
+        "<button type=button id=allv class=allv aria-pressed=false onclick=toggleAll()>Show all vendors</button>"
         "<label><input type=checkbox id=f_off onchange=draw()> Off track only</label>"
         "<select id=f_status onchange=draw()><option value=''>All statuses</option>"
         f"<option>{IN_STOCK}</option><option>{PENDING}</option></select>"

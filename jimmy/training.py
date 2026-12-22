@@ -175,7 +175,7 @@ VIDEOS: dict[str, dict[str, str]] = {
     "map": {"label": "Inventory map", "for": "For owners and managers", "title": "The inventory map",
             "short": "Map", "length": "1 min", "who": "Glenside's owners and managers",
             "ask": "Questions? Text Jimmy HELP and your question.",
-            "covers": "Pins for lots, vendors and the auction, tapping a pin, cars at risk, and cars with no position."},
+            "covers": "Pins for the places with cars now, Show all vendors, tapping a pin, cars at risk, and cars with no position."},
     "underwater": {"label": "Underwater", "for": "For owners and managers", "title": "Underwater cars",
                    "short": "Underwater", "length": "1½ min", "who": "Glenside's owners and managers",
                    "ask": "Questions? Text Jimmy HELP and your question.",
@@ -575,7 +575,8 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Partner scorecard and goals', 'Last week vs this week, and each goal with its target, warning and alert levels.'),
     ],
     'map': [
-        ('Cars, then Map', 'Each pin is a place, with how many cars are there now.'),
+        ('Cars, then Map', 'Each pin is a place with cars there now, and how many. An empty place drops off the map.'),
+        ('Show all vendors', 'Adds every active vendor, even with no cars there. Press it again to go back to only places with cars.'),
         ('Lots, vendors and auctions', 'Turn lots, vendors or auctions on and off. The colors tell them apart; Phone GPS shows where a car was last checked in from a phone.'),
         ('Tap a pin', 'See every car there: its step, its run date, and a link to the car.'),
         ('Just the cars at risk', 'Off track only shows the cars at risk of missing their sale. Pick a status to see only in stock or pending.'),
