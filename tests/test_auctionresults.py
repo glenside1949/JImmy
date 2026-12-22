@@ -3,6 +3,7 @@ import io
 from datetime import date
 
 import openpyxl
+import pytest
 
 from jimmy import auctionresults as ar
 from jimmy.models import IN_STOCK, PENDING, SOLD, Car
@@ -25,6 +26,11 @@ ROWS = [
 LABELS = {"days_in_stock": "Days", "run": "Run #", "PURCHASEPRICE": "PURCHASE PRICE", "Recon": "Total Recon", "Estimates": "Estimates",
           "Floor": "Floor", "SoldPrice": "Sold Price", "Drop_down_0": "Sold To", "Text_6": "Sold To Dealership", "PAAR": "PAAR",
           "ns": "N/S", "mmr": "MMR", "Date_7": "MMR Date", "run_date": "RUN DATE", "Drop_down_3": "PURCHASE TYPE"}
+
+
+@pytest.fixture(autouse=True)
+def _first_sale(monkeypatch):
+    monkeypatch.setattr(ar, "FIRST_SALE", ar.FIRST_SALE)  # on() moves it back to Marc's sale; put it back after
 
 
 class Raw:
@@ -52,6 +58,7 @@ def stay(j, cid, **over):
 
 
 def on(j, to="owner@example.com"):
+    ar.FIRST_SALE = SALE
     j.db.put(ar.KEY_ON, "1")
     j.db.put(ar.KEY_TO, to)
 
@@ -108,7 +115,7 @@ def test_waits_for_every_car_then_sends_once(make, clock):
     j = make()
     setup(j)
     c = stay(j, "wait")
-    assert ar.tick(j) == 0  # off until an owner turns it on
+    assert ar.tick(j) == 0  # nothing before the 12/29 sale
     on(j)
     clock.set(2026, 12, 22, 16)
     assert ar.tick(j) == 0
@@ -176,12 +183,33 @@ def test_cost_only_in_jimmy_lowers_the_profit_and_is_named(make, clock):
     assert [(f["id"], f["ours"], f["kintone"]) for f in res.floors] == [("s2", 13019.48, 12362.5)]
 
 
-def test_turning_it_on_never_emails_an_old_sale(make, clock):
+def test_starts_with_the_1229_sale_and_goes_to_every_owner(make, clock):
+    from jimmy.models import Person
     clock.set(2026, 12, 23, 14)
     j = make()
     setup(j)
+    j.cfg.owner_emails = ["render-only@example.com"]
+    j.k.team = [Person(id="1", name="Marc", kind="team", role="Owner", email="marc@example.com"),
+                Person(id="2", name="Ben", kind="team", role="Buyer", email="Ben@example.com", tags={"Owner": ["All"]}),
+                Person(id="3", name="Dee", kind="team", role="Billing", email="dee@example.com"),
+                Person(id="4", name="Old", kind="team", role="Owner", email="old@example.com", contact_status="Inactive")]
+    assert ar.is_on(j) and ar.tick(j) == 0 and not mails(j)  # 12/22 is never emailed
+    for c in j.k.cars:
+        c.sold_date = c.target_sale = date(2026, 12, 29)
+        c.details["run_date"] = "2026-12-29"
+    clock.set(2026, 12, 29, 16)
+    assert ar.tick(j) == 2
+    assert {to for to, s, _ in j.email.sent if "Auction results" in s} == {"marc@example.com", "ben@example.com"}
+
+
+def test_turned_off_stays_off_and_back_on_skips_old_sales(make, clock):
+    clock.set(2026, 12, 29, 16)
+    j = make()
+    ar.act(j, j.k.snapshot(), SALE, {"action": "settings", "to": "a@example.com"}, "Marc", "")
+    assert not ar.is_on(j)
+    clock.set(2026, 12, 30, 9)
     ar.act(j, j.k.snapshot(), SALE, {"action": "settings", "on": "1", "to": "a@example.com"}, "Marc", "")
-    assert ar.is_on(j) and ar.tick(j) == 0
+    assert ar.is_on(j) and ar._too_old(j, date(2026, 12, 29)) and not ar._too_old(j, date(2027, 1, 8))
 
 
 def test_page_excel_settings_and_owners_only(make, clock):
@@ -203,7 +231,7 @@ def test_page_excel_settings_and_owners_only(make, clock):
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard/auction-results?sale=2026-12-22").text
     assert "Auction results for Tue 12/22/2026" in page and "HR-V EX" in page and "Still missing a result (1)" in page
-    assert "automatic email is off" in page
+    assert "Jimmy emails this to" not in page and "starts with the Tue 12/29 sale" in page
     x = c.get("/dashboard/auction-results.xlsx?sale=2026-12-22")
     assert x.content[:2] == b"PK" and "12-22-26 Auction Results.xlsx" in x.headers["content-disposition"]
     c.post("/dashboard/auction-results", data={"action": "send_me", "sale": "2026-12-22"})

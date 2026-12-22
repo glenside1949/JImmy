@@ -16,8 +16,8 @@ within 7 days, one complete copy follows. Never more than two emails a sale.
 texts). The page has a No-sale button per car and one for all the rest. A car Manheim's Sales file says sold is never swept up by
 that button. The marks stay in Jimmy; Kintone's N/S isn't changed.
 
-**Who:** off until an owner turns it on in Settings > Auction sheet & Ask Jimmy. Until a list is saved it goes to the owners who
-get the auction sheet. Like the auction sheet, it goes straight to the people on the list, past test mode.
+**Who:** every owner on the People page (Marc, Dec 22), starting with the Tue 12/29 sale. Owners can change the list or turn it
+off in Settings > Auction sheet & Ask Jimmy. Like the auction sheet, it goes straight to the people on the list, past test mode.
 
 **Numbers:** Total Recon, Estimates and Floor are the Cost review's, the same as the auction sheet. Estimated Profit = Sold Price
 - Floor. Days, PAAR, MMR, N/S, Sold To and the rest are read from Kintone's own fields by name. PAAR on Marc's 12 cars is Sold

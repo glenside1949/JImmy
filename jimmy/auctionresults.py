@@ -22,7 +22,8 @@ When it goes out
   (carstatus.followers). No texts. The page has a No-sale button per car and one for all the rest; it is Jimmy's own
   mark and doesn't change Kintone.
 
-It shows profit, so it's owners only. OFF until an owner turns it on in Settings > Auction sheet & Ask Jimmy.
+It shows profit, so it's owners only: every owner on the People page (Marc, Dec 22), from the Tue 12/29 sale on. Owners can
+change the list or turn it off in Settings > Auction sheet & Ask Jimmy.
 Nothing here writes to Kintone.
 """
 from __future__ import annotations
@@ -54,6 +55,7 @@ TASK_HOUR = 15  # sale day: from 3 PM, the missing cars are on the follow-up own
 LAST_HOUR = 10  # the day after: send with what's there
 FINAL_DAYS = 7  # a complete copy may still follow an incomplete one this long after the sale
 KEY_ON = "setting:auction_results:on"
+FIRST_SALE = date(2026, 12, 29)  # no sale before this is ever emailed by itself
 KEY_TO = "setting:auction_results:to"
 KEY_RUN = "auction_results:run:"  # + sale: the car ids on the run, kept because a moved car leaves it
 KEY_NS = "auction_results:nosale:"  # + sale: {car id: who marked it no-sale}
@@ -362,24 +364,26 @@ def xlsx(res: Results) -> bytes:
 
 # ---- who gets it, and sending --------------------------------------------------------------------
 def is_on(j: "Jimmy") -> bool:
-    return j.db.get(KEY_ON) == "1"
+    return (j.db.get(KEY_ON) or "1") == "1"
+
+
+def _too_old(j: "Jimmy", sale: date) -> bool:
+    """A sale from before the email started, or before it was turned back on."""
+    return sale.isoformat() < max(FIRST_SALE.isoformat(), j.db.get(KEY_ON + ":from") or "")
 
 
 def _owners(j: "Jimmy", snap: Snapshot) -> list[str]:
-    """Every owner's email address."""
+    """Every owner on the People page with an email address (the owner emails in Render only when there is none)."""
     from . import roles
     got = [p.email for p in snap.team if p.email and p.contact_status != "Inactive"
-           and (roles.has(j, p, "Owner") or (p.role or "").lower() == "owner")] + list(j.cfg.owner_emails or [])
+           and (roles.has(j, p, "Owner") or (p.role or "").lower() == "owner")] or list(j.cfg.owner_emails or [])
     return list(dict.fromkeys(e.strip().lower() for e in got if e and e.strip()))
 
 
 def recipients(j: "Jimmy", snap: Snapshot) -> list[str]:
-    """The saved list; until there is one, the owners who get the auction sheet (every owner if none of them does)."""
+    """Every owner (Marc, Dec 22), unless an owner saved another list."""
     saved = j.db.get(KEY_TO)
-    if saved is not None:
-        return [e for e in re.split(r"[,;\s]+", saved) if e]
-    owners = _owners(j, snap)
-    return [e for e in (x.lower() for x in auctionsheet.recipients(j, snap)[0]) if e in owners] or owners
+    return _owners(j, snap) if saved is None else [e for e in re.split(r"[,;\s]+", saved) if e]
 
 
 def email(j: "Jimmy", res: Results) -> tuple[str, str, str]:
@@ -434,7 +438,7 @@ def tick(j: "Jimmy") -> int:
     key = KEY_SENT + sale.isoformat()
     was = j.db.get(key) or ""
     late = today > sale + timedelta(days=1) or (today > sale and now.hour >= LAST_HOUR)
-    if was == "final" or sale.isoformat() < (j.db.get(KEY_ON + ":from") or ""):
+    if was == "final" or _too_old(j, sale):
         return 0
     snap = j.k.snapshot()
     to = recipients(j, snap)
@@ -461,7 +465,7 @@ def tasks(j: "Jimmy", snap: Snapshot, p: "Person") -> list:
     now = local(j.cfg, j.now())
     sale = last_sale(j, now.date())
     if (now.date() == sale and now.hour < TASK_HOUR) or (now.date() - sale).days > FINAL_DAYS \
-            or j.db.get(KEY_SENT + sale.isoformat()) == "final" or sale.isoformat() < (j.db.get(KEY_ON + ":from") or ""):
+            or j.db.get(KEY_SENT + sale.isoformat()) == "final" or _too_old(j, sale):
         return []
     try:
         n = len(build(j, snap, sale).waiting)
@@ -482,6 +486,7 @@ def page_body(j: "Jimmy", snap: Snapshot, res: Results) -> str:
     to = ", ".join(recipients(j, snap)) or "nobody yet"
     state = ("The complete email went out." if was == "final" else
              "The email went out with cars missing. A complete copy follows once they're all in." if was else
+             f"The automatic email starts with the {salecal.label(FIRST_SALE)} sale." if is_on(j) and res.sale < FIRST_SALE else
              f"Jimmy emails this to {to} once every car has a result, or at 10 AM the day after the sale with what's in." if is_on(j)
              else "The automatic email is off. Turn it on in Settings.")
     hid = f"<input type=hidden name=sale value='{res.sale.isoformat()}'>"
@@ -532,7 +537,8 @@ def act(j: "Jimmy", snap: Snapshot, sale: date, form: dict[str, str], name: str,
         on = form.get("on") == "1"
         if on and not is_on(j):  # never email a sale from before it was turned on
             j.db.put(KEY_ON + ":from", j.today().isoformat())
-        j.db.put(KEY_TO, ", ".join(dict.fromkeys(emails)))
+        if j.db.get(KEY_TO) is not None or set(emails) != set(_owners(j, snap)):  # untouched: new owners join by themselves
+            j.db.put(KEY_TO, ", ".join(dict.fromkeys(emails)))
         j.db.put(KEY_ON, "1" if on else "0")
         j.db.log("auction_results_settings", person=name, actor=name, on=on, to=emails)
         return f"Saved. The auction results email {'goes to ' + (', '.join(emails) or 'nobody') if on else 'is off'}."
