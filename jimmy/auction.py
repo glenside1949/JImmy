@@ -96,6 +96,8 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     from . import runmove, runnum, runorder
     sale = sale or sale_for(j)
     cars, nums = runorder.cars(j, snap, sale)  # Kintone's Run # (Marc, Dec 22)
+    from . import nosale
+    unsold = nosale.banner(j, snap, csv_base) if edit and csv_base else ""
     edit = edit and bool(csv_base) and bool(cars) and sale >= j.today()
     n_ready = sum(1 for c in cars if ready(c))
     moves = {c.id: move(j, c) for c in cars}
@@ -140,7 +142,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
             "<button class=print onclick='window.print()'>Print</button>"
             f"{AVATAR}<h1>Run list, {escape(j.cfg.auction_location)}: sale {fmt_date(sale)}{escape(salecal.week_note(sale))}</h1>"
             f"<p>Glenside Auto Sales · cars due there by {fmt_date(cut)} 6 PM · "
-            f"as of {local(j.cfg, j.now()):%a %m/%d %I:%M %p}</p></header><main>"
+            f"as of {local(j.cfg, j.now()):%a %m/%d %I:%M %p}</p></header><main>{unsold}"
             f"<div class=sum><b>{len(cars)}</b> car{'s' if len(cars) != 1 else ''} · "
             f"<span class=yes>{n_ready} ready</span> · <span class=no>{len(cars) - n_ready - n_pulled} not ready</span> · "
             + (f"<span class=no>{n_pulled} PULLED from this run</span> · " if n_pulled else "") +
