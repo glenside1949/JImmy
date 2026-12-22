@@ -331,6 +331,14 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                                     + [(f"pick={x['vendor']}", x["vendor"]) for x in picks[1:]]
                                     + [("seen", "Later")]))
                     continue
+            if s.vendor and s.status == NOT_SCHEDULED:  # picked but never sent: one tap tells the vendor
+                out.append(Task(tid, "Your cars", f"Send to {s.vendor}: {car.label}",
+                                f"{s.type}. {s.vendor} is picked but hasn't been told yet. " + _run(car, s),
+                                [("start", f"Send to {s.vendor}"), ("seen", "Later")]))
+                continue
+            if s.vendor and s.due is None and (s.status == SCHEDULED or (
+                    A.needs_estimate(j, s) and s.estimate_status != EST_APPROVED)):
+                continue  # sent to the vendor: the due date follows the drop-off and the approval, nothing to schedule
             if s.status == NOT_SCHEDULED or not s.vendor or not s.due:
                 out.append(Task(tid, "Your cars", f"Needs scheduling: {car.label}",
                                 f"{s.type}{'' if s.vendor else ', no vendor yet'}", [("seen", "Got it")]))
@@ -421,7 +429,9 @@ def vendor_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
                 if s.status == SCHEDULED:  # one tap when the car shows up (vendor job status)
                     acts.append(("status=here", "Car's here"))
                 out.append(Task(tid, "Send estimate", f"{car.label}, {step_name(s.type)}",
-                                "Send the estimate and a few BEFORE photos. No work until Glenside approves. "
+                                ("The car isn't with you yet: our driver will bring it. " if s.status == SCHEDULED
+                                 and transport.off_site(snap, p.name) and car.current_location != p.name else "")
+                                + "Send the estimate and a few BEFORE photos. No work until Glenside approves. "
                                 + _vneed(s, today), acts, form="estimate"))
             elif s.is_open and needs_est and s.estimate_status == A.EST_PHOTOS:
                 out.append(Task(tid, "Before photos needed", f"{car.label}, {step_name(s.type)}",
@@ -626,6 +636,9 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     if action.startswith("pick=") and p.kind == "team":
         from . import assign
         return assign.assign(j, snap, p, car, s, action.removeprefix("pick="), "picked on Jimmy page")
+    if action == "start" and p.kind == "team":
+        from . import assign
+        return assign.start(j, snap, p, car, s)
     if action in ("arrived", "done") and p.kind == "team":
         return " ".join(j._mark_done(car, s, p.name, today))
     if p.kind != "vendor":
