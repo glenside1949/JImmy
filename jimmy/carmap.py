@@ -17,7 +17,9 @@ Private link: the recon board's link + /map
 """
 from __future__ import annotations
 
+import difflib
 import json
+import re
 from html import escape
 from typing import TYPE_CHECKING, Any
 
@@ -53,6 +55,19 @@ def _match(locs: list[dict], name: str) -> dict | None:
     return None
 
 
+def close_name(text: str, names: list[str]) -> str:
+    """The one known name that `text` is a near-identical spelling of ("South Hampton Collision" =
+    Southampton Collision, "ONiel Nissan" = O'Neil Nissan), or ''. Strict on purpose: a different
+    shop with a similar name ("Kelly Nissan", "Maaco Philly") never matches."""
+    def squeeze(s: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    t = squeeze(text)
+    if len(t) < 8:
+        return ""
+    got = {n for n in names if n and difflib.SequenceMatcher(None, t, squeeze(n)).ratio() >= 0.9}
+    return got.pop() if len(got) == 1 else ""
+
+
 def place_for(j: "Jimmy", locs: list[dict], name: str) -> dict | None:
     """_match, then the auction by Kintone's name for it ("MAA - At Sale to Run"), then our own
     lots by their other names ("Manheim lot" = the sheet's "Glenside lot")."""
@@ -63,7 +78,10 @@ def place_for(j: "Jimmy", locs: list[dict], name: str) -> dict | None:
         return _match(locs, j.cfg.auction_location)
     from . import roles
     own = roles.match_location(j, name)
-    return own_lot(j, locs, own) if own else None
+    if own:
+        return own_lot(j, locs, own)
+    near = close_name(name, [x["name"] for x in locs])
+    return next((x for x in locs if x["name"] == near), None) if near else None
 
 
 def own_lot(j: "Jimmy", locs: list[dict], own: str) -> dict | None:

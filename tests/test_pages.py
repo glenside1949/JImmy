@@ -233,5 +233,10 @@ def test_map_places_our_lots_and_the_auction(make, clock):
     assert at("Manheim lot") == "Glenside lot" and at("Wyandotte Road lot") == "Wyandotte Storage"
     assert at("MAA - At Sale to Run") == auction and at("Salem lot") is None
     assert carmap.data(j, j.k.snapshot())["no_lot"] == ["Salem"]
+    shops = ["Southampton Collision", "O'Neil Nissan", "O'Neil Buick GMC", "Kelly Nissan", "Maaco Hatboro", "Jimmy Shine"]
+    assert carmap.close_name("South Hampton Collision", shops) == "Southampton Collision"
+    assert carmap.close_name("ONiel Nissan", shops) == "O'Neil Nissan"
+    assert carmap.close_name("ONiel Buick GMC", shops) == "O'Neil Buick GMC"
+    assert not carmap.close_name("Maaco Philly", shops) and not carmap.close_name("Jimmy Dent", shops)
     locs.append({"name": "Salem", "type": "Lot", "lat": 40.0, "lng": -76.0})
     assert at("Salem lot") == "Salem" and carmap.data(j, j.k.snapshot())["no_lot"] == []
