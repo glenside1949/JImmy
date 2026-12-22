@@ -84,8 +84,9 @@ header img{display:none}body{font-size:11px}td,th{padding:4px}}
 def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "", csv_base: str = "") -> str:
     """base is the viewer's own list (/t/<code>), where drivers tap Picked up / Delivered.
     csv_base is where the video-links CSV lives (/t/<code> or /dashboard)."""
+    from . import runnum
     sale = sale or sale_for(j)
-    cars = cars_for(snap, sale)
+    cars, nums = runnum.in_order(j, snap, cars_for(snap, sale))  # Kintone's Run # (Marc, Dec 22)
     n_ready = sum(1 for c in cars if ready(c))
     moves = {c.id: move(j, c) for c in cars}
     from . import notthere
@@ -99,13 +100,13 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     n_ready = sum(1 for c in cars if ready(c) and c.id not in pulls)
     n_pulled = sum(1 for c in cars if c.id in pulls)
     rows = []
-    for i, c in enumerate(cars, 1):
+    for c in cars:
         pr = pulls.get(c.id)
         left = "; ".join(f"{s.type}{' at ' + s.vendor if s.vendor else ''} ({s.status.lower()}"
                          f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps()) or ("" if c.steps else "Waiting for check-in")
         there = c.location_type == LOC_AUCTION
         fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + walkaround video link
-        rows.append(f"<tr><td>{i}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
+        rows.append(f"<tr><td>{escape(nums[c.id])}</td><td><b>{escape(c.stock)}</b></td><td class=wide>{escape(c.vin)}</td>"
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
                     + (f"<td class=no>PULLED: {escape(pr['reason'])}</td>" if pr else
@@ -134,7 +135,8 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
                "for the auction listing.</p>" if cars and csv_base else "")
             + (f"<p class=noprint style='font-size:14px'>Drivers: tap <b>Picked up</b> and <b>Delivered</b> on "
                f"<a href='{escape(base)}'>your Jimmy list</a> at the car, same as every other move.</p>" if base else "")
-            + ("<table><tr><th>#</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
+            + runnum.note(j, cars, nums)
+            + ("<table><tr><th>Run #</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
                "<th>Model &amp; Trim</th><th>Color</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Final check / walkaround video</th>"
                "<th>Move to auction</th>"
                f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table>"

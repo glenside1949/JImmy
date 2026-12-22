@@ -34,7 +34,7 @@ def test_columns_order_and_numbers(make, clock):
     assert r["recon"] == "$38" and r["estimates"] == "$755" and r["principal"] == "$13,570"
     assert r["floor"] == "$13,363"  # 13,570 - 1,000 + 38 + 755
     assert r["title"] == "YES" and r["make"] == "HONDA" and r["source"] == "NORTHEAST PAA" and r["sold"] == ""
-    assert [x["run"] for x in sh.rows] == [str(i) for i in range(1, len(sh.rows) + 1)]
+    assert all(x["run"] == "" for x in sh.rows)  # no Run # in Kintone: never a made-up one (test_runnum.py)
 
 
 def test_same_cars_as_the_auction_list_and_makes_grouped(make, clock):
