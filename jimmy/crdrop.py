@@ -141,6 +141,13 @@ def recon_spent(car: Car) -> float | None:
 
 # ---- storage --------------------------------------------------------------------------------------
 def rows(j: "Jimmy", car_id: str | None = None, ids: list[int] | None = None) -> list[dict]:
+    from . import speed
+    if car_id is None and ids is None:  # every person's list asks: read once per page
+        return speed.rows("cr_drops", lambda: _rows(j))
+    return _rows(j, car_id, ids)
+
+
+def _rows(j: "Jimmy", car_id: str | None = None, ids: list[int] | None = None) -> list[dict]:
     q = select(cr_drops).order_by(cr_drops.c.id)
     if car_id:
         q = q.where(cr_drops.c.car_id == car_id)

@@ -93,6 +93,11 @@ inspections = Table(
 
 # ---- storage ----------------------------------------------------------------------
 def all_rows(j: "Jimmy", car_id: str | None = None) -> list[dict]:
+    from . import speed
+    return _all_rows(j, car_id) if car_id else speed.rows("inspections", lambda: _all_rows(j))
+
+
+def _all_rows(j: "Jimmy", car_id: str | None = None) -> list[dict]:
     q = select(inspections).order_by(inspections.c.id)
     if car_id:
         q = q.where(inspections.c.car_id == car_id)

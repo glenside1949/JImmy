@@ -126,6 +126,12 @@ def _upd(j: "Jimmy", eid: int, **vals: Any) -> None:
 
 
 def rows(j: "Jimmy", status: str | list[str] | None = None, car_id: str | None = None, limit: int = 0) -> list[dict]:
+    from . import speed
+    key = ("inbox", status if isinstance(status, str) or status is None else tuple(status), car_id, limit)
+    return speed.rows(key, lambda: _rows(j, status, car_id, limit))  # every person's list asks: once per page
+
+
+def _rows(j: "Jimmy", status: str | list[str] | None = None, car_id: str | None = None, limit: int = 0) -> list[dict]:
     q = select(inbox_emails).order_by(inbox_emails.c.id.desc())
     if status:
         q = q.where(inbox_emails.c.status.in_([status] if isinstance(status, str) else status))
