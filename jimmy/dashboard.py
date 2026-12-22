@@ -85,6 +85,7 @@ MENU = [
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
                 ("/crs", "CR tracker", False),  # every car's CR status before the sale (crtrack.py, Dec 21)
                 ("/crdrops", "CR drops", False),
+                ("/carreports", "Carfax & CRs", False),  # PDFs from Google Drive, read into each car (carreports.py, Dec 22)
                 ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
@@ -1613,6 +1614,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     arbimport.register(app, j, need, go, edited)
     from . import crtrack  # Office > CR tracker: which cars on a run need a CR or a new one (Dec 21)
     crtrack.register(app, j, need, go, edited)
+    from . import carreports  # Office > Carfax & CRs: the reports in Google Drive (Dec 22)
+    carreports.register(app, j, need, go, edited)
     from . import crdrop  # Office > CR drops: sale CR lower than the CR we bought on (Dec 18)
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)

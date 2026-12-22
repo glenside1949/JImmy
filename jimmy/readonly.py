@@ -59,6 +59,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/bills",  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
                 "/dashboard/checkin-import/upload", "/dashboard/checkin-import/locations")  # old Kintone check-ins: Jimmy's own database (checkinimport.py)
 POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/costreview", "/dashboard/dealjacket",  # Deal Jacket Closing: Jimmy's own database (dealjacket.py)
+                         "/dashboard/carreports",  # Carfax and condition reports: Jimmy's own database (carreports.py)
                          "/dashboard/titles",  # Titles: Jimmy's own database (titles.py)
                          "/dashboard/reports/builder", "/dashboard/bills/",
                          "/c/")  # /c/<token>: a vendor or staff member signing text consent
@@ -112,6 +113,8 @@ class ReadOnlyStore:
             snap = consent.apply(self.db, teamedits.apply(self.db, self.inner.snapshot()))
             from . import checkinimport  # old Kintone check-ins from an uploaded export fill blank purchase fields
             checkinimport.apply(self.db, snap)
+            from . import carreports  # then Carfax and condition reports from Google Drive fill what's still blank
+            carreports.apply(self.db, snap)
             from . import pilot
             pilot.refresh(self.cfg, self.db, snap)  # pilot people's current email/mobile into the allow-list
             return snap
@@ -120,8 +123,8 @@ class ReadOnlyStore:
                 raise
             # The Jimmy Lists sheet isn't ready: show the Kintone cars anyway.
             self.db.log("sheet_skipped", reason=f"{e.__class__.__name__}: {e}"[:300])
-            from . import checkinimport
-            return checkinimport.apply(self.db, consent.apply(self.db, teamedits.apply(self.db, self.cars_only.snapshot())))
+            from . import carreports, checkinimport
+            return carreports.apply(self.db, checkinimport.apply(self.db, consent.apply(self.db, teamedits.apply(self.db, self.cars_only.snapshot()))))
 
     def _blocked(self, name: str) -> Any:
         def drop(*args: Any, **kw: Any) -> Any:

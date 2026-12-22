@@ -39,6 +39,11 @@ def main(argv: list[str]) -> int:
         j = build()
         r = j.run()
         _reports(j)
+        try:  # new Carfax and condition reports from Google Drive (jimmy/carreports.py)
+            from .carreports import hourly as reports_hourly
+            print(reports_hourly(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("car_reports_failed", error=repr(e)[:400])
         try:  # car walkaround videos to Glenside's YouTube channel (jimmy/walkyt.py)
             from .walkyt import hourly as walk_hourly
             print(walk_hourly(j))

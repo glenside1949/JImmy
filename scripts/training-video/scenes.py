@@ -975,6 +975,33 @@ CRTRACKER = dict(
       vo="That's the CR tracker. Check it before every sale, so no car runs without a good CR. Thanks!"),
 ])
 
+CARREPORTS = dict(
+ title="Carfax and CRs", tag="Carfax & CRs",
+ scenes=[
+ dict(card=True, t="Carfax & CRs", s="Reports from Google Drive, read into each car",
+      vo="Here's Carfax and CRs. Save a Carfax or a condition report in our Google Drive folder, and Jimmy reads it and fills in the car. It takes about a minute and a half."),
+ dict(shot="rp_top", hl=[0, 1], t="Office, then Carfax & CRs",
+      c="Jimmy checks both folders every hour. Tap Check now if you can't wait. Each tile jumps to its list.",
+      vo="Open Office, then Carfax and CRs. Jimmy checks both folders every hour. Can't wait? Tap Check now. The tiles count what needs a look, files with no car yet, and cars missing a report."),
+ dict(shot="rp_car", hl=[0], t="What it fills in",
+      c="The light, the grade, each damage item, Carfax notes and last service. What's already in Kintone always stays.",
+      vo="Here's what it fills in on the car. The light, the grade, every damage item, the Carfax notes, and the last service date. If Kintone already has a value, that one always stays."),
+ dict(shot="rp_form", hl=[0], t="On the check-in form too",
+      c="Whoever checks the car in sees the warnings and the damage list first.",
+      vo="It's on the check-in form too. So whoever checks the car in sees the warnings and the damage list first."),
+ dict(shot="rp_look", hl=[0, 1], t="Need a look",
+      c="A warning light, structural damage, or a count that's off. Open the report, compare, press Checked.",
+      vo="Need a look is the short list for a person. A warning light, structural damage, or a count that doesn't match the report. Open the report, compare, and press Checked."),
+ dict(shot="rp_wait", hl=[0, 1], t="No car yet",
+      c="Jimmy tries again every hour. Or type the stock number. Not our car? Tap Not ours.",
+      vo="No car yet means Jimmy couldn't match the file. He tries again every hour, so a brand new car sorts itself out. Or type the stock number. If it isn't our car, tap Not ours."),
+ dict(shot="rp_miss", hl=[0], t="Missing a report",
+      c="Cars in stock with no Carfax or no condition report. Save the PDF with the VIN in its name.",
+      vo="Farther down are the cars missing a Carfax or a condition report. Save the file in the folder with the vin in its name, and the car drops off."),
+ dict(card=True, t="Save it with the VIN in the name", s="Office > Carfax & CRs",
+      vo="That's it. Save each report with the vin in its name, and Jimmy does the rest. Thanks!"),
+])
+
 CRDROPS = dict(
  title="CR drops", tag="CR drops",
  scenes=[

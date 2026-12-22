@@ -446,6 +446,20 @@ def crtracker_():
     save("ct_car", get("/dashboard" + carp(cars[0].stock), MARC), desk=True, at="#crdrop", off=80, hl=["#crdrop + .card"])
 
 
+def carreports_():
+    from jimmy import carreports_mock
+    cars = carreports_mock.build(j)
+    C, NAV = "/dashboard/carreports", "main .crp "
+    save("rp_top", get(C, MARC), desk=True, top=True, hl=[NAV + ".top", NAV + ".tiles"])
+    car = cars[2]  # the one with a warning light on
+    save("rp_car", get("/dashboard" + carp(car.stock), MARC), desk=True, at="#purchase", off=80, hl=["#purchase + .card"])
+    save("rp_form", get(carp(car.stock, code("Marc Rubino")) + "&insp=checkin#inspect"), open=["details:has(details.pi)"], at="details.pi", off=90,
+         hl=["details.pi"])
+    save("rp_look", get(C, MARC), desk=True, at="#look", off=80, hl=["#look .why", "#look td:last-child"])
+    save("rp_wait", get(C, MARC), desk=True, at="#waiting", off=80, hl=["#waiting input[name=stock]", "#waiting button.sec"])
+    save("rp_miss", get(C, MARC), desk=True, at="#nocarfax", off=80, hl=["#nocarfax"])
+
+
 def statements_():
     money_sample()
     S_ = "/dashboard/statements"
@@ -963,7 +977,7 @@ def drivers_():
 
 print(WHICH, {"titles": titles_, "teamscore": teamscore_, {"drivers": drivers_, "titles": titles_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
-                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "statements": statements_,
+                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
                 "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

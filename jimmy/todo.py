@@ -400,6 +400,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # cars on the next run without a good CR, one item for whoever manages CRs (jimmy/crtrack.py, Dec 21)
     from . import crtrack
     out.extend(crtrack.tasks(j, snap, p))
+    # Carfax and condition reports a person should look at (jimmy/carreports.py, Dec 22)
+    from . import carreports
+    out.extend(carreports.tasks(j, snap, p))
     # cars Jimmy flagged as may need pulling from this week's run: Rob decides (jimmy/pulled.py, Dec 21)
     from . import pulled
     out.extend(pulled.tasks(j, snap, p))

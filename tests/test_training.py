@@ -69,7 +69,7 @@ def test_voice_says_vin_as_a_word():
                     ("dealjacket", sc.DEALJACKET), ("mylist", sc.MYLIST), ("carpage", sc.CARPAGE), ("board", sc.BOARD),
                     ("fixloc", sc.FIXLOC), ("auction", sc.AUCTION), ("notthere", sc.NOTTHERE), ("people", sc.PEOPLE), ("costspage", sc.COSTSPAGE),
                     ("invoices", sc.INVOICES), ("ownerhome", sc.OWNERHOME), ("map", sc.CARMAP),
-                    ("underwater", sc.UNDERWATER), ("crdrops", sc.CRDROPS), ("crtracker", sc.CRTRACKER), ("statements", sc.STATEMENTS),
+                    ("underwater", sc.UNDERWATER), ("crdrops", sc.CRDROPS), ("crtracker", sc.CRTRACKER), ("carreports", sc.CARREPORTS), ("statements", sc.STATEMENTS),
                     ("auctionsheet", sc.AUCTIONSHEET), ("days", sc.DAYSPLIT), ("locations", sc.LOCSTATS),
                     ("scorecard", sc.SCORECARD), ("ask", sc.ASKPAGE), ("builder", sc.BUILDER),
                     ("teamasks", sc.TEAMASKS), ("covering", sc.COVERING), ("settings", sc.SETTINGSHOME),
