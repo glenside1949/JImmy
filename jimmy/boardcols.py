@@ -13,6 +13,9 @@ step (amber due today or tomorrow, red past due), days in stock (amber at 12, re
 at 20) and its run date. Each column header says how many need attention, with a
 green/amber/red bar.
 
+A manager on a computer can drag a card to another column (jimmy/boardmove.py): a box says what the
+move does before anything is saved, and kinds of work with no cars show as narrow empty columns.
+
 PENDING cars (Kintone Status PENDING = someone says the car is sold, not paid
 yet) sit in a last "Pending sale" column so the board adds up to Kintone's
 count. They are not in recon, so they never count as on or off track."""
@@ -34,8 +37,8 @@ READY = "Ready for sale"
 NO_STEPS = "Waiting for check-in"
 PENDING_COL = "Pending sale"
 # Usual order of the work; any other step type goes after these, A to Z.
-ORDER = ["Check-in", "Inspection", "Transport", "Mechanical", "Parts", "BodyShop", "Body", "Glass", "Wheels",
-         "Interior", "Detail", "Photos", "Final", "Final inspection"]
+ORDER = ["Check-in", "Inspection", "Transport", "Mechanical", "Parts", "BodyShop", "Body", "PDR", "Glass", "Wheels",
+         "Interior", "Upholstery", "Detail", "Photos", "Final", "Final inspection"]
 NAMES = {"BodyShop": "Body shop"}
 
 CSS = """
@@ -90,7 +93,7 @@ a.ccard.risk{border-left:4px solid #e0a000;padding-left:11px}
 # keeps the dots under the columns in step with the swipe
 JS = """<script>(function(){document.querySelectorAll('.cols').forEach(function(c){
 var d=c.nextElementSibling;if(!d||!d.classList.contains('cols-dots'))return;var dots=d.querySelectorAll('i');
-function upd(){var w=c.firstElementChild?c.firstElementChild.getBoundingClientRect().width+10:1;
+function upd(){var f=c.querySelector('.col:not(.empty)'),w=f?f.getBoundingClientRect().width+10:1;
 var k=Math.round(c.scrollLeft/w);dots.forEach(function(x,i){x.classList.toggle('on',i===k)})}
 c.addEventListener('scroll',upd,{passive:true});upd();})})();</script>"""
 
@@ -234,7 +237,8 @@ def _card(j: "Jimmy", c: Car, q: str, pulls: dict | None = None) -> tuple[str, f
     ymm = " ".join(x for x in (c.year, c.make, c.model) if x)
     mark = "" if pending else (f"<span class='mk {lvl}' title='{escape(WORDS[lvl] + (': ' + why if why else ''), quote=True)}' "
                                f"aria-label='{escape(WORDS[lvl], quote=True)}'>{'!' if lvl != ON else '&#10003;'}</span>")
-    html = (f"<a class='ccard {lvl}' href='{escape(carpage.path(j.cfg, c))}{q}'>"
+    car_attr = "" if pending else f" data-car='{escape(c.id, quote=True)}'"
+    html = (f"<a class='ccard {lvl}'{car_attr} href='{escape(carpage.path(j.cfg, c))}{q}'>"
             f"<div class=hd><span class=stk>STK {escape(c.stock)}</span>{mark}</div>"
             f"<div class=t>{escape(ymm or c.vin[-6:])}</div>"
             f"<div class=s>{escape(' · '.join(sub))}"
@@ -245,9 +249,14 @@ def _card(j: "Jimmy", c: Car, q: str, pulls: dict | None = None) -> tuple[str, f
     return html, amt
 
 
-def html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
+def html(j: "Jimmy", snap: Snapshot, q: str = "", move: str = "") -> str:
+    """move = where a dragged card posts to ("" = this viewer can't move cars)."""
+    from . import boardmove
     cols = columns(snap)
-    head = ("<div class=cols-h><h3>Cars by step</h3><small>Swipe for the next step &rsaquo;</small></div>")
+    head = ("<div class=cols-h><h3>Cars by step</h3><small class=touch>Swipe for the next step &rsaquo;</small>"
+            f"<small class=mouse>{'Drag a car to the step it goes to next' if move else ''}<span class=arr>"
+            "<button type=button data-dir=left aria-label='Steps to the left'>&lsaquo;</button>"
+            "<button type=button data-dir=right aria-label='Steps to the right'>&rsaquo;</button></span></small></div>")
     if not cols:
         return f"<style>{CSS}</style>{head}" + shell.empty(
             "car", "No cars in recon", "When a car is bought and its recon steps are added in Kintone, it shows up "
@@ -255,7 +264,18 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
     out = []
     from . import pulled
     pulls = pulled.by_car(j, pulled.current_sale(j), flags=True)
+    if move:  # places to drop a car on work no car is on now (computer only, hidden on a phone)
+        have = {n for n, _ in cols}
+        middle = [(n, cs) for n, cs in cols if n not in (NO_STEPS, READY, PENDING_COL)]
+        middle += [(t, []) for t in boardmove.add_types(j, snap) if t not in have]
+        cols = ([x for x in cols if x[0] == NO_STEPS] + sorted(middle, key=lambda x: _rank(x[0]))
+                + ([x for x in cols if x[0] == READY] or [(READY, [])]) + [x for x in cols if x[0] == PENDING_COL])
     for name, cars in cols:
+        if not cars:
+            out.append(f"<section class='col empty' data-to='{escape(name, quote=True)}' aria-label='{escape(NAMES.get(name, name), quote=True)}'>"
+                       f"<div class=col-h><b>{escape(NAMES.get(name, name))}</b><span class=n>0</span></div>"
+                       "<div class=none>No cars</div></section>")
+            continue
         cards, total = [], 0.0
         for c in cars:
             h, a = _card(j, c, q, pulls)
@@ -275,8 +295,10 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
                 + f"<div class=col-bar title='{n_on} on track, {n_risk} at risk, {n_off} off track'>"
                   f"{seg(n_on, 'g')}{seg(n_risk, 'y')}{seg(n_off, 'r')}</div>")
         tone = "" if name in (READY, PENDING_COL, NO_STEPS) else (" r" if n_off else (" y" if n_risk else " g"))
-        out.append(f"<section class='col{tone}' aria-label='{escape(NAMES.get(name, name))}'><div class=col-h>"
+        out.append(f"<section class='col{tone}{' nodrop' if name in (NO_STEPS, PENDING_COL) else ''}' data-to='{escape(name, quote=True)}' aria-label='{escape(NAMES.get(name, name))}'><div class=col-h>"
                    f"<b>{escape(NAMES.get(name, name))}</b><span class=n>{len(cars)}</span></div>{meta}"
                    f"{''.join(cards) or '<div class=none>No cars on this step</div>'}</section>")
-    dots = "".join(f"<i{' class=on' if i == 0 else ''}></i>" for i in range(len(cols)))
-    return f"<style>{CSS}</style>{head}<div class=cols>{''.join(out)}</div><div class=cols-dots>{dots}</div>{JS}"
+    dots = "".join(f"<i{' class=on' if i == 0 else ''}></i>" for i in range(sum(1 for _, cs in cols if cs)))
+    attr = f" data-move='{escape(move, quote=True)}'" if move else ""
+    return (f"<style>{CSS}{boardmove.CSS}</style>{head}<div class=cols{attr}>{''.join(out)}</div><div class=cols-dots>{dots}</div>{JS}"
+            f"{boardmove.JS}")

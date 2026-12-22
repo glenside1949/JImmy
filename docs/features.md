@@ -65,6 +65,7 @@ Replaces filming, uploading to YouTube and pasting the link into Kintone.
 - **Every car card says how it's doing:** green check on track, amber ! at risk (its step is due today, tomorrow or past due), red ! off track (behind its Target Run Date). Cars with no run date keep their yellow "No run date" tag instead.
 - **Days in step and days in stock** on every card; days in stock turns amber at 12 (the goal) and red at 20.
 - **Each column says how many need attention**, with a green/amber/red bar.
+- **Drag a car to its next step (Dec 22):** on a computer, owners and managers drag a card to another column. A box says what will happen and nothing is saved until **Move the car**: mark the earlier steps done, do the new step first, or add a step the car doesn't have. A vendor's step can't be marked done without an approved estimate and completed photos, and the check-in and final check still use their forms. Phones keep swiping between the columns.
 - **TV recon board:** a full-screen board for the TV in the owners' area at a secret link, no sign-in, refreshing every minute: headline numbers, Off track, this Friday's auction, Vendors waiting on us and Top priorities. Never VINs, phones, prices or MMRs; dollar totals only if an owner turns them on. Owners turn it on, copy it, make a new link or turn it off in Settings > TV recon board.
 
 ### Jimmy improves himself every night (Dec 16)

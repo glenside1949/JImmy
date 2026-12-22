@@ -1190,7 +1190,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         view, chips = procloc.board_filter(j, snap, loc)  # one location's cars (Marc, Dec 17)
         from . import training
-        page_ = board.render(j, view, me=me(u), msg=msg).replace("<main>", "<main>" + training.page_link("board"), 1)
+        page_ = board.render(j, view, me=me(u), msg=msg, who=u.person).replace("<main>", "<main>" + training.page_link("board"), 1)
         return adapt(j, page_.replace("<div class=cols-h>", chips + "<div class=cols-h>", 1), u, "")
 
     @app.get("/dashboard/locations", response_class=H)
@@ -1608,6 +1608,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
     pulled.register(app, j, need, go, edited)
+    from . import boardmove  # Recon board: drag a car to another step on a computer (Dec 22)
+    boardmove.register(app, j, need, go, edited)
     from . import kintonecosts  # Office > Costs > Bring over Kintone costs: the boxes from before the cutoff (Dec 21)
     kintonecosts.register(app, j, need, go, edited)
     from . import statements  # Office > Auction & NextGear: daily Manheim remittances + NextGear files (Dec 17)

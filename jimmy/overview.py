@@ -99,6 +99,10 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "
          "date. Its manager gets one text. A car that misses its sale counts as a Friday slip, and Jimmy suggests the "
          "next sale it can make.", "Recon board", ""),
+        ("Drag a car to its next step", "On a computer, owners and managers can drag a car's card from one step to another on "
+         "the recon board. Before anything is saved, a box says what will happen: mark the earlier work done, do the new "
+         "step first, or add a step the car doesn't have. A vendor's job still needs its approved estimate and completed "
+         "photos to be marked done.", "Recon board (computer)", ""),
         ("Picking vendors", "For a step with no vendor, Jimmy ranks the best vendors by speed, workload and on-time record. "
          "A person confirms with one tap.", "The car's page", ""),
         ("Drivers move the cars", "Pickups, drop-offs and the Thursday auction run go on the drivers' lists. Vendors who "

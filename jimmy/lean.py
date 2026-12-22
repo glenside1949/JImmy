@@ -147,7 +147,15 @@ class LeanStore:
         self.inner.update_person(person, changes)
 
     def reorder_steps(self, car_id: str, step_ids: list[str]) -> None:
-        self.inner.reorder_steps(car_id, [s for s in step_ids if not is_local(s)])
+        """A car with steps kept in Jimmy (no table for them in Kintone) keeps its whole order here too."""
+        in_k = [s for s in step_ids if not is_local(s)]
+        if len(in_k) == len(step_ids):
+            self.inner.reorder_steps(car_id, in_k)
+            return
+        if len(in_k) > 1:
+            self.inner.reorder_steps(car_id, in_k)
+        for n, sid in enumerate(step_ids):
+            self._save("step", sid, {"order": n})
 
     # a new step's own columns: these already exist in Marc's Recon Steps table
     STEP_CORE = ("type", "owner", "vendor", "notes", "status", "due", "drop_off")
