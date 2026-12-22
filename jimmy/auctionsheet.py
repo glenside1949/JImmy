@@ -8,7 +8,7 @@ at the sale. Every Thursday at 8 PM Eastern Jimmy emails it to the people on the
 list (owners by default) as a PDF, with the same table in the email itself.
 
 Columns and where each one comes from:
-  Run #          1, 2, 3... in sheet order
+  Run #          the Inventory field "Run #", and the sheet's order (runnum.py); blank and last when a car has none
   DAYS           days from IN STOCK to the sale date
   IN STOCK       the Inventory "In Stock" date
   YEAR, MAKE, MODEL & TRIM, Miles, Stock Number, Source, Buyer: the car details
@@ -63,6 +63,8 @@ MONEY = ("paid", "arb", "recon", "estimates", "principal", "floor")
 
 # Inventory fields read by name: (label on the sheet, phrases that name it best first, words that rule a field out)
 FIELDS: dict[str, tuple[str, tuple[tuple[str, ...], ...], tuple[str, ...]]] = {
+    "run": ("Run #", (("run", "number"), ("run", "no"), ("run", "num"), ("run", "order"), ("run",)),
+            ("date", "target", "red", "list", "sale", "notes", "status", "cost", "again", "lane")),
     "cr": ("CR", (("cr",), ("condition", "report"), ("cr", "grade"), ("condition", "grade"), ("grade",)), ()),
     "paid": ("PAID", (("paid",), ("purchase", "price"), ("price", "paid"), ("buy", "price"), ("purchase", "cost")),
              ("date", "we", "by", "status")),
@@ -128,6 +130,8 @@ def field_codes(j: "Jimmy", snap: Snapshot) -> dict[str, str]:
         scored = [(s, c) for c in codes if c not in taken and (s := _score(c, names.get(c, ""), phrases, avoid))]
         if name == "arb":  # money, not "Purchase ARB Notes" or "Purchase ARB Requested" (a date)
             scored = [(s, c) for s, c in scored if _is_money(snap, c)]
+        if name == "run":  # a number, or blank on every car
+            scored = [(s, c) for s, c in scored if _some_number(snap, c)]
         out[name] = min(scored)[1] if scored else ""
         if out[name]:
             taken.add(out[name])
@@ -138,6 +142,11 @@ def _is_money(snap: Snapshot, code: str) -> bool:
     """Some car has a value in this field, and every value is a number."""
     vals = [v for c in snap.cars if (v := (c.details or {}).get(code)) not in (None, "")]
     return bool(vals) and all(_num(v) is not None for v in vals)
+
+
+def _some_number(snap: Snapshot, code: str) -> bool:
+    vals = [v for c in snap.cars if (v := (c.details or {}).get(code)) not in (None, "")]
+    return not vals or any(_num(v) is not None for v in vals)
 
 
 def _num(v: Any) -> float | None:
@@ -213,14 +222,14 @@ def sale_for(j: "Jimmy", today: date | None = None) -> date:
 
 
 def cars_for(snap: Snapshot, sale: date) -> list[Car]:
-    """The auction list's cars, in the sheet's own order (grouped by make)."""
+    """The auction list's cars, grouped by make (build() then puts them in run number order)."""
     rank = {m: i for i, m in enumerate(MAKE_ORDER)}
     return sorted(auction.cars_for(snap, sale), key=lambda c: (rank.get(_make(c.make), len(MAKE_ORDER)), _make(c.make),
                                        (c.model or "").upper(), c.year or "", c.stock or ""))
 
 
 def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
-    from . import costreview, pulled
+    from . import costreview, pulled, runnum
     sale = sale or sale_for(j)
     codes = field_codes(j, snap)
     pulls = pulled.by_car(j, sale)
@@ -228,9 +237,9 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
     announce: list[dict] = []
     tot = {k: 0.0 for k in MONEY}
     from . import knownissues
-    cars = cars_for(snap, sale)
+    cars, nums = runnum.in_order(j, snap, cars_for(snap, sale), codes)
     figs = costreview.figures(j, snap, cars, codes)
-    for i, c in enumerate(cars, 1):
+    for c in cars:
         d = c.details or {}
         f = figs[c.id]
 
@@ -243,7 +252,7 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
             tot[k] += x or 0
         ins = c.purchase_date
         rows.append({
-            "run": str(i),
+            "run": nums[c.id],
             "days": str((sale - ins).days) if ins else "",
             "in_stock": _mdy(ins),
             "cr": _cr(val("cr")),
@@ -269,7 +278,7 @@ def build(j: "Jimmy", snap: Snapshot, sale: date | None = None) -> Sheet:
         })
         dis = knownissues.disclosures(j, c)
         if dis:  # Marc, Dec 17: known issues left not fixed are announced at the sale
-            announce.append({"run": str(i), "stock": c.stock or "", "car": " ".join(x for x in (c.year, c.make, c.model) if x),
+            announce.append({"run": nums[c.id] or "?", "stock": c.stock or "", "car": " ".join(x for x in (c.year, c.make, c.model) if x),
                              "items": [knownissues.disclose_text(m) for m in dis]})
     return Sheet(sale=sale, rows=rows, made_at=j.now(), codes=codes, totals=tot, announce=announce,
                  reviewed=costreview.progress(j, sale, figs, pulls))
@@ -524,6 +533,9 @@ def page_body(j: "Jimmy", snap: Snapshot, sheet: Sheet, owner: bool) -> str:
                    "<button>Email this sheet to me now</button></form><p class=muted style='margin-bottom:0'>Who gets it "
                    "and where each column comes from: <a href='/dashboard/settings/reports#auction'>Settings &gt; Auction sheet &amp; Ask Jimmy</a>."
                    "</p></div>")
+    from . import runnum
+    byid = {c.id: c for c in snap.cars}
+    out.append(runnum.note(j, [byid[r["_car"]] for r in sheet.rows], {r["_car"]: r["run"] for r in sheet.rows}))
     tbl = html_table(sheet, "") if sheet.rows else "<p>No cars for this sale.</p>"
     out.append(f"<div class=tw style='overflow-x:auto'>{tbl}</div>{announce_html(sheet)}")
     return "".join(out)
