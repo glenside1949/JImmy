@@ -4,6 +4,9 @@ employees").
 Short videos with a voiceover and captions, made from Jimmy's real pages with made-up sample data:
 * /training/team     How Jimmy works for the Glenside team (morning link, the to-do list in order, checking
                      items off, @asks, the Help box and "Help" texts, a vendor waiting on us, flagging a car for arbitration, the first-time tour). About 2.75 minutes.
+* /training/drivers  Jimmy for drivers (Marc, Dec 22): look up any car in plain words, assigned or not, tap where it
+                     is now, several at once, by text, and Picked up / Delivered. A driver's own video on their list,
+                     Help and welcome email (kind_for).
 * /training/process  How a car moves through Jimmy (Marc, Dec 15): check-in inspection, recon steps, vendors,
                      driver moves, estimates and approvals, completed photos, final inspection, auction list.
                      A narrated version of the team guide, including arbitration, vendor job statuses and the
@@ -51,6 +54,11 @@ VIDEOS: dict[str, dict[str, str]] = {
     "team": {"label": "Team training", "for": "For Glenside employees", "title": "How Jimmy works for the Glenside team", "short": "How Jimmy works", "length": "3½ min",
              "who": "Glenside employees", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
              "covers": "The first-time tour, the morning link, your list in order, how your roles and locations bring you your work, checking items off, when a vendor is waiting on us, moving a car by text, asking a teammate, and Help."},
+    # Marc, Dec 22: "I need a video for the drivers as I dont believe theyre using this"
+    "drivers": {"label": "Driver training", "for": "For drivers", "title": "Jimmy for drivers", "short": "Jimmy for drivers", "length": "2 min",
+                "who": "Glenside's drivers", "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                "covers": "Looking up any car in plain words (blue Jeep), even one that isn't on your list, tapping where it is now, "
+                          "moving several at once, texting Jimmy a move, and Picked up and Delivered."},
     "vendors": {"label": "Vendor training", "for": "For vendors", "title": "How Jimmy works for vendors", "short": "How Jimmy works", "length": "3½ min",
                 "who": "Glenside vendors", "ask": "Questions? Ask your Glenside contact.",
                 "covers": "Signing up, the first-time tour, your page, estimates and approvals, telling us where the job stands, completed photos, "
@@ -265,6 +273,18 @@ PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people"
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
+    'drivers': [
+        ('Open your Jimmy list', "Tap the link Jimmy texts you in the morning. No sign-in. Add it to your home screen so it's always there."),
+        ('Look up any car', "It doesn't have to be on your list. Type it like you'd say it, like blue Jeep. A stock number or the last 6 of the VIN works too."),
+        ('See where Jimmy has it', 'Every match comes up, with where Jimmy thinks the car is and what it needs next.'),
+        ('Not there? Tap where it is now', "Pick the lot it's on, or Manheim Auto Auction. Our Manheim lot and the auction are two different buttons."),
+        ("That's it, it's saved", 'Everyone sees the new spot right away, with your name on it.'),
+        ('At a vendor?', 'Open Somewhere else, type or pick the vendor, and tap Save.'),
+        ('Moved a bunch of cars?', 'Tap Fix car locations, near the bottom of your list.'),
+        ('Tick them, then tap one place', "Tick every car that's there, then tap the place in the bar at the bottom. They all move at once."),
+        ('Or just text Jimmy', 'Text the stock number and where it is, like "Move stock 254906 to Manheim lot".'),
+        ('When a move is on your list', "Tap Picked up when you get the car, and Delivered when you drop it off. Do it at the car: your phone's location is checked."),
+    ],
     'team': [
         ('Your welcome email', 'It has the link to your own to-do page. Bookmark it or add it to your home screen. No sign-in, no dashboard: everything is a text and a link.'),
         ('A quick tour the first time', 'The first time you open your list, a short tour shows how it works. Open it again any time from Show me around. What Jimmy does explains every feature in plain words.'),
@@ -747,7 +767,14 @@ def email_only(p: "Person", j: "Jimmy | None" = None) -> bool:
 def kind_for(p: "Person", j: "Jimmy | None" = None) -> str:
     if getattr(p, "kind", "") == "vendor":
         return "vendors-email" if email_only(p, j) else "vendors"
+    if (getattr(p, "role", "") or "").strip().lower() == "driver":  # main role Driver (Marc, Dec 22)
+        return "drivers"
     return "team"
+
+
+def list_link(p: "Person") -> str:
+    """The one-line video link at the top of a team member's list: drivers get their own video."""
+    return slim_link("drivers", text="Drivers: find any car, say where it is") if kind_for(p) == "drivers" else slim_link("mylist", "your list")
 
 
 def is_vendor_kind(kind: str) -> bool:
@@ -809,10 +836,10 @@ def page_link(kind: str) -> str:
             f"{escape(v['covers'])}</span></span></a>")
 
 
-def slim_link(kind: str, what: str = "this page") -> str:
+def slim_link(kind: str, what: str = "this page", text: str = "") -> str:
     """One line, for pages where a card would be too much (every car page, every to-do page)."""
     return (f"<p class=vidline style='margin:6px 0 10px;font-size:14px'><a href='{path(kind)}' target=_blank rel=noopener "
-            f"style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; How {escape(what)} works</a> "
+            f"style='color:#c62828;font-weight:700;text-decoration:none'>&#9654; {escape(text or f'How {what} works')}</a> "
             f"<span style='color:#666'>({escape(VIDEOS[kind]['length'])} video)</span></p>")
 
 
@@ -826,10 +853,11 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = (["team", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
+    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
               "vendors", "vendors-email"] if both else
-             [kind_for(p, j)] + (["process", "mylist", "carpage", "fixloc", "auction", "notthere"] if kind_for(p) == "team" else []))
-    if not both and j is not None and kind_for(p) == "team":
+             [kind_for(p, j)] + (["team"] if kind_for(p) == "drivers" else [])
+             + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "auction", "notthere"]))
+    if not both and j is not None and not is_vendor_kind(kind_for(p)):
         from . import arbitration, carmoney, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
             kinds += ["billing", "costs", "costspage", "invoices", "statements"]
@@ -919,7 +947,7 @@ def index_page(j: "Jimmy") -> str:
             f"content='Jimmy training videos'><meta property='og:image' content='{escape(url(j, 'team'))}.jpg'>"
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
-            "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, "
+            "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, Jimmy for drivers, "
             "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, the cost review, and how Jimmy works for vendors, by text or by email. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")

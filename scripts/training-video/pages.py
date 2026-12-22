@@ -822,7 +822,41 @@ def costreview_():
     save("cv_sheet", get("/dashboard/auction-sheet", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) p:first-child", "table.rt"])
 
 
-print(WHICH, {"titles": titles_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+def drivers_():
+    """For the drivers: find any car (blue Jeep), tap where it is, several at once, by text, and their moves."""
+    from urllib.parse import quote
+
+    from jimmy import fixloc as F
+    from jimmy.ask_mock import phone_html
+    dan, jeep = code("Dan Driver"), next(x for x in j.k.cars if x.stock == "254906")
+    jeep.color, jeep.current_location, jeep.location_type, jeep.location_source = "Blue", "Salem lot", "Lot", "Kintone import"
+    for car, loc in zip([x for x in j.k.cars if x is not jeep][:6], ["Glenside", "MAA", "VW storage", "Glenside lot", "MAA Lane 12", "MAA"]):
+        car.current_location, car.location_source = loc, "Kintone import"
+    base = f"/t/{dan}"
+    found = f"{base}/search?q=blue+jeep"
+    save("dr_list", get(base), top=True, off=0, hl=["header", "form.srch"])
+    save("dr_type", get(base), top=True, off=0, type={"form.srch input": "blue jeep"}, hl=["form.srch"])
+    save("dr_found", get(found), top=True, off=0, hl=[".card .kv"])
+    save("dr_tap", get(found), top=True, off=0, hl=[".mvhere .mvbtns"])
+    r = post(carpage.path(j.cfg, jeep) + "/act", {"me": dan, "action": "move_car", "where": "lot:Manheim", "q": "blue jeep"})
+    assert "Moved stock 254906 to Manheim lot" in r.text, r.text[:400]
+    save("dr_moved", clean(r.text), top=True, off=0, hl=[".flash", ".card .kv"])
+    save("dr_else", get(found), top=True, off=0, open=[".mvhere details"], type={".mvhere input[name=other]": "Keystone Collision"},
+         hl=[".mvhere details"])
+    save("dr_link", get(base), at="a[href$='/locations']", off=300, hl=["p:has(> a[href$='/locations'])"])
+    ids = [x.id for x in F.cars(snap(), "check")][:3]
+    save("dr_bulk", get(base + "/locations"), at=f"#r{ids[0]}", off=230, tick=[f"input[value='{x}']" for x in ids],
+         hl=[f"#r{ids[0]} input[type=checkbox]", "#flbulk"])
+    jeep.current_location = "Salem lot"
+    s0 = snap()
+    ask = "Move stock 254906 to Manheim lot"
+    got = F.text_move(j, s0, s0.person("Dan Driver"), ask)
+    save("dr_text", phone_html(j, [("me", ask), ("them", f"Jimmy at Glenside Auto Sales: {got}")], "Text message"), top=True)
+    mv = ".card:has(button[value=picked_up])"
+    save("dr_moves", get(base), at=mv, off=260, hl=[f"{mv} button[value=picked_up]", f"{mv} button[value=delivered]"])
+
+
+print(WHICH, {"drivers": drivers_, "titles": titles_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "statements": statements_,
                 "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
