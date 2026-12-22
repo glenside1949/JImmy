@@ -373,7 +373,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('New on the TV board', "How many cars on the next sale still need a CR, and how many aren't at the auction yet."),
         ('Completed photos close the job', 'Done plus completed photos. With the approved estimate and before photos in, the step is Ready to Pay: NET15.'),
         ('The final inspection', 'When every recon step is done, the car waits for its final check, on the list of whoever has Check In / Final Check at its location.'),
-        ('New: check every known issue', "The form lists everything we knew about the car: the CR, the light, the check-in and arbitration. Mark each one Fixed, Not fixed, or Doesn't apply. Not fixed ones are announced at the sale."),
+        ('New: check every known issue', "The form starts with a list of everything we knew about the car: the CR, the light, the check-in and arbitration. After the eight areas, say if any are still on the car. Those are announced at the sale."),
         ('Then the eight areas and the video', 'Tap Record or pick walkaround video. It uploads straight from the phone on its own. Camera at 720p, as the form says. A Fail adds a redo step, marks the car off track, and saves without the video.'),
         ('Ready for the Manheim run', "The video's link goes on the car page, in Kintone and on the auction list."),
         ('Buyers watch it at the sale', 'One public link per car: jimmy.glensideauto.com/v/ and the stock number. No sign-in, any phone or computer. Named Glenside Auto Sales - VIN - Year - Make - Model.'),

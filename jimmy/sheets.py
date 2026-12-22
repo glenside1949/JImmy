@@ -357,7 +357,7 @@ def parse(raw: dict[str, list[list[str]]]) -> tuple[Lists, list[str], list[str]]
                    on_site=r.get("works on site", "").lower() in ("yes", "y", "true"),
                    turnaround_days={k: v for k, v in ta.items() if v},
                    standard_price={t: v for t, v in prices.items() if not types or t in types},
-                   digest_times=r.get("digest times", ""))
+                   step_types=types, digest_times=r.get("digest times", ""))
         L.vendors.append(p)
         L.rows[("Vendors", name.lower())] = i
         seen.add(name.lower())

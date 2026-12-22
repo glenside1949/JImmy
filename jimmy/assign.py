@@ -48,7 +48,8 @@ def can_manage(j: "Jimmy", p: Person | None, s: Step | None = None) -> bool:
 
 # ---- suggestions --------------------------------------------------------------------
 def does(v: Person, step_type: str) -> bool:
-    return step_type in v.turnaround_days or step_type in v.standard_price
+    return (step_type in v.turnaround_days or step_type in v.standard_price
+            or step_type.lower() in [t.lower() for t in v.step_types])
 
 
 def record(j: "Jimmy", snap: Snapshot, v: Person, today: date) -> dict[str, Any]:
