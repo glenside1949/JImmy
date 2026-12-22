@@ -62,7 +62,8 @@ POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/costreview", "/dashboard
                          "/dashboard/carreports",  # Carfax and condition reports: Jimmy's own database (carreports.py)
                          "/dashboard/titles",  # Titles: Jimmy's own database (titles.py)
                          "/dashboard/reports/builder", "/dashboard/bills/",
-                         "/c/")  # /c/<token>: a vendor or staff member signing text consent
+                         "/c/",  # /c/<token>: a vendor or staff member signing text consent
+                         "/dashboard/pendingsold")  # follow-up notes: Jimmy's own database; a status change checks read-only itself (carstatus.py)
 BILL_PAGE = (r"^(/t/[^/]+/(bills/\d+|help|insurance|costs|emails)|(/dashboard)?/car/[^/]+/[^/]+/(cost|money)"  # matching a forwarded invoice's cars from your own list (bills.py); Help questions (help.py)
              r"|/dashboard/car/[^/]+/[^/]+/crdrop|(/dashboard)?/car/[^/]+/[^/]+/arb(/video/start)?|/dashboard/arbitration/video/start)$")  # arbitration photos/video: Jimmy's own database + Cloudflare (arbitration.py)
 KEY = "setting:read_only"

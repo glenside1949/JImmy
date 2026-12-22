@@ -408,6 +408,8 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     msg, anchor = carpage.act(jimmy, snap, car, p, form)
     if form.get("action") == "move_car" and form.get("q"):  # tapped on a Find a car result: back to that search
         return RedirectResponse(f"/t/{quote(me, safe='')}/search?q={quote(form['q'][:200])}&msg={quote(msg[:300])}", status_code=303)
+    if car.status == "SOLD":  # it just left the open cars, so its page is gone: back to their list (carstatus.py)
+        return RedirectResponse(f"/t/{quote(me, safe='')}?msg={quote(msg[:300])}", status_code=303)
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}{anchor}", status_code=303)
 
 

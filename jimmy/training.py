@@ -104,8 +104,13 @@ VIDEOS: dict[str, dict[str, str]] = {
     "carpage": {"label": "The car page", "for": "For the Glenside team", "title": "The car page",
                 "short": "The car page", "length": "2 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "One car at a glance: on track, run date, where the days went, where it is, team notes and @asks, "
+                "covers": "Status (In stock, Pending, Sold), team notes and @asks, on track, run date, where the days went, where it is, "
                           "recon steps, history, costs, and finding any car."},
+    "pendingsold": {"label": "Pending & sold", "for": "For owners, managers and the Pending & Sold role", "title": "Pending and sold cars",
+                    "short": "Pending & sold", "length": "2 min", "who": "Glenside's owners and managers",
+                    "ask": "Questions? Text Jimmy HELP and your question.",
+                    "covers": "Marking a car Pending or Sold on the car page, what changes in Kintone, and the weekly follow-up "
+                              "until it's paid and the title is in."},
     "board": {"label": "Recon board", "for": "For owners and managers", "title": "The recon board",
               "short": "Recon board", "length": "1½ min", "who": "Glenside's owners and managers",
               "ask": "Questions? Text Jimmy HELP and your question.",
@@ -278,7 +283,7 @@ VIDEOS: dict[str, dict[str, str]] = {
                      "and how average response time is worked out."},
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
-MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket")
+MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
@@ -499,15 +504,27 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Everything else, at the bottom', 'Fix car locations, the auction list, the training videos and What Jimmy does.'),
     ],
     'carpage': [
-        ('The car at a glance', "Open a car from your list, the board or Find a car. The top says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
+        ('Status, then the notes', "Open a car from your list, the board or Find a car. In stock, Pending or Sold is at the top, with the team's notes below. Owners and managers change it, and Kintone changes too."),
+        ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
+        ('The car at a glance', "Details says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
         ('Where the days went', "How many days it's been in stock, and where the days went. Tap Day by day for each one."),
         ('Where it is', 'Its location right now. Not right? Tap where it really is. Saved with your name.'),
-        ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
         ('Recon steps', 'Every step with its vendor or department, status and dates. Managers move dates or change the vendor here. The last stop is always Manheim Auto Auction.'),
         ("The car's whole history", 'Every text, estimate, approval, move, cost and note, newest first. Search it by word.'),
         ('On the dashboard', 'Owners, managers and billing see the same page on the dashboard, with Edit this car for managers.'),
         ('Costs', 'Every cost on the car by Kintone box, with its receipt. Billing adds costs here or on the Costs page.'),
         ('Find any car', 'Type a stock number, the last 6 of the VIN, or words like white Camry, and tap the car.'),
+    ],
+    'pendingsold': [
+        ('Set it on the car page', "Open the car. Status is at the top: In stock, Pending or Sold. Pending means it's sold and waiting on payment."),
+        ('Marking it Sold', 'Tap Sold, enter the date, pick Auction, Retail or Other, and tap Mark it sold.'),
+        ('Kintone changes too', "Jimmy changes the Status in Kintone. A sold car leaves the board, the run list and vendors' lists. Don't type Sold as a location."),
+        ('Office, then Pending & sold', 'Every pending car, and every sold car still waiting on money or a title.'),
+        ('What each car is waiting on', "Tags show it: Waiting on payment, Owed, No proof it's paid, No title. Money comes from Deal Jacket Closing and titles from Titles."),
+        ('Once a week, on your list', 'The cars due show as one item on your Jimmy list. Each car comes back 7 days after its last follow-up.'),
+        ('Save what you found out', "Tick one car or several, type what you found out, and tap Save follow-up. It goes in each car's notes too."),
+        ('When a car comes off', "A sold car comes off by itself when it's owed $0 and the title is in. Finished another way? Say why and take it off."),
+        ('The sale fell through?', 'Owners and managers can put it back in stock from here. Kintone changes back too.'),
     ],
     'board': [
         ('The numbers at the top', 'Cars in recon, on track, off track, with no run date, and waiting for check-in or the final check. Find a car by stock, VIN or words.'),
@@ -895,7 +912,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
              [kind_for(p, j)] + (["team"] if kind_for(p) == "drivers" else [])
              + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "auction", "notthere"]))
     if not both and j is not None and not is_vendor_kind(kind_for(p)):
-        from . import arbitration, carmoney, costs, dealjacket, inbox, salearb, titles
+        from . import arbitration, carmoney, carstatus, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
             kinds += ["billing", "costs", "costspage", "invoices", "statements"]
         if inbox.can_check(j, p):
@@ -918,6 +935,8 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds.append("titles")
         if dealjacket.can_see(j, p):
             kinds.append("dealjacket")
+        if carstatus.can_see(j, p):
+            kinds.append("pendingsold")
     cards = "".join(
         f"<a href='{path(k)}' target=_blank rel=noopener style='flex:1 1 240px;max-width:420px;display:block;"
         f"text-decoration:none;color:inherit;border:1px solid #e1e4e8;border-radius:10px;overflow:hidden;background:#fff'>"
@@ -985,7 +1004,7 @@ def index_page(j: "Jimmy") -> str:
             f"<style>{CSS}</style></head><body><header><img src='/jimmy.jpg' alt=''>"
             "<div><b>Jimmy training videos</b><span>Glenside Auto Sales</span></div></header><main>"
             "<p style='margin-top:4px'>Short walk-throughs with captions: how Jimmy works for the Glenside team, Jimmy for drivers, "
-            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, the cost review, and how Jimmy works for vendors, by text or by email. No sign-in needed. Prefer to read? "
+            "how a car moves through Jimmy, Jimmy for the billing office, costs now that Kintone's are in Jimmy, the Inbox, Purchase ARB, Sales ARB, purchase and floor plan, Titles, Deal Jacket Closing, pending and sold cars, the cost review, and how Jimmy works for vendors, by text or by email. No sign-in needed. Prefer to read? "
             "<a href='/about'>What Jimmy does</a>, every feature in plain words.</p>" + blocks
             + "</main><footer>Glenside Auto Sales · Since 1949!</footer></body></html>")
 

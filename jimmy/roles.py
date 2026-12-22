@@ -94,7 +94,11 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "Get a Carfax and a condition report for every car we buy: cars missing either one are on their daily list, new cars first, "
      "with one text when new cars come in. Works Office > Carfax & CRs: check what Jimmy read, match a file to its car, mark a "
      "report not available. Can sign in to the dashboard for that page only.",
-     "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner, Manager or Billing)."),
+     "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner,
+    ("Pending & Sold", False,
+     "Follow up every week on each pending or sold car until it's paid and the title is in (Office > Pending & sold); gets the "
+     "cars due as one item on their daily list. Can sign in to the dashboard for that page only.",
+     "Change a car's status, or see or edit other dashboard pages (unless they also have Owner, Manager or Billing)."),
     ("CR Disputes", False,
      "Get cars the auction graded lower for the sale than the CR we bought them on (Office > CR drops); dispute "
      "them and record the result. Can type a car's sale CR.",
@@ -155,12 +159,15 @@ _MAIN = [("Admin", "Owner"), ("Owner", "Owner"), ("Manager", "Manager"), ("Billi
          ("Internal Detail", "Detail"), ("Internal Wash", "Wash"), ("Internal Mechanic", "Mechanic"),
          ("Internal Wheel", "Wheel"), ("Internal Misc", "Misc"), ("Arbitration", "Arbitration"),
          ("Sale ARB", "Sale ARB"), ("Titles", "Titles"), ("Carfax & CRs", "Carfax & CRs")]
+("Pending & Sold", "Pending & Sold")]
 
 SIGN_IN = ("Owner", "Admin", "Manager", "Billing")  # may sign in to the dashboard
 # may sign in to their arbitration page only (Marc, Dec 21: "Purchase ARB and Sale ARB with permissions for each");
 # "Arbitration" is the Purchase ARB tag's stored name. Role -> the dashboard page it opens.
 ARB_PAGES = {"Arbitration": "/arbitration", "Sale ARB": "/salearb",
-             "Titles": "/titles",  # the title clerk (titles.py, Marc Dec 21)
+             "Titles": "/titles",  # the title clerk (titles.py,
+             "Pending & Sold": "/pendingsold",  # the weekly follow-up (carstatus.py, Marc Dec 22)
+             "Titles": "/titles"}  # the title clerk (titles.py, Marc Dec 21)
              "Carfax & CRs": "/carreports"}  # whoever gets the reports on new cars (carreports.py, Marc Dec 22)
 
 

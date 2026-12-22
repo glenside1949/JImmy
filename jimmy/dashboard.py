@@ -66,7 +66,7 @@ BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logo
                  "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix",
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
-                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -91,6 +91,7 @@ MENU = [
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
+                ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
@@ -116,6 +117,7 @@ ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/da
              "/salearb": r"/dashboard/salearb",
              "/titles": r"/dashboard/titles(/cell|/import)?",
              "/carreports": r"/dashboard/carreports"}
+"/pendingsold": r"/dashboard/pendingsold"}
 
 
 def arb_may(u: "User", method: str, path: str) -> bool:
@@ -156,7 +158,9 @@ class User:
     @property
     def role_name(self) -> str:
         """The role shown under their name. "ARB" also covers roles that have nothing to do with ARBs: say those by name."""
-        return {("/titles",): "Titles", ("/carreports",): "Carfax & CRs"}.get(self.arb_pages, self.role)
+        return {("/titles",): "Titles", ("/carreports",): "Carfax & CRs"}.get(self.arb_pages,
+        """The role shown under their name. "ARB" also covers the Titles role, which has nothing to do with ARBs."""
+        return {("/titles",): "Titles", ("/pendingsold",): "Pending & Sold"}.get(self.arb_pages, self.role)
 
     @property
     def arb_only(self) -> bool:
@@ -1298,6 +1302,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(BILLING_NO)}", status_code=303)
         edited(u, "car", form, req, car_.id)
         msg, anchor = carpage.act(j, snap, car_, u.person, form)
+        if car_.status == "SOLD":  # it just left the open cars, so its page is gone (carstatus.py)
+            return go("/dashboard/pendingsold?show=sold", msg)
         return go(f"/dashboard/car/{c}/{vin}", msg + "​") if False else RedirectResponse(
             f"/dashboard/car/{c}/{vin}?msg={quote(msg[:300])}{anchor}", status_code=303)
 
@@ -1658,6 +1664,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     dealjacket.register(app, j, need, go, edited)
     from . import titles  # Office > Titles: do we have the title, for every car in stock and sold (Dec 21)
     titles.register(app, j, need, go, edited)
+    from . import carstatus  # Office > Pending & sold: every one followed up weekly (Dec 22)
+    carstatus.register(app, j, need, go, edited)
     from . import costreview  # Office > Cost review: every car on the next sale, its costs, estimates and Floor (Dec 21)
     costreview.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)

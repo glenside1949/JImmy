@@ -110,6 +110,12 @@ FAQ = [
      "a video** button. Add as many photos as you need, any time (open the car, then **Add photos, video or a note**). "
      "Photos stay sharp for the auction, and **Download all photos (.zip)** and **Video link for the auction** are "
      "right on the car page to send to Manheim."),
+    ("sold pending in stock status mark retail sale fell through", "How do I mark a car pending or sold?",
+     "Open the car. **Status** is at the top of the page: **In stock**, **Pending** (sold, waiting on payment) or **Sold**. "
+     "Owners and managers can change it, and Jimmy changes it in Kintone too. For Sold, enter the date and pick Auction, "
+     "Retail or Other. Don't type Sold as the location.\n\n"
+     "The car then goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
+     "title is in. If the sale falls through, put it back in stock from that list."),
     ("title titles bobbi diane follow up critical", "Where do I see which cars are missing a title?",
      "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
      "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"

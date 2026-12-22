@@ -94,6 +94,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
          "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
          "Office > Titles", "/titles"),
+        ("Pending and sold cars", "Owners and managers mark a car In stock, Pending or Sold at the top of its page, and Kintone "
+         "changes too. Every pending car, and every sold car still waiting on money or a title, is followed up on once a week "
+         "until it's finished.", "The car's page; Office > Pending & sold", "/pendingsold"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
          "before. Jimmy plans every step backward from it, and never sets or moves the date himself.", "The car's page", ""),
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "

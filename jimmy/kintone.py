@@ -153,6 +153,7 @@ class KintoneStore(Protocol):
     def snapshot(self) -> Snapshot: ...
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None: ...
     def update_car(self, car_id: str, changes: dict[str, Any]) -> None: ...
+    def set_status(self, car_id: str, status: str, sold_date: date | None, clear_sold_date: bool = False) -> None: ...
     def update_person(self, person: Person, changes: dict[str, Any]) -> None: ...
     def add_message_log(self, row: dict[str, Any]) -> None: ...
     def add_date_change(self, row: dict[str, Any]) -> None: ...
@@ -211,6 +212,9 @@ class FakeKintone:
         for k, v in changes.items():
             setattr(c, k, v)
         self.writes.append(("car", car_id, dict(changes)))
+
+    def set_status(self, car_id: str, status: str, sold_date: date | None, clear_sold_date: bool = False) -> None:
+        self.update_car(car_id, {"status": status, **({"sold_date": sold_date} if sold_date or clear_sold_date else {})})
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         for p in self.vendors + self.team:
@@ -752,6 +756,15 @@ class RealKintone:
         rec = self._encode("car", changes)
         if rec:
             self._put(self.cfg.kintone_car_app, car_id, rec)
+
+    def set_status(self, car_id: str, status: str, sold_date: date | None, clear_sold_date: bool = False) -> None:
+        """The car's own Status drop-down and Sold Date, in one write (carstatus.py). The Sold Date goes to the field
+        sold_records reads, so a car marked sold in Jimmy is found there."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        rec: dict[str, Any] = {cf["status"]: {"value": status}}
+        if sold_date or clear_sold_date:
+            rec[self.purchase_codes.get("sold_on") or cf["sold_date"]] = {"value": self._enc(sold_date)}
+        self._put(self.cfg.kintone_car_app, car_id, rec)
 
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None:
         rec = self._encode("step", changes)
