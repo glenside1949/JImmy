@@ -302,6 +302,9 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
             # Marc, Dec 21); a passing one always needs it
             errs.append("Walkaround video: record or pick the video" if W.enabled(j.cfg) else
                         "Walkaround video: paste the YouTube link (youtube.com or youtu.be)")
+        if car is not None:  # every known issue (CR, purchase info, check-in, arbitration) marked (Marc, Dec 17)
+            from . import knownissues
+            errs += knownissues.validate(j, car, form)
     return errs
 
 
@@ -366,6 +369,8 @@ def undo_half_saved(j: "Jimmy") -> list[int]:
 def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[str, str],
           files: dict[str, list[tuple[bytes, str]]]) -> tuple[bool, str]:
     absent = form.get("car_absent") == "1"
+    from . import knownissues
+    known = knownissues.issues(j, car) if kind == FINAL else []  # before this inspection is saved
     fails = [k for k, _ in CATEGORIES if form.get(f"r_{k}") == "fail"]
     major = "mechanical" in fails and form.get("major_mech") == "1"
     video_uid = form.get("video_uid", "").strip() if kind == FINAL else ""
@@ -377,6 +382,8 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
             ts=j.now(), car_id=car.id, kind=kind, inspector=p.name, outcome="fail" if fails else "pass",
             car_present=0 if absent else 1, results=json.dumps(results), parts=form.get("parts"),
             notes=form.get("notes", "").strip()[:4000], video_url="", major_mech=int(major))).inserted_primary_key[0]
+    marked = knownissues.save(j, car, iid, p.name, form, known) if known else []
+    n_dis = sum(1 for m in marked if m["mark"] == knownissues.DISCLOSE)
     # the car's walkaround: one public link per car for buyers at the sale (<public url>/v/<stock>)
     video = ""
     if video_uid or yt:
@@ -478,6 +485,8 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     # one-line result (and the video) on the car; Kintone gets them once the fields exist there
     summary = (f"Passed all {len(CATEGORIES)}" if not fails else
                f"{len(fails)} Fail{'s' if len(fails) != 1 else ''}: {', '.join(LABEL[k] for k in fails)}")
+    if n_dis:
+        summary += f"; {n_dis} known issue{'s' if n_dis != 1 else ''} to disclose"
     summary += f" ({fmt_date(j.today())}, {p.name})"
     changes: dict[str, Any] = {"checkin_inspection" if kind == CHECKIN else "final_inspection": summary}
     if video:
@@ -501,6 +510,7 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
                                          video_uid=form.get(arbitration.VIDEO_FIELD, ""))
     if major:
         _tell_buyer(j, snap2, car2, p, results["mechanical"]["details"])
+    told = knownissues.alert(j, snap2, car2, p, marked, manager) if n_dis else []
     if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
         j._friday_target(car2, snap2)
 
@@ -527,6 +537,9 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
             j.db.log("pulled_flag_failed", car_id=car.id, error=repr(e)[:500])
     if major:
         msg += " The buyer was told about the major mechanical issue."
+    if n_dis:
+        msg += (f" {n_dis} known issue{'s' if n_dis != 1 else ''} not fixed: disclosed at the sale"
+                + (f", and {' and '.join(told)} {'were' if len(told) > 1 else 'was'} told." if told else "."))
     if arb_new is not None:
         from . import arbitration
         who = (arbitration.for_car(j, car.id) or {}).get("assigned_to") or "the person who handles arbitration"
@@ -581,6 +594,9 @@ var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('t
 var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');var anyF=!!f.querySelector('.ic input[type=radio][value=fail]:checked:not([name=parts])');if(vu&&!vu.value&&!vid.value.trim()){if(!anyF)bad.push('Walkaround video: record or pick the video (not needed if something fails)')}
 else if(vid&&!(vu&&vu.value)&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
 bad.push('Walkaround video: paste the YouTube link');
+f.querySelectorAll('.ki .kii').forEach(function(k,i){var v=(k.querySelector('input[type=radio]:checked')||{}).value;
+if(!v)bad.push('Known issue '+(i+1)+": pick Fixed, Not fixed or Doesn't apply");
+else if(v=='na'&&!k.querySelector('textarea').value.trim())bad.push('Known issue '+(i+1)+": say why it doesn't apply")});
 var box=f.querySelector('.ierr');if(bad.length){e.preventDefault();box.innerHTML=bad.join('<br>');box.style.display='block';
 box.scrollIntoView({behavior:'smooth',block:'center'})}else{f.querySelector('button.save').textContent='Saving...'}})})})();</script>"""
 
@@ -600,6 +616,9 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
     # what was known at purchase: light, CR, Carfax, pre-existing conditions (Marc, Dec 14)
     from . import purchase
     h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
+    if kind == FINAL:  # every known issue must be marked (Marc, Dec 17)
+        from . import knownissues
+        h.append(knownissues.form_box(j, car))
     if kind == CHECKIN:  # the old Kintone record, separate and read only (Marc, Dec 17)
         from . import checkinimport
         h.append(checkinimport.history_html(car))
@@ -686,8 +705,10 @@ def result_html(j: "Jimmy", car: Car, r: dict, base: str, when: Any) -> str:
             f"{' · car was not here' if not r['car_present'] else ''} · Parts: {escape(r['parts'] or '?')}"
             f"{' · major mechanical, buyer told' if r['major_mech'] else ''}</div>")
     notes = f"<div class=d style='margin-top:6px'><b>Inventory Review Notes:</b> {escape(r['notes'])}</div>" if r["notes"] else ""
+    from . import knownissues
+    known = knownissues.result_html(j, r["id"], car.id) if r["kind"] == FINAL else ""
     return (f"<div class='card ires'>{head}{video_html(j, r['video_url'])}"
-            f"<table style='margin-top:6px'>{''.join(rows)}</table>{notes}</div>")
+            f"<table style='margin-top:6px'>{''.join(rows)}</table>{notes}{known}</div>")
 
 
 def video_link(j: "Jimmy", url: str) -> tuple[str, str]:
@@ -798,8 +819,12 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
                 detail = since + " Inspect it: each Fail becomes a recon step with a vendor. " + todo._run(car)
             else:
                 done = max((s.completed for s in car.steps if s.completed), default=None)
+                from . import knownissues
+                n_known = len(knownissues.issues(j, car))
                 detail = (f"Recon done{' ' + fmt_date(done) if done else ''}. Final check and walkaround video before "
-                          f"the {j.cfg.auction_location} run. " + todo._run(car))
+                          f"the {j.cfg.auction_location} run. "
+                          + (f"{n_known} known issue{'s' if n_known != 1 else ''} to check. " if n_known else "")
+                          + todo._run(car))
             href = f"{carpage.path(j.cfg, car)}?me={todo.code(j.cfg, p.name, j.db)}#inspect"
             out.append(todo.Task(f"insp:{car.id}:{kind}", NAMES[kind], car.label, detail,
                                  [("open", f"Start {NAMES[kind].lower()}")], href=href,
@@ -853,10 +878,12 @@ def auction_cell(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> t
     vid = car.walkaround_video or (fin or {}).get("video_url") or ""
     href, _ = video_link(j, vid)
     link = f" <a href='{escape(href)}'>{escape(href.split('://', 1)[-1].replace('www.', ''))}</a>" if href else ""
+    from . import knownissues
+    dis = knownissues.auction_note(j, car) if fin else ""
     if fin and fin["outcome"] == "pass" and not needs_final(j, car, last):
-        return f"Passed {fmt_date(_ts_date(j, fin['ts']))}.{link}", "yes"
+        return f"Passed {fmt_date(_ts_date(j, fin['ts']))}.{link}{dis}", "yes"
     if fin and fin["outcome"] == "fail":
-        return f"Failed {fmt_date(_ts_date(j, fin['ts']))}, redo in progress.{link}", "no"
+        return f"Failed {fmt_date(_ts_date(j, fin['ts']))}, redo in progress.{link}{dis}", "no"
     if car.open_steps():
         return "After recon", ""
     return "Final check needed", "no"
@@ -867,3 +894,7 @@ from .walkaround import CSS as _VIDEO_CSS, JS as _VIDEO_JS  # noqa: E402
 
 CSS += _VIDEO_CSS
 JS += _VIDEO_JS
+from .knownissues import CSS as _KNOWN_CSS, JS as _KNOWN_JS  # noqa: E402
+
+CSS += _KNOWN_CSS
+JS += _KNOWN_JS
