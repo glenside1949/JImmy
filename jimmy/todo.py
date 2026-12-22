@@ -398,6 +398,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # pending and sold cars due for their weekly follow-up, one item (jimmy/carstatus.py, Dec 22)
     from . import carstatus
     out.extend(carstatus.tasks(j, snap, p))
+    # cars from the last sale with no result yet: they hold up the results email (jimmy/auctionresults.py, Dec 22)
+    from . import auctionresults
+    out.extend(auctionresults.tasks(j, snap, p))
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))

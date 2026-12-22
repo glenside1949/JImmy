@@ -194,6 +194,9 @@ class FakeKintone:
             cars=copy.deepcopy(self.cars), vendors=copy.deepcopy(self.vendors), team=copy.deepcopy(self.team)
         )
 
+    def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
+        return copy.deepcopy([c for c in self.cars if c.target_sale in days or c.sold_date == sold_on or c.id in ids])
+
     def _step(self, step_id: str) -> Step:
         for c in self.cars:
             for s in c.steps:
@@ -591,6 +594,51 @@ class RealKintone:
             return None
         return r.content, r.headers.get("content-type", "application/octet-stream").split(";")[0]
 
+    def _car(self, r: dict, cf: dict[str, str]) -> Car:
+        """One Inventory record as a Car, without its recon steps."""
+        cid = r["$id"]["value"]
+        car = Car(
+            id=cid,
+            stock=str(self._v(r, self._find_code(r, "stock", cf["stock"]))),
+            vin=str(self._v(r, self._find_code(r, "vin", cf["vin"]))),
+            year=str(self._v(r, self._find_code(r, "year", cf["year"]))),
+            make=str(self._v(r, self._find_code(r, "make", cf["make"]))),
+            model=str(self._v(r, self._find_code(r, "model", cf["model"]))),
+            status=self._v(r, cf["status"], "IN STOCK"),
+            purchase_date=_d(self._v(r, cf["purchase_date"], None)),
+            sold_date=_d(self._v(r, cf["sold_date"], None)),
+            color=str(self._v(r, self._find_code(r, "color", cf.get("color", "color")))),
+            miles=_int(self._v(r, self._find_code(r, "miles", cf.get("miles", "miles")), None)),
+            body=str(self._v(r, cf.get("body", "body_style"))),
+            source=str(self._v(r, self._find_code(r, "source", cf.get("source", "source")))),
+            buyer=str(self._v(r, self._find_code(r, "buyer", cf.get("buyer", "buyer")))),
+            purchase_price=_money(self._v(r, self._find_code(r, "purchase_price",
+                                                             cf.get("purchase_price", "purchase_price")), None)),
+            mmr=_money(self._v(r, self._find_code(r, "mmr", cf.get("mmr", "mmr")), None)),
+            current_location=self._v(r, cf["current_location"]),
+            location_type=self._v(r, cf["location_type"]),
+            location_since=_dt(self._v(r, cf["location_since"], None)),
+            location_source=self._v(r, cf["location_source"]),
+            next_destination=self._v(r, cf["next_destination"]),
+            target_sale=_d(self._v(r, cf["target_sale"], None)),
+            est_ready_date=_d(self._v(r, cf["est_ready_date"], None)),
+            friday_slips=int(self._num(self._v(r, cf["friday_slips"], 0)) or 0),
+            gps_lat=self._num(self._v(r, cf["gps_lat"], None)),
+            gps_lng=self._num(self._v(r, cf["gps_lng"], None)),
+            gps_at=_dt(self._v(r, cf["gps_at"], None)),
+            gps_by=self._v(r, cf["gps_by"]),
+            off_track=self._v(r, cf["off_track"]),
+            off_track_reason=self._v(r, cf["off_track_reason"]),
+            days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
+            jimmy_page=self._v(r, cf["jimmy_page"]),
+            checkin_inspection=str(self._v(r, cf.get("checkin_inspection", "checkin_inspection"))),
+            final_inspection=str(self._v(r, cf.get("final_inspection", "final_inspection"))),
+            walkaround_video=str(self._v(r, cf.get("walkaround_video", "walkaround_video"))),
+        )
+        car.details = self._details(r)
+        car.purchase = purchase.extract(r, self._purchase_codes(r))
+        return car
+
     def snapshot(self) -> Snapshot:
         self.purchase_codes = {}
         cf, sf = {**self.fm["car"], **CAR_OVERRIDES}, self.fm["step"]
@@ -598,46 +646,7 @@ class RealKintone:
         cars: dict[str, Car] = {}
         for r in cars_raw:
             cid = r["$id"]["value"]
-            car = Car(
-                id=cid,
-                stock=str(self._v(r, self._find_code(r, "stock", cf["stock"]))),
-                vin=str(self._v(r, self._find_code(r, "vin", cf["vin"]))),
-                year=str(self._v(r, self._find_code(r, "year", cf["year"]))),
-                make=str(self._v(r, self._find_code(r, "make", cf["make"]))),
-                model=str(self._v(r, self._find_code(r, "model", cf["model"]))),
-                status=self._v(r, cf["status"], "IN STOCK"),
-                purchase_date=_d(self._v(r, cf["purchase_date"], None)),
-                sold_date=_d(self._v(r, cf["sold_date"], None)),
-                color=str(self._v(r, self._find_code(r, "color", cf.get("color", "color")))),
-                miles=_int(self._v(r, self._find_code(r, "miles", cf.get("miles", "miles")), None)),
-                body=str(self._v(r, cf.get("body", "body_style"))),
-                source=str(self._v(r, self._find_code(r, "source", cf.get("source", "source")))),
-                buyer=str(self._v(r, self._find_code(r, "buyer", cf.get("buyer", "buyer")))),
-                purchase_price=_money(self._v(r, self._find_code(r, "purchase_price",
-                                                                 cf.get("purchase_price", "purchase_price")), None)),
-                mmr=_money(self._v(r, self._find_code(r, "mmr", cf.get("mmr", "mmr")), None)),
-                current_location=self._v(r, cf["current_location"]),
-                location_type=self._v(r, cf["location_type"]),
-                location_since=_dt(self._v(r, cf["location_since"], None)),
-                location_source=self._v(r, cf["location_source"]),
-                next_destination=self._v(r, cf["next_destination"]),
-                target_sale=_d(self._v(r, cf["target_sale"], None)),
-                est_ready_date=_d(self._v(r, cf["est_ready_date"], None)),
-                friday_slips=int(self._num(self._v(r, cf["friday_slips"], 0)) or 0),
-                gps_lat=self._num(self._v(r, cf["gps_lat"], None)),
-                gps_lng=self._num(self._v(r, cf["gps_lng"], None)),
-                gps_at=_dt(self._v(r, cf["gps_at"], None)),
-                gps_by=self._v(r, cf["gps_by"]),
-                off_track=self._v(r, cf["off_track"]),
-                off_track_reason=self._v(r, cf["off_track_reason"]),
-                days_behind=int(self._num(self._v(r, cf["days_behind"], 0)) or 0),
-                jimmy_page=self._v(r, cf["jimmy_page"]),
-                checkin_inspection=str(self._v(r, cf.get("checkin_inspection", "checkin_inspection"))),
-                final_inspection=str(self._v(r, cf.get("final_inspection", "final_inspection"))),
-                walkaround_video=str(self._v(r, cf.get("walkaround_video", "walkaround_video"))),
-            )
-            car.details = self._details(r)
-            car.purchase = purchase.extract(r, self._purchase_codes(r))
+            car = self._car(r, cf)
             cars[cid] = car
             if not self.cfg.kintone_steps_app:
                 rows = r.get(cf["steps_subtable"], {}).get("value", [])
@@ -682,6 +691,23 @@ class RealKintone:
                                lambda: self._read_all(self.cfg.kintone_car_app, query, fields))
         return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()}} for r in recs
                 if str(self._v(r, cf["status"])).strip().upper() == "SOLD"]
+
+    def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
+        """The cars of one auction, whatever their status now, for the results email (auctionresults.py): on the run
+        (Target Run Date or RUN DATE on one of these days), sold that day, or one of these records. Read only; steps
+        aren't read."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        run = {cf["target_sale"]} | {c for c, label in self.labels().items() if label.strip().upper() == "RUN DATE"}
+        known = self.form_types  # empty when the form can't be read: then only the mapped fields are asked for
+        parts = [f'{c} = "{d.isoformat()}"' for c in sorted(run) if not known or c in known for d in days]
+        parts.append(f'{self._items().get("sold_on") or cf["sold_date"]} = "{sold_on.isoformat()}"')
+        nums = [f'"{int(i)}"' for i in ids if str(i).isdigit()]
+        if nums:
+            parts.append(f"$id in ({', '.join(nums)})")
+        query = " or ".join(parts)
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query))
+        return [self._car(r, cf) for r in recs]
 
     def sold_records(self, since: date) -> list[dict]:
         """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never
