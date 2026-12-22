@@ -502,6 +502,7 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         return "Only managers and owners can edit a car."
     why = f"edited on car page by {p.name}"
     done: list[str] = []
+    then: list[str] = []
     if "target_sale" in form:
         d = _date(form["target_sale"])
         if d is False:
@@ -510,7 +511,8 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         if d is not None and salecal.bad_target(d, j):
             return salecal.bad_target(d, j)
         if d != car.target_sale:
-            write_car(j, car, {"target_sale": d}, p.name, why)
+            from . import runmove
+            then = runmove.redate(j, snap, car, d, p.name, why)  # the unfinished steps move with the date
             done.append(f"Target Run Date {fmt_date(d) if d else 'cleared'}")
     loc = (form.get("location_other") or "").strip() or (form.get("location") or "").strip()
     if loc and loc != car.current_location:
@@ -521,7 +523,7 @@ def edit_car(j: "Jimmy", snap: Snapshot, p: Person, car: Car, form: dict[str, st
         from . import fixloc
         fixloc.set_location(j, car, loc, ltype, p.name, "on car page")
         done.append(f"location {loc}")
-    return ("Saved: " + ", ".join(done) + ". Logged with your name.") if done else "Nothing changed."
+    return " ".join(["Saved: " + ", ".join(done) + ".", *then, "Logged with your name."]) if done else "Nothing changed."
 
 
 def edit_step(j: "Jimmy", snap: Snapshot, p: Person, car: Car, s: Any, form: dict[str, str]) -> str:

@@ -135,6 +135,8 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
                 + (f": {d.get('reason')}" if d.get("reason") else "")
         elif kind == "steps_reordered":
             text = "Step order changed to " + " → ".join(d.get("order") or []) + (f" by {who}" if who else "")
+        elif kind == "run_date_moved":
+            text = f"Moved from the {_fmt_val(d.get('old'))} run to {_fmt_val(d.get('new'))} by {who}: {d.get('note')}"
         elif kind == "back_on_track":
             text = "Back on track"
         elif kind == "inspection_saved":

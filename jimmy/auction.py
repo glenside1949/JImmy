@@ -88,12 +88,15 @@ table.rt td.wide,table.rt td:empty{display:none}
 table.rt td[data-label]::before{content:attr(data-label);flex:0 0 34%;color:#666;font-size:12.5px;font-weight:600}}"""
 
 
-def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "", csv_base: str = "") -> str:
+def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "", csv_base: str = "",
+           edit: bool = False) -> str:
     """base is the viewer's own list (/t/<code>), where drivers tap Picked up / Delivered.
-    csv_base is where the video-links CSV lives (/t/<code> or /dashboard)."""
-    from . import runnum
+    csv_base is where the video-links CSV lives (/t/<code> or /dashboard).
+    edit: this viewer may move cars (runorder.py)."""
+    from . import runmove, runnum, runorder
     sale = sale or sale_for(j)
-    cars, nums = runnum.in_order(j, snap, cars_for(snap, sale))  # Kintone's Run # (Marc, Dec 22)
+    cars, nums = runorder.cars(j, snap, sale)  # Kintone's Run # (Marc, Dec 22)
+    edit = edit and bool(csv_base) and bool(cars) and sale >= j.today()
     n_ready = sum(1 for c in cars if ready(c))
     moves = {c.id: move(j, c) for c in cars}
     from . import notthere
@@ -112,6 +115,7 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
     nxt = j.friday_for(sale)
     other = "".join(f"<a href='{escape(csv_base)}/auction{q}'>{label}: {fmt_date(d)}</a> " for q, label, d in (
         [("", "This run", sale_for(j))] if sale != sale_for(j) else []) + [(f"?sale={nxt.isoformat()}", "Next run", nxt)]) if csv_base else ""
+    moved = runmove.notes(j, sale)
     rows = []
     for c in cars:
         pr = pulls.get(c.id)
@@ -119,14 +123,15 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
                          f"{', due ' + fmt_date(s.due) if s.due else ''})" for s in c.open_steps()) or ("" if c.steps else "Waiting for check-in")
         there = c.location_type == LOC_AUCTION
         fin = inspections.auction_cell(j, c, last.get(c.id, {}))  # final check + walkaround video link
-        rows.append(f"<tr{listfind.attrs(c, left)}><td>{escape(nums[c.id])}</td><td><a href='{escape(carpage.path(j.cfg, c) + me)}'><b>{escape(c.stock)}</b></a></td><td class=wide>{escape(c.vin)}</td>"
+        rows.append(f"<tr{listfind.attrs(c, left)}{runorder.row_attrs(c.id, c.stock) if edit else ''}>"
+                    f"<td class=ron>{runorder.cell(nums[c.id], c.stock) if edit else escape(nums[c.id])}</td><td><a href='{escape(carpage.path(j.cfg, c) + me)}'><b>{escape(c.stock)}</b></a>{runmove.button(c) if edit else ''}</td><td class=wide>{escape(c.vin)}</td>"
                     f"<td>{escape(c.year)}</td><td>{escape(c.make)}</td><td>{escape(c.model)}</td><td>{escape(c.color)}</td>"
                     f"<td>{escape(c.current_location or 'Unknown')}{' ✓' if there else ''}</td>"
                     + (f"<td class=no>PULLED: {escape(pr['reason'])}</td>" if pr else
                        f"<td class=warn>{'Ready' if ready(c) else 'Not ready'}. FLAGGED, may need pulling: "
                        f"{escape(flags[c.id]['reason'])}</td>" if c.id in flags else
                        f"<td class={'yes' if ready(c) else 'no'}>{'Ready' if ready(c) else 'Not ready'}</td>") +
-                    f"<td>{escape(left)}</td><td class={fin[1]}>{fin[0]}</td>"
+                    f"<td>{escape(left)}{f'<small class=rmnote>{escape(moved[c.id])}</small>' if c.id in moved else ''}</td><td class={fin[1]}>{fin[0]}</td>"
                     f"<td class={moves[c.id][1]}>{escape(moves[c.id][0])}</td>"
                     f"<td class=wide></td></tr>")
     j.db.log("auction_list_opened", sale=sale.isoformat(), cars=len(cars))
@@ -151,13 +156,15 @@ def render(j: "Jimmy", snap: Snapshot, sale: date | None = None, base: str = "",
             + runnum.note(j, cars, nums)
             + (f"<p class=noprint style='font-size:14px'>{other}</p>" if other else "")
             + (listfind.table_box() if cars else "")
+            + (runorder.bar(sale, f"{csv_base}/auction/order", sum(not n for n in nums.values()))
+               + runmove.dialog(j, sale, f"{csv_base}/auction/date") if edit else runmove.CSS if moved else "")
             + ("<div class=lflist><table><tr><th>Run #</th><th>Stock</th><th class=wide>VIN</th><th>Year</th><th>Make</th>"
                "<th>Model &amp; Trim</th><th>Color</th><th>Now at</th><th>Ready?</th><th>Still to do</th><th>Final check / walkaround video</th>"
                "<th>Move to auction</th>"
                f"<th class=wide>Driver / notes</th></tr>{''.join(rows)}</table></div>"
                if cars else "<p>No cars have this sale as their Target Run Date.</p>")
             + pulled_list(j, sale, pulls, {c.id for c in cars})
-            + f"</main>{FOOTER}{listfind.JS}</body></html>")
+            + f"</main>{FOOTER}{listfind.JS}{runorder.JS + runmove.JS if edit else ''}</body></html>")
 
 
 def pulled_list(j: "Jimmy", sale: date, pulls: dict, shown: set) -> str:

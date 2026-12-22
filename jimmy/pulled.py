@@ -230,8 +230,12 @@ def pull(j: "Jimmy", snap: "Snapshot", car: "Car", sale: date, reason: str, note
         if job["kind"] == "auction_run" and job["status"] == "open":
             j.db.update_job(job["id"], status="cancelled")
             j.db.log("transport_job_cancelled", car_id=car.id, job_id=job["id"], reason="pulled from the run")
-    if tell and needs_manheim(r):
-        _tell(j, snap, car, r)
+    if needs_manheim(r):
+        if tell:
+            _tell(j, snap, car, r)
+        else:  # moved on the run list, maybe one of many: one text for all of them (tell_waiting)
+            r["tell_later"] = True
+            _put(j, r)
     return r, True
 
 
@@ -255,6 +259,30 @@ def _tell(j: "Jimmy", snap: "Snapshot", car: "Car", r: dict) -> None:
                 f"({r['reason']}{': ' + r['note'][:80] if r['note'] else ''}). Tell {j.cfg.auction_location} to pull it, "
                 f"then tap Manheim told on the recon board: {link}")
         j._send(p, body, kind="pulled_from_run", cars=[car])
+
+
+def tell_waiting(j: "Jimmy", snap: "Snapshot", sale: date) -> None:
+    """One text for every car moved off this run on the run list that Manheim still has to be told about."""
+    if j.cfg.read_only:
+        return
+    rows = [r for r in for_sale(j, sale) if r.get("tell_later") and needs_manheim(r)
+            and not j.db.already_sent(f"pulled_tell:{r['sale']}:{r['car_id']}")]
+    if not rows:
+        return
+    from . import templates as T, todo
+    for r in rows:
+        j.db.mark_sent(f"pulled_tell:{r['sale']}:{r['car_id']}")
+    lines = "\n".join(f"- {r['stock']} {r['car']}: {r['note'][:60] or r['reason']}" for r in rows[:10])
+    more = f"\n...and {len(rows) - 10} more" if len(rows) > 10 else ""
+    cars = [c for c in (snap.car(r["car_id"]) for r in rows) if c is not None]
+    for n in dict.fromkeys([*(r["by"] for r in rows), j.cfg.escalation_owner]):
+        p = snap.person(n) if n else None
+        if p is None or p.kind != "team":
+            continue
+        link = todo.page_link(j.cfg, p.name, j.db) + "/board#pulled"
+        j._send(p, f"{T.SIGN}: {len(rows)} car{'s' if len(rows) != 1 else ''} moved off the {salecal.label(sale)} run. "
+                   f"Tell {j.cfg.auction_location} to pull {'them' if len(rows) != 1 else 'it'}, then tap Manheim told: {link}\n"
+                   + lines + more, kind="pulled_from_run", cars=cars)
 
 
 def tell_flags(j: "Jimmy", snap: "Snapshot", rows: list[dict]) -> None:
@@ -372,6 +400,7 @@ def watch(j: "Jimmy", snap: "Snapshot") -> list[dict]:
                     made.append(r)
     j.db.put(lk, json.dumps(sorted(seen | on)))
     tell_flags(j, snap, made)
+    tell_waiting(j, snap, sale)
     return made
 
 
@@ -431,12 +460,13 @@ def act(j: "Jimmy", snap: "Snapshot", p: "Person", form: dict[str, str]) -> str:
     r, new = pull(j, snap, car, sale, reason, note, p.name, "by hand", manheim=told, new_run=new_run)
     if not new:
         return f"Stock {car.stock} was already pulled from the {salecal.label(sale)} run ({r['reason']})."
+    then: list[str] = []
     if new_run and salecal.effective(car.target_sale, j) == sale:
-        from .search import write_car
-        write_car(j, car, {"target_sale": new_run}, p.name, f"pulled from the {sale.isoformat()} run")
+        from . import runmove
+        then = runmove.redate(j, snap, car, new_run, p.name, f"pulled from the {sale.isoformat()} run")
     msg = f"Stock {car.stock} is flagged as pulled from the {salecal.label(sale)} run ({reason})."
     if new_run:
-        msg += f" New Target Run Date {fmt_date(new_run)}."
+        msg += " ".join([f" New Target Run Date {fmt_date(new_run)}.", *then])
     if needs_manheim(r):
         msg += f" Tell {j.cfg.auction_location} to pull it, then tap Manheim told."
     return msg

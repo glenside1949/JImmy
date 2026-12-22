@@ -34,7 +34,7 @@ from typing import Any
 from .models import Snapshot
 
 WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_date_change",
-          "attach_invoice", "reorder_steps", "add_step", "write_vendor_stats")
+          "attach_invoice", "reorder_steps", "set_run_numbers", "add_step", "write_vendor_stats")
 
 # POSTs that still work in read-only mode: signing in/out, asking Jimmy a question, owner settings, typed MMRs.
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",

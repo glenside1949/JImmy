@@ -1506,14 +1506,17 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         except ValueError:
             day = None
         from . import training
-        page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard")
+        page_ = auction.render(j, snap, day, f"/t/{me(u)}" if u.on_sheet else "", csv_base="/dashboard",
+                               edit=u.role in ("Owner", "Manager"))
         yt = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/youtube"
               + (f"?sale={day.isoformat()}" if day else "") + "'>&#9654; Walkaround videos for YouTube</a>: "
               "download each passing car's full video and save its YouTube link.</p>") if u.owner else ""
         page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
 
-    from . import walkyt
+    from . import runmove, runorder, walkyt
+    runorder.register(app, j, need)  # drag or number the cars (Marc, Dec 22)
+    runmove.register(app, j, need)  # move a car to another sale, with a note
     walkyt.register(app, j, need, adapt, go)
 
     @app.get("/dashboard/auction/videos.csv")
@@ -1524,7 +1527,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             day = date.fromisoformat(sale) if sale else auction.sale_for(j)
         except ValueError:
             day = auction.sale_for(j)
-        return Response(walkaround.csv_for(j, auction.cars_for(snap, day)), media_type="text/csv",
+        return Response(walkaround.csv_for(j, runorder.cars(j, snap, day)[0]), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="walkaround-videos-{day:%Y-%m-%d}.csv"'})
 
     @app.get("/dashboard/auction-sheet", response_class=H)

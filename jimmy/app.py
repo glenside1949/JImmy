@@ -629,6 +629,10 @@ from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card 
 _carmoney.register_staff(app, jimmy, _car, _viewer)
 from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
 _fixloc.register_staff(app, lambda: jimmy)
+from . import runorder as _runorder  # noqa: E402  /t/<code>/auction/order: drag or number the run list
+_runorder.register_staff(app, lambda: jimmy, lambda c: _me(c))
+from . import runmove as _runmove  # noqa: E402  /t/<code>/auction/date: move a car to another sale
+_runmove.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import notthere as _notthere  # noqa: E402  /t/<code>/auction/missing: due at the auction, not there yet
 _notthere.register_staff(app, lambda: jimmy, lambda c: _who(c))
 from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pulled from run card (managers)
@@ -794,7 +798,8 @@ def auction_list(c: str, sale: str = "") -> str:
     except ValueError:
         day = None
     from . import training
-    page_ = auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "", csv_base=f"/t/{c}")
+    page_ = auction.render(jimmy, snap, day, f"/t/{c}" if name != board.BOARD else "", csv_base=f"/t/{c}",
+                           edit=name != board.BOARD and _runorder.can_edit(jimmy, p))
     page_ = dashboard.cardify(page_).replace("</style>", auction.PHONE_CSS + "</style>", 1)  # phones: one card per car
     return page_.replace("<main>", "<main><div class=noprint>" + training.slim_link("auction", "the auction list") + "</div>", 1)
 
@@ -812,7 +817,7 @@ def auction_videos_csv(c: str, sale: str = "") -> Response:
         day = _date.fromisoformat(sale) if sale else auction.sale_for(jimmy)
     except ValueError:
         day = auction.sale_for(jimmy)
-    return Response(walkaround.csv_for(jimmy, auction.cars_for(snap, day)), media_type="text/csv",
+    return Response(walkaround.csv_for(jimmy, _runorder.cars(jimmy, snap, day)[0]), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="walkaround-videos-{day:%Y-%m-%d}.csv"'})
 
 

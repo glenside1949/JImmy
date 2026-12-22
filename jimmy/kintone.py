@@ -159,6 +159,7 @@ class KintoneStore(Protocol):
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None: ...
     def reorder_steps(self, car_id: str, step_ids: list[str]) -> None: ...
     def add_step(self, car_id: str, values: dict[str, Any]) -> str: ...
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None: ...
 
 
 def _guard(changes: dict[str, Any]) -> None:
@@ -236,6 +237,13 @@ class FakeKintone:
         for i, s in enumerate(c.steps):
             s.order = i
         self.writes.append(("car", car_id, {"step_order": list(step_ids)}))
+
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None:
+        for c in self.cars:
+            if c.id in numbers:
+                c.details = {k: v for k, v in (c.details or {}).items() if k != field} | (
+                    {field: numbers[c.id]} if numbers[c.id] else {})
+                self.writes.append(("car", c.id, {field: numbers[c.id]}))
 
     def add_step(self, car_id: str, values: dict[str, Any]) -> str:
         """A new Recon Steps row at the end of the car's list. Returns its id."""
@@ -819,6 +827,16 @@ class RealKintone:
         sid = f"{car_id}:{new[-1]}"
         self._step_rows[sid] = (car_id, new[-1])
         return sid
+
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None:
+        """Run # on several cars at once (runorder.py). Kintone saves a batch of up to 100 all together or not at all."""
+        app, ids = self.cfg.kintone_car_app, list(numbers)
+        for i in range(0, len(ids), 100):
+            part = ids[i:i + 100]
+            r = self.http.put("/k/v1/records.json", json={"app": app, "records": [
+                {"id": cid, "record": {field: {"value": numbers[cid]}}} for cid in part]})
+            self.recent.clear()
+            _check(r, "saving run numbers")
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         app = self.cfg.kintone_vendors_app if person.kind == "vendor" else self.cfg.kintone_team_app

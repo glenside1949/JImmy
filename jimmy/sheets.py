@@ -596,6 +596,9 @@ class SheetBackedStore:
     def add_step(self, car_id: str, values: dict[str, Any]) -> str:
         return self.cars.add_step(car_id, values)
 
+    def set_run_numbers(self, field: str, numbers: dict[str, str]) -> None:
+        self.cars.set_run_numbers(field, numbers)
+
     def attach_invoice(self, step_id: str, filename: str, content: bytes, content_type: str) -> None:
         self.cars.attach_invoice(step_id, filename, content, content_type)
 

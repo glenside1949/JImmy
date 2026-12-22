@@ -178,6 +178,13 @@ FAQ = [
      "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
      "due for the next sale aren't at Manheim Auto Auction, with where each one is and what's holding it up. If one is "
      "already there, tap **It's there**."),
+    ("run order run number reorder move car auction list sheet drag", "How do I change the run order?",
+     "Owners and managers: open the **Run list** (or Reports > Auction sheet). Drag a car by the three lines, or type its new "
+     "**Run #** and press Enter. The cars between shift by one and Kintone gets the new numbers. Tap **Undo** to take it back."),
+    ("change auction date move car next sale different run postpone", "How do I move a car to another auction date?",
+     "Owners and managers: open the **Run list** and tap **Change date** under the car's stock number. Pick the new sale and say "
+     "why it's moving. The car goes to that run list, its unfinished steps get new due dates planned back from the new sale, "
+     "and its old Run # is cleared. If Manheim already has the car on its run, Jimmy reminds you to tell them."),
     ("cost review estimate floor sale day before auction sheet reviewed", "How do I do the cost review before a sale?",
      "Owners and Billing: open **Office > Cost review** the day before the sale. It lists every car running.\n\n"
      "1. Check each car's purchase price and costs. **No price** means the car has no Floor until you type one.\n"
