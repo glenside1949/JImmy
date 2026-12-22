@@ -60,6 +60,7 @@ class Person:
     on_site: bool = False  # vendors who work at Glenside's building: no transport needed
     turnaround_days: dict[str, int] = field(default_factory=dict)  # vendors: step type -> days
     standard_price: dict[str, float] = field(default_factory=dict)
+    step_types: list[str] = field(default_factory=list)  # vendors: kinds of work, even with no days or price yet
     # team texting preferences (Team tab); blank = Jimmy's defaults
     digest_times: str = ""
     approval_times: str = ""
