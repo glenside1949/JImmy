@@ -234,6 +234,8 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
     why_title, why = WHY["vendor" if p.kind == "vendor" else "team"]
     vk = training.kind_for(p, j)
     video_url, video = training.url(j, vk), training.VIDEOS[vk]
+    from . import watchstats  # the link names who watched (Reports > Training video views)
+    video_url = watchstats.welcome_link(j, video_url, p.name)
     video_txt = f"Watch the {video['length']} video, {video['title']}: {video['covers']}"
 
     # text body
@@ -282,7 +284,7 @@ def compose(j: "Jimmy", p: "Person", by: str = "", consent_url: str = "", agreem
     h.append(f"<p style='margin:0 0 8px'>{btn(main_url, main_label)}</p>"
              f"<p style='margin:0 0 20px;font-size:13px;color:#5b616b'>{escape(how)}</p>")
     h.append(f"<a href='{escape(video_url)}' style='display:block;text-decoration:none;color:#1f2328;border:1px solid #e6e8ec;"
-             f"border-radius:10px;overflow:hidden;margin:0 0 20px'><img src='{escape(video_url)}.jpg' width=512 alt='"
+             f"border-radius:10px;overflow:hidden;margin:0 0 20px'><img src='{escape(training.url(j, vk))}.jpg' width=512 alt='"
              f"{escape(video['title'])} (video)' style='display:block;width:100%;height:auto;border:0'>"
              f"<span style='display:block;padding:10px 14px;font-size:14px'><b style='color:#c62828'>&#9654; Watch the "
              f"{escape(video['length'])} video:</b> {escape(video['title'])}. {escape(video['covers'])}</span></a>")

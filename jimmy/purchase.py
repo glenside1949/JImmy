@@ -34,6 +34,12 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
     ("cr_sale", "Sale CR", False, ("sale cr", "selling cr", "outgoing cr", "resale cr", "auction cr", "sale cr grade",
                                    "sale condition grade"), ("report", "note", "photo", "incoming", "date")),
     ("cr_report", "CR report", True, ("incoming cr report", "cr report", "condition report"), ()),
+    # the CR the car runs on, for the CR tracker (crtrack.py, Marc Dec 21): Kintone's plain CR / CR Date / CR Notes,
+    # filled in when the car is graded for the sale. Not the Incoming CR. Shown only on the tracker.
+    ("run_cr", "CR (for the sale)", False, ("cr", "current cr", "latest cr"),
+     ("incoming", "sale", "selling", "report", "note", "date", "photo", "arb", "drop", "status", "by", "fee")),
+    ("run_cr_date", "CR date", False, ("cr date", "date of cr"), ("incoming", "note")),
+    ("run_cr_notes", "CR notes", False, ("cr notes", "cr note"), ("incoming",)),
     ("carfax", "Carfax", True, ("incoming carfax", "carfax report", "carfax"), ("note",)),
     ("carfax_notes", "Carfax notes", False, ("carfax notes", "carfax note"), ()),
     ("last_service", "Last service", False, ("last service date", "last service"), ()),
@@ -44,9 +50,57 @@ ITEMS: list[tuple[str, str, bool, tuple[str, ...], tuple[str, ...]]] = [
                                                         "preexisting"), ()),
     ("checkin_photos", "Check-in photos", True, ("checkin photos", "checkin photo", "checkin pictures"), ()),
     ("arb_requested", "Purchase ARB requested", False, ("purchase arb requested", "arb requested", "arbitration requested",
-                                                       "purchase arb"), ("note",)),
-    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ()),
+                                                       "purchase arb"), ("note", "completion", "complete", "adjustment")),
+    ("arb_notes", "ARB notes", False, ("purchase arb notes", "arb notes", "arbitration notes"), ("kevin",)),
+    # the rest of Kintone's Purchase ARB fields (Marc, Dec 21: "cars that we already have a purchase arb in kintone"):
+    # also shown only with arbitration
+    ("arb_adjust", "Requested adjustment", False, ("requested adjustment", "arb adjustment"), ()),
+    ("arb_followup", "Kevin ARB notes", False, ("kevin arb notes", "arb follow up notes", "arb update notes"), ()),
+    ("arb_done", "Purchase ARB completion date", False, ("purchase arb completion date", "arb completion date",
+                                                         "arb completed", "arb complete date"), ()),
+    # Kintone's own Vehicle Location (Marc, Dec 20: "import the locations ... might as well use the api"):
+    # used as the car's location where Jimmy has none, once an owner turns it on (checkinimport.live_locations)
+    # Kintone's Check In Date (Marc, Dec 20: a car checked in in Kintone must not need a check-in in Jimmy)
+    ("checkin_date", "Check-in date", False, ("checkin date", "date checked in"), ()),
+    ("kintone_location", "Vehicle location", False, ("vehicle location", "car location"), ("type", "note")),
+    # sale arbitrations: a buyer arbitrated a car we sold (salearb.py, Marc Dec 21). Shown only there.
+    ("sale_arb", "Sale arbitration", False, ("arbitration", "sale arbitration", "sale arb"),
+     ("note", "status", "deduction", "location", "purchase", "requested", "adjust", "date")),
+    ("sale_arb_notes", "Arbitration notes", False, ("arbitration notes", "sale arbitration notes", "sale arb notes"),
+     ("purchase",)),
+    ("sale_arb_status", "ARB status", False, ("arb status", "arbitration status", "sale arb status"), ("purchase",)),
+    ("sale_arb_deduction", "Arbitration deduction", False, ("arbitration deduction", "arb deduction"), ("purchase",)),
+    ("sale_arb_location", "ARB location notes", False, ("arb location notes", "arbitration location notes"), ("purchase",)),
+    # Purchase and floor plan card (carmoney.py, Marc Dec 21): Owners and Billing only, never on the Purchase info card
+    ("date_we_paid", "Date we paid", False, ("date we paid", "date paid", "paid date"), ("sold", "sale", "vendor")),
+    ("floored_date", "Floored date", False, ("floored date", "date floored", "floor date", "flooring date",
+                                             "floorplan date", "floor plan date"), ("due", "paid", "payoff")),
+    ("purchase_kind", "Cash or floorplan", False, ("cash or floorplan", "cash or floor plan", "payment type",
+                                                   "payment method", "purchase method", "funding", "purchase type"),
+     ("date", "fee", "interest", "principal", "balance", "status", "note")),
+    ("int_fees", "Int & Fees", False, ("int fees", "interest fees", "interest and fees", "int and fees",
+                                       "floor plan fees", "floorplan fees"), ("rate", "date")),
+    ("buyers_order", "Buyer's order", True, ("buyers order", "buyer s order", "buyer order", "bill of sale",
+                                             "purchase invoice", "purchase receipt"), ()),
+    ("title_copy", "Title", True, ("title copy", "copy of title", "title scan", "title photo", "title"),
+     ("status", "clerk", "app")),
+    # Titles page (titles.py, Marc Dec 21): shown only there
+    ("title_status", "Title status", False, ("title status",), ("date",)),
+    ("title_turned_in", "Title turned in", False, ("title turned in",), ("by",)),
+    ("title_follow_up", "Title follow up", False, ("title follow up", "title followup"), ("note",)),
+    ("pa_title_number", "PA title number", False, ("pa title number", "title number"), ("date",)),
+    ("title_notes_bobbi", "Title notes (Bobbi)", False, ("title notes bobbi", "title notes"), ("sold", "diane")),
+    ("title_notes_diane", "Sold/title notes (Diane)", False, ("sold title notes diane", "sold title notes"), ("bobbi",)),
+    ("sold_on", "Sold date", False, ("sold date", "date sold"), ()),
+    ("net_sold", "Net sold for", False, ("net sold for",), ("date",)),
+    ("etf_check", "ETF or check", False, ("etf or check",), ("date",)),
+    ("floor_payoff", "Floorplan payoff", False, ("floorplan payoff", "floor plan payoff"), ("date",)),
+    ("unapplied", "Unapplied funds", False, ("unapplied funds",), ("date",)),
 ]
+MONEY_KEYS = ("date_we_paid", "floored_date", "purchase_kind", "int_fees", "buyers_order", "title_copy")
+TITLE_KEYS = ("title_status", "title_turned_in", "title_follow_up", "pa_title_number", "title_notes_bobbi",
+              "title_notes_diane", "sold_on", "net_sold", "etf_check", "floor_payoff", "unapplied", "date_we_paid",
+              "floored_date", "purchase_kind")  # what the Titles page reads for a car that has sold
 KEYS = [k for k, *_ in ITEMS]
 LABEL = {k: lbl for k, lbl, *_ in ITEMS}
 IS_FILE = {k: f for k, _, f, *_ in ITEMS}
@@ -208,13 +262,18 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
     head = _kv([("Light", light_badge(light) if light else ""), ("Light notes", _t(car, "light_notes"))])
     if head:
         out.append(f"<h3>Red / Green Light</h3>{head}")
-    cr = _kv([("Incoming CR", f"<span class=cr>{_t(car, 'cr_score')}</span>" if p.get("cr_score") else ""),
-              ("CR date", escape(_date(p["cr_date"])) if p.get("cr_date") else ""),
+    old = set(p.get("from_old") or [])
+
+    def o(key: str) -> str:  # filled from the imported old Kintone record (checkinimport.USE_KEYS)
+        return " <span class=muted>(old Kintone)</span>" if key in old else ""
+    cr = _kv([("Incoming CR", f"<span class=cr>{_t(car, 'cr_score')}</span>{o('cr_score')}" if p.get("cr_score") else ""),
+              ("CR date", escape(_date(p["cr_date"])) + o("cr_date") if p.get("cr_date") else ""),
               ("CR report", files_html(car, "cr_report", base))])
     if cr:
         out.append(f"<h3>Condition report</h3>{cr}")
-    fax = _kv([("Carfax", files_html(car, "carfax", base)), ("Carfax notes", _t(car, "carfax_notes")),
-               ("Last service", escape(_date(p["last_service"])) if p.get("last_service") else ""),
+    fax = _kv([("Carfax", files_html(car, "carfax", base)),
+               ("Carfax notes", _t(car, "carfax_notes") + o("carfax_notes") if p.get("carfax_notes") else ""),
+               ("Last service", escape(_date(p["last_service"])) + o("last_service") if p.get("last_service") else ""),
                ("Factory warranty remaining", _t(car, "warranty"))])
     if fax:
         out.append(f"<h3>Carfax and service</h3>{fax}")
@@ -233,7 +292,7 @@ def section(car: "Car", base: str, compact: bool = False) -> str:
                    + (f"<div style='margin-top:6px'><b style='font-size:14px;color:#555'>Check-in photos</b>{pics}</div>"
                       if pics else ""))
     # Purchase ARB Requested / Notes / Requested Adjustment show only with arbitration (Marc, Dec 17):
-    # the car's Arbitration card and Cars > Arbitration (arbitration.kintone_kv).
+    # the car's Arbitration card and Office > Purchase ARB (arbitration.kintone_kv).
     if not out:
         return "" if compact else "<p class=muted>Nothing in the Purchase Type fields in Kintone for this car yet.</p>"
     return "".join(out)

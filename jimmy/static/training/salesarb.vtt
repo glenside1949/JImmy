@@ -1,0 +1,106 @@
+WEBVTT
+
+00:00:00.350 --> 00:00:07.750
+Here's Sales ARB, the page for cars a buyer arbitrated after we sold them, and what each one cost us.
+
+00:00:07.750 --> 00:00:10.974
+Here's how it works, in about three minutes.
+
+00:00:12.074 --> 00:00:13.973
+Open Office, then Sales ARB.
+
+00:00:13.973 --> 00:00:26.858
+The top shows claims and their cost over the last twelve months, the cost per claim, cars that came back and are still in stock, what they cost us to hold each day, and claims still pending.
+
+00:00:27.958 --> 00:00:29.940
+One person works the claims.
+
+00:00:29.940 --> 00:00:32.983
+Tick Sale ARB for them on Settings, People.
+
+00:00:32.983 --> 00:00:36.521
+They can sign in to this page, and only this page.
+
+00:00:36.521 --> 00:00:40.696
+A pending claim sits on their list until it has an outcome.
+
+00:00:40.696 --> 00:00:42.678
+Nobody gets texts for these.
+
+00:00:43.778 --> 00:00:50.184
+To bring in the history, upload an inventory export from Kintone with the arbitration columns.
+
+00:00:50.184 --> 00:00:53.115
+Cars that have sold since stay on the page.
+
+00:00:53.115 --> 00:00:55.500
+Upload it again any time to update.
+
+00:00:55.500 --> 00:01:01.293
+Anything typed in Jimmy is never overwritten, and nothing is written back to Kintone.
+
+00:01:02.393 --> 00:01:08.601
+Below, see the cost by month of the sale, and by why, where we bought the car, and how the claim ended.
+
+00:01:09.701 --> 00:01:11.966
+Then every car, costliest first.
+
+00:01:11.966 --> 00:01:25.061
+Each one adds up its claims: undone sale charges, any price adjustment, repairs after it came back, a lower resale price, and holding cost at twenty-seven dollars a day while it's back.
+
+00:01:26.161 --> 00:01:34.299
+Open a claim to fill in what Kintone doesn't know: when we bought it back, repairs after, when it resold, and for how much.
+
+00:01:34.299 --> 00:01:40.518
+Leave repairs blank, and Jimmy adds up the car's cost lines between the return and the resale.
+
+00:01:41.618 --> 00:01:43.039
+A new claim comes in?
+
+00:01:43.039 --> 00:01:48.522
+Log it here: stock number or VIN, the sale, the buyer, the claim number, and why.
+
+00:01:48.522 --> 00:01:50.621
+It goes on the list as Pending.
+
+00:01:51.721 --> 00:01:54.230
+Most claims don't need typing at all.
+
+00:01:54.230 --> 00:02:07.725
+When the auction's arbitration department emails us, or someone forwards their email to jimmy at, Jimmy reads it and puts the claim on Sales ARB as Pending, with the reason and a note from the email.
+
+00:02:07.725 --> 00:02:12.201
+It says not checked yet, until someone checks it off in the Inbox.
+
+00:02:13.301 --> 00:02:20.189
+Later emails update the same claim: an adjustment to keep it sold, an unwound sale, or a denial.
+
+00:02:20.189 --> 00:02:24.135
+Jimmy fills in an amount only when the email gives one.
+
+00:02:24.135 --> 00:02:30.879
+If Jimmy isn't sure which car or which way it goes, the email waits in the Inbox for a person.
+
+00:02:31.979 --> 00:02:36.907
+Pending claims sit at the top, open and ready to work, with who it's assigned to.
+
+00:02:38.007 --> 00:02:48.363
+When it's settled, pick the outcome: the buyer withdrew and the car came back, a price adjustment and the sale stands, denied, or the buyer dropped the claim.
+
+00:02:48.363 --> 00:02:52.493
+Type the adjustment or the charges, add a note, and press Save.
+
+00:02:53.593 --> 00:02:59.938
+And the car's own page shows its Sales ARB card, with every claim and what it cost.
+
+00:02:59.938 --> 00:03:01.849
+Team only, never vendors.
+
+00:03:02.949 --> 00:03:04.189
+That's Sales ARB.
+
+00:03:04.189 --> 00:03:08.347
+Every claim on a car we sold, and what it really cost us.
+
+00:03:08.347 --> 00:03:08.858
+Thanks!

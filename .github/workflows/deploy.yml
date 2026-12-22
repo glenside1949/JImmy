@@ -1,0 +1,69 @@
+# Updates go live ONLY at night (Marc, Dec 18). Merging a PR no longer changes the live Jimmy:
+# render.yaml has autoDeployTrigger: off. Every night at 11:30 PM Eastern this workflow:
+#   1. runs all tests + the page check on the newest main (stops if anything fails)
+#   2. runs a fresh backup and waits for it to finish
+#   3. updates the website, checks it (/health + /health/deep), rolls it back by itself if broken
+#   4. then updates the hourly, reports and backup jobs
+# Jimmy logs the result in History and texts/emails the alert contacts when anything went wrong.
+#
+# By hand (GitHub > Actions > Deploy to Render > Run workflow):
+#   action = rollback   put everything back on the version before the live one (any time of day)
+#   action = deploy + emergency   update now, in the daytime (only for an urgent fix)
+#   action = status     show what's live
+name: Deploy to Render
+
+on:
+  schedule:
+    - cron: "30 4 * * *"   # 11:30 PM Eastern in winter (12:30 AM in summer)
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [deploy, rollback, status]
+        default: deploy
+      emergency:
+        description: "Emergency: allow a daytime update"
+        type: boolean
+        default: false
+
+concurrency:
+  group: render-deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.event_name == 'schedule' || inputs.action == 'deploy'
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: ${{ github.sha }}
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Backup, update, check, roll back if broken
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          JIMMY_ADMIN_TOKEN: ${{ secrets.JIMMY_ADMIN_TOKEN }}
+          JIMMY_URL: ${{ vars.JIMMY_URL }}
+        run: python scripts/render_deploy.py deploy --sha ${{ github.sha }} ${{ inputs.emergency && '--anytime' || '' }}
+
+  by-hand:
+    if: github.event_name == 'workflow_dispatch' && inputs.action != 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          JIMMY_ADMIN_TOKEN: ${{ secrets.JIMMY_ADMIN_TOKEN }}
+          JIMMY_URL: ${{ vars.JIMMY_URL }}
+        run: python scripts/render_deploy.py ${{ inputs.action }}

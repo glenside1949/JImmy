@@ -1,7 +1,7 @@
 """Daily Manheim sales reports and NextGear inventory files (Marc, Dec 17: "I want to upload daily manheim
 remittence statements and nextgear files starting 1/1" ... "I want this as a task daily Monday - Friday").
 
-Upload page: dashboard Cars > Auction & NextGear (/dashboard/statements). Owners and Billing upload; Jimmy knows
+Upload page: dashboard Office > Auction & NextGear (/dashboard/statements). Owners and Billing upload; Jimmy knows
 which file is which from its columns.
 
 Manheim: the Sales export (CSV, "Sales_<account>_<from>_<to>.csv")
@@ -602,7 +602,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Auction & NextGear (Owners and Billing)."""
+    """Dashboard: Office > Auction & NextGear (Owners and Billing)."""
     from fastapi import HTTPException
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
@@ -617,9 +617,11 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
 
     @app.get("/dashboard/statements", response_class=HTMLResponse)
     def st_get(req: Request, msg: str = "") -> str:
+        from . import training
         snap, u = who(req)
         return adapt(j, page("Auction & NextGear", "Glenside Auto Sales · daily Manheim sales and NextGear files",
-                             render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c))), u, "/statements")
+                             training.page_link("statements")
+                             + render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c))), u, "/statements")
 
     @app.post("/dashboard/statements/upload")
     async def st_upload(req: Request) -> Response:

@@ -7,7 +7,8 @@ Fluids, Wheels and Detail, each Pass or Fail with details and photos, plus
 Parts (Yes/No) and Inventory Review Notes.
 
 Rules kept from the Kintone form:
-* Every Fail needs details, and a photo unless the car isn't here.
+* Every Fail needs details. Body Damage, PDR, Glass and Wheels Fails also need a photo unless the car
+  isn't here; the other photos are optional (Dec 21).
 * A major mechanical issue goes to the buyer, who decides whether the car goes
   back (Jimmy texts them; it counts as urgent).
 
@@ -66,6 +67,9 @@ LABEL = dict(CATEGORIES)
 # where new steps go in the car's list: parts first, detail last
 STEP_RANK = {"parts": 0, "detail": 2}
 MAX_PHOTOS = 12  # per category
+# a Fail here needs a photo (damage you can see); the rest are optional (Marc's inspector, Dec 21:
+# "body work yes, detail doesn't need a photo")
+PHOTO_REQUIRED = {"body", "pdr", "glass", "wheels"}
 
 inspections = Table(
     "inspections",
@@ -280,7 +284,7 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
         elif r == "fail":
             if not form.get(f"d_{key}", "").strip():
                 errs.append(f"{label}: say what failed")
-            if not absent and not files.get(f"p_{key}"):
+            if not absent and key in PHOTO_REQUIRED and not files.get(f"p_{key}"):
                 errs.append(f"{label}: add a photo (or tick 'The car isn't here')")
     if form.get("parts") not in ("Yes", "No"):
         errs.append("Parts: pick Yes or No")
@@ -292,7 +296,10 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
         if uid:
             if car is None or not W.ok_uid(j, car, uid):
                 errs.append("Walkaround video: that upload wasn't found. Pick the video again")
-        elif not youtube_id(form.get("video", "")):
+        elif not youtube_id(form.get("video", "")) and (form.get("video", "").strip() or not any(
+                form.get(f"r_{k}") == "fail" for k, _ in CATEGORIES)):
+            # a failed final check can be saved without the walkaround (car smoking, can't film it;
+            # Marc, Dec 21); a passing one always needs it
             errs.append("Walkaround video: record or pick the video" if W.enabled(j.cfg) else
                         "Walkaround video: paste the YouTube link (youtube.com or youtu.be)")
     return errs
@@ -308,7 +315,56 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     errs = validate(j, kind, form, files, car)
     if errs:
         j.db.log("inspection_rejected", car_id=car.id, person=p.name, kind=kind, problems=errs)
+        if kind == FINAL and form.get("video_uid"):
+            from . import walkaround as W
+            if W.ok_uid(j, car, form["video_uid"].strip()):
+                W.mark_uploaded(j, form["video_uid"].strip())  # kept on the form for the next try
         return False, "Not saved yet. " + "; ".join(errs)
+    with j.db.engine.begin() as c:
+        before = c.execute(select(inspections.c.id).order_by(inspections.c.id.desc()).limit(1)).scalar() or 0
+    try:
+        return _save(j, snap, car, p, kind, form, files)
+    except Exception as e:  # noqa: BLE001
+        # never leave half a check behind (Marc, Dec 21): undo it, keep the video, say so plainly
+        with j.db.engine.begin() as c:
+            ids = [r[0] for r in c.execute(select(inspections.c.id).where(inspections.c.id > before)
+                                           .where(inspections.c.car_id == car.id))]
+            if ids:
+                c.execute(inspections.delete().where(inspections.c.id.in_(ids)))
+        from . import walkaround as W
+        for i in ids:
+            W.detach(j, i)
+        j.db.log("page_error", where=f"inspection save {car.stock}", error=f"{type(e).__name__}: {e}"[:800],
+                 car_id=car.id, person=p.name, kind=kind, undone=ids)
+        return False, (f"Not saved: Jimmy hit a problem ({type(e).__name__}). Nothing was kept, and your video is "
+                       "still uploaded. Please try Save again; if it happens again, tell Marc.")
+
+
+def undo_half_saved(j: "Jimmy") -> list[int]:
+    """Once (Dec 21): checks saved before the KeyError 'recon_steps' crash have Fails with no step and
+    no inspection_saved record. Remove them so the car shows as plainly waiting again; video kept."""
+    flag = "fix:half_saved_inspections_dec21"
+    if j.db.get(flag):
+        return []
+    done_ids = {(e.get("data") or {}).get("inspection") for e in j.db.events("inspection_saved")}
+    gone = []
+    for r in all_rows(j):
+        fails = [v for v in r["results"].values() if v.get("result") == "fail"]
+        if r["outcome"] == "fail" and fails and all(not v.get("step_id") for v in fails) and r["id"] not in done_ids:
+            gone.append(r["id"])
+    if gone:
+        with j.db.engine.begin() as c:
+            c.execute(inspections.delete().where(inspections.c.id.in_(gone)))
+        from . import walkaround as W
+        for i in gone:
+            W.detach(j, i)
+    j.db.log("half_saved_inspections_removed", ids=gone)
+    j.db.put(flag, "1")
+    return gone
+
+
+def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[str, str],
+          files: dict[str, list[tuple[bytes, str]]]) -> tuple[bool, str]:
     absent = form.get("car_absent") == "1"
     fails = [k for k, _ in CATEGORIES if form.get(f"r_{k}") == "fail"]
     major = "mechanical" in fails and form.get("major_mech") == "1"
@@ -325,9 +381,11 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     video = ""
     if video_uid or yt:
         from . import walkaround as W
-        video = W.attach(j, car, p.name, iid, uid=video_uid, youtube=yt)
-        with j.db.engine.begin() as c:
-            c.execute(inspections.update().where(inspections.c.id == iid).values(video_url=video))
+        # a failed check's clip (smoke, damage) is kept with it but never becomes the walkaround (Marc, Dec 21)
+        video = W.attach(j, car, p.name, iid, uid=video_uid, youtube=yt, failed=bool(fails))
+        if video:
+            with j.db.engine.begin() as c:
+                c.execute(inspections.update().where(inspections.c.id == iid).values(video_url=video))
 
     if kind == CHECKIN:  # processing location (jimmy/procloc.py): set before the steps, so work routes by it
         from . import procloc
@@ -374,8 +432,8 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
         for k in keys:
             results[k].update(vendor=pick, step_id=sid)
     if form.get("parts") == "Yes":
-        parts_note = f"Parts needed ({tag.lower()} {fmt_date(j.today())}, {p.name})" + (
-            f": {form.get('notes', '').strip()}" if form.get("notes", "").strip() else "")
+        which = form.get("parts_notes", "").strip()[:2000] or form.get("notes", "").strip()
+        parts_note = f"Parts needed ({tag.lower()} {fmt_date(j.today())}, {p.name})" + (f": {which}" if which else "")
         existing = next((s for s in car.open_steps() if s.type == "Parts"), None)
         if existing is not None:
             j._write_step(car, existing, {"notes": (existing.notes + "\n" if existing.notes else "") + parts_note},
@@ -427,6 +485,7 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
     j._write_car(car, changes, p.name, f"{kind} inspection")
     j.db.log("inspection_saved", car_id=car.id, person=p.name, actor=p.name, kind=kind, inspection=iid,
              outcome="fail" if fails else "pass", fails=[LABEL[k] for k in fails], parts=form.get("parts"),
+             parts_notes=form.get("parts_notes", "").strip()[:2000],
              car_present=not absent, photos=n_photos, steps_added=made, video=video, major_mechanical=major,
              results=results, notes=form.get("notes", "").strip()[:4000],
              arbitrate=form.get("arb_reason", "").strip()[:2000] if kind == CHECKIN and form.get("arb") == "1" else "")  # the full record, for the nightly backup
@@ -455,9 +514,17 @@ def save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict[
             who = roles.dept_doer(j, snap, "Parts", car)
             msg += f" Parts is on {who.split()[0]}'s list." if who else " Parts is on the list."
     else:
-        msg = ("Final check passed. Ready for the Manheim run." if not fails else
+        still = car2.open_steps()
+        msg = ((f"Final check passed. Still open: {', '.join(x.type for x in still)}." if still else
+                "Final check passed. Ready for the Manheim run.") if not fails else
                f"Final check failed: {', '.join(LABEL[k] for k in fails)}. Redo step"
                f"{'s' if len(made) != 1 else ''} added and the car is marked off track.")
+    if kind == FINAL and fails:  # at the auction or past the cutoff: flagged as pulled from this run (pulled.py)
+        from . import pulled
+        try:
+            msg += pulled.on_final_fail(j, snap2, car2, p, [LABEL[k] for k in fails])
+        except Exception as e:  # noqa: BLE001  (the check itself is saved; the flag must not undo it)
+            j.db.log("pulled_flag_failed", car_id=car.id, error=repr(e)[:500])
     if major:
         msg += " The buyer was told about the major mechanical issue."
     if arb_new is not None:
@@ -500,6 +567,7 @@ function paint(){f.querySelectorAll('.ic').forEach(function(ic){var v=(ic.queryS
 ic.classList.toggle('failing',v=='fail');ic.querySelectorAll('.pf label').forEach(function(l){
 l.classList.toggle('on',l.querySelector('input').checked)})});
 f.querySelectorAll('.pf2 label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
+var py=f.querySelector('input[name=parts][value=Yes]'),pn=f.querySelector('.pnotes');if(py&&pn)pn.style.display=py.checked?'block':'none';
 var ab=f.querySelector('input[name=arb]'),aw=f.querySelector('.arbwhy');if(ab&&aw)aw.style.display=ab.checked?'block':'none';
 var mm=f.querySelector('.majr');if(mm){var mf=f.querySelector('input[name=r_mechanical][value=fail]');mm.style.display=mf&&mf.checked?'block':'none'}}
 f.addEventListener('change',paint);paint();
@@ -507,10 +575,10 @@ f.addEventListener('submit',function(e){var bad=[],abs=f.querySelector('input[na
 f.querySelectorAll('.ic').forEach(function(ic){var n=ic.dataset.label,v=(ic.querySelector('input[type=radio]:checked')||{}).value;
 if(!v){bad.push(n+': pick Pass or Fail');return}if(v!='fail')return;
 if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
-if(!abs&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
+if(!abs&&ic.dataset.photo&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
 if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
 var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('textarea[name=arb_reason]').value.trim())bad.push('Arbitration: say why we are arbitrating it');
-var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');if(vu&&!vu.value&&!vid.value.trim())bad.push('Walkaround video: record or pick the video');
+var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');var anyF=!!f.querySelector('.ic input[type=radio][value=fail]:checked:not([name=parts])');if(vu&&!vu.value&&!vid.value.trim()){if(!anyF)bad.push('Walkaround video: record or pick the video (not needed if something fails)')}
 else if(vid&&!(vu&&vu.value)&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
 bad.push('Walkaround video: paste the YouTube link');
 var box=f.querySelector('.ierr');if(bad.length){e.preventDefault();box.innerHTML=bad.join('<br>');box.style.display='block';
@@ -527,7 +595,8 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
          f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=kind value='{kind}'>"
          "<label class=lb style='font-weight:400'><input type=checkbox name=car_absent value=1 style='width:auto'> "
          "The car isn't here (photos not required)</label>"
-         "<div class=rule>Every Fail needs details, and a photo unless the car isn't here.</div>"]
+         "<div class=rule>Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo "
+         "(unless the car isn't here); other photos are optional.</div>"]
     # what was known at purchase: light, CR, Carfax, pre-existing conditions (Marc, Dec 14)
     from . import purchase
     h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
@@ -542,10 +611,10 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                  + procloc.select(j, "checkin_loc", cur).replace("<select ", "<select required ", 1)
                  + "<div class=note>This car's processing location from now on. Location stats count it here.</div>")
     if kind == FINAL and W.enabled(j.cfg):
-        h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start"))
+        h.append(W.form_html(j, action.rsplit("/inspect", 1)[0] + "/video/start", car))
     elif kind == FINAL:
-        h.append("<label class=lb>Walkaround video (YouTube link, required)</label>"
-                 "<input type=url name=video inputmode=url placeholder='https://youtu.be/...' required>"
+        h.append("<label class=lb>Walkaround video (YouTube link, required to pass)</label>"
+                 "<input type=url name=video inputmode=url placeholder='https://youtu.be/...'>"
                  "<div class=note>Upload the walkaround to YouTube (Unlisted is fine), then paste its link here. "
                  "It goes on the car page and the auction list.</div>")
     for key, label in CATEGORIES:
@@ -553,11 +622,11 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
         sel = "".join(f"<option value='{escape(v)}'{' selected' if v == pick else ''}>{escape(lbl)}</option>"
                       for v, lbl in opts)
         typ = step_type(j, key)
-        h.append(f"<div class=ic data-label='{escape(label)}'><div class=ich><b>{escape(label)}</b><span class=pf>"
+        h.append(f"<div class=ic data-label='{escape(label)}'{' data-photo=1' if key in PHOTO_REQUIRED else ''}><div class=ich><b>{escape(label)}</b><span class=pf>"
                  + _radio(f"r_{key}", "pass", "Pass") + _radio(f"r_{key}", "fail", "Fail") + "</span></div>"
                  f"<div class=icf><label>{escape(label)} details</label>"
                  f"<textarea name=d_{key} rows=2 placeholder='What failed (type or tap the mic)'></textarea>"
-                 f"<label>{escape(label)} photos</label><input type=file name=p_{key} accept='image/*' multiple>")
+                 f"<label>{escape(label)} photos{' (required)' if key in PHOTO_REQUIRED else ' (optional)'}</label><input type=file name=p_{key} accept='image/*' multiple>")
         if key == "mechanical":
             h.append("<label class='lb majr' style='font-weight:400;color:#c62828'><input type=checkbox name=major_mech "
                      "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>")
@@ -572,7 +641,10 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                   if parts_by else "Yes puts a Parts task on the list of whoever has Parts at this car's location.")
     h.append("<div class=ic style='border-top:1px solid #eee;padding-top:10px'><div class=ich><b>Parts needed?</b>"
              "<span class='pf pf2'>" + _radio("parts", "Yes", "Yes", "fail") + _radio("parts", "No", "No", "pass")
-             + f"</span></div><div class=note>{parts_note}</div></div>"
+             + f"</span></div><div class=note>{parts_note}</div>"
+             "<div class=pnotes style='display:none'><label class=lb>Which parts?</label><textarea name=parts_notes rows=2 "
+             "placeholder='Part, side, part number if you have it (type or tap the mic)'></textarea>"
+             "<div class=note>Goes on the Parts task.</div></div></div>"
              "<label class=lb>Inventory Review Notes</label><textarea name=notes rows=3 "
              "placeholder='Anything else the team should know (type or tap the mic)'></textarea>"
              "<div class=ierr></div>"
@@ -624,7 +696,9 @@ def video_link(j: "Jimmy", url: str) -> tuple[str, str]:
     stock = W.is_link(j.cfg, url)
     if stock:
         r = W.current(j, stock=stock)
-        return W.public_link(j.cfg, stock), (r or {}).get("thumb") or ""
+        if r is None:  # no full walkaround from a passing check behind the link
+            return "", ""
+        return W.public_link(j.cfg, stock), r.get("thumb") or ""
     vid = youtube_id(url)
     if vid:
         return f"https://www.youtube.com/watch?v={vid}", f"https://img.youtube.com/vi/{vid}/mqdefault.jpg"
@@ -654,6 +728,10 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                  f"{NAMES[need].lower()}{since}</div><div class=note>{escape(ROLE_NAMES[need])}: {escape(who)}</div>")
         if can_inspect(j, viewer, need):
             h.append(form_html(j, snap, car, need, f"{base}/inspect", me))
+        if need == CHECKIN and viewer is not None and can_inspect(j, viewer, FINAL):
+            # car going straight to the sale: skip the check-in, just do the final check (Marc, Dec 21).
+            # A saved final check stops it waiting for a check-in (needs_checkin).
+            h.append(_final_anyway(j, snap, car, base, me, "Skip the check-in and do the final check"))
         elif viewer is None:
             h.append("<div class=note style='margin-top:6px'>Inspectors: open this car from your Jimmy list to do it.</div>")
         h.append("</div>")
@@ -673,16 +751,33 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
                  f"<span style='background:#e8f0fe;color:#1a4fb5;border-radius:999px;padding:2px 9px;font-size:13px'>"
                  f"Imported</span></div><div class=note>Imported from the old Kintone records, not done in Jimmy. "
                  f"Check it as you work the car; a check-in done in Jimmy replaces it.</div>"
-                 f"{checkinimport.history_html(car, open_=True)}{redo}</div>")
+                 f"{checkinimport.history_html(car, open_=True) or purchase.form_box(car, base)}{redo}</div>")
     elif not rows and not need:
         h.append("<div class=card>No inspections in Jimmy yet." + (f" Kintone: {escape(car.checkin_inspection)}"
                                                                   if car.checkin_inspection else "") + "</div>")
-    if not need and rows and viewer is not None:
-        for kind in (CHECKIN, FINAL):
-            if can_inspect(j, viewer, kind) and (kind == CHECKIN or not car.open_steps()):
-                h.append(f"<details><summary>Do a new {NAMES[kind].lower()}</summary>"
-                         f"<div class=card>{form_html(j, snap, car, kind, f'{base}/inspect', me)}</div></details>")
+    if not need and viewer is not None:
+        if rows and can_inspect(j, viewer, CHECKIN):
+            h.append(f"<details><summary>Do a new {NAMES[CHECKIN].lower()}</summary>"
+                     f"<div class=card>{form_html(j, snap, car, CHECKIN, f'{base}/inspect', me)}</div></details>")
+        if can_inspect(j, viewer, FINAL) and car.status in (IN_STOCK, PENDING):
+            # a final check is always there for whoever does them, open steps or not (Marc, Dec 21)
+            h.append(_final_anyway(j, snap, car, base, me, f"Do a {'new ' if rows else ''}final check"))
     return "".join(h)
+
+
+def _final_anyway(j: "Jimmy", snap: Snapshot, car: Car, base: str, me: str, label: str) -> str:
+    """A final check form that's there even when the car isn't waiting for one, with why."""
+    why = []
+    if car.open_steps():
+        why.append("Recon steps still open: " + ", ".join(
+            f"{s.type}{' (' + s.vendor + ')' if s.vendor else ''}" for s in car.open_steps())
+            + ". Saving the final check doesn't close them.")
+    if car.location_type == LOC_AUCTION:
+        why.append("The car shows as at the auction.")
+    note = "".join(f"<div class=note style='color:#a15c00'>{escape(w)}</div>" for w in why)
+    return (f"<details style='margin-top:10px'><summary><b>{escape(label)}</b></summary>{note}"
+            "<div class=note>Once a final check is saved, the car stops waiting for a check-in.</div>"
+            f"<div class=card>{form_html(j, snap, car, FINAL, f'{base}/inspect', me)}</div></details>")
 
 
 # ---- lists, board, auction ------------------------------------------------------------

@@ -152,12 +152,23 @@ def _ref(j: "Jimmy", snap: Snapshot, t: "Task") -> tuple[Any, Any, float, bool, 
         r = crdrop.get(j, int(ref)) if ref.isdigit() else None
         car = snap.car(r["car_id"]) if r else None
         size, blocks = float((r or {}).get("est_cost") or 0), False
+    elif kind == "crs":  # CRs for the next run (crtrack.py): one car's cost of missing the sale, needed by its cutoff
+        from . import crtrack
+        sale, rs = crtrack.next_todo(j, snap)
+        if rs:
+            car, need = rs[0].car, j.cutoff_for(sale)
     elif kind == "insp":  # waiting inspection: check-in holds up all recon; final is the last thing before the sale
         cid, _, which = ref.rpartition(":")
         car = snap.car(cid)
         if car is not None and car.target_sale:
             cut = j.cutoff_for(car.target_sale)
             need = max(cut - timedelta(days=CHECKIN_LEAD_DAYS), j.today()) if which == "checkin" else cut
+    elif kind == "inbox":  # an email to check (inbox.py): costs what its first car costs, needed today
+        from . import inbox
+        r = inbox.get(j, int(ref)) if ref.isdigit() else None
+        ids = (r or {}).get("car_ids") or []
+        car = snap.car(ids[0]) if ids else None
+        blocks, need = car is not None, j.today()
     elif kind == "job":
         jb = next((x for x in j.db.jobs(status=None) if str(x["id"]) == ref), None)
         if jb:
@@ -190,10 +201,16 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
                       else "Jimmy couldn't tell which car; only a person can")
         elif t.id.startswith("arb:"):
             sc.why = "Arbitration windows are short: submit it before the deadline"
+        elif t.id == "titles:critical":  # sold, no title, 16+ days (titles.py, Marc Dec 21)
+            sc.why = "The buyer can arbitrate any day now, and the sale is lost"
+        elif t.id == "titles:due":
+            sc.why = "You set these dates on Titles"
         elif t.id.startswith("crd:"):  # CR drops rank by what the lower grade costs (Marc, Dec 18)
             sc.dollars = round(size)
             sc.why = f"The lower CR costs about {_m(size)} at the sale"
             return sc
+        elif t.id.startswith("costreview:"):
+            sc.why = "The auction sheet goes out at 8 PM with these Floors"
         elif t.id.startswith("billflag:"):
             sc.why = "Jimmy never approves a bill; you decide"
         if size:
@@ -251,12 +268,12 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
         # by dollars per hour of the person's time.
         # A forwarded bill Jimmy couldn't finish filing counts like a teammate's ask (Marc, Dec 14:
         # "a to-do to somebody ... they have to figure it out").
-        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:")) else 1 if t.waiting else 2
+        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "titles:critical", "costreview:")) else 1 if t.waiting else 2
         rest = (-s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
-        t._key = (not t.actions, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
-        t._board_key = (not t.actions,) + rest  # on the recon board everything competes on dollars per hour
+        t._key = (not t.to_do, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
+        t._board_key = (not t.to_do,) + rest  # on the recon board everything competes on dollars per hour
     tasks.sort(key=lambda t: t._key)
-    for i, t in enumerate([t for t in tasks if t.actions], 1):
+    for i, t in enumerate([t for t in tasks if t.to_do], 1):
         t.rank = i
     return tasks
 

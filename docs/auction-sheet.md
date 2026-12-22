@@ -3,7 +3,7 @@
 Marc, Dec 13: "Thursday night at 8 PM, I would like this list recreated and emailed" (last week's
 `12-11-26 Auction Sheet.pdf`).
 
-**When:** every sale-cutoff day (Thursday) at 8 PM Eastern, once per sale. The 15-minute
+**When:** every sale-cutoff day (Thursday, or the working day before a moved holiday sale) at 8 PM Eastern, once per sale. The 15-minute
 `jimmy-reports` cron sends it (the hourly run also checks); a late run still sends until midnight.
 
 **What:** an email with the sheet as a PDF (`MM-DD-YY Auction Sheet.pdf`, letter, header on every
@@ -20,12 +20,16 @@ PAID, Date We Paid, ARB, Total Recon, Estimates, Principal, Floor, Title Status,
 - DAYS = sale date minus In Stock.
 - CR, PAID, Date We Paid, ARB, Total Recon, Estimates, Principal, Title Status come from the Inventory
   field with that name. Jimmy finds each by name; owners can pick the right field under "Where each
-  column comes from" on the page. Total Recon and Estimates fall back to Jimmy's own recon numbers
-  when there's no such field.
+  column comes from" on the page. PAID, Total Recon, Estimates and Floor are the Cost review's numbers since
+  Dec 21 (docs/cost-review.md): a price typed in Jimmy wins, and a car with no price shows NO PRICE.
 - Floor = PAID - ARB + Total Recon + Estimates (checked against all 122 rows of the 12/11 sheet).
 
-**Which cars:** IN STOCK and PENDING cars whose Target Run Date is this sale or an earlier one, plus
-cars with no Target Run Date. Cars aimed at a later sale are left off. Order: grouped by make in the
+**Which cars:** exactly the auction list's cars (`auction.cars_for`): IN STOCK and PENDING cars whose Target
+Run Date is this sale (a moved holiday Friday counts as its moved day). Changed Dec 21 (Marc): the sheet used to
+add cars with no Target Run Date and cars whose sale had passed, so it showed 163 cars for a 50-car sale.
+A car pulled from this run stays on the sheet, with PULLED (and the reason, on screen and in the email) under
+Sold Price; the top line counts them. The totals are the sum of every row shown. On sale day both pages stay on
+that day's sale. Order: grouped by make in the
 12/11 sheet's order (Cadillac, Buick, GMC, Chevrolet, Ford, Ram, Jeep...), then model.
 
 The dashboard page also has "Download the PDF", "Next week's sale" and "Email this sheet to me now".

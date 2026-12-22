@@ -11,7 +11,7 @@ How it works
 * Missed it at check-in? Owners and managers can flag a car from the list itself
   (stock number or VIN + why), and a car whose Kintone "Purchase ARB requested"
   field says yes, with nothing on the list yet, is shown there with one button to add it.
-* The list (dashboard, Cars > Arbitration, owners and managers): each car with its
+* The list (dashboard, Office > Purchase ARB, owners and managers): each car with its
   reason, status, date submitted, amount requested, amount received, date received
   and dated notes. Typing a submitted date moves it to Submitted; a received date
   moves it to Received. Denied and Withdrawn close it by hand.
@@ -178,6 +178,21 @@ def kintone_says_yes(car: Car) -> bool:
     return isinstance(v, str) and bool(v.strip()) and v.strip().lower() not in ("no", "n", "false", "0", "none", "-")
 
 
+IGNORE = "arbignore:"  # + car id: an owner/manager dismissed Kintone's ARB request (Marc, Dec 20)
+
+
+def ignored(j: "Jimmy") -> dict[str, dict]:
+    return {k[len(IGNORE):]: json.loads(v) for k, v in j.db.get_prefix(IGNORE).items() if v}
+
+
+def kintone_pending(j: "Jimmy", snap: Snapshot, on_list: set[str] | None = None) -> list[Car]:
+    """Cars Kintone says ARB requested for that aren't on the list and nobody ignored."""
+    if on_list is None:
+        on_list = {r["car_id"] for r in rows(j)}
+    ign = ignored(j)
+    return [c for c in snap.cars if kintone_says_yes(c) and c.id not in on_list and c.id not in ign]
+
+
 def kintone_arb(car: Car) -> dict[str, Any]:
     """Kintone's three Purchase ARB fields (live, or from an imported export): requested (date if it's a
     date, else ""), notes, requested adjustment (number or None). Shown only with arbitration (Marc, Dec 17)."""
@@ -191,15 +206,22 @@ def kintone_arb(car: Car) -> dict[str, Any]:
         adj = _money(str(p.get("arb_adjust") or ""))
     except ValueError:
         adj = None
+    try:
+        done = _date(str(p.get("arb_done") or ""))
+    except ValueError:
+        done = ""
     return {"requested": req, "on": on, "notes": str(p.get("arb_notes") or "").strip(), "adjust": adj,
-            "adjust_text": str(p.get("arb_adjust") or "").strip()}
+            "adjust_text": str(p.get("arb_adjust") or "").strip(),
+            "followup": str(p.get("arb_followup") or "").strip(), "done": done}
 
 
 def kintone_kv(car: Car) -> str:
     k = kintone_arb(car)
     rows = [("Purchase ARB requested", escape(_d(k["on"]) if k["on"] else k["requested"])),
             ("Purchase ARB notes", f"<span style='white-space:pre-wrap'>{escape(k['notes'])}</span>" if k["notes"] else ""),
-            ("Requested adjustment", _m(k["adjust"]) if k["adjust"] is not None else escape(k["adjust_text"]))]
+            ("Requested adjustment", _m(k["adjust"]) if k["adjust"] is not None else escape(k["adjust_text"])),
+            ("Kevin ARB notes", f"<span style='white-space:pre-wrap'>{escape(k['followup'])}</span>" if k["followup"] else ""),
+            ("Purchase ARB completed", escape(_d(k["done"])) if k["done"] else "")]
     body = "".join(f"<b>{a}</b><span>{b}</span>" for a, b in rows if b)
     return (f"<div class=kv style='margin-top:6px;padding-top:6px;border-top:1px dashed #ddd'>"
             f"<b style='grid-column:1/-1;color:#555'>From Kintone</b>{body}</div>") if body else ""
@@ -235,13 +257,89 @@ def flag(j: "Jimmy", snap: Snapshot, car: Car, by: str, reason: str, source: str
 
 def add_from_kintone(j: "Jimmy", snap: Snapshot, car: Car, by: str) -> bool:
     """Put a car whose Kintone Purchase ARB Requested is filled on the list, with its requested date as
-    date submitted, its ARB notes as the reason and its Requested Adjustment as amount requested. No text:
-    it was already requested. False when it was already on the list."""
+    date submitted, its ARB notes as the reason, its Requested Adjustment as amount requested and Kevin's
+    ARB notes as a note. No text: it was already requested. False when it was already on the list."""
     k = kintone_arb(car)
-    aid, new = flag(j, snap, car, by, k["notes"] or "Purchase ARB requested in Kintone", "Kintone ARB field", tell=False)
-    if new and (k["on"] or k["adjust"] is not None):
-        update(j, aid, by, {"submitted_on": k["on"], "requested": "" if k["adjust"] is None else str(k["adjust"])})
-    return new
+    return merge_kintone(j, snap, car, by, {
+        "on": k["on"], "adjust": k["adjust"], "reason": k["notes"], "done": k["done"],
+        "notes": [("Kevin ARB notes", k["followup"])]}, "Kintone ARB field") == "added"
+
+
+OLD = "arbcar:"  # + car id "stock:<STOCK>": a car no longer in Kintone's open cars (sold), as the ARB report described it
+
+
+def old_car(j: "Jimmy", car_id: str) -> dict | None:
+    """Year/make/model/source/buyer saved for an arbitration on a car that isn't in Kintone's open cars."""
+    v = j.db.get(OLD + car_id) if car_id else None
+    try:
+        return json.loads(v) if v else None
+    except ValueError:
+        return None
+
+
+def car_facts(j: "Jimmy", snap: Snapshot, car_id: str) -> dict:
+    c = snap.car(car_id)
+    if c is not None:
+        return {"stock": c.stock, "year": c.year, "make": c.make, "model": c.model, "source": c.source or "",
+                "buyer": c.buyer or "", "live": True}
+    return {**(old_car(j, car_id) or {"stock": car_id.removeprefix("stock:")}), "live": False}
+
+
+def merge_kintone(j: "Jimmy", snap: Snapshot, car: Car | None, by: str, k: dict, source: str,
+                  car_id: str = "") -> str:
+    """Bring one car's Kintone Purchase ARB info onto the list without a text and without losing anything typed
+    in Jimmy. k: on (requested date, ISO), adjust (amount or None), reason (ARB notes), done (completion date,
+    ISO), notes [(label, text)], and for a completed claim optionally outcome (Received/Denied/Withdrawn) and
+    received (amount). car None = a sold car kept by car_id ("stock:<STOCK>"). A car not on the list is added; a
+    car already on it only gets blanks filled and notes it doesn't have yet; a closed one is never reopened or
+    changed. Returns "added", "updated" or "same"."""
+    reason = (k.get("reason") or "").strip()
+    cid = car.id if car is not None else car_id
+    r = for_car(j, cid)
+    added = r is None
+    if added:
+        if car is not None:
+            aid, _ = flag(j, snap, car, by, reason or "Purchase ARB requested in Kintone", source, tell=False)
+        else:
+            now = j.now()
+            with j.db.engine.begin() as c:
+                aid = c.execute(insert(arbitrations).values(
+                    ts=now, car_id=cid, flagged_by=by, source=source, reason=reason or "Purchase ARB requested in Kintone",
+                    status=TO_SUBMIT, notes="[]", assigned_to="", updated=now, updated_by=by)).inserted_primary_key[0]
+            j.db.log("arb_flagged", car_id=cid, person=by, actor=by, arbitration=aid, reason=reason, source=source)
+        r = get(j, aid)
+    elif reason and reason != (r["reason"] or "").strip():
+        k = {**k, "notes": [("ARB notes", reason)] + list(k.get("notes") or [])}
+    have = {(n.get("text") or "").strip() for n in r["notes"]} | {(r["reason"] or "").strip()}
+    have |= {t.split("(Kintone): ", 1)[1] for t in have if "(Kintone): " in t}
+    lines: list[str] = []
+    for label, text in k.get("notes") or []:
+        text = (text or "").strip()
+        if text and text not in have:  # the same text under two columns (or already a note): once
+            have.add(text)
+            lines.append(f"{label} (Kintone): {text}")
+    done = k.get("done") or ""
+    form = {f: "" if r[f] is None else str(r[f]) for f in ("submitted_on", "requested", "received", "received_on")}
+    form.update(status=r["status"], assigned_to=r["assigned_to"] or "", reason=r["reason"] or "")
+    if not form["submitted_on"] and k.get("on"):
+        form["submitted_on"] = k["on"]
+    if not form["requested"] and k.get("adjust") is not None:
+        form["requested"] = str(k["adjust"])
+    if done and r["status"] in OPEN:
+        out = k.get("outcome") or RECEIVED
+        if not form["received_on"]:
+            form["received_on"] = done
+        if out != RECEIVED:
+            form["status"] = out
+        elif k.get("received") is not None and not form["received"]:
+            form["received"] = str(k["received"])
+        why = f" ({k['why']})" if k.get("why") else ""
+        lines.append(f"Purchase ARB completed in Kintone on {_d(done)}: {out}"
+                     + (f" {_m(k['received'])}" if out == RECEIVED and k.get("received") is not None else "") + why)
+    changed = update(j, r["id"], by, form) == "Saved."
+    for x in lines:
+        add_note(j, r["id"], by, x)
+    return "added" if added else "updated" if changed or lines else "same"
 
 
 def submitter(j: "Jimmy", snap: Snapshot, car: Car) -> Person | None:
@@ -606,8 +704,8 @@ def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str],
     """POST from the dashboard list (photos and a video can come with a flag or a save)."""
     files = files or {}
     pics, uid = files.get(PHOTO_FIELD, []), form.get(VIDEO_FIELD, "")
-    if not can_edit(u):
-        return "Only owners and managers can change the Arbitration list."
+    if not (can_edit(u) or handles(j, u)):
+        return "Only owners, managers and people with the Purchase ARB role can change the list."
     what = form.get("action", "")
     if what == "flag":
         car = find_car(snap, form.get("car", ""))
@@ -624,10 +722,21 @@ def act(j: "Jimmy", snap: Snapshot, u: Any, form: dict[str, str],
         add_from_kintone(j, snap, car, u.name)
         return f"{car.stock} added from Kintone."
     if what == "kintone_all":
-        on_list = {r["car_id"] for r in rows(j)}
-        n = sum(add_from_kintone(j, snap, c, u.name) for c in snap.cars
-                if kintone_says_yes(c) and c.id not in on_list)
+        n = sum(add_from_kintone(j, snap, c, u.name) for c in kintone_pending(j, snap))
         return f"Added {n} cars from Kintone."
+    if what in ("kintone_ignore", "kintone_unignore"):
+        car = snap.car(form.get("car_id", ""))
+        cid = form.get("car_id", "")
+        if not cid:
+            return "Nothing changed."
+        label = car.stock if car else cid
+        if what == "kintone_ignore":
+            j.db.put(IGNORE + cid, json.dumps({"by": u.name, "on": j.now().isoformat()}))
+            j.db.log("arb_kintone_ignored", car_id=cid, person=u.name, actor=u.name)
+            return f"{label}: Kintone's ARB request ignored. It won't be suggested again (Undo under Ignored)."
+        j.db.put(IGNORE + cid, "")
+        j.db.log("arb_kintone_unignored", car_id=cid, person=u.name, actor=u.name)
+        return f"{label} is back on the Kintone ARB list."
     if what == "save" and str(form.get("id", "")).isdigit():
         msg = update(j, int(form["id"]), u.name, form)
         r = get(j, int(form["id"]))
@@ -694,7 +803,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
     post = f"{base}/arb"
     kk = kintone_kv(car)
     if not rs:
-        if kk and kintone_says_yes(car):
+        if kk and kintone_says_yes(car) and car.id not in ignored(j):
             # Kintone says ARB requested, not on Jimmy's list yet: show its ARB fields (Marc, Dec 17)
             more = ("<p style='margin:8px 0 0'><a href='/dashboard/arbitration'>Add it on the Arbitration list</a></p>"
                     if can_edit(viewer) else "")
@@ -780,7 +889,11 @@ CSS = (".arb td,.arb th{padding:7px 8px;border-bottom:1px solid #eee;vertical-al
        ".arb .grid label{font-size:12px;color:#555;font-weight:600;display:block}.arb .grid input,.arb .grid select{width:100%}"
        ".arbn{margin:6px 0 0;padding-left:18px;font-size:13px}.arb details{border-top:1px solid #eee;padding:8px 0}"
        ".arb summary{cursor:pointer;list-style:none}.arb summary::-webkit-details-marker{display:none}"
-       ".arb .tot{display:flex;gap:18px;flex-wrap:wrap}.arb .tot b{font-size:22px;display:block}")
+       ".arb .tot{display:flex;gap:18px;flex-wrap:wrap}.arb .tot b{font-size:22px;display:block}"
+       ".arb .tot div{font-size:13px;color:#555;max-width:150px}.arb .tot b{color:#222}"
+       ".arb .rng{display:inline-block;padding:4px 10px;border:1px solid #ccd;border-radius:14px;margin-left:4px;"
+       "font-size:13px;text-decoration:none;color:#333}.arb .rng.on{background:#2b2f36;color:#fff;border-color:#2b2f36}"
+       ".arb table.stat{border-collapse:collapse;margin-top:8px;width:100%}.arb .num{text-align:right}")
 
 
 def totals(j: "Jimmy") -> dict[str, float]:
@@ -792,7 +905,101 @@ def totals(j: "Jimmy") -> dict[str, float]:
             "requested_closed": sum(r["requested"] or 0 for r in rs if r["status"] == RECEIVED)}
 
 
-def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
+def _closed_on(j: "Jimmy", r: dict) -> date | None:
+    if r["status"] in OPEN:
+        return None
+    if r["received_on"]:
+        return date.fromisoformat(r["received_on"])
+    return local(j.cfg, r["updated"]).date() if r["updated"] else None
+
+
+def _started(j: "Jimmy", r: dict) -> date | None:
+    if r["submitted_on"]:
+        return date.fromisoformat(r["submitted_on"])
+    return local(j.cfg, r["ts"]).date() if r["ts"] else None
+
+
+def stats(j: "Jimmy", snap: Snapshot, days: int | None = None) -> dict:
+    """Purchase ARB numbers (Marc, Dec 21: "a way to track the stats and financial impact"). days = only
+    arbitrations started (submitted, else flagged) in the last N days; None = all time.
+    Win rate = Received / (Received + Denied); Withdrawn isn't a loss. Recovery = $ received / $ requested
+    on closed ones that had an amount requested. Days open = submitted (else flagged) to received (else
+    closed), or to today while open."""
+    today = j.today()
+    rs = [r for r in rows(j) if days is None or ((_started(j, r) or today) >= today.fromordinal(today.toordinal() - days))]
+    def calc(rs: list[dict]) -> dict:
+        won = [r for r in rs if r["status"] == RECEIVED]
+        lost = [r for r in rs if r["status"] == DENIED]
+        closed = [r for r in rs if r["status"] not in OPEN]
+        asked = [r for r in closed if r["requested"]]
+        spans = [max(0, ((_closed_on(j, r) or today) - s).days) for r in rs if (s := _started(j, r))]
+        open_spans = [max(0, (today - s).days) for r in rs if r["status"] in OPEN and (s := _started(j, r))]
+        return {
+            "cars": len(rs), "open": sum(r["status"] in OPEN for r in rs), "won": len(won), "denied": len(lost),
+            "withdrawn": sum(r["status"] == WITHDRAWN for r in rs),
+            "requested": sum(r["requested"] or 0 for r in rs),
+            "requested_open": sum(r["requested"] or 0 for r in rs if r["status"] in OPEN),
+            "received": sum(r["received"] or 0 for r in rs),
+            "win_rate": len(won) / (len(won) + len(lost)) if won or lost else None,
+            "recovery": (sum(r["received"] or 0 for r in asked) / sum(r["requested"] for r in asked)) if asked else None,
+            "avg_days": sum(spans) / len(spans) if spans else None,
+            "oldest_open": max(open_spans) if open_spans else None,
+        }
+
+    by_src: dict[str, list[dict]] = {}
+    by_buyer: dict[str, list[dict]] = {}
+    for r in rs:
+        f = car_facts(j, snap, r["car_id"])
+        by_src.setdefault(f.get("source") or "Unknown", []).append(r)
+        by_buyer.setdefault(f.get("buyer") or "Unknown", []).append(r)
+    order = lambda d: sorted(((k, calc(v)) for k, v in d.items()), key=lambda x: (-x[1]["cars"], x[0]))  # noqa: E731
+    return {"all": calc(rs), "by_source": order(by_src), "by_buyer": order(by_buyer), "days": days}
+
+
+def _days(x: float | None) -> str:
+    return "–" if x is None else f"{x:.0f}"
+
+
+def _pct(x: float | None) -> str:
+    return "–" if x is None else f"{x * 100:.0f}%"
+
+
+def stats_html(j: "Jimmy", snap: Snapshot, days: int | None) -> str:
+    st = stats(j, snap, days)
+    a = st["all"]
+    tile = lambda v, lbl, color="": f"<div><b{f' style=color:{color}' if color else ''}>{v}</b>{lbl}</div>"  # noqa: E731
+    tiles = (tile(a["open"], "open") + tile(_m(a["requested_open"]), "requested, still open")
+             + tile(_m(a["received"]), "received", "#2e7d32")
+             + tile(_pct(a["win_rate"]), f"win rate ({a['won']} won, {a['denied']} denied)")
+             + tile(_pct(a["recovery"]), "of $ requested recovered")
+             + tile(_days(a["avg_days"]), "avg days open")
+             + tile("–" if a["oldest_open"] is None else a["oldest_open"], "days, oldest open", "#c62828"
+                    if (a["oldest_open"] or 0) > 14 else ""))
+    rng = "".join(f"<a href='/dashboard/arbitration{q}' class='rng{' on' if d == days else ''}'>{t}</a>"
+                  for d, q, t in ((90, "?range=90", "Last 90 days"), (None, "?range=all", "All time")))
+
+    def table(title: str, items: list) -> str:
+        if not items:
+            return ""
+        trs = "".join(f"<tr><td>{escape(k)}</td><td class=num>{v['cars']}</td><td class=num>{v['open']}</td>"
+                      f"<td class=num>{_m(v['requested'])}</td><td class=num>{_m(v['received'])}</td>"
+                      f"<td class=num>{_pct(v['win_rate'])}</td><td class=num>"
+                      f"{_days(v['avg_days'])}</td></tr>"
+                      for k, v in items)
+        return (f"<div style='overflow-x:auto'><table class='stat'><tr><th>{title}</th><th class=num>Cars</th>"
+                f"<th class=num>Open</th><th class=num>Requested</th><th class=num>Received</th>"
+                f"<th class=num>Win rate</th><th class=num>Avg days</th></tr>{trs}</table></div>")
+    return (f"<div class=card><div style='display:flex;justify-content:space-between;align-items:center;gap:8px;"
+            f"flex-wrap:wrap'><h3 style='margin:0'>Stats and dollar impact</h3><div>{rng}</div></div>"
+            f"<div class=tot style='margin-top:10px'>{tiles}</div>"
+            f"<details style='margin-top:10px'><summary>By auction and by buyer</summary>"
+            f"{table('Auction / seller', st['by_source'])}{table('Buyer', st['by_buyer'])}</details>"
+            "<p class=muted style='margin:8px 0 0;font-size:13px'>Win rate counts Received against Denied (Withdrawn "
+            "isn't a loss). Recovered = $ received ÷ $ requested on closed ones with an amount. Days open run from the "
+            "date submitted (else flagged) to the date received (else closed), or to today.</p></div>")
+
+
+def render(j: "Jimmy", snap: Snapshot, flash: str = "", days: int | None = 90) -> str:
     from . import carpage
     from .dashboard import page
     rs = rows(j)
@@ -801,17 +1008,22 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     def carcell(r: dict) -> str:
         c = cars.get(r["car_id"])
         if c is None:
-            return f"<b>{escape(r['car_id'])}</b> <small>(not in Kintone)</small>"
+            f = car_facts(j, snap, r["car_id"])
+            return (f"<b>{escape(f.get('stock') or r['car_id'])}</b> <small>{escape(' '.join(x for x in (f.get('year'), f.get('make'), f.get('model')) if x))}"
+                    f"<br>{escape(f.get('source') or '')}{' · bought by ' + escape(f['buyer']) if f.get('buyer') else ''}"
+                    " · <i>sold (not in Kintone's open cars)</i></small>")
         return (f"<a href='{escape(carpage.path(j.cfg, c))}#arbitration'><b>{escape(c.stock or c.vin[-6:])}</b></a> "
                 f"<small>{escape(f'{c.year} {c.make} {c.model}')}<br>{escape(c.source or '')}"
                 f"{' · bought by ' + escape(c.buyer) if c.buyer else ''}</small>")
+
+    from . import arbmail
 
     def item(r: dict) -> str:
         flagged = local(j.cfg, r["ts"]).date() if r["ts"] else None
         opts = "".join(f"<option{' selected' if s == r['status'] else ''}>{s}</option>" for s in STATUSES)
         summary = (f"<summary><div style='display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap'>"
                    f"<div>{carcell(r)}<div style='margin-top:4px'>{escape(r['reason'] or '')}</div></div>"
-                   f"<div style='text-align:right'>{_badge(r['status'])}<br><small>Flagged "
+                   f"<div style='text-align:right'>{_badge(r['status'])}{arbmail.tag(j, 'purchase', r['id'])}<br><small>Flagged "
                    f"{fmt_date(flagged) if flagged else ''} by {escape(r['flagged_by'] or '?')}</small>"
                    + (f"<br><small>Assigned to <b>{escape(r['assigned_to'])}</b></small>" if r["assigned_to"] else "")
                    + (f"<br><small>📷 {_say(len(photos_of(j, r)), bool(videos_of(j, r)))}</small>"
@@ -852,27 +1064,33 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
     open_ = [r for r in rs if r["status"] in OPEN]
     open_.sort(key=lambda r: (STATUSES.index(r["status"]), r["id"]))
     closed = sorted((r for r in rs if r["status"] not in OPEN), key=lambda r: -r["id"])
-    t = totals(j)
-    top = (f"<div class=card><div class=tot><div><b>{int(t['open'])}</b>open</div>"
-           f"<div><b style='color:#c62828'>{int(t['to_submit'])}</b>to submit</div>"
-           f"<div><b>{_m(t['requested_open'])}</b>requested, still open</div>"
-           f"<div><b style='color:#2e7d32'>{_m(t['received'])}</b>received so far</div></div>"
-           "<p class=muted style='margin:8px 0 0'>Cars that aren't what we thought we were buying. Flag them on the "
-           "check-in inspection (or below). The person assigned gets a text and a \"Submit arbitration\" item at the top "
-           "of their list until the date submitted is in. A date submitted moves it to Submitted; a date or amount "
-           "received moves it to Received.</p></div>")
+    top = (f"<div class=card><p class=muted style='margin:0'>Cars that aren't what we thought we were buying. "
+           "Flag them on the check-in inspection (or below). The person assigned gets a text and a \"Submit arbitration\" "
+           "item at the top of their list until the date submitted is in. A date submitted moves it to Submitted; a date "
+           "or amount received moves it to Received.</p></div>")
     hs = handlers(j, snap)
-    duty = ("<p style='margin:8px 0 0;font-size:14px'><b>Arbitration duty:</b> "
+    duty = ("<p style='margin:8px 0 0;font-size:14px'><b>Purchase ARB role:</b> "
             + (escape(", ".join(x.name for x in hs)) if hs else
                "<b style='color:#c62828'>nobody yet</b>, so new cars go to whoever bought them")
-            + ". <a href='/dashboard/people'>Set it on Settings &gt; People</a> (tick Arbitration).</p>")
+            + ". <a href='/dashboard/people'>Set it on Settings &gt; People</a> (tick Purchase ARB).</p>")
     top = top[:-len("</div>")] + duty + "</div>"
     sec_open = (f"<div class=card><h3 style='margin-top:0'>Open ({len(open_)})</h3>"
                 + ("".join(item(r) for r in open_) or "<p>No cars waiting on arbitration.</p>") + "</div>")
     sec_closed = (f"<div class=card><h3 style='margin-top:0'>Closed ({len(closed)})</h3>"
                   + "".join(item(r) for r in closed) + "</div>") if closed else ""
-    k_yes = [c for c in snap.cars if kintone_says_yes(c) and c.id not in {r["car_id"] for r in rs}]
+    k_yes = kintone_pending(j, snap, {r["car_id"] for r in rs})
     sec_k = ""
+    ign = ignored(j)
+    ign_cars = [(c, ign[c.id]) for c in snap.cars if c.id in ign and kintone_says_yes(c)]
+    sec_ign = ""
+    if ign_cars:
+        lis = "".join(
+            f"<li>{carcell({'car_id': c.id})} <span class=muted>ignored by {escape(str(d.get('by', '')))}</span> "
+            f"<form method=post action='/dashboard/arbitration' style='display:inline'><input type=hidden name=action "
+            f"value=kintone_unignore><input type=hidden name=car_id value='{escape(c.id)}'><button class=sec>Undo</button>"
+            f"</form></li>" for c, d in ign_cars)
+        sec_ign = (f"<details style='margin-top:8px'><summary>Ignored ({len(ign_cars)})</summary>"
+                   f"<ul style='margin:6px 0 0;padding-left:18px'>{lis}</ul></details>")
     if k_yes:
         def krow(c: Car) -> str:
             k = kintone_arb(c)
@@ -880,16 +1098,21 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
             return (f"<tr><td>{carcell({'car_id': c.id})}</td><td>{escape(_d(k['on']) if k['on'] else k['requested'])}</td>"
                     f"<td>{escape(k['notes'])}</td><td>{adj}</td>"
                     f"<td><form method=post action='/dashboard/arbitration'><input type=hidden name=action value=kintone>"
-                    f"<input type=hidden name=car_id value='{escape(c.id)}'><button>Add to the list</button></form></td></tr>")
+                    f"<input type=hidden name=car_id value='{escape(c.id)}'><button>Add to the list</button></form> "
+                    f"<form method=post action='/dashboard/arbitration' style='display:inline'><input type=hidden "
+                    f"name=action value=kintone_ignore><input type=hidden name=car_id value='{escape(c.id)}'>"
+                    f"<button class=sec>Ignore</button></form></td></tr>")
         trs = "".join(krow(c) for c in k_yes)
         sec_k = (f"<div class=card><h3 style='margin-top:0'>Kintone says ARB requested ({len(k_yes)})</h3><p class=muted>"
                  "These cars have Purchase ARB requested in Kintone (or in the imported Kintone export) but aren't on "
                  "this list yet. Adding one carries the requested date as date submitted and the requested adjustment "
-                 "as amount requested; nobody gets a text.</p>"
+                 "as amount requested; nobody gets a text. Ignore one that doesn't need arbitration (Undo under Ignored).</p>"
                  "<form method=post action='/dashboard/arbitration' style='margin:0 0 8px'><input type=hidden name=action "
                  f"value=kintone_all><button>Add all {len(k_yes)}</button></form>"
                  f"<table><tr><th>Car</th><th>Requested</th><th>ARB notes</th><th>Requested adjustment</th><th></th></tr>"
-                 f"{trs}</table></div>")
+                 f"{trs}</table>{sec_ign}</div>")
+    elif sec_ign:
+        sec_k = f"<div class=card><h3 style='margin-top:0'>Kintone says ARB requested (0)</h3>{sec_ign}</div>"
     add = ("<div class=card><h3 style='margin-top:0'>Flag a car</h3><p class=muted>Missed it at check-in? Stock number "
            "or VIN (the last 6 works), and why.</p><form method=post action='/dashboard/arbitration' "
            "enctype='multipart/form-data'>"
@@ -900,12 +1123,14 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                         "Photos stay sharp for the auction.")
            + "<button>Put it on the list</button></form></div>")
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    body = f"<style>{CSS}</style><div class=arb>{fl}{top}{sec_open}{sec_k}{add}{sec_closed}</div>{EV_ASSETS}"
-    return page("Arbitration", "Glenside Auto Sales · owners and managers", body)
+    from . import arbimport, training
+    body = (f"<style>{CSS}</style><div class=arb>{fl}{training.page_link('purchasearb')}{stats_html(j, snap, days)}{top}{sec_open}{sec_k}{add}{arbimport.card_html()}{sec_closed}</div>"
+            f"{EV_ASSETS}")
+    return page("Purchase ARB", "Glenside Auto Sales · arbitrations on cars we bought · owners, managers and the Purchase ARB role", body)
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > Arbitration (owners and managers), and the car page's arbitration
+    """Dashboard: Office > Purchase ARB (owners and managers), and the car page's arbitration
     photos, video and forms under /dashboard/car/..."""
     from urllib.parse import quote
 
@@ -926,9 +1151,12 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         return car
 
     @app.get("/dashboard/arbitration", response_class=HTMLResponse)
-    def arb_get(req: Request, msg: str = "") -> str:
+    def arb_get(req: Request, msg: str = "", range: str = "") -> str:  # noqa: A002
         snap, u = need(req)
-        return adapt(j, render(j, snap, msg), u, "/arbitration")
+        if range in ("90", "all"):
+            j.db.put(f"arbrange:{u.name}", range)
+        r = range or j.db.get(f"arbrange:{u.name}") or "90"
+        return adapt(j, render(j, snap, msg, None if r == "all" else 90), u, "/arbitration")
 
     @app.post("/dashboard/arbitration")
     async def arb_post(req: Request) -> Response:

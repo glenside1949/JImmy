@@ -5,7 +5,7 @@ To-do for ROB as we have to fight these").
 How it works
 * Incoming CR: the CR we bought the car on (Kintone "Incoming CR", purchase.py; for older cars the imported
   Kintone export's CR).
-* Sale CR: the CR the car is being sold with. Typed on the car page or on Cars > CR drops (owners, managers
+* Sale CR: the CR the car is being sold with. Typed on the car page or on Office > CR drops (owners, managers
   and whoever has the CR Disputes role), or read from a Kintone Inventory field named like "Sale CR"
   (purchase.py item "cr_sale", re-pickable on Settings > Inventory fields > Purchase info). A typed CR wins.
 * When the sale CR is lower than the incoming CR (by at least the minimum, 0.1 to start), the car goes on the
@@ -433,7 +433,9 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
     sale, src = sale_cr(j, car)
     r = for_car(j, car.id)
     edit = base.startswith("/dashboard") and can_edit(j, viewer)
-    if inc is None and sale is None and r is None and not edit:
+    from . import crtrack
+    track = crtrack.car_line(j, car)  # is its CR ready for the run? (Office > CR tracker)
+    if inc is None and sale is None and r is None and not edit and not track:
         return ""
     drop = round(inc - sale, 1) if inc is not None and sale is not None else None
     kv = [("Incoming CR", f"<b style='font-size:18px'>{inc:g}</b>" if inc is not None else "<span class=muted>none</span>"),
@@ -441,6 +443,8 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
                        if sale is not None else "<span class=muted>not in yet</span>"))]
     if drop is not None and drop > 0:
         kv.append(("Drop", f"<b style='color:#c62828'>down {drop:.1f}</b> · about {_m(est_cost(j, drop))}"))
+    if track:
+        kv.insert(0, ("CR for the run", track))
     if r is not None:
         kv += [("Fight", _badge(r["status"])), ("Assigned to", escape(r["assigned_to"] or "")),
                ("Disputed", _d(r["disputed_on"])),
@@ -572,7 +576,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
 
 def settings_card(j: "Jimmy") -> str:
     return ("<div class=card id=crdrops><h3 style='margin-top:0'>CR drops</h3>"
-            "<p>A car whose sale CR is lower than the CR we bought it on goes on Cars &gt; CR drops for whoever has the "
+            "<p>A car whose sale CR is lower than the CR we bought it on goes on Office &gt; CR drops for whoever has the "
             "CR Disputes role (Settings &gt; People). The dollars put it in order on their list.</p>"
             "<form method=post action='/dashboard/crdrops/settings'><div style='display:flex;gap:12px;flex-wrap:wrap'>"
             f"<label>Dollars per 0.1 lower<br><input name=per_tenth inputmode=decimal value='{per_tenth(j):g}' "
@@ -597,7 +601,7 @@ def save_settings(j: "Jimmy", by: str, form: dict[str, str]) -> str:
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
-    """Dashboard: Cars > CR drops, its settings, and the car page's Sale CR box."""
+    """Dashboard: Office > CR drops, its settings, and the car page's Sale CR box."""
     from urllib.parse import quote
 
     from fastapi import HTTPException
@@ -609,7 +613,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get("/dashboard/crdrops", response_class=HTMLResponse)
     def crd_get(req: Request, msg: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, render(j, snap, msg), u, "/crdrops")
+        from .dashboard import _vid
+        return adapt(j, _vid(render(j, snap, msg), "crdrops"), u, "/crdrops")
 
     @app.post("/dashboard/crdrops")
     async def crd_post(req: Request) -> Response:

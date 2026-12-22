@@ -47,8 +47,8 @@ ROLES4: list[tuple[str, bool, str, str]] = [
      "approvals (up to their limit), costs, notes, people's focus, covering for someone.",
      "Open Owner home, the History log or Owner settings; change anyone's roles, phone or email."),
     ("Billing", False,
-     "Sign in to the dashboard; see every car, its full history, invoices and costs; add and void costs; write "
-     "notes and answer team asks.",
+     "Sign in to the dashboard; see every car, its full history, invoices and costs; add and void costs; do the "
+     "cost review before each sale (Office > Cost review); write notes and answer team asks.",
      "Edit cars or steps, approve estimates, move cars, or change people or settings."),
     ("Check In / Final Check", True,
      "Do check-in inspections on newly stocked cars and final checks before the Manheim run, at their locations "
@@ -78,17 +78,40 @@ ROLES4: list[tuple[str, bool, str, str]] = [
     ("Internal Misc", True,
      "Get any step a manager gives them in-house for cars at their locations on their daily list; mark them done.",
      "Edit other cars or steps, or sign in to the dashboard."),
-    ("Arbitration", False,
-     "Get cars flagged for arbitration at check-in; submit them and follow up on the Arbitration list.",
-     "Edit other cars or steps, or sign in to the dashboard."),
+    ("Arbitration", False,  # shown as "Purchase ARB" (LABEL); the saved key stays "Arbitration"
+     "Get cars flagged for arbitration at check-in or brought in from Kintone; submit them, follow up and record "
+     "the result on Office > Purchase ARB. Can sign in to the dashboard for that page only.",
+     "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner, Manager or Billing)."),
+    ("Sale ARB", False,
+     "Handle cars a buyer arbitrated after we sold them: see and edit Office > Sales ARB (claims, outcomes, costs) and get "
+     "pending claims on their daily list. Can sign in to the dashboard for that page only.",
+     "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner, Manager or Billing)."),
+    ("Titles", False,
+     "Keep Office > Titles: see and edit the title status, notes, dates and sale money of every car in stock and sold; "
+     "gets sold cars with no title and title follow ups on their daily list. Can sign in to the dashboard for that page only.",
+     "See or edit other dashboard pages, cars' steps or costs (unless they also have Owner, Manager or Billing)."),
     ("CR Disputes", False,
-     "Get cars the auction graded lower for the sale than the CR we bought them on (Cars > CR drops); dispute "
+     "Get cars the auction graded lower for the sale than the CR we bought them on (Office > CR drops); dispute "
      "them and record the result. Can type a car's sale CR.",
      "Edit other cars or steps, or sign in to the dashboard (unless they also have Manager or Billing)."),
+    ("Mail Desk", False,
+     "Check emails and team texts about our cars that aren't invoices (the auction, transporters, forwards) from their daily list or "
+     "Office > Inbox: confirm which cars, have Jimmy alert the drivers or put it at the top of someone's list, send it "
+     "to someone to approve or answer, and mark it resolved.",
+     "Edit cars or steps, approve estimates, or sign in to the dashboard (unless they also have Manager or Billing)."),
     ("Buyer", False,
      "Approve estimates on the cars Kintone lists them as Buyer for, up to their limit. (More coming.)",
      "Approve estimates on other buyers' cars, or edit cars."),
 ]
+# How a role is shown (Marc, Dec 21: "seperate Purchase ARb and Sale Arb with permissions for each").
+# The saved tag keeps its old name so nobody's roles change.
+LABEL = {"Arbitration": "Purchase ARB", "Mail Desk": "Inbox"}  # stored key -> name shown (Marc, Dec 21: Mail Desk is now Inbox)
+
+
+def role_label(r: str) -> str:
+    return LABEL.get(r, r)
+
+
 ROLES: list[tuple[str, bool, str]] = [(r, sc, f"Can: {c} Can't: {n}") for r, sc, c, n in ROLES4]
 CAN_DO = {r: c for r, _, c, _ in ROLES4}
 CANT_DO = {r: n for r, _, _, n in ROLES4}
@@ -116,6 +139,8 @@ LEGACY = {"owner": "Owner", "manager": "Manager", "buyer": "Buyer", "driver": "D
           "checkin inspector": "Check In / Final Check", "final inspector": "Check In / Final Check",
           "check in / final check": "Check In / Final Check", "billing": "Billing", "costs": "Billing",
           "office": "Billing", "bookkeeper": "Billing", "accounting": "Billing", "arbitration": "Arbitration",
+          "purchase arb": "Arbitration", "purchase arbitration": "Arbitration",
+          "title clerk": "Titles", "title": "Titles",
           "parts": "Parts", "detail": "Internal Detail", "detailer": "Internal Detail", "admin": "Admin",
           **{r.lower(): r for r in NAMES}}
 
@@ -123,9 +148,14 @@ LEGACY = {"owner": "Owner", "manager": "Manager", "buyer": "Buyer", "driver": "D
 _MAIN = [("Admin", "Owner"), ("Owner", "Owner"), ("Manager", "Manager"), ("Billing", "Billing"), ("Buyer", "Buyer"),
          ("Check In / Final Check", "Inspector"), ("Driver", "Driver"), ("Parts", "Parts"),
          ("Internal Detail", "Detail"), ("Internal Wash", "Wash"), ("Internal Mechanic", "Mechanic"),
-         ("Internal Wheel", "Wheel"), ("Internal Misc", "Misc"), ("Arbitration", "Arbitration")]
+         ("Internal Wheel", "Wheel"), ("Internal Misc", "Misc"), ("Arbitration", "Arbitration"),
+         ("Sale ARB", "Sale ARB"), ("Titles", "Titles")]
 
 SIGN_IN = ("Owner", "Admin", "Manager", "Billing")  # may sign in to the dashboard
+# may sign in to their arbitration page only (Marc, Dec 21: "Purchase ARB and Sale ARB with permissions for each");
+# "Arbitration" is the Purchase ARB tag's stored name. Role -> the dashboard page it opens.
+ARB_PAGES = {"Arbitration": "/arbitration", "Sale ARB": "/salearb",
+             "Titles": "/titles"}  # the title clerk (titles.py, Marc Dec 21)
 
 
 # ---- our locations ---------------------------------------------------------------------------
@@ -316,7 +346,7 @@ def label_tags(t: dict[str, list[str]]) -> str:
         return "No role yet"
     if "Admin" in t:  # an Admin is always an Owner too: say Admin once
         t = {k: v for k, v in t.items() if k != "Owner"}
-    return ", ".join(r + ("" if v == [ALL] else " · " + " + ".join(v)) for r, v in
+    return ", ".join(role_label(r) + ("" if v == [ALL] else " · " + " + ".join(v)) for r, v in
                      sorted(t.items(), key=lambda kv: NAMES.index(kv[0]) if kv[0] in NAMES else 99))
 
 

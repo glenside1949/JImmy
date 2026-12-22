@@ -77,9 +77,13 @@ def test_import_fills_blanks_checks_in_and_keeps_arb_for_arbitration(make):
     car = snap.car(cid)
     # the import stays separate: Kintone's purchase info is untouched, the old record is "history before Jimmy"
     assert car.purchase["cr_score"] == "3.9" and "light" not in car.purchase
+    # old CR and Carfax info fills the blanks (Marc, Dec 18), marked as old
+    assert car.purchase["cr_date"] == "2026-07-30" and car.purchase["carfax_notes"] == "1 accident"
+    assert car.purchase["last_service"] == "2024-06-17" and car.purchase["from_old"] == ["cr_date", "carfax_notes", "last_service"]
     assert not I.needs_checkin(j, car) and "Checked in before Jimmy" in car.checkin_inspection
     box = purchase.form_box(car, "/car/x/y")
     assert "For sale @ VW" not in box and "History before Jimmy" not in box
+    assert "1 accident <span class=muted>(old Kintone)</span>" in box and "3.9</span><" in box
     hist = K.history_html(car)
     for s in ("History before Jimmy", "Check-in date", "Aug 25, 2026", "CR date", "For sale @ VW", "GLENSIDE SHOP",
               "Test drive fail", "Star in Glass", "Recon steps then (2)", "Headlight Amazon", "4.6"):
@@ -150,3 +154,75 @@ def test_imported_label_on_board_and_redo_in_jimmy(make):
     car = snap.car(cid)
     assert not K.is_imported(car) and "Imported check-in" not in boardcols._card(j, car, "")[0]
     assert "Imported from the old Kintone" not in I.car_section(j, snap, car, "/car/x/y", ivy, "", str)
+
+
+def test_import_works_in_read_only_mode():
+    from jimmy.readonly import POST_ALLOWED
+    assert "/dashboard/checkin-import/upload" in POST_ALLOWED  # Jimmy's own database only, before Go live
+
+
+def test_locations_fill_only_where_jimmy_has_none(make):
+    from jimmy.models import LOC_AUCTION, LOC_LOT, LOC_VENDOR, Person
+    j = make()
+    cid = _new_car(j)
+    fk = j.k
+    car0 = next(c for c in fk.cars if c.id == cid)
+    car0.current_location, car0.location_source = "", ""
+    car0.purchase = {"kintone_location": "Maaco Hatboro"}
+    fk.vendors.append(Person(id="v77", name="Maaco Hatboro", kind="vendor", mobile="717-555-0177"))
+    snap = K.apply(j.db, fk.snapshot())
+    c = snap.car(cid)
+    assert (c.current_location, c.location_type, c.location_source) == ("Maaco Hatboro", LOC_VENDOR, K.IMPORT_SOURCE)
+    s = fk.snapshot()
+    assert K.location_for(s, "MAA - At Sale to Run") == ("MAA - At Sale to Run", LOC_AUCTION)
+    assert K.location_for(s, "GLENSIDE SHOP")[1] == LOC_LOT and K.location_for(s, "VW RETAIL")[1] == LOC_LOT
+    assert K.location_for(s, "SOLD") is None and K.location_for(s, "UNKNOWN") is None
+    assert K.location_for(s, "Other - PLEASE LIST") is None
+    # a location reported in Jimmy wins
+    car0.current_location, car0.location_source = "Glenside lot", "driver"
+    assert K.apply(j.db, fk.snapshot()).car(cid).current_location == "Glenside lot"
+    # off switch
+    car0.current_location, car0.location_source = "", ""
+    j.db.put(K.KEY_LOC, "0")
+    assert K.apply(j.db, fk.snapshot()).car(cid).current_location == ""
+    page = K.locations_card(fk.snapshot(), False)
+    assert "Maaco Hatboro" in page and "Use these 1 locations" in page
+
+
+def test_locations_switch_page(site):  # noqa: F811
+    j, c, _ = site
+    _new_car(j)
+    sign_in(j, c, "boss@example.com")
+    assert "Car locations from Kintone" in c.get("/dashboard/checkin-import").text
+    r = c.post("/dashboard/checkin-import/locations", data={"on": "0"}, follow_redirects=False)
+    assert r.status_code == 303 and j.db.get(K.KEY_LOC) == "0"
+
+
+def test_checked_in_in_kintone_live_never_needs_checkin(make):
+    j = make()
+    cid = _new_car(j)
+    car0 = next(c for c in j.k.cars if c.id == cid)
+    assert I.needs_checkin(j, K.apply(j.db, j.k.snapshot()).car(cid))
+    car0.purchase = {"checkin_notes": "CEL, tail light out"}  # Kintone's Check In Notes, not in any export
+    snap = K.apply(j.db, j.k.snapshot())
+    car = snap.car(cid)
+    assert not I.needs_checkin(j, car) and K.is_imported(car)
+    assert car not in I.waiting(j, snap, I.CHECKIN)
+    car0.purchase = {"checkin_date": "2026-12-01"}
+    assert not I.needs_checkin(j, K.apply(j.db, j.k.snapshot()).car(cid))
+
+
+def test_ignore_kintone_arb_request(make):
+    j = make()
+    cid = _new_car(j)
+    next(c for c in j.k.cars if c.id == cid).purchase = {"arb_requested": "12/14/2026", "arb_notes": "rear diff"}
+    snap = j.k.snapshot()
+    ben = snap.person("Ben Catanese")
+    assert "Kintone says ARB requested (1)" in A.render(j, snap) and "kintone_ignore" in A.render(j, snap)
+    assert "Kintone's ARB request ignored" in A.act(j, snap, ben, {"action": "kintone_ignore", "car_id": cid})
+    page = A.render(j, snap)
+    assert "Kintone says ARB requested (0)" in page and "Ignored (1)" in page
+    assert A.act(j, snap, ben, {"action": "kintone_all"}) == "Added 0 cars from Kintone."
+    assert "rear diff" not in A.car_section(j, snap.car(cid), ben, "/car/x/y")
+    A.act(j, snap, ben, {"action": "kintone_unignore", "car_id": cid})
+    assert "Kintone says ARB requested (1)" in A.render(j, snap)

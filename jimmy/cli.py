@@ -3,7 +3,7 @@
   python -m jimmy.cli run       hourly loop
   python -m jimmy.cli reports   Ask Jimmy scheduled reports that are due, and the Thursday 8 PM
                                 auction sheet email (every 15 minutes)
-  python -m jimmy.cli backup    nightly backup
+  python -m jimmy.cli backup    nightly backup, walkaround clean-up, training videos to YouTube
   python -m jimmy.cli init-db   create tables
   python -m jimmy.cli demo      a simulated week on fake data, prints every message
 """
@@ -39,6 +39,16 @@ def main(argv: list[str]) -> int:
         j = build()
         r = j.run()
         _reports(j)
+        try:  # car walkaround videos to Glenside's YouTube channel (jimmy/walkyt.py)
+            from .walkyt import hourly as walk_hourly
+            print(walk_hourly(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("walkaround_youtube_hourly_failed", error=repr(e)[:300])
+        try:  # nightly backup late? one alert a day (jimmy/safety.py)
+            from .safety import hourly
+            hourly(j)
+        except Exception as e:  # noqa: BLE001
+            j.db.log("safety_check_failed", error=repr(e)[:300])
         print(f"sent={r.sent} writes={r.kintone_writes} errors={len(r.errors)} halted={r.halted} {r.skipped}")
         for e in r.errors:
             print(f"ERROR: {e}", flush=True)
@@ -70,6 +80,16 @@ def main(argv: list[str]) -> int:
             print(f"unsaved arbitration videos deleted={arb_cleanup(j)}")
         except Exception as e:  # noqa: BLE001
             j.db.log("arb_cleanup_failed", error=repr(e)[:300])
+        try:  # new or remade training videos up to Glenside's YouTube channel (jimmy/youtube.py)
+            from .youtube import nightly
+            print(nightly(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("youtube_nightly_failed", error=repr(e)[:300])
+        try:  # YouTube's watch numbers for those videos (Reports > Training video views, jimmy/watchstats.py)
+            from .watchstats import youtube_import
+            print(youtube_import(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("youtube_stats_failed", error=repr(e)[:300])
         return 0
     if cmd == "demo":
         from .demo import main as demo_main

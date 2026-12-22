@@ -224,7 +224,7 @@ class DB:
                 dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     def create_all(self) -> None:
-        from . import arbitration, askjimmy, billcom, bills, costs, crdrop, help, inspections, mirror, statements, teamasks, walkaround  # noqa: F401  (registers every table; a module with its own Table must be listed here, see tests/test_tables.py)
+        from . import arbitration, askjimmy, billcom, bills, carmoney, costreview, costs, crdrop, dealjacket, help, inbox, inspections, mirror, salearb, statements, teamasks, titles, walkaround, walkyt, watchstats, youtube  # noqa: F401  (registers every table; a module with its own Table must be listed here, see tests/test_tables.py)
         metadata.create_all(self.engine)
         self._add_new_columns()
         askjimmy.ensure_views(self.engine)
@@ -321,12 +321,16 @@ class DB:
         with self.engine.begin() as c:
             return c.execute(insert(messages).values(**vals)).inserted_primary_key[0]
 
-    def messages(self, direction: str | None = None, car_id: str | None = None, person: str | None = None) -> list[dict]:
+    def messages(self, direction: str | None = None, car_id: str | None = None, person: str | None = None, *,
+                 since: datetime | None = None) -> list[dict]:
         """car_id: only messages that may be about this car (the caller still checks car_ids),
-        so a car page doesn't read every text Jimmy ever sent. person: only this person's."""
+        so a car page doesn't read every text Jimmy ever sent. person: only this person's.
+        since: only messages from then on (the owner week numbers read one week, not every text)."""
         q = select(messages).order_by(messages.c.id)
         if direction:
             q = q.where(messages.c.direction == direction)
+        if since:
+            q = q.where(messages.c.ts >= since)
         if person:
             q = q.where(messages.c.person == person)
         if car_id:

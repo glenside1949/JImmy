@@ -27,6 +27,7 @@ async function run(py) {
     await p.waitForLoadState('networkidle');
     const boxes = [];
     for (const h of hls) { try { boxes.push(await box(typeof h === 'string' ? p.locator(h) : h)); } catch (e) { console.log('no box', name, String(h)); } }
+    await p.evaluate(() => window.scrollTo(0, 0));  // the pinned "Back to my list" bar stays at the top of the shot
     await p.screenshot({ path: `shots/${name}.png`, fullPage: true });
     const H = await p.evaluate(() => document.documentElement.scrollHeight);
     meta[name] = { boxes, focus: focus !== null ? focus : (boxes[0] ? boxes[0][1] : 0), height: H };
