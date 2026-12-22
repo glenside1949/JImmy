@@ -63,6 +63,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix",
+                 "/dashboard/inventory",  # saved views (inventory.py)
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
                          "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
@@ -81,6 +82,7 @@ MENU = [
     ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
     ("Office", [("/auction", "Auction list", False),
                 ("/auction/missing", "Not at auction yet", False),  # due at the auction, not there (notthere.py, Dec 21)
+                ("/inventory", "Inventory", False),  # every car, sort by any field, saved views (inventory.py, Dec 22)
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
                 ("/crs", "CR tracker", False),  # every car's CR status before the sale (crtrack.py, Dec 21)
@@ -662,7 +664,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere"}
+               "/auction/missing": "notthere", "/inventory": "inventory"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1619,6 +1621,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     costs.register(app, j, need, go, edited)
     from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
     fixloc.register(app, j, need, edited)
+    from . import inventory  # Office > Inventory: every car, any field as a column, saved views (Dec 22)
+    inventory.register(app, j, need, go, edited)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)

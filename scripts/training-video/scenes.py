@@ -945,6 +945,39 @@ NOTTHERE = dict(
       vo="That's it. Get the list to zero before six PM the day before the sale. Thanks!"),
 ])
 
+INVENTORY = dict(
+ title="The inventory page", tag="Inventory", autopan=True,
+ scenes=[
+ dict(card=True, t="The inventory page", s="Every car, sorted your way",
+      vo="Here's the inventory page. Every car we have in one list, sorted any way you like. It takes about a minute and a half."),
+ dict(shot='in_top', hl=[0], t='Office, then Inventory',
+      c="Every car in stock or pending, one row each. It opens with the car that's been here longest at the top.",
+      vo="Open Office, then Inventory. It's every car in stock or pending, one row each. It opens with the car that's been here the longest at the top."),
+ dict(shot='in_sort', hl=[0], t='Sort by any column',
+      c="Click a column's name to sort by it. Click it again to flip the order.",
+      vo="Click the name of any column to sort by it. Here it's purchase price, highest first. Click it again to flip the order. Cars with nothing in that column go to the bottom."),
+ dict(shot='in_hide', hl=[0], t='Hide pending',
+      c='Tick Hide pending to see only the cars still in stock.',
+      vo='Pending cars are sold, and waiting on payment. Tick Hide pending, and you see only the cars still in stock.'),
+ dict(shot='in_pick', hl=[0, 1], t='Add any field',
+      c='Open Choose fields. Type to find a field, tick it, then tap Show these fields.',
+      vo='Want to see something else? Open Choose fields. Every field Jimmy has is here, and every field in Kintone. Type to find one, tick it, then tap Show these fields.'),
+ dict(shot='in_save', hl=[0], t='Save it as a view',
+      c='Give it a name and tap Save as a new view. It keeps the fields, the sort and Hide pending.',
+      vo='To keep that list, type a name, and tap Save as a new view. It remembers the fields, the sort, and Hide pending.'),
+ dict(shot='in_view', hl=[0], t='Open a view any time',
+      c='Saved views are at the top, for everyone who signs in. Only the person who made one, or an owner, can change it.',
+      vo='Your view is now a button at the top. Everyone who signs in can open it. Only the person who made it, or an owner, can change it.'),
+ dict(shot='in_mgr', hl=[0], t='Prices are for Owners and Billing',
+      c='Everyone else sees the same views without the money fields.',
+      vo='Prices and costs show only for owners and billing. Everyone else sees the same views, without the money.'),
+ dict(shot='in_phone', hl=[0], t='On your phone',
+      c='Each car is a card. Pick what to sort by at the top.',
+      vo='On a phone, each car is a card. Pick what to sort by at the top.'),
+ dict(card=True, t="Every car, your way", s="Office > Inventory",
+      vo="That's the inventory page. Pick your fields, save your view, and sort. Thanks!"),
+])
+
 CRTRACKER = dict(
  title="CR tracker", tag="CR tracker",
  scenes=[

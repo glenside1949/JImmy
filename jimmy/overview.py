@@ -186,6 +186,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Settings > TV recon board", "/settings/tv"),
         ("Underwater", "Each car's cost so far (purchase, recon and holding cost) against its MMR at purchase. MMR comes "
          "from Kintone or is typed in, never guessed.", "Office > Underwater", "/underwater"),
+        ("Inventory", "Every car in stock or pending in one list. Sort by any column, hide pending cars, add any field from Jimmy or "
+         "Kintone, and save it as a named view everyone can open. Prices show only for Owners and Billing.",
+         "Office > Inventory", "/inventory"),
         ("CR tracker", "Which cars on each run have a good CR, which need one, and which need a new one because it's old, needs "
          "fixing, or the car ran and didn't sell. Tap any number to see those cars.", "Office > CR tracker", "/crs"),
         ("Where the days go", "Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, "
