@@ -254,7 +254,7 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "", move: str = "") -> str:
     from . import boardmove
     cols = columns(snap)
     head = ("<div class=cols-h><h3>Cars by step</h3><small class=touch>Swipe for the next step &rsaquo;</small>"
-            f"<small class=mouse>{'Drag a car to the step it goes to next' if move else ''}<span class=arr>"
+            f"<small class=mouse>{boardmove.HINT if move else ''}<span class=arr>"
             "<button type=button data-dir=left aria-label='Steps to the left'>&lsaquo;</button>"
             "<button type=button data-dir=right aria-label='Steps to the right'>&rsaquo;</button></span></small></div>")
     if not cols:

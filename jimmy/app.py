@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hmac
 import re
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import httpx
@@ -23,7 +24,17 @@ from .wiring import build
 
 from . import offloop, speed  # noqa: E402
 
-app = FastAPI(title="Jimmy")
+
+@asynccontextmanager
+async def _running(_app: FastAPI):  # noqa: ANN202
+    """While the web service runs, the recon board and Owner home are kept ready (savedpages.py)."""
+    from . import savedpages
+    stop = savedpages.start(jimmy)
+    yield
+    stop()
+
+
+app = FastAPI(title="Jimmy", lifespan=_running)
 app.router.route_class = offloop.OffLoopRoute  # saving a form or answering a text never freezes other people's pages
 jimmy = build()
 jimmy.db.keep_settings()  # owner settings: one read every few seconds, not 60 per click (db.py)
@@ -669,7 +680,7 @@ def my_board(c: str, msg: str = "") -> str:
     snap, p = _me(c)
     if not search.can_edit(jimmy, p):
         raise HTTPException(404)
-    return board.render(jimmy, snap, me=c, msg=msg, who=p)
+    return board.render(jimmy, snap, me=c, msg=msg, can_move=True)
 
 
 @app.get("/t/{c}/cover", response_class=HTMLResponse)

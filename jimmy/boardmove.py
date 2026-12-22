@@ -17,6 +17,7 @@ Every move is logged with the person's name.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from html import escape
 from typing import TYPE_CHECKING, Any
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
 INSPECTION = {"Check-in", "Inspection", "Final", "Final inspection"}  # finished with their own forms
 NO_ADD = INSPECTION | {"Transport"}  # driver moves are set up by Jimmy (transport.py)
 
+HINT = "Drag a car to the step it goes to next"
 DONE_BEFORE, FIRST, ADD_DONE, ADD_FIRST = "done", "first", "add_done", "add_first"
 
 
@@ -353,6 +355,12 @@ d.addEventListener('click',function(e){if(e.target===d||e.target.closest('[data-
 d.addEventListener('submit',function(){try{sessionStorage.setItem(K,JSON.stringify({x:c.scrollLeft,y:scrollY}))}catch(e){}
  var g=d.querySelector('.mv-go');if(g){g.disabled=true;g.textContent='Moving...'}});
 })();</script>"""
+
+
+def view_only(html: str) -> str:
+    """The board for someone who can't move cars: no dragging and no empty columns to drop on."""
+    html = re.sub(r"(<div class=cols) data-move='[^']*'", r"\1", html, count=1)
+    return re.sub(r"<section class='col empty'.*?</section>", "", html, flags=re.S).replace(HINT, "", 1)
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:

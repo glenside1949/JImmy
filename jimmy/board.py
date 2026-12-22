@@ -8,7 +8,7 @@ from html import escape
 from typing import TYPE_CHECKING
 
 from . import boardcols, carpage, priority, shell, todo
-from .models import IN_STOCK, PENDING, Person, Snapshot
+from .models import IN_STOCK, PENDING, Snapshot
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
@@ -21,11 +21,11 @@ def link(j: "Jimmy") -> str:
     return todo.page_link(j.cfg, BOARD, j.db)
 
 
-def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", who: Person | None = None) -> str:
+def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", can_move: bool = False, quiet: bool = False) -> str:
     """me = a manager's own list code when they open the board from their list:
-    the search box and car links then open car pages they can edit. who = that person:
-    a manager or owner can drag cars between the steps (boardmove.py)."""
-    from . import assign, crtrack, inspections, notthere, pulled, salecal, search, teamasks
+    the search box and car links then open car pages they can edit. can_move: they are a manager
+    or owner, so they can drag cars between the steps (boardmove.py)."""
+    from . import crtrack, inspections, notthere, pulled, salecal, search, teamasks
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
@@ -56,7 +56,8 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", who: Person 
            "background:#fff;border-radius:10px;overflow:hidden;margin-top:12px;font-size:14px}"
            + priority.BOARD_CSS + "td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}th{background:#eef1f5}"
            + search.BOX_CSS)
-    j.db.log("board_opened")
+    if not quiet:  # (the background copy: nobody opened it)
+        j.db.log("board_opened")
     return (f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Jimmy: recon board</title><style>{css}</style></head><body><header>{AVATAR}<h1>Recon vs Target Run "
             f"Date</h1><div>Glenside Auto Sales · {fmt_date(j.today())} · "
@@ -76,7 +77,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", who: Person 
             + "</div>"
             + (f"<p style='background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px'>{escape(msg)}</p>" if msg else "")
             + pulled.board_card(j, snap, q, base, me)
-            + f"{boardcols.html(j, snap, q, f'/t/{me}/move' if me and assign.can_manage(j, who) else '')}{jobstatus.board_html(j, snap, q)}"
+            + f"{boardcols.html(j, snap, q, f'/t/{me}/move' if me and can_move else '')}{jobstatus.board_html(j, snap, q)}"
             f"{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else

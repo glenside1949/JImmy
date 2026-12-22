@@ -149,10 +149,13 @@ def test_order_is_kept_in_jimmy_when_kintone_has_no_steps_table(make, monkeypatc
 def test_board_marks_cards_only_for_people_who_can_move(make):
     j, snap = _setup(make)
     assert "data-move=" not in board.render(j, snap)
-    assert "data-move=" not in board.render(j, snap, me="x", who=snap.person("Dan Driver"))
-    html = board.render(j, snap, me="x", who=snap.person("Sam Manager"))
+    assert "data-move=" not in board.render(j, snap, me="x")
+    html = board.render(j, snap, me="x", can_move=True)
     assert "data-move='/t/x/move'" in html and "data-car='c1'" in html
     assert "col empty' data-to='Glass'" in html
+    plain = M.view_only(html)  # the dashboard's saved copy, shown to Billing
+    assert "data-move=" not in plain and "<section class='col empty'" not in plain and M.HINT not in plain
+    assert "data-to='BodyShop'" in plain and "data-to='Ready for sale'" in plain
 
 
 def test_routes(tmp_path, monkeypatch):
