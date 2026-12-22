@@ -976,9 +976,12 @@ class Jimmy:
                 self.alert(f"bill from unknown sender {from_addr}: " + " / ".join(lines)[:300])
             return self._reply_raw(channel, from_addr, p.name if p else from_addr, f"{T.SIGN}: " + " ".join(lines), p) \
                 if p is not None else []
-        if p is not None and not media and body:  # the answer to "which vendor is this bill from?" (bills.py)
+        # an emailed answer has a signature under it ("Napa", then Kevin's name and phone, Dec 22): the first line
+        # is the answer
+        said = _inbox.first_line(body) if channel == "email" and _em and _inbox.is_reply(_em.get("subject", "")) else body
+        if p is not None and not media and body and not for_inbox:  # the answer to "which vendor is this bill from?"
             from . import bills
-            got = bills.answer_vendor(self, snap, p, body)
+            got = bills.answer_vendor(self, snap, p, said)
             if got is not None:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got[:1].upper() + got[1:], p)
         if self.cfg.read_only:  # read-only mode: only Ask Jimmy questions are answered (they change nothing)
@@ -1032,7 +1035,7 @@ class Jimmy:
                 handled = askjimmy.handle_message(self, asker, channel, from_addr, body)
                 if handled is not None:
                     return handled
-            decided = A.handle_decision(self, snap, p, body)
+            decided = A.handle_decision(self, snap, p, said)
             if decided is not None:
                 self.db.close_asks(p.name, None)
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + "\n".join(decided), p)
