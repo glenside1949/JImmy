@@ -168,7 +168,7 @@ For cars that aren't what we thought we were buying.
 - **Thursday auction list:** a printable page, plus texts with the link to drivers, managers and owners at noon (preview) and 5 PM (final).
 - **Find a car search** on the recon board and team pages. Search by stock number, last 6 of the VIN, year, make, model, vendor or location.
   - **Managers and owners** can edit the Target Run Date, where the car is, and each step's due date and notes. Every edit is logged with their name.
-  - **Other staff** can view only (where it is and what step it's on, no prices).
+  - **Other staff** see any car, assigned to them or not (where it is and what step it's on, no prices), and tap where it is now if Jimmy has it wrong (Dec 22).
   - **Vendors** don't get search and see only their own cars.
 - **Automatic Prioritization.** Every person's page is sorted by what it costs Glenside if each item waits ($27 a day per car; a missed Friday sale is a week, about $189). Each item shows a short "why" and the page opens with "Do this next." People and roles page lets managers set each role's watch-fors.
 - **Plain-English search.** "Blue Chevy truck I bought at JL Freed last Tuesday" works; if nothing matches, AI suggests the closest cars.

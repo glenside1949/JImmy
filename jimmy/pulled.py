@@ -564,14 +564,14 @@ def board_tile(j: "Jimmy", snap: "Snapshot") -> str:
     if flags:
         fwhy = "<br>".join(f"{n} {escape(k.lower())}" for k, n in Counter(r["reason"] for r in flags).most_common(3))
         ftile = (f"<div class='warn pr-ftile'><a href='#pulled'><b>{len(flags)}</b></a>may need pulling from "
-                 f"{escape(salecal.label(sale))} run<small style='display:block;color:#8a5a00;font-size:12px;"
+                 f"{salecal.short(sale, j)} run<small style='display:block;color:#8a5a00;font-size:12px;"
                  f"margin-top:2px'>{fwhy}</small></div>")
     if not rows:
         return ftile
     why = Counter(r["reason"] for r in rows)
     n_tell = sum(1 for r in rows if needs_manheim(r))
     reasons = "<br>".join(f"{n} {escape(k.lower())}" for k, n in why.most_common(3))
-    return (f"<div class='bad pr-tile'><a href='#pulled'><b>{len(rows)}</b></a>pulled from {escape(salecal.label(sale))} run"
+    return (f"<div class='bad pr-tile'><a href='#pulled'><b>{len(rows)}</b></a>pulled from {salecal.short(sale, j)} run"
             f"<small style='display:block;color:#b3261e;font-size:12px;margin-top:2px'>{reasons}"
             + (f"<br><b style='font-size:12px;display:inline'>{n_tell} Manheim not told</b>" if n_tell else "")
             + "</small></div>" + ftile)
@@ -584,8 +584,8 @@ def board_card(j: "Jimmy", snap: "Snapshot", q: str, base: str, me: str) -> str:
     rows = for_sale(j, sale)
     action = f"{base}/pulled"
     edit = bool(me)
-    h = [f"<style>{CSS}</style><div class=pr-card id=pulled><h3>Pulled from the {escape(salecal.label(sale))} run"
-         f"{escape(salecal.week_note(sale, j))} ({len(rows)})</h3>"
+    h = [f"<style>{CSS}</style><div class=pr-card id=pulled><h3>Pulled from the {salecal.short(sale, j)} run"
+         f" ({len(rows)})</h3>"
          f"<p class=sub>Every car taken off this sale's run, why, who pulled it, and whether "
          f"{escape(j.cfg.auction_location)} was told. Starts over the day after the sale; every week stays on "
          + (f"<a href='{escape(base)}/pulled'>Reports, then Pulled from run</a>.</p>" if me else
@@ -612,7 +612,7 @@ def board_card(j: "Jimmy", snap: "Snapshot", q: str, base: str, me: str) -> str:
                  + (f"<input type=hidden name=me value='{escape(me)}'>" if me else "")
                  + "<input name=stock placeholder='Stock or last 6 of VIN' required>"
                  f"<select name=reason required><option value=''>Why?</option>{opts}</select>"
-                 f"<select name=new_run><option value=next>New run date: {escape(salecal.label(nxt))}</option>"
+                 f"<select name=new_run><option value=next>New run date: {salecal.short(nxt, j)}</option>"
                  "<option value=later>Decide the run date later</option></select><br>"
                  "<input class=note name=note placeholder='What happened (white smoke, title not in, ...)'><br>"
                  f"<label style='font-size:14px'><input type=checkbox name=told value=1> {escape(j.cfg.auction_location)} "
@@ -631,7 +631,7 @@ def tile_tag(r: dict | None) -> str:
         return (f"<span class='tg yel pulltag' title='Flagged by Jimmy: still on the run until someone pulls it'>"
                 f"May need pulling: {escape(r['reason'])}</span>")
     return (f"<span class='tg red pulltag' title='Pulled by {escape(r.get('by') or '?', quote=True)}'>Pulled from "
-            f"{escape(salecal.label(sale))} run: {escape(r['reason'])}</span>")
+            f"{salecal.short(sale)} run: {escape(r['reason'])}</span>")
 
 
 def report(j: "Jimmy", snap: "Snapshot", q: str = "", week: str = "") -> str:

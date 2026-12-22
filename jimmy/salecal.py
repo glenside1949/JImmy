@@ -107,6 +107,12 @@ def label(d: date) -> str:
     return f"{day_name(d)} {d.month}/{d.day}"
 
 
+def short(d: date, j: "Jimmy | None" = None) -> str:
+    """'12/22': the boards show a sale by its date only (Marc, Dec 22). A moved Friday shows its real day."""
+    d = effective(d, j) or d
+    return f"{d.month}/{d.day}"
+
+
 def week_note(sale: date, j: "Jimmy | None" = None) -> str:
     """' (moved from Fri 12/25 for the holiday)' when the sale isn't on its Friday."""
     for f, s in moves(j).items():

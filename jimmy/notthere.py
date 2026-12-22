@@ -78,7 +78,7 @@ def board_tile(j: "Jimmy", snap: "Snapshot", base: str) -> str:
     n = len(d["away"])
     return (f"<div class={'warn' if n else 'ok'}><a href='{escape(base)}/auction/missing'><b>{n}</b></a>not at auction yet"
             f"<small style='display:block;color:#555;font-size:12px;margin-top:2px'>{_n(len(d['due']))} due for "
-            f"{escape(salecal.label(d['sale']))}</small></div>")
+            f"{salecal.short(d['sale'], j)}</small></div>")
 
 
 def link_text(j: "Jimmy", snap: "Snapshot") -> str:

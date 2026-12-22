@@ -24,14 +24,14 @@ def link(j: "Jimmy") -> str:
 def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
     """me = a manager's own list code when they open the board from their list:
     the search box and car links then open car pages they can edit."""
-    from . import inspections, notthere, pulled, search, teamasks
+    from . import crtrack, inspections, notthere, pulled, salecal, search, teamasks
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
     n_pending = sum(1 for c in snap.cars if c.status == PENDING)  # sold, not paid yet: shown, not in recon
     off = sorted([c for c in cars if c.off_track == "Yes"], key=lambda c: (-c.days_behind, c.stock))
     no_date = [c for c in cars if not c.target_sale]
-    by_run = Counter(c.target_sale for c in cars if c.target_sale)
+    by_run = Counter(salecal.effective(c.target_sale, j) for c in cars if c.target_sale)
     on = len(cars) - len(off)
     n_in = len(inspections.waiting(j, snap, inspections.CHECKIN))
     n_fin = len(inspections.waiting(j, snap, inspections.FINAL))
@@ -42,10 +42,10 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
         late_steps = [s for s in c.open_steps() if s.planned_due and (s.due or s.planned_due) >= s.planned_due]
         owner = next((s.owner for s in c.open_steps() if s.owner), "")
         rows.append(f"<tr><td><a href='{escape(carpage.path(j.cfg, c))}{q}'><b>{escape(c.stock)}</b></a><br><small>{escape(f'{c.year} {c.make} {c.model}' + (f' · {c.color}' if c.color else ''))}</small></td>"
-                    f"<td>{fmt_date(c.target_sale) if c.target_sale else '<b>none</b>'}</td>"
+                    f"<td>{salecal.short(c.target_sale, j) if c.target_sale else '<b>none</b>'}</td>"
                     f"<td>{fmt_date(c.est_ready_date)}</td><td>{c.days_behind or ''}</td>"
                     f"<td>{escape(c.off_track_reason)}</td><td>{escape(owner)}</td></tr>")
-    runs = "".join(f"<li>{fmt_date(d)}: {n} car{'s' if n != 1 else ''}, driven to {escape(j.cfg.auction_location)} "
+    runs = "".join(f"<li>{salecal.short(d, j)}: {n} car{'s' if n != 1 else ''}, driven to {escape(j.cfg.auction_location)} "
                    f"by {fmt_date(j.cutoff_for(d))}</li>" for d, n in sorted(by_run.items()) if d >= j.today())
     css = ("body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#f4f5f7}"
            "header{background:#14365d;color:#fff;padding:14px 16px}h1{margin:0;font-size:20px}"
@@ -71,6 +71,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "") -> str:
             + (f"<div class=bad><a href='#waitingonus'><b>{n_wait}</b></a>vendors waiting on us</div>" if n_wait else "")
             + pulled.board_tile(j, snap)  # pulled from this week's run, with the reasons (Marc, Dec 21)
             + notthere.board_tile(j, snap, base)  # cars due at the auction that aren't there (Marc, Dec 21)
+            + crtrack.board_tile(j, snap, bool(me))  # cars on this sale's run that need a CR (Marc, Dec 22)
             + "</div>"
             + (f"<p style='background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px'>{escape(msg)}</p>" if msg else "")
             + pulled.board_card(j, snap, q, base, me)

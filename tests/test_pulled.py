@@ -32,9 +32,9 @@ def test_pull_by_hand_shows_on_board_tile_and_auction_list(make, clock):
     assert snap.car("c1").target_sale == salecal.sale_for(FRI + __import__("datetime").timedelta(days=1))
     # board: tile with the reason, the card, and the car's tile in Cars by step
     html = board.render(j, snap, me=todo.code(j.cfg, "Sam Manager", j.db))
-    assert "pulled from Fri 12/18 run" in html and "1 title or paperwork" in html
-    assert "Pulled from the Fri 12/18 run (1)" in html and "Title not in" in html
-    assert "Pulled from Fri 12/18 run: Title or paperwork" in html
+    assert "pulled from 12/18 run" in html and "1 title or paperwork" in html
+    assert "Pulled from the 12/18 run (1)" in html and "Title not in" in html
+    assert "Pulled from 12/18 run: Title or paperwork" in html
     assert "Back on this run" in html
     # the shared board link shows it but has no buttons
     assert "Back on this run" not in board.render(j, snap)
@@ -80,7 +80,7 @@ def test_failed_final_at_auction_is_only_flagged_rob_decides(make, clock):
     assert [t.group for t in pulled.tasks(j, snap, rob)] == ["Pull from the run?"]
     assert pulled.tasks(j, snap, sam) == []
     html = board.render(j, snap, me=todo.code(j.cfg, "Rob Florig", j.db))
-    assert "May need pulling (1)" in html and "may need pulling from Fri 12/18 run" in html
+    assert "May need pulling (1)" in html and "may need pulling from 12/18 run" in html
     assert "May need pulling: Failed final check" in html and ">Pull it<" in html
     assert "FLAGGED, may need pulling" in auction.render(j, snap, FRI)
     # Rob pulls it: now it's a pull, Manheim must be told
@@ -144,8 +144,8 @@ def test_cutoff_flags_cars_not_ready_and_board_starts_over_after_the_sale(make, 
     assert pulled.current_sale(j) == date(2026, 12, 22)
     snap = _snap(j)
     html = board.render(j, snap, me=todo.code(j.cfg, "Sam Manager", j.db))
-    assert "Pulled from the Tue 12/22 run" in html and "(0)" in html
-    assert "Pulled from Fri 12/18 run" not in html
+    assert "Pulled from the 12/22 run" in html and "(0)" in html
+    assert "Pulled from 12/18 run" not in html
     rep = pulled.report(j, snap, "", "2026-12-18")
     assert "Fri 12/18 2026" in rep and "0 pulled" in rep and f"<td>{len(rows)}</td></tr>" in rep
 
