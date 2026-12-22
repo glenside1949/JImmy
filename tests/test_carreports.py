@@ -1,12 +1,13 @@
 """Carfax and condition reports from Google Drive (Marc, Dec 22). The readings are what the real reports in the
 folders say: a 2024 Camry's Carfax, a Manheim report on a ProMaster City, America's on a Sequoia, Garden Spot's listing."""
 import json
+from dataclasses import replace
 from datetime import date
 
 import httpx
 import pytest
 
-from jimmy import brain, carpage, carreports as R, knownissues, purchase, todo
+from jimmy import brain, carpage, carreports as R, knownissues, purchase, roles, teamedits, todo
 from jimmy.models import IN_STOCK, LOC_LOT, Car, Person
 from jimmy.readonly import ReadOnlyStore
 from tests.test_dashboard import sign_in, site  # noqa: F401
@@ -291,7 +292,7 @@ def test_kintone_is_written_only_when_turned_on_and_only_blanks(make):
     assert not j.kintone_raw.puts  # off to start
     snap = j.k.snapshot()
     links = {f"folder_{k}": R.FOLDER_URL + v for k, v in R.FOLDER.items()}
-    assert "fills the blank" in R.save_settings(j, snap, "Boss", {**links, "cap": "100", "who": "", "write": "1"})
+    assert "fills the blank" in R.save_settings(j, snap, "Boss", {**links, "cap": "100", "write": "1"})
     j.cfg.read_only = True
     assert R.sync(j)["written"] == 0 and not j.kintone_raw.puts
     j.cfg.read_only = False
@@ -326,11 +327,10 @@ def test_page_list_and_settings(site):  # noqa: F811
     assert f.status_code == 200 and f.headers["content-type"] == "application/pdf"
     assert c.get("/dashboard/carreports/file/999").status_code == 404
     snap = j.k.snapshot()
-    who = R.person(j, snap)
-    assert who is not None
-    assert [x.id for x in R.tasks(j, snap, who)] == ["carrep:look"] and any(x.id == "carrep:look" for x in todo.tasks_for(j, snap, who))
+    who = R.people(j, snap)[0]
+    assert "carrep:look" in [x.id for x in R.tasks(j, snap, who)] and any(x.id == "carrep:look" for x in todo.tasks_for(j, snap, who))
     r = c.post("/dashboard/carreports", data={"action": "checked", "id": rid}, follow_redirects=False)
-    assert r.status_code == 303 and not R.tasks(j, j.k.snapshot(), who)
+    assert r.status_code == 303 and "carrep:look" not in [x.id for x in R.tasks(j, j.k.snapshot(), who)]
     assert "carreports" in c.get("/dashboard/settings/connections").text
     car = _car(j, "ram")
     assert "From the reports" in c.get("/dashboard" + carpage.path(j.cfg, car)).text
@@ -341,3 +341,145 @@ def test_what_claude_is_asked_for():
     for s in (brain.CR_SCHEMA, brain.CARFAX_SCHEMA):
         assert s["additionalProperties"] is False and set(s["required"]) == set(s["properties"])
     assert set(brain.CARFAX_SCHEMA["properties"]) == set(FAX) and set(brain.CR_SCHEMA["properties"]) == set(MANHEIM)
+
+
+# ---- cars missing a report (Marc, Dec 22) ----------------------------------------------------------
+def _getter(j):
+    """Someone with the Carfax & CRs role."""
+    _fake(j).team.append(Person(id="g", name="Gail Getter", kind="team", role="Carfax & CRs", mobile="717-555-0288", opted_in=True))
+
+
+def _texts(j, kind="car_reports"):
+    return [m for m in j.db.messages() if (m.get("provider_id") or "") == kind or "Carfax or CR" in (m["body"] or "")]
+
+
+def _new(j, cid, vin, day=date(2026, 12, 14)):
+    _fake(j).cars.append(Car(id=cid, stock=vin[-6:], vin=vin, year="2019", make="Chevrolet", model="Colorado", status=IN_STOCK,
+                             purchase_date=day, location_type=LOC_LOT, current_location="Main lot"))
+
+
+def test_every_car_missing_a_report_is_one_item_new_ones_first(make):
+    j = make()
+    d = _setup(j)
+    for c in _fake(j).cars:
+        c.purchase_date = date(2026, 11, 1)
+    d.add("cr", f"Condition_Report_{RAM}.pdf", MANHEIM)
+    d.add("carfax", f"CARFAX_{CAMRY}.pdf", FAX)
+    R.hourly(j)
+    who = R.people(j, j.k.snapshot())[0]
+    t = next(x for x in R.tasks(j, j.k.snapshot(), who) if x.id.startswith("carrep:m"))
+    assert not t.urgent and "in stock need" in t.title
+    by = {g.car.id: g for g in R.gaps(j, j.k.snapshot())}
+    assert by["ram"].need == ["carfax"] and by["camry"].need == ["cr"] and by["seq"].need == ["carfax", "cr"]
+    _new(j, "zr2", "1GCGTEEN9K1129066")
+    gs = R.gaps(j, j.k.snapshot())
+    assert gs[0].car.id == "zr2" and gs[0].new and not gs[1].new
+    ts = [x for x in R.tasks(j, j.k.snapshot(), who) if x.id != "carrep:look"]
+    assert [x.id for x in ts] == ["carrep:new"] and ts[0].urgent and ts[0].title == "1 new car needs a Carfax or CR"
+    assert "stock 129066: needs Carfax and CR" in ts[0].detail and f"Also {len(gs) - 1} cars already in stock" in ts[0].detail
+
+
+def test_a_grade_alone_is_not_a_condition_report(make):
+    j = make()
+    _setup(j)
+    _fake(j).cars[-1].purchase = {"cr_score": "3.5", "carfax_notes": "1 owner"}
+    assert next(g for g in R.gaps(j, j.k.snapshot()) if g.car.id == "fiat").need == ["cr"]
+
+
+def test_backlog_is_never_texted_and_new_cars_share_one_text(make):
+    j = make()
+    d = _setup(j)
+    _getter(j)
+    R.hourly(j)
+    assert _texts(j) == []
+    _new(j, "a", "1GCGTEEN9K1129066")
+    _new(j, "b", "1GCGTEEN9K1129067")
+    _new(j, "c", "1GCGTEEN9K1129068")
+    d.add("cr", "Condition_Report_1GCGTEEN9K1129068.pdf", {**MANHEIM, "vin": "1GCGTEEN9K1129068"})
+    d.add("carfax", "CARFAX_1GCGTEEN9K1129068.pdf", {**FAX, "vin": "1GCGTEEN9K1129068"})
+    R.hourly(j)
+    got = _texts(j)
+    assert len(got) == 1 and "2 new cars need a Carfax or CR" in got[0]["body"] and "129068" not in got[0]["body"]
+    _new(j, "e", "1GCGTEEN9K1129069")
+    R.hourly(j)
+    assert len(_texts(j)) == 1  # too soon: it waits for the next text
+    j.db.put(R.K_TOLD, "2026-01-01T00:00:00+00:00")
+    R.hourly(j)
+    assert len(_texts(j)) == 2 and "129069" in _texts(j)[-1]["body"] + _texts(j)[0]["body"]
+    j.db.put(R.K_TOLD, "2026-01-01T00:00:00+00:00")
+    R.hourly(j)
+    assert len(_texts(j)) == 2
+
+
+def test_read_only_sends_nothing(make):
+    j = make()
+    _setup(j)
+    _getter(j)
+    R.hourly(j)
+    j.cfg.read_only = True
+    _new(j, "a", "1GCGTEEN9K1129066")
+    R.hourly(j)
+    assert _texts(j) == []
+
+
+def test_not_available_and_undo(make):
+    j = make()
+    _setup(j)
+    form = {"action": "na", "car": "seq", "kind": "cr"}
+    assert "marked not available" in R.act(j, j.k.snapshot(), _boss(), form)
+    assert next(g for g in R.gaps(j, j.k.snapshot()) if g.car.id == "seq").need == ["carfax"]
+    R.act(j, j.k.snapshot(), _boss(), {**form, "kind": "carfax"})
+    assert "seq" not in [g.car.id for g in R.gaps(j, j.k.snapshot())]
+    assert "back on the list" in R.act(j, j.k.snapshot(), _boss(), {**form, "action": "want"})
+    assert next(g for g in R.gaps(j, j.k.snapshot()) if g.car.id == "seq").need == ["cr"]
+    assert R.act(j, j.k.snapshot(), Person(id="v", name="V", kind="vendor", role=""), form).startswith("Only")
+
+
+def test_the_role_gets_the_work_and_only_that_page(site):  # noqa: F811
+    j, c, _ = site
+    _setup(j)
+    p = next(p for p in j.k.snapshot().team if p.email and not roles.can_sign_in(j, p))
+    teamedits.add_tag(j.db, p, {R.ROLE: [roles.ALL]})
+    snap = j.k.snapshot()
+    assert [x.name for x in R.people(j, snap)] == [p.name]
+    assert any(x.id == "carrep:new" for x in todo.tasks_for(j, snap, snap.person(p.name)))
+    assert not R.tasks(j, snap, _boss())
+    sign_in(j, c, p.email)
+    t = c.get("/dashboard/carreports").text
+    assert "Cars missing a report" in t and "Not available" in t and "/dashboard/costs" not in t
+    assert c.get("/dashboard/costs", follow_redirects=False).headers["location"] == "/dashboard/carreports"
+    r = c.post("/dashboard/carreports", data={"action": "na", "car": "seq", "kind": "cr"}, follow_redirects=False)
+    assert r.status_code == 303 and R._json(j.db.get(R.NA + "seq"), {})["cr"]["by"] == p.name
+    assert c.post("/dashboard/carreports/settings", data={}, follow_redirects=False).status_code == 404
+
+
+def test_connor_starts_with_the_role_once(make):
+    j = make()
+    _setup(j)
+    _fake(j).team.append(Person(id="c", name="Connor Sample", kind="team", role="Owner", email="c@example.com"))
+    R.hourly(j)
+    snap = j.k.snapshot()
+    assert [p.name for p in R.holders(j, snap)] == ["Connor Sample"]
+    p = snap.person("Connor Sample")
+    assert roles.has(j, p, "Owner")
+    teamedits.add_tag(j.db, p, {"Owner": [roles.ALL]})  # unticked on People: it stays off
+    R.hourly(j)
+    assert R.holders(j, j.k.snapshot()) == []
+
+
+def test_conditions_show_on_the_car_and_the_check_in_form_with_nothing_in_kintone(site):  # noqa: F811
+    """Marc, Dec 22: they don't go into Kintone at all, so Ben reads them in Jimmy."""
+    j, c, _ = site
+    d = _setup(j)
+    _fake(j).team.append(Person(id="ben", name="Ben Checker", kind="team", role="Inspector", inspects="Check-in, Final"))
+    d.add("cr", f"Condition_Report_{RAM}.pdf", MANHEIM)
+    R.hourly(j)
+    assert not R.write_on(j) and not next(x for x in _fake(j).cars if x.id == "ram").purchase
+    car = _car(j, "ram")
+    snap = j.k.snapshot()
+    page = carpage.render(j, snap, car, carpage.path(j.cfg, car), snap.person("Ben Checker"), "me", "", "", "")
+    sign_in(j, c, "boss@example.com")
+    for t in (page, c.get("/dashboard" + carpage.path(j.cfg, car)).text):
+        assert "Pre-existing conditions" in t and "Star in Glass" in t and "Scratch Heavy" in t and "Warning light on: Engine" in t
+    form = page[page.index("id=inspect"):]
+    assert "class=pi" in form and "Star in Glass" in form and "Warning light on: Engine" in form

@@ -17,7 +17,12 @@ Rules
 * A file with no car waits, checked again free each hour; a person can type the stock number instead.
 * The VIN inside the report must match the car's, else nothing is filled in and a person is asked.
 * A report with no condition section (Garden Spot's sale listing) says so. It never reads as "no damage".
-* Office > Carfax & CRs shows what needs a look. One item on one person's daily list; no texts.
+* Office > Carfax & CRs shows what needs a look, as one item on the daily list of whoever has the Carfax & CRs role.
+* Every car in stock with no Carfax or no condition report is on that same list (Marc, Dec 22: "When a car comes in it
+  immediately needs a carfax and CR. These should be assigned a permission ... Any car without the carfax and cr should be
+  on that list"). One item covers them all, newly bought cars first. It clears itself as the reports arrive, or a person
+  marks a report not available. New cars also send one text for all of them, at most every TELL_HOURS; the cars that were
+  already here when this started never do.
 * Writing into Kintone is a switch in Settings, OFF until an owner turns it on: blank fields only, and never a condition
   report whose row count didn't check out unless a person has looked at it.
 
@@ -32,6 +37,7 @@ import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 from typing import TYPE_CHECKING, Any
@@ -57,7 +63,11 @@ PREFIX = "carrep:"  # + car id -> what the car's newest reports say, ready for a
 K_STATE = "carreports:state"  # the last check: {"at", "error", "ok_at", "read", ...}
 K_LOCK = "carreports:lock"
 KEY_FOLDER = "setting:carreports:folder:"  # + kind
-KEY_WHO = "setting:carreports:who"
+ROLE = "Carfax & CRs"  # Settings > People: who gets the cars missing a report (roles.py)
+NA = "carna:"  # + car id -> {"carfax": {"by", "at"}, "cr": ...}: a person said that report isn't available
+K_KNOWN = "carreports:known"  # {car id: the day Jimmy first saw it in stock, "" = here before this started}
+K_UNTOLD = "carreports:untold"  # new cars not in a text yet
+K_TOLD = "carreports:told_at"
 KEY_WRITE = "setting:carreports:kintone"  # "1" = write into blank Kintone fields
 KEY_CAP = "setting:carreports:cap"
 DEFAULT_CAP = 100  # dollars a month on reading reports
@@ -68,6 +78,8 @@ BEFORE_DAYS = 45  # a report can be this much older than the purchase and still 
 RECENT_DAYS = 45  # an unmatched file older than this isn't shown as waiting
 TRIES = 3
 LOCK_MIN = 45
+NEW_DAYS = 7  # a car is marked New this long after it was bought or first showed up
+TELL_HOURS = 2  # at most one "new cars" text in this many hours
 PRICE = {"opus": (4.0, 20.0), "sonnet": (2.0, 10.0), "haiku": (0.5, 2.5)}  # dollars per million tokens in / out
 
 # new -> (waiting for a car | old, from before we bought it | read | replaced by a newer file | wrong car | failed | ignored)
@@ -627,6 +639,10 @@ def _keep(j: "Jimmy", car: "Car", r: dict, got: dict) -> bool:
 
 def hourly(j: "Jimmy") -> str:
     r = sync(j)
+    try:  # after the check, so a car whose reports were already in the folder is never announced
+        new_cars(j, j.k.snapshot())
+    except Exception as e:  # noqa: BLE001  (a text failing must not hide what the check did)
+        j.db.log("car_reports_new_failed", error=repr(e)[:400])
     return ("car reports: already checking" if r.get("busy") else f"car reports: {r['error']}" if r.get("error") else
             f"car reports found={r['found']} read={r['read']} failed={r['failed']} left={r['left']}")
 
@@ -694,21 +710,138 @@ def write_kintone(j: "Jimmy") -> tuple[int, str]:
     return n, ""
 
 
-# ---- who looks at them -------------------------------------------------------------------------------------
+# ---- who gets them -----------------------------------------------------------------------------------------
 def can_edit(j: "Jimmy", p: Any) -> bool:
-    from . import crtrack
-    return crtrack.can_edit(j, p)
+    from . import crtrack, roles
+    return p is not None and (roles.has(j, p, ROLE) or crtrack.can_edit(j, p))
 
 
-def person(j: "Jimmy", snap: "Snapshot") -> Any:
-    """The person picked in Settings, else an active Owner named Connor (he saves these files), else Rob's stand-in."""
+def holders(j: "Jimmy", snap: "Snapshot") -> list[Any]:
+    from . import roles
+    return roles.doers(j, snap, ROLE)
+
+
+def people(j: "Jimmy", snap: "Snapshot") -> list[Any]:
+    """Everyone with the Carfax & CRs role; while nobody has it, whoever manages the CRs."""
     from . import crtrack
-    p = snap.person(j.db.get(KEY_WHO) or "")
-    if p is not None and p.kind == "team" and p.contact_status != "Inactive" and can_edit(j, p):
-        return p
-    c = next((p for p in snap.team if (p.role or "").lower() == "owner" and p.contact_status != "Inactive"
-              and p.name.lower().startswith("connor")), None)
-    return c or crtrack.manager(j, snap)
+    return holders(j, snap) or [p for p in [crtrack.manager(j, snap)] if p is not None]
+
+
+def first_holder(j: "Jimmy", snap: "Snapshot") -> str:
+    """Once, when this starts: Connor, who saves these files, gets the role on People. From then on only People decides.
+    He's an owner already, so it changes his list and nothing he can open."""
+    from . import roles, teamedits
+    if holders(j, snap):
+        return ""
+    p = next((p for p in snap.team if roles.has(j, p, "Owner") and p.name.lower().startswith("connor")), None)
+    if p is None:
+        return ""
+    before = roles.tags(j, p)
+    teamedits.add_tag(j.db, p, {**before, ROLE: [roles.ALL]})
+    j.db.log("role_change", person=p.name, actor="Jimmy", before=roles.label_tags(before),
+             after=roles.label_tags({**before, ROLE: [roles.ALL]}), why="saves the Carfax and condition reports (Marc, Dec 22)")
+    return p.name
+
+
+# ---- cars missing a report -----------------------------------------------------------------------------------
+HAVE = {CR: ("cr_report", "pre_existing"), CARFAX: ("carfax", "carfax_notes")}  # any of these filled = we have it
+
+
+@dataclass
+class Gap:
+    car: Any
+    need: list[str]  # the kinds missing, CARFAX first
+    na: dict[str, dict]  # kinds a person marked not available
+    new: bool = False
+
+    @property
+    def words(self) -> str:
+        return " and ".join("Carfax" if k == CARFAX else "CR" for k in self.need)
+
+
+def has(car: "Car", kind: str) -> bool:
+    return any((car.purchase or {}).get(k) for k in HAVE[kind])
+
+
+def _known(j: "Jimmy") -> dict[str, str] | None:
+    """None until the first hourly check has noted the cars already here."""
+    raw = j.db.get(K_KNOWN)
+    return _json(raw, {}) if raw else None
+
+
+def gaps(j: "Jimmy", snap: "Snapshot", with_na: bool = False) -> list[Gap]:
+    """Cars in stock with no Carfax or no condition report, in Kintone or the folders: new ones first, then newest bought.
+    with_na adds the cars where all that's missing was marked not available."""
+    marks = j.db.get_prefix(NA)
+    known = _known(j)
+    since = j.today() - timedelta(days=NEW_DAYS)
+
+    def is_new(c: "Car") -> bool:
+        if c.purchase_date and c.purchase_date >= since:
+            return True
+        day = "" if known is None else known.get(c.id, "9999")  # not in the last hourly check yet: it just came in
+        return bool(day) and day >= since.isoformat()
+    out = []
+    for c in snap.cars:
+        if c.status != IN_STOCK:
+            continue
+        none = [k for k in KINDS if not has(c, k)]
+        na = {k: v for k, v in _json(marks.get(NA + c.id), {}).items() if k in none}
+        need = [k for k in none if k not in na]
+        if need or (with_na and na):
+            out.append(Gap(c, need, na, is_new(c)))
+    return sorted(out, key=lambda g: (g.new, g.car.purchase_date or date.min), reverse=True)
+
+
+def new_cars(j: "Jimmy", snap: "Snapshot") -> int:
+    """Hourly: notice cars that just came into stock, and send one text for all of them still missing a report."""
+    known = _known(j)
+    here = [c.id for c in snap.cars if c.status == IN_STOCK]
+    if known is None:  # the first time: what's here now is the backlog, on the list but never texted
+        if here:
+            first_holder(j, snap)
+            j.db.put(K_KNOWN, json.dumps({cid: "" for cid in here}))
+        return 0
+    fresh = [cid for cid in here if cid not in known]
+    untold = [x for x in _json(j.db.get(K_UNTOLD), []) if x not in fresh] + fresh
+    if fresh:
+        known.update({cid: j.today().isoformat() for cid in fresh})
+        j.db.put(K_KNOWN, json.dumps(known))
+        j.db.put(K_UNTOLD, json.dumps(untold))
+    last = _utc(j.db.get(K_TOLD) or "")
+    if not untold or j.cfg.read_only or not j.open_hours() or (last and j.now() - last < timedelta(hours=TELL_HOURS)):
+        return 0
+    want = set(untold)
+    gs = [g for g in gaps(j, snap) if g.car.id in want]
+    j.db.put(K_UNTOLD, "[]")  # before sending: a text that fails is still on the list, never sent twice
+    if not gs:
+        return 0
+    from . import templates as T
+    j.db.put(K_TOLD, j.now().isoformat())
+    n = len(gs)
+    more = f", and {n - 6} more" if n > 6 else ""
+    body = (f"{T.SIGN}: {n} new car{'s need' if n != 1 else ' needs'} a Carfax or CR: "
+            + ", ".join(f"{g.car.label} ({g.words})" for g in gs[:6]) + more + ". They're on your list.")
+    for p in people(j, snap):
+        j._send(p, body, kind="car_reports", cars=[g.car for g in gs])
+    j.db.log("car_reports_new", cars=[g.car.id for g in gs], people=[p.name for p in people(j, snap)])
+    return n
+
+
+def mark_na(j: "Jimmy", snap: "Snapshot", p: Any, form: dict[str, str]) -> str:
+    """A report we can't get for this car: off the list, with who said so. Undo puts it back."""
+    car, kind = snap.car(form.get("car", "")), form.get("kind", "")
+    if car is None or kind not in KINDS:
+        return "That car isn't in stock any more."
+    d = _json(j.db.get(NA + car.id), {})
+    off = form.get("action") == "na"
+    if off:
+        d[kind] = {"by": p.name, "at": j.now().isoformat()}
+    else:
+        d.pop(kind, None)
+    j.db.put(NA + car.id, json.dumps(d))
+    j.db.log("car_report_not_available" if off else "car_report_wanted_again", car_id=car.id, person=p.name, actor=p.name, report=kind)
+    return f"{NAME[kind]} for stock {car.stock}: " + ("marked not available." if off else "back on the list.")
 
 
 def needs_look(j: "Jimmy") -> list[dict]:
@@ -728,30 +861,50 @@ def _look(j: "Jimmy", snap: "Snapshot") -> list[dict]:
 
 
 def tasks(j: "Jimmy", snap: "Snapshot", p: Any) -> list:
-    who = person(j, snap)
-    if who is None or who.name != p.name:
+    """Two items at most: the cars missing a report, and the reports to look at."""
+    if p.name not in {x.name for x in people(j, snap)}:
         return []
     from . import todo
+    out = []
+    gs = gaps(j, snap)
+    if gs:
+        new = [g for g in gs if g.new]
+        old = gs[len(new):]
+        n, m = len(new), len(old)
+        count = ", ".join(f"{sum(k in g.need for g in old)} {w}" for k, w in ((CARFAX, "with no Carfax"), (CR, "with no CR"))
+                          if any(k in g.need for g in old))
+        if new:
+            title = f"{n} new car{'s need' if n != 1 else ' needs'} a Carfax or CR"
+            lines = [f"NEW {g.car.label}: needs {g.words}" for g in new[:15]] + ([f"...and {n - 15} more new ones"] if n > 15 else [])
+            lines += [f"Also {m} car{'s' if m != 1 else ''} already in stock: {count}."] if old else []
+        else:
+            title = f"{m} car{'s' if m != 1 else ''} in stock need{'s' if m == 1 else ''} a Carfax or CR"
+            lines = [count[0].upper() + count[1:] + ".", *(f"{g.car.label}: needs {g.words}" for g in old[:3])]
+        out.append(todo.Task("carrep:new" if new else "carrep:missing", "Carfax & CRs", title, "\n".join(lines),
+                             [("open", "Open the list")], href="/dashboard/carreports#missing", urgent=bool(new)))
     look = _look(j, snap)
     st = state(j)
     broke = st.get("error") if st.get("ok_at") else None  # it worked before and stopped
-    if not look and not broke:
-        return []
-    cars = {c.id: c for c in snap.cars}
-    lines = ([broke] if broke else []) + [f"{cars[r['car_id']].label}: {NAME[r['kind']]}. {(r['flags'] or [r['error']])[0]}"
-                                          for r in look[:20]]
-    n = len(look)
-    title = f"Carfax and condition reports: {n} need{'s' if n == 1 else ''} a look" if n else "Jimmy can't open the report folders"
-    return [todo.Task("carrep:look", "Carfax & CRs", title, "\n".join(str(x) for x in lines) + (f"\n...and {n - 20} more" if n > 20 else ""),
-                      [("open", "Open Carfax & CRs")], href="/dashboard/carreports")]
+    if look or broke:
+        cars = {c.id: c for c in snap.cars}
+        lines = ([broke] if broke else []) + [f"{cars[r['car_id']].label}: {NAME[r['kind']]}. {(r['flags'] or [r['error']])[0]}"
+                                              for r in look[:20]]
+        n = len(look)
+        title = f"Carfax and condition reports: {n} need{'s' if n == 1 else ''} a look" if n else "Jimmy can't open the report folders"
+        out.append(todo.Task("carrep:look", "Carfax & CRs", title,
+                             "\n".join(str(x) for x in lines) + (f"\n...and {n - 20} more" if n > 20 else ""),
+                             [("open", "Open Carfax & CRs")], href="/dashboard/carreports"))
+    return out
 
 
 def act(j: "Jimmy", snap: "Snapshot", p: Any, form: dict[str, str]) -> str:
     if not can_edit(j, p):
-        return "Only owners, managers and whoever has CR Disputes can change this."
+        return "Only owners, managers and whoever has Carfax & CRs or CR Disputes can change this."
     a = form.get("action", "")
     if a == "check":
         return check_now(j, p.name)
+    if a in ("na", "want"):
+        return mark_na(j, snap, p, form)
     r = get(j, form.get("id", ""))
     if r is None:
         return "That report isn't here any more."
@@ -793,7 +946,8 @@ box-shadow:0 1px 2px rgba(0,0,0,.06);font-size:13px;color:#555}.crp .tile b{disp
 .crp .act{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}.crp .act button{font-size:13px;padding:8px 11px}
 .crp .act input[name=stock]{width:92px;font-size:15px;padding:7px;border:1px solid #c9cdd3;border-radius:7px}
 .crp .why{margin:4px 0 0;padding-left:18px;font-size:14px;color:#8e1b1b}.crp .bad{background:#fdecea;color:#8e1b1b;border-radius:8px;padding:10px 12px}
-.crp .fn{word-break:break-word}.crp .top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.crp .new{background:#c62828;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}.crp .need{color:#8e1b1b}
+.crp td .act{margin-top:4px}.crp .fn{word-break:break-word}.crp .top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 @media (max-width:760px){.crp .tiles{grid-template-columns:1fr 1fr}.crp .act button{min-height:44px}}"""
 
 
@@ -805,19 +959,15 @@ def _when(j: "Jimmy", v: Any) -> str:
     return f"{fmt_date(d.date())} {d.strftime('%I:%M %p').lstrip('0')}"
 
 
-def missing(snap: "Snapshot", kind: str) -> list["Car"]:
-    keys = ("cr_report", "pre_existing", "cr_score") if kind == CR else ("carfax", "carfax_notes")
-    return sorted((c for c in snap.cars if c.status == IN_STOCK and not any((c.purchase or {}).get(k) for k in keys)),
-                  key=lambda c: c.purchase_date or date.min, reverse=True)
-
-
 def render(j: "Jimmy", snap: "Snapshot", viewer: Any = None, flash: str = "") -> str:
     from . import carpage, shell
     from .dashboard import page
     edit = can_edit(j, viewer)
     cars = {c.id: c for c in snap.cars}
     look, wait, st = _look(j, snap), waiting(j), state(j)
-    miss = {k: missing(snap, k) for k in KINDS}
+    every = gaps(j, snap, with_na=True)
+    gs = [g for g in every if g.need]
+    new, old = [g for g in gs if g.new], [g for g in gs if not g.new]
     got = sorted((r for r in rows(j, car_reports.c.status == READ) if r["car_id"] in cars), key=lambda r: r["read_at"], reverse=True)
 
     def car_cell(c: Any) -> str:
@@ -847,10 +997,10 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any = None, flash: str = "") ->
            + ", ".join(f"<a href='{FOLDER_URL}{escape(folder_id(j, k), quote=True)}' target=_blank rel=noopener>{NAME[k]}s</a>" for k in KINDS)
            + f"</p></div>{now_btn}</div>{bad}{capped}")
     tiles = "".join(f"<a class=tile style='border-top-color:{col}' href='#{a}'><b>{n}</b><strong>{t}</strong>{s}</a>" for a, n, t, s, col in (
-        ("look", len(look), "Need a look", "read, but check them", "#c62828"),
-        ("waiting", len(wait), "No car yet", "files with no match", "#b45309"),
-        ("nocarfax", len(miss[CARFAX]), "Missing a Carfax", "cars in stock", "#56606e"),
-        ("nocr", len(miss[CR]), "Missing a CR", "cars in stock", "#56606e")))
+        ("missing", len(new), "New cars", "missing a Carfax or CR", "#c62828"),
+        ("older", len(old), "Older cars", "missing a Carfax or CR", "#56606e"),
+        ("look", len(look), "Need a look", "read, but check them", "#b45309"),
+        ("waiting", len(wait), "No car yet", "files with no match", "#56606e")))
 
     lk = "".join(
         f"<tr><td>{car_cell(cars.get(r['car_id']))}</td><td>{NAME[r['kind']]}<br>{file_cell(r)}</td>"
@@ -869,16 +1019,33 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any = None, flash: str = "") ->
                     + (f"<p class=muted>And {len(wait) - 60} more.</p>" if len(wait) > 60 else "")
                     if wait else "<p class=muted>None. Every recent file has a car.</p>") + "</div>")
 
-    def miss_card(kind: str, anchor: str) -> str:
-        cs = miss[kind]
-        li = "".join(f"<tr><td>{car_cell(c)}</td><td>{escape(c.vin)}</td><td>{fmt_date(c.purchase_date) if c.purchase_date else ''}</td></tr>"
-                     for c in cs[:60])
-        body = (f"<details{' open' if len(cs) <= 10 else ''}><summary style='cursor:pointer;font-weight:600'>{len(cs)} "
-                f"car{'s' if len(cs) != 1 else ''}, newest first</summary><div class=tw><table><tr><th>Car</th><th>VIN</th>"
-                f"<th>Bought</th></tr>{li}</table></div>" + (f"<p class=muted>And {len(cs) - 60} more.</p>" if len(cs) > 60 else "")
-                + "</details>" if cs else "<p class=muted>None. Every car in stock has one.</p>")
-        return (f"<div class=card id={anchor}><h3>Missing a {'Carfax' if kind == CARFAX else 'condition report'}</h3>"
-                f"<p class=sub>Nothing in Kintone and no file in the folder. Save the PDF with the VIN in its name.</p>{body}</div>")
+    def kind_cell(g: Gap, k: str) -> str:
+        def btn(act_: str, label: str) -> str:
+            return (f"<form class=act method=post action='/dashboard/carreports'><input type=hidden name=car value='{escape(g.car.id, quote=True)}'>"
+                    f"<input type=hidden name=kind value={k}><button class=sec name=action value={act_}>{label}</button></form>") if edit else ""
+        if k in g.na:
+            return f"<td class=muted>Not available<br><small>{escape(g.na[k].get('by', ''))}</small>{btn('want', 'Undo')}</td>"
+        return f"<td><b class=need>Missing</b>{btn('na', 'Not available')}</td>" if k in g.need else "<td class=muted>Have it</td>"
+
+    def gap_table(rs: list[Gap]) -> str:
+        tr = "".join(f"<tr><td>{'<span class=new>New</span> ' if g.new else ''}{car_cell(g.car)}</td><td class=fn>{escape(g.car.vin)}</td>"
+                     f"<td>{fmt_date(g.car.purchase_date) if g.car.purchase_date else ''}</td>{kind_cell(g, CARFAX)}{kind_cell(g, CR)}</tr>"
+                     for g in rs)
+        return f"<div class=tw><table><tr><th>Car</th><th>VIN</th><th>Bought</th><th>Carfax</th><th>CR</th></tr>{tr}</table></div>"
+    who = [p.name for p in people(j, snap)]
+    goes = (f"On {escape(' and '.join(who))}'s list" if who else "On nobody's list")
+    if not holders(j, snap):
+        goes += ", because nobody has the Carfax & CRs role on <a href='/dashboard/people'>People</a> yet"
+    counts = " and ".join(f"{sum(k in g.need for g in old)} {w}" for k, w in ((CARFAX, "missing a Carfax"), (CR, "missing a CR")))
+    gone = [g for g in every if not g.need]
+    miss_card = (
+        f"<div class=card id=missing><h3>Cars missing a report</h3><p class=sub>{goes}. Save each PDF in the folder with the VIN in its "
+        "name, and the car drops off by itself. Can't get one? Press Not available.</p>"
+        + (gap_table(new) if new else "<p class=muted>Every new car has both.</p>")
+        + (f"<details id=older{' open' if len(old) <= 10 or not new else ''}><summary style='cursor:pointer;font-weight:600;margin-top:12px'>"
+           f"{len(old)} older car{'s' if len(old) != 1 else ''}: {counts}</summary>{gap_table(old)}</details>" if old else "")
+        + (f"<details><summary style='cursor:pointer;margin-top:12px'>{len(gone)} marked not available</summary>{gap_table(gone)}</details>"
+           if gone else "") + "</div>")
 
     def said(r: dict) -> str:
         d = r["reading"]
@@ -896,8 +1063,8 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any = None, flash: str = "") ->
                 "check-in form too.</p>" + (f"<div class=tw><table><tr><th>Car</th><th>Report</th><th>What it says</th></tr>{gt}</table></div>"
                                             if got else "<p class=muted>None yet.</p>") + "</div>")
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    body = (f"<style>{CSS}</style><div class=crp>{fl}{top}<div class=tiles>{tiles}</div>{look_card}{wait_card}"
-            f"{miss_card(CARFAX, 'nocarfax')}{miss_card(CR, 'nocr')}{got_card}</div>")
+    body = (f"<style>{CSS}</style><div class=crp>{fl}{top}<div class=tiles>{tiles}</div>{miss_card}{look_card}"
+            f"{wait_card}{got_card}</div>")
     return page("Carfax & CRs", "Glenside Auto Sales · reports from Google Drive, read into each car", body)
 
 
@@ -905,9 +1072,7 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any = None, flash: str = "") ->
 def settings_card(j: "Jimmy", snap: "Snapshot") -> str:
     from .sheetsetup import key_info
     email = key_info(j.cfg)[0] or "(Jimmy has no Google key yet)"
-    cur, now = j.db.get(KEY_WHO) or "", person(j, snap)
-    opts = "".join(f"<option{' selected' if p.name == cur else ''}>{escape(p.name)}</option>"
-                   for p in sorted(snap.team, key=lambda p: p.name) if p.contact_status != "Inactive" and can_edit(j, p))
+    who = ", ".join(escape(p.name) for p in people(j, snap)) or "nobody"
     st = state(j)
     says = (f"<p style='color:#b71c1c'><b>{escape(st['error'])}</b></p>" if st.get("error") else
             f"<p>Working. Last checked {_when(j, st['at'])}.</p>" if st.get("at") else "<p>Not checked yet.</p>")
@@ -918,8 +1083,8 @@ def settings_card(j: "Jimmy", snap: "Snapshot") -> str:
     return (f"<div class=card id=carreports><h3 style='margin-top:0'>Carfax and condition reports from Google Drive</h3>{says}"
             f"<p>Share both folders with <code style='word-break:break-all'>{escape(email)}</code> as <b>Viewer</b>. Jimmy only reads them.</p>"
             f"<form method=post action='/dashboard/carreports/settings'>{inputs}"
-            "<p><label>Who looks at the ones that need a person<br><select name=who>"
-            f"<option value=''>Automatic{' (' + escape(now.name) + ')' if now and not cur else ''}</option>{opts}</select></label></p>"
+            f"<p>Cars missing a report, and reports to look at, go to <b>{who}</b>. Change that with the <b>Carfax &amp; CRs</b> role on "
+            "<a href='/dashboard/people'>People</a>.</p>"
             f"<p><label>Stop reading after this many dollars in a month<br><input name=cap inputmode=decimal value='{cap(j):g}' "
             "style='width:90px'></label></p>"
             f"<p><label><input type=checkbox name=write value=1{' checked' if write_on(j) else ''}> Also write what Jimmy reads into "
@@ -944,17 +1109,12 @@ def save_settings(j: "Jimmy", snap: "Snapshot", by: str, form: dict[str, str]) -
         c = -1.0
     if not 0 <= c <= 10000:
         return "Not saved: type a number of dollars, like 100."
-    who = form.get("who", "").strip()
-    p = snap.person(who) if who else None
-    if who and (p is None or not can_edit(j, p)):
-        return "Not saved: pick an owner, a manager or someone with CR Disputes."
     for k in KINDS:
         j.db.put(KEY_FOLDER + k, ids[k])
     j.db.put(KEY_CAP, f"{c:g}")
-    j.db.put(KEY_WHO, who)
     was, on = write_on(j), form.get("write") == "1"
     j.db.put(KEY_WRITE, "1" if on else "0")
-    j.db.log("car_reports_settings", person=by, actor=by, folders=ids, cap=c, who=who, kintone=on, kintone_before=was)
+    j.db.log("car_reports_settings", person=by, actor=by, folders=ids, cap=c, kintone=on, kintone_before=was)
     return "Saved." + (" Jimmy fills the blank Kintone fields at the next check." if on and not was else
                        " Jimmy won't write these into Kintone any more." if was and not on else "")
 

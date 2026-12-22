@@ -28,8 +28,25 @@ twice. If the VIN inside isn't the car's, nothing is filled in until a person sa
 
 ## Who does what
 
-Owners, managers and CR Disputes press the buttons; Billing looks; vendors never see any of it. One item on one person's
-daily list when something needs a look: the person picked in Settings, else an Owner named Connor. No texts.
+Whoever has the **Carfax & CRs** role (Settings > People) gets the work on their daily list. The first time this runs, Connor
+gets the role because he saves the files; after that only People decides. While nobody has it, it goes to whoever manages the
+CRs. Someone with only this role can sign in to the dashboard for this page alone. Owners, managers and CR Disputes can press
+the buttons too; Billing looks; vendors never see any of it.
+
+## Cars missing a report
+
+Marc, Dec 22: "When a car comes in it immediately needs a carfax and CR ... Any car without the carfax and cr should be on
+that list."
+
+- Every car in stock with no Carfax or no condition report is on **Cars missing a report**, saying which one. Kintone's own
+  Carfax, Carfax Notes, CR file or Pre-Existing Conditions count as having it; an Incoming CR grade alone doesn't.
+- On the daily list it is **one item** for all of them. New cars (bought or first seen in the last 7 days) are named first
+  and put the item near the top; the older ones are a count.
+- A car drops off by itself when the report is read or typed in Kintone. **Not available** takes one report off for one car,
+  with the person's name; **Undo** puts it back.
+- **Texts:** when new cars come in, one text covers all of them, at most every 2 hours and only in texting hours. The cars in
+  stock when this started are never texted. A car shows on the list within minutes of being in Kintone; the text goes with
+  the hourly check.
 
 "Need a look" means: the number of rows doesn't match the report's own count, there is no condition section, the wrong VIN,
 a structure or other serious item, total loss, structural damage, airbags, title brand, odometer problem, moderate or severe
@@ -37,7 +54,7 @@ Carfax damage, or a file that couldn't be read after 3 tries. An open recall sho
 
 ## Settings (Settings > Kintone & Jimmy Lists)
 
-The two folder links, who gets the list, the monthly dollar limit ($100 to start), and **Also write what Jimmy reads into
+The two folder links, the monthly dollar limit ($100 to start), and **Also write what Jimmy reads into
 Kintone**, off to start. When on, it fills only blank Pre-Existing Conditions, Incoming CR, Carfax Notes and Last Service
 Date, and leaves out a condition report whose count didn't check out until a person presses Checked. Nothing is written in
 read-only mode.

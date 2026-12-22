@@ -56,7 +56,9 @@ def build(j: Any) -> list[Any]:
         j.k = ReadOnlyStore(j.cfg, j.db, j.k)
     cars = [c for c in j.k.cars if c.status == "IN STOCK" and len(c.vin) == 17]
     now = j.now()
+    j.db.put(R.K_KNOWN, json.dumps({c.id: "" for c in j.k.cars}))
     for i, c in enumerate(cars):
+        c.purchase_date = j.today() - timedelta(days=2 if i in (3, 4) else 12 + 2 * i)
         c.purchase = {k: v for k, v in (c.purchase or {}).items() if k not in (
             "pre_existing", "cr_report", "carfax", "carfax_notes", "last_service", "light", "cr_score", "light_notes")}
         name = f"{c.year} {c.make} {c.model}".upper()
