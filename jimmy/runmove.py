@@ -34,9 +34,11 @@ AHEAD = 6  # how many sales the picker offers
 
 
 # ---- changing the date ------------------------------------------------------------------------------------
-def redate(j: "Jimmy", snap: "Snapshot", car: "Car", new: date | None, by: str, why: str, tell: bool = True) -> list[str]:
+def redate(j: "Jimmy", snap: "Snapshot", car: "Car", new: date | None, by: str, why: str, tell: bool = True,
+           clear: bool = True) -> list[str]:
     """Change the Target Run Date, plan the unfinished steps back from it, and clear the old sale's Run #.
-    Returns lines for the person who did it. tell=False: no off-track text; they see it on the screen."""
+    Returns lines for the person who did it. tell=False: no off-track text; they see it on the screen.
+    clear=False: the caller clears the Run # (nosale.py does a whole group in one go)."""
     from .search import write_car
     old = salecal.effective(car.target_sale, j)
     write_car(j, car, {"target_sale": new}, by, why)
@@ -52,7 +54,7 @@ def redate(j: "Jimmy", snap: "Snapshot", car: "Car", new: date | None, by: str, 
     except Exception as e:  # noqa: BLE001  (the date is saved; the hourly run plans the steps again)
         j.db.log("redate_steps_failed", car_id=car.id, actor=by, error=repr(e)[:500])
         out.append("Its steps couldn't be planned again just now; Jimmy retries within the hour.")
-    if old is not None and old != salecal.effective(new, j):
+    if clear and old is not None and old != salecal.effective(new, j):
         try:
             field = runnum.code(j, snap)
             num = runnum.number(car, field)
@@ -149,7 +151,7 @@ def notes(j: "Jimmy", sale: date) -> dict[str, str]:
     out = {}
     for k, v in j.db.get_prefix(KEY).items():
         r = json.loads(v)
-        if r["to"] == sale.isoformat():
+        if r.get("to") == sale.isoformat():
             out[k.removeprefix(KEY)] = f"Moved here from {salecal.short(date.fromisoformat(r['from']), j)}: {r['note']} ({r['by']})"
     return out
 

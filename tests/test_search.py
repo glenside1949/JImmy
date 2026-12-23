@@ -247,9 +247,56 @@ def test_in_stock_cars_first_and_kintone_only_asked_when_needed(make):
     car = j.k.snapshot().car("c1")
     j.kintone_raw = raw = SoldInKintone([{"car_id": "old", "stock": car.stock, "vin": car.vin, "year": "2019", "make": "Honda",
                                           "model": "Accord", "sold_date": "2026-09-04", "source": "", "purchase": {}}])
-    for q in ("camry", "4821", car.vin, "2019 honda accord"):
+    for q in ("4821", car.vin):
         assert "Open car page" in look(j, q), q
     assert raw.asked == 0
+    page = look(j, "2019 honda accord")
+    assert "Stock 4821" in page and "sold car" not in page  # the same car, bought back: once, as in stock
     # sold once, bought back, in stock now: only the car in stock shows
     raw.rows[0]["stock"] = "777777"
-    assert "No car matches" in look(j, "777777") and raw.asked == 1
+    assert "No car matches" in look(j, "777777") and raw.asked == 2
+
+
+def _sold(i, stock, sold, **kw):
+    return {"car_id": f"o{i}", "stock": stock, "vin": f"1HGCV1F30KA9{i:05d}", "year": "2018", "make": "Honda", "model": "Accord EX",
+            "source": "Manheim", "sold_date": sold, "purchase": {}, **kw}
+
+
+def test_in_stock_then_pending_then_newest_sold(make):
+    """Marc, Dec 22: the search should always start with in stock cars first, then the newest sold cars."""
+    from jimmy.models import IN_STOCK, PENDING, SOLD
+    j = make(lean=True)
+    snap = j.k.snapshot()
+    a = next(c for c in snap.cars if c.stock == "4821")
+    import copy
+    from datetime import date
+    cars = []
+    for stock, status, sold in (("A1", SOLD, date(2026, 12, 1)), ("A2", PENDING, None), ("A3", SOLD, date(2026, 12, 20)),
+                                ("A4", IN_STOCK, None), ("ACCORD", PENDING, None)):
+        c = copy.deepcopy(a)
+        c.id = c.stock = stock
+        c.vin, c.status, c.sold_date = "", status, sold
+        cars.append(c)
+    snap.cars = cars
+    # a closer match never jumps the order
+    assert [c.stock for c in search.find(snap, "accord")] == ["A4", "ACCORD", "A2", "A3", "A1"]
+    # cars that left the stock list, by words, under the ones in stock
+    j.kintone_raw = raw = SoldInKintone([_sold(1, "700001", "2026-11-02"), _sold(2, "700002", "2026-12-22"), _sold(3, "700003", ""),
+                                         _sold(4, "700004", "2026-12-23", model="Civic", color="Blue")])
+    page = look(j, "honda accord")
+    at = [page.index(f"Stock {s} ") for s in ("4821", "700002", "700001", "700003")]
+    assert at == sorted(at) and "700004" not in page and "3 sold cars" in page
+    assert "700004" in look(j, "blue honda") and "700002" not in look(j, "blue honda")  # no color in Kintone: left out
+    assert raw.asked == 1  # words reuse the list for a few minutes
+    assert "sold car" not in look(j, "4821")  # a car we have: nothing sold under it
+    raw.rows = [_sold(i, f"8{i:05d}", "2026-12-01") for i in range(25)]
+    del j._sold_words
+    page = look(j, "sold accord")
+    assert "25 sold cars, newest 20 shown" in page and page.count("Open car page ›") == 20
+
+
+def test_words_still_find_stock_when_sold_cars_cant_be_read(make):
+    j = make(lean=True)
+    j.kintone_raw = SoldInKintone(down=True)
+    page = look(j, "honda accord")
+    assert "Stock 4821" in page and "couldn't check the sold cars" in page

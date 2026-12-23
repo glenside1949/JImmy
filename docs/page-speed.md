@@ -20,8 +20,9 @@ team started. Measured that morning on the live site: a page that does nothing t
 **Rule for new code:** keep owner settings under `setting:` keys, read them with `db.get`, and don't put a
 database read in a loop over cars or people without `speed.memo` / `speed.rows`.
 
-**Render sizes** (Dec 2026): website Starter = 0.5 CPU, database basic-256mb = 0.1 CPU. If screens are still
-slow with this live, look at the CPU graphs in Render > jimmy-web and jimmy-db > Metrics before paying for more.
+**Render sizes** (Dec 22, 2026): website `1c-2g` (1 CPU, 2 GB), database `0.5c-1g` (0.5 CPU, 1 GB; it was 0.1 CPU).
+The database made the difference: My list went from about 3.5 seconds to 0.7, the board's Refresh from 9 to 4.6.
+After changing a size in Render, change `render.yaml` to match, or its next edit puts the old size back.
 
 **Recon board and Owner home (Dec 22):** `savedpages.py` works both out in the background every 5 minutes and they
 open from that copy, with "Updated 9:20 AM" and a Refresh button. After a change on the board itself, or for one

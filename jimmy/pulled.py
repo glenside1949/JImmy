@@ -319,10 +319,12 @@ def watch(j: "Jimmy", snap: "Snapshot") -> list[dict]:
     except ValueError:
         seen = set()
     made: list[dict] = []
+    from . import nosale
     if raw is not None and j.today() >= _week_start(j, sale):
         for cid in sorted(seen - on):
             car = snap.car(cid)
-            if car is None or car.status not in (IN_STOCK, PENDING) or is_pulled(j, cid, sale):
+            if car is None or car.status not in (IN_STOCK, PENDING) or is_pulled(j, cid, sale) \
+                    or nosale.left_run(j, cid, sale):
                 continue
             new_run = salecal.effective(car.target_sale, j)
             who = _who_moved(j, car, j.now() - timedelta(days=8))

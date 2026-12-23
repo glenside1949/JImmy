@@ -375,6 +375,43 @@ def notthere_():
     save("nt_phone", get(f"/t/{code('Dan Driver')}"), at="a[href*='/auction/missing']", off=300, hl=["a[href*='/auction/missing']"])
 
 
+def inventory_():
+    """Every sample car with made-up buyers, sellers and prices; three saved views; a manager."""
+    from jimmy import inventory as IV
+    money_sample()
+    I_ = "/dashboard/inventory"
+    who, where = ["Ben Darrah", "Rob Sample", "Kim Buyer"], ["JL Freed", "Manheim PA", "Trade-in", "Harrisburg Auto Auction"]
+    for i, x in enumerate(j.k.cars):
+        x.buyer, x.source = who[i % 3], where[i % 4]
+        x.purchase_price = x.purchase_price or 9900.0 + 850 * (i % 9)
+        x.miles = x.miles or 41000 + 7300 * (i % 8)
+        if (x.current_location or "Unknown") == "Unknown":
+            x.current_location = ["Manheim lot", "Wyandotte Road lot", "Sample Body Shop"][i % 3]
+        x.details = {**(x.details or {}), "Trim": ["SE", "Touring", "LT"][i % 3], "Keys": str(1 + i % 2), "Drivetrain": ["AWD", "FWD"][i % 2],
+                     "Light": ["Green", "Red", "Green"][i % 3], "Last_Service_Date": f"2026-0{1 + i % 9}-14", "Carfax_Notes": "One owner"}
+    for x in [x for x in j.k.cars if x.status == "IN STOCK"][3:12:4]:
+        x.status = "PENDING"
+
+    def make(who_, name, cols, sort, hide=0):
+        with j.db.engine.begin() as c:
+            return c.execute(IV.insert(IV.views_t).values(ts=j.now(), name=name, cols=json.dumps(cols), sort=sort, dir="desc",
+                             hide_pending=hide, by=who_, status="active")).inserted_primary_key[0]
+    make("Ben Catanese", "Buyers", ["buyer", "source", "year", "make", "model", "price", "days"], "buyer")
+    save("in_top", get(I_, MARC), desk=True, top=True, hl=[".iv .tw"])
+    save("in_sort", get(I_ + "?sort=price&dir=desc", MARC), desk=True, top=True, hl=["th[data-k=price]"])
+    save("in_hide", get(I_, MARC), desk=True, top=True, tick=["#ivh"], hl=["label:has(#ivh)"])
+    save("in_pick", get(I_, MARC), desk=True, at="#fields", off=70, open=["#fields"], hl=["#ivq", ".pick fieldset:nth-of-type(2)"])
+    cols = ["year", "make", "model", "miles", "location", "step", "days", "price"]
+    q = "?" + "&".join("c=" + k for k in cols)
+    save("in_save", get(I_ + q, MARC), desk=True, at=".do", off=560, open=["#fields"], type={".do input[name=name]": "Miles and step"},
+         hl=[".do"])
+    mid = make("Marc Rubino", "Miles and step", cols, "miles", 1)
+    save("in_view", get(f"{I_}?view={mid}", MARC), desk=True, top=True, hl=[".views"])
+    mgr = next(p for p in snap().team if (p.role or "").lower() == "manager")
+    save("in_mgr", get(f"{I_}?view={mid}", mgr.email), desk=True, top=True, hl=[".iv > p.muted"])
+    save("in_car", get(I_, MARC), desk=True, top=True, hl=["#ivt tbody tr:nth-of-type(3)"])
+
+
 def people_():
     P = "/dashboard/people"
 
@@ -1036,6 +1073,6 @@ def drivers_():
 print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
-                "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
+                "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))
