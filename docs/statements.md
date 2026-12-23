@@ -30,8 +30,8 @@ tells them apart by their columns. Code: `jimmy/statements.py`.
 
 ## Daily task (Mon to Fri)
 
-"Upload today's Manheim and NextGear files" sits on the uploader's to-do list until both files are in, or someone
-taps **No files today** (holidays). Not done by 11 AM ET: urgent, plus one text (live mode only). Who: Settings >
+"Upload today's Manheim and NextGear files" sits on the uploader's to-do list until all four files are in (Manheim
+Sales and Payment History, NextGear Exportable Inventory and Disbursement Detail; an empty one counts), or someone taps **No files today** (holidays). Not done by 11 AM ET: urgent, plus one text (live mode only). Who: Settings >
 Auction sheet & Ask Jimmy > Daily upload; nobody ticked = everyone with the Billing role.
 
 ## Who sees money

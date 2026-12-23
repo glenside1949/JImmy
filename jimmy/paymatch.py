@@ -191,8 +191,9 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind
     from . import dealjacket as D
     lines = parse_history(blob) if kind == "history" else parse_disbursement(blob)
     what = "Manheim payment history" if kind == "history" else "NextGear disbursements"
-    if not lines:
-        return f"{what} {filename}: no payments in it. Nothing changed."
+    if not lines:  # an empty report is still today's report: nothing was paid
+        j.db.put(KEY_IN + f"{kind}:{j.today().isoformat()}", by)
+        return f"{what} {filename}: no payments in it. Nothing changed; it counts as today's file."
     sha = hashlib.sha256(blob).hexdigest()
     with j.db.engine.begin() as c:
         old = c.execute(select(D.dj_files).where(D.dj_files.c.sha == sha)).first()
@@ -206,6 +207,7 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind
             ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=XLSX, reference="",
             source="manheim" if kind == "history" else "nextgear", lines=len(lines), by=by)).inserted_primary_key[0]
     n = (_file_history if kind == "history" else _file_disbursement)(j, snap, by, fid, lines)
+    j.db.put(KEY_IN + f"{kind}:{j.today().isoformat()}", by)
     with j.db.engine.begin() as c:
         c.execute(update(D.dj_files).where(D.dj_files.c.id == fid).values(matched=n["matched"]))
     j.db.log("deal_jacket_receipt", person=by, actor=by, file_id=fid, filename=filename, source=kind, lines=len(lines),
@@ -273,6 +275,22 @@ def _file_disbursement(j: "Jimmy", snap: Snapshot, by: str, fid: int, lines: lis
         f"{n['matched']} floor plan advances kept on their cars" if n["matched"] else "",
         f"{n['duplicates']} already in" if n["duplicates"] else "") if x) + "."
     return n
+
+
+KEY_IN = "paymatch:in:"  # + kind:YYYY-MM-DD: that report came in that day, even with nothing (new) in it
+
+
+def in_today(j: "Jimmy", kind: str) -> bool:
+    return bool(j.db.get(KEY_IN + f"{kind}:{j.today().isoformat()}"))
+
+
+def last_disbursement(j: "Jimmy") -> str:
+    """Newest day NextGear sent money, from its Disbursement Detail."""
+    from .dealjacket import dj_payments as t
+    with j.db.engine.begin() as c:
+        r = c.execute(select(t.c.paid_date).where(t.c.reference.like("NextGear disbursement %"), t.c.paid_date != "")
+                      .order_by(t.c.paid_date.desc()).limit(1)).first()
+    return r[0] if r else ""
 
 
 def paid_file_days(j: "Jimmy") -> set:
