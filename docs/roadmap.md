@@ -1,6 +1,252 @@
 # Jimmy roadmap
 
-## Later build: Bill.com bill matching (approved by Marc, Dec 10, not started)
+**This file is the one place the roadmap lives.** Settings > Roadmap (`/dashboard/settings/roadmap`, Owners only) is drawn from
+it, and so is "Coming next" on What Jimmy does (`/about`). Change it here and both pages change with the next nightly
+update. Don't keep a second list anywhere else.
+
+How to keep it current (`tests/test_roadmap.py` checks the layout):
+
+- **New idea from Marc:** add a `## ` section in the order it should show, with Status `Planned`.
+- **Work ships:** in the same pull request, set Status to `Partly built` or `Built`, list what's live under `### Built so far`,
+  and add `See it` with the page. Take out steps and questions that no longer apply.
+- **Marc answers a question:** take it out of `### Still to decide` and put the answer in the steps.
+- Change the `Updated` date every time.
+- Lines under each title: `Status`, `When`, `Asked by`, `In short`, `Who uses it`, and optionally `See it` (page name, then
+  the dashboard path) and `Public line`. `### How it works`, `### Built so far` and `### Still to decide` show on the page.
+  `### Notes for the build` doesn't.
+- `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
+
+Updated: December 22, 2026
+
+## After-sale review
+
+- Status: Planned
+- When: Not scheduled yet
+- Asked by: Marc, Dec 22
+- In short: After each auction, one page lists every car that didn't sell. Someone picks what each one needs next, and Jimmy hands out the tasks and chases them. It replaces the after-sale email list.
+- Who uses it: Kevin fills it in. The people Kevin picks get the tasks. Owners and managers can see it.
+- Public line: After each auction, one page lists the cars that didn't sell, what each one needs next, and who is doing it.
+
+### How it works
+
+1. When the auction is over, Jimmy lists every car from that sale that didn't sell.
+2. For each car, Kevin picks what's next: Rerun, New CR, Photo booth, Repair, or Waiting on an offer. A car can need more than one.
+3. Kevin adds a note, a person and a due date, like "Take off the black wheel covers first."
+4. Jimmy puts each task on that person's list, tied to the car. Tasks that have to wait for another one, like photos after a part goes on, open when the first is done.
+5. Jimmy reminds people about late tasks, and the answers stay on the car's page.
+6. The car isn't ready for its next sale until its tasks are done.
+7. If someone still emails a list, it can be forwarded to Jimmy and checked in the Inbox.
+
+### Still to decide
+
+- Who does each kind of task by default: new CRs, photo booth requests, and offers?
+- Should an unfinished task keep a car off the next run list, or only show a warning?
+- Who fills in the page when Kevin is out?
+
+### Notes for the build
+
+- Starts from an email Kevin sent after the Dec 22 sale: one line per car under "Delete and re CR" and "Photo booth", with notes such as
+  "wait for chrome piece" and "max offer Wednesday". Show Marc and Kevin a mockup first.
+- Build on the "cars that didn't sell" page (PR 221), which moves no-sales to the next sale in one step. Rerun here should be
+  that same move, not a second one. Reuse team asks for the tasks and the CR tracker for New CR.
+- One card per person for the pile of work, not one card per car.
+
+## Automatic CR step before the auction
+
+- Status: Planned
+- When: Not scheduled yet
+- Asked by: Marc, Dec 22
+- In short: Every car needs a good condition report before the auction. Jimmy adds that step by himself and closes it when the report comes in.
+- Who uses it: Whoever gets the CRs done (Rob for now). Everyone sees whether a car is ready.
+- Public line: Every car gets a condition report step before the auction by itself, and it closes when a good report comes in.
+
+### How it works
+
+1. Every car gets a Condition report step after its recon steps, including cars already in stock. Nobody has to add it.
+2. The step follows the CR tracker: it stays open while the car needs a CR or a redo.
+3. It closes by itself when a good CR comes in, and opens again if a redo is needed.
+4. A car whose recon is done but has no good CR doesn't show as Ready.
+5. It sends no extra texts.
+
+### Still to decide
+
+- Who does the step? Rob manages CRs for now.
+- Is the CR done at Glenside or at the auction? If it's at the auction, the step can't hold up the drive there.
+- Should a missing CR also mark the car as one that may need pulling from the run?
+
+### Notes for the build
+
+Marc: "A CR is required as a step before the auction" and it should be automatic. "CR" is the condition report the car is
+sold on, the one Office > CR tracker follows (`docs/cr-tracker.md`).
+
+- **On every car, by itself:** a Condition report step after the recon steps and before the last stop at the auction.
+  Nobody adds it, and cars already in stock get it too.
+- **Follows the CR tracker:** open while the car is Needs CR, Redo CR or Decide; closed when it is CR good or No CR needed.
+  It closes when a good CR comes in and opens again when a redo is needed. A car with no run date shows it as still to come.
+- **Required:** a car whose recon is done but has no good CR isn't Ready on the recon board, auction list, Owner home or TV.
+- **Work it out, don't save it:** as a real recon step it would make every car in stock look unfinished, hold up the drive
+  to the auction and the final check, and set off texts. Worked out from the tracker, it needs no change to existing cars
+  and sends nothing new.
+- **Safety:** if no car at all has a CR on record, Jimmy isn't finding Kintone's CR fields, so no car should be held back.
+
+Open for the build:
+
+- Who does the step? Rob manages CRs for now and already gets one daily item listing the next run's cars.
+- Where is the CR done, at Glenside or at the auction? If at the auction, the step can't hold up the drive there.
+- Should a missing CR only show the car as not ready, or also flag it as may need pulling at the cutoff?
+
+An unreleased, partly tested draft is in the project files: `jimmy-code/patches/automatic-cr-step.patch`.
+
+## Money and title
+
+- Status: Partly built
+- When: Target Jan 15
+- Asked by: Marc, Dec 11
+- In short: Follow each car's title and money until the car is fully closed: title in, payment collected, NextGear paid off, seller paid.
+- Who uses it: The Title Clerk, Billing and Owners.
+- See it: Office > Titles = /titles; Office > Deal Jacket Closing = /dealjacket
+- Public line: Each car's title and money followed until it's closed, with a pay-the-seller-by date for cash cars.
+
+### How it works
+
+1. The Title Clerk follows up on missing titles and gets each one to the sale or to NextGear.
+2. When a car sells, it stays on Deal Jacket Closing until what we're owed is $0.
+3. Next: a car bought with cash and not paid for yet gets a pay-the-seller-by date and a person. It goes on that person's list, and Jimmy flags it when the date is close or missed.
+4. Next: Jimmy reads the weekly NextGear audit sheet and flags sold cars that were never paid off.
+
+### Built so far
+
+- Titles: every car in stock, running or sold, with or without a title. Sold cars turn critical at 16 days with no title.
+- Deal Jacket Closing: money owed on each sold car, matched to the Manheim and NextGear files.
+- Purchase and floor plan card on the car page: price, cash or floor plan, dates, principal and fees.
+
+### Still to decide
+
+- Who pays the seller on cash cars when nobody is picked?
+
+### Notes for the build
+
+- Marc (Dec 11): cash cars get NO default payment due date; it's set per car. The audit is done by a weekly Grok bot and its results
+  are in a Google Sheet, which Jimmy would read.
+
+## Purchase and sale checks
+
+- Status: Planned
+- When: Target Jan 15
+- Asked by: Marc, in the first project outline
+- In short: Jimmy compares every purchase and every sale with the paperwork and follows up on anything that doesn't match.
+- Who uses it: Owners and Billing.
+- Public line: Checking each purchase and sale against the paperwork.
+
+### How it works
+
+1. When we buy a car, Jimmy compares the Kintone price with the auction bill of sale, the NextGear amount and our payment.
+2. He compares what we paid with MMR and the buyer's guide, and lists exceptions nobody approved.
+3. When a car sells, he compares the Kintone sale price with Manheim's results, and flags a sale below the Floor.
+4. Each mismatch goes to one person and stays open until it's settled.
+
+### Still to decide
+
+- Which buying guide and buy charts should he check against? They haven't been given to Jimmy yet.
+- Who gets the purchase mismatches, and who gets the sale ones?
+
+### Notes for the build
+
+- From "Version 2: verify every purchase and sale" in the project outline. Manheim sales files, NextGear files and
+  the per-sale payment match are already in Jimmy, so start from those.
+
+## Company financials for Owners
+
+- Status: Planned
+- When: Not scheduled yet
+- Asked by: Marc, Dec 17
+- In short: All of Glenside's financials in Jimmy, for Owners only, and Owners can Ask Jimmy about them.
+- Who uses it: Marc, Rob and Ben only.
+
+### How it works
+
+1. Every night Jimmy reads the numbers from the accounting system, the bank, NextGear and Manheim. He only reads them.
+2. A Financials page shows profit and loss, the balance sheet, cash, floor plan, and profit per car and per week.
+3. Owners can ask questions in plain words through Ask Jimmy.
+4. Nobody else sees the page, the menu item or any number from it. Anyone else who asks is told no.
+5. Every view and question is written to the History log.
+
+### Still to decide
+
+- Which accounting system and bank do we use, and will they let Jimmy read from them?
+- How far back should the history go?
+- Does Connor ever need a limited view?
+
+### Notes for the build
+
+Marc: "only accessible to Ben, Rob and I, I would like to have all of our financials in here and the ability to ask Jimmy about them."
+
+- **What:** all of Glenside's company financials in Jimmy (P&L, balance sheet, cash, floor plan, profit per car and per week), on a Financials page and in Ask Jimmy.
+- **Likely sources** (read-only, synced nightly into Jimmy's DB): the accounting system (QuickBooks or whatever Glenside uses), bank balances and transactions, NextGear floor plan balances and curtailments, Manheim sale and purchase settlements, plus Jimmy's own car costs and Kintone sale prices.
+- **Access:** a new Owner-only gate, stricter than Manager or Billing. Only people holding the Owner role (today Marc, Rob and Ben) see the page, its menu item or any number from it. Admin alone does not unlock it, and the break-glass owner email list should not either. Every view, export and Ask about financials is written to the History log.
+- **Ask Jimmy:** financial tables sit outside the normal Ask Jimmy allow-list. Only Owners' Asks can read them; a Manager or anyone else with Prompt Permission gets a polite no, and scheduled reports or emails built by non-owners can never include them. Owner reports with financials go only to Owners.
+
+Open for the build: which accounting system and bank Glenside uses and what API access they allow, how far back to load history, and whether Connor ever needs a limited view.
+
+## Lights and comments from Connor's Excel
+
+- Status: Partly built
+- When: Not scheduled yet
+- Asked by: Marc, Dec 17
+- In short: What the auction told us about a car is on its page before check-in. Reading the reports is built. Red and green lights and comments from Connor's Excel are what's left.
+- Who uses it: Connor uploads. The check-in inspector sees the result.
+- See it: Office > Carfax & CRs = /carreports
+- Public line: Red and green lights and comments from the auctions brought onto each car before check-in.
+
+### How it works
+
+1. Connor saves condition reports and Carfax PDFs in the shared Google Drive folders, and Jimmy reads each one into its car.
+2. The damage shows on the car's page and the check-in form, so the inspector only marks what's new or different.
+3. Next: Connor uploads his Excel of red and green lights and comments.
+4. Next: Jimmy matches each row to a car by VIN and shows a preview. Nothing is saved until Connor says yes.
+
+### Built so far
+
+- Condition reports and Carfax PDFs read from Google Drive every hour, with problems flagged for a person to look at.
+- A list of cars missing a Carfax or a CR for whoever has the Carfax & CRs permission.
+
+### Still to decide
+
+- Should check-in be blocked until the car has its Carfax and CR?
+
+### Notes for the build
+
+- Marc (Dec 22): don't write pre-existing conditions into Kintone. They live on the car page and the check-in form.
+- Details of what's built: `docs/car-reports.md`; the reading rules: `docs/condition-report-prompt.md`.
+
+## Bill.com matching
+
+- Status: Partly built
+- When: Later
+- Asked by: Marc, Dec 10
+- In short: Jimmy checks each vendor bill in Bill.com against the approved estimate before anyone pays it.
+- Who uses it: Billing and whoever approves bills.
+- See it: Office > Invoices = /bills
+- Public line: Jimmy reads vendor bills in Bill.com, matches each to its car and approved estimate, and flags anything that doesn't match. People still approve and pay.
+
+### How it works
+
+1. Vendors send final invoices to Jimmy, and he forwards each unpaid one to Bill.com once.
+2. Next: every hour, Jimmy reads the new and open bills in Bill.com.
+3. Next: he matches each bill to its car and approved estimate, and flags one that's over the estimate, missing photos or billed twice.
+4. Next: when the estimate and all photos are in, he marks the bill clear to pay.
+5. People approve and pay in Bill.com, the same as today. Jimmy never pays a bill.
+
+### Built so far
+
+- Final invoices are read, filed to their cars and emailed to Bill.com once each.
+
+### Still to decide
+
+- Which Bill.com plan do we have, and does it let Jimmy read bills?
+- How are approvals set up in Bill.com now?
+
+### Notes for the build
 
 Glenside pays vendors through Bill.com, and vendors send their final bills there. Plan:
 
@@ -17,45 +263,109 @@ Glenside pays vendors through Bill.com, and vendors send their final bills there
 
 Open questions for that build: which Bill.com plan and API access Glenside has, how approvals are set up in Bill.com now, and whether vendors put the stock number or VIN on their bills (if they don't, ask them to).
 
-## Built Dec 15: arbitration flag at check-in
+## Kintone history archive
 
-Marc (Dec 15): "an incoming arbitration flag ... on the initial inspection ... flag a car to be arbitrated and why. It then
-goes on a list, and there are notes, dates submitted, amount requested, amount received, date received." Goal: arbitrate
-cars that aren't what we thought we were buying. Built right away (see docs/features.md, Arbitration). Ideas for later:
-hold recon on a car while its arbitration is open, track each auction's arbitration deadline, and an owner-home tile with
-dollars requested vs received.
+- Status: Planned
+- When: Plan it the week of Jan 4
+- Asked by: Marc, Dec 21
+- In short: Bring in the history of about 26,000 past cars from Kintone, so Jimmy can answer questions about the past.
+- Who uses it: Owners and anyone with Ask Jimmy.
 
-## Built Dec 21 as Office > Cost review (docs/cost-review.md): estimated costs until the invoice arrives
+### How it works
 
-Not built from the list below: the stale-estimates list, and writing the total to Kintone. The notes as planned Dec 16:
+1. Jimmy copies the old cars from Kintone once. He only reads them.
+2. They go in an archive, apart from the live lists, so nobody's to-do page or board changes.
+3. Ask Jimmy, the vendor scorecard and the days-per-step numbers can look back at them.
+4. Past arbitrations help estimate what a new one is worth.
 
-Marc: the office should be able to add estimates onto the cost of a car for items we haven't got the invoice for yet.
+### Still to decide
 
-- **Estimate line** on the car page: what it's for, vendor, amount, who added it, date.
-- **Car cost** = purchase price + invoiced costs + open estimate lines, with the estimated part shown separately.
-- **Swap in the real invoice:** when an invoice for that car and vendor is filed (forwarded bills, vendor upload, Bill.com later), Jimmy replaces the estimate line with it and shows the difference.
-- **Stale estimates:** an estimate with no invoice after a set number of days goes on the office's list.
+- How many years back is useful?
+- Which questions do you want it to answer first?
 
-Open for the build: who can add estimate lines, whether approved vendor estimates count automatically, and whether the total is written to a Kintone cost field.
+## Pre-approval at price-book rates
 
-## Planned (Marc, Dec 17, not started): owners-only company financials + Ask Jimmy
+- Status: Planned
+- When: Later
+- Asked by: First project outline
+- In short: A vendor's estimate at or under the agreed price for that job is approved right away.
+- Who uses it: Vendors, and whoever approves estimates.
+- Public line: Estimates at or under the agreed price approved right away. Needs an owner's OK first.
 
-Marc: "only accessible to Ben, Rob and I, I would like to have all of our financials in here and the ability to ask Jimmy about them."
+### How it works
 
-- **What:** all of Glenside's company financials in Jimmy (P&L, balance sheet, cash, floor plan, profit per car and per week), on a Financials page and in Ask Jimmy.
-- **Likely sources** (read-only, synced nightly into Jimmy's DB): the accounting system (QuickBooks or whatever Glenside uses), bank balances and transactions, NextGear floor plan balances and curtailments, Manheim sale and purchase settlements, plus Jimmy's own car costs and Kintone sale prices.
-- **Access:** a new Owner-only gate, stricter than Manager or Billing. Only people holding the Owner role (today Marc, Rob and Ben) see the page, its menu item or any number from it. Admin alone does not unlock it, and the break-glass owner email list should not either. Every view, export and Ask about financials is written to the History log.
-- **Ask Jimmy:** financial tables sit outside the normal Ask Jimmy allow-list. Only Owners' Asks can read them; a Manager or anyone else with Prompt Permission gets a polite no, and scheduled reports or emails built by non-owners can never include them. Owner reports with financials go only to Owners.
+1. Each vendor's agreed prices are in the price book.
+2. An estimate at or under that price, with before photos, is approved right away and the vendor can start.
+3. Anything over the price, or not in the book, goes to a person the same as today.
+4. Every pre-approved job shows on a list so owners can check them.
 
-Open for the build: which accounting system and bank Glenside uses and what API access they allow, how far back to load history, and whether Connor ever needs a limited view.
+### Still to decide
 
-## Built Dec 22: Carfax and condition reports read from Google Drive
+- Do the owners agree to it? It can't start without their OK.
+- Which kinds of work, and up to what dollar amount?
 
-Office > Carfax & CRs. See `docs/car-reports.md`. Still open from the Dec 17 plan: Connor's Excel of Red/Green lights and
-comments (Jimmy reads the light off reports that print one), and turning on the switch that writes into Kintone.
+## Monday partner scorecard
 
-## Other items not built yet
+- Status: Partly built
+- When: Later
+- Asked by: First project outline
+- In short: One email every Monday that shows the partners whether we hit our goals last week.
+- Who uses it: Marc, Rob and Ben.
+- See it: Owner home = /home
+- Public line: A Monday scorecard for the partners.
 
-- Pre-approval at the price-book rate (needs owner sign-off)
-- Goals and Monday partner scorecard
-- V2: purchase and sale verification
+### How it works
+
+1. The goals live on the Goals tab of the Jimmy Lists sheet, so partners can change them.
+2. Next: every Monday morning, Jimmy emails the partners last week's numbers beside each goal, marked on or off target.
+3. Next: cars at 60 and 90 days are named, with what they've cost us to hold.
+
+### Built so far
+
+- Owner home shows the goals with today's numbers, and last week beside this week.
+
+### Still to decide
+
+- Which numbers belong on it, and what time on Monday?
+
+## Cost review and estimates
+
+- Status: Built
+- When: Live since Dec 21
+- Asked by: Marc, Dec 16
+- In short: The office adds estimated costs to a car until the real invoice comes in, and the total becomes the Floor on the auction sheet.
+- Who uses it: Owners and Billing.
+- See it: Office > Cost review = /costreview
+
+### How it works
+
+1. The day before each sale, Billing goes through every car on the run.
+2. They add an estimate for anything not billed yet.
+3. When a real bill of the same type comes in, Jimmy asks if it's the one, and one tap drops the estimate.
+4. Purchase price plus costs plus estimates is the Floor on the auction sheet.
+
+### Notes for the build
+
+- Not built from the first plan: a list of estimates with no invoice after a set number of days, and writing the total to Kintone.
+- Details: `docs/cost-review.md`.
+
+## Arbitration flag at check-in
+
+- Status: Built
+- When: Live since Dec 15
+- Asked by: Marc, Dec 15
+- In short: A car that isn't what we thought we bought is flagged at check-in and followed until we get an answer.
+- Who uses it: Check-in inspectors and whoever has the Arbitration role.
+- See it: Office > Purchase ARB = /arbitration
+
+### How it works
+
+1. The inspector ticks Arbitrate this car, says why, and adds photos or a video.
+2. It goes to the person with the Arbitration role, at the top of their list.
+3. The list keeps the date submitted, the amounts requested and received, and notes.
+4. If nothing comes back in 7 days, Jimmy reminds them to follow up.
+
+### Notes for the build
+
+- Ideas for later: hold recon on a car while its arbitration is open, track each auction's arbitration deadline, and an
+  Owner home tile with dollars requested and received.

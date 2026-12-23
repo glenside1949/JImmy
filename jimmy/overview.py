@@ -270,18 +270,6 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
     ]),
 ]
 
-COMING: list[tuple[str, str]] = [
-    ("Money and title (target Jan 15)", "Each car's title to the sale or NextGear with the Title Clerk, payment collected "
-     "once it's sold, NextGear payoff confirmed, and a pay-the-seller-by date for cash cars."),
-    ("Purchase and sale verification (target Jan 15)", "Checking each purchase and sale against what was agreed."),
-    ("Estimated costs until the invoice arrives", "The office adds expected costs to a car before the bill comes in; the "
-     "real invoice replaces it and shows the difference."),
-    ("Bill.com matching", "Jimmy reads vendor bills in Bill.com, matches each to its car and approved estimate, and flags "
-     "anything over the estimate, missing photos or duplicates. People still approve and pay."),
-    ("Pre-approval at price-book rates", "Needs owner sign-off first."),
-    ("Goals and the Monday partner scorecard", ""),
-]
-
 # The vendor version: only what a vendor does with Jimmy. No dollars, no pay pitch, no other vendors.
 VENDOR_INTRO = [
     "Jimmy is Glenside Auto Sales' assistant for recon work. He keeps track of every Glenside car with you or coming your "
@@ -388,6 +376,7 @@ def videos_bar(kind: str, dash: bool = False) -> str:
 
 def body(kind: str = "team", dash: bool = False) -> str:
     """The page body. kind: team (everyone at Glenside) or vendors. dash: links into the dashboard."""
+    from . import roadmap
     vendors = kind == "vendors"
     sections = VENDOR_SECTIONS if vendors else SECTIONS
     lead = "".join(f"<p>{escape(p)}</p>" for p in (VENDOR_INTRO if vendors else INTRO))
@@ -407,7 +396,7 @@ def body(kind: str = "team", dash: bool = False) -> str:
     if not vendors:
         h.append("<section id=coming><h2>Coming next</h2><p class=si>Planned, not built yet.</p><dl>"
                  + "".join(f"<div class=f><dt>{escape(t)}</dt>" + (f"<dd>{escape(d)}</dd>" if d else "") + "</div>"
-                           for t, d in COMING) + "</dl></section>")
+                           for t, d in roadmap.coming()) + "</dl></section>")
     vid = "/training/vendors" if vendors else "/training"
     ask = ("Questions? Ask your Glenside contact." if vendors else
            "Questions? Use the Need help box on your list, or text Jimmy the word Help and your question.")

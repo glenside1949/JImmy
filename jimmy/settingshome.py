@@ -121,6 +121,10 @@ GROUPS = [
         Item("TV board link: turn on, copy, new link, turn off", "/dashboard/settings/tv#tv",
              "tv television screen monitor wall board kiosk display public link full screen dollars money"),
     ]),
+    Group("roadmap", "Roadmap", "list", "What's coming next for Jimmy, and how each thing will work.", [
+        Item("What's planned, and how each one works", "/dashboard/settings/roadmap",
+             "roadmap plan planned coming next future ideas features build after sale review built"),
+    ]),
     Group("security", "Security & history", "clock", "Everything Jimmy did, sign-ins, and signing out a lost phone.", [
         Item("History log", "/dashboard/activity", "history log activity audit texts emails what happened"),
         Item("Sign-ins and edits", "/dashboard/settings/security#signins", "sign in edits who changed"),
@@ -242,6 +246,9 @@ def status(j: "Jimmy", snap: Snapshot, key: str, u: "User", here: str = "") -> t
         first = f"{r['first']} up to ${r['first_upto']:,.0f}, then the buyer" if r.get("first") and r.get("first_upto") \
             else "The buyer approves"
         return ("ok" if saved else "info"), first + ("" if saved else " (not set yet)")
+    if key == "roadmap":
+        from . import roadmap
+        return "info", roadmap.summary()
     if key == "reports":
         from . import askjimmy, auctionsheet
         to, _saved = auctionsheet.recipients(j, snap)
@@ -438,6 +445,11 @@ def _tv(j: "Jimmy", snap: Snapshot, here: str) -> str:
     return tv.settings_card(j)
 
 
+def _roadmap(j: "Jimmy", snap: Snapshot, here: str) -> str:
+    from . import roadmap
+    return roadmap.page_body()
+
+
 def _security(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from .dashboard import SIGNOUT_CARD, signins_log
     return ("<div class=card><h3 style='margin-top:0'>History log</h3><p>Every text, email, approval and change Jimmy "
@@ -496,7 +508,7 @@ def _vendors(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 BODIES: dict[str, Callable[["Jimmy", Snapshot, str], str]] = {
     "vendors": _vendors, "people": _people, "connections": _connections, "texting": _texting_page, "approvals": _approvals,
-    "reports": _reports, "security": _security, "videos": _videos, "tv": _tv}
+    "reports": _reports, "security": _security, "videos": _videos, "tv": _tv, "roadmap": _roadmap}
 
 
 def group_page(j: "Jimmy", snap: Snapshot, key: str, here: str = "", flash: str = "") -> str:

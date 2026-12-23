@@ -146,6 +146,7 @@ Sign in with an emailed 6-digit code or one-tap link; no passwords; the device s
 | Settings | Test mode and pilot list | Test mode on or off, the test email and phone, and tick who is on the pilot list. Saved in Jimmy and wins over Render; works in read-only mode (Dec 16) | Owners, admins, managers |
 | Settings | Videos: walkaround videos | Video quality for the final inspection: 720p to start, or 1080p (the form tells the inspector which camera setting), and how many days videos are kept (365 to start) | Owners |
 | Settings | Training videos on YouTube (Settings > Videos) | Connect YouTube; each training video's YouTube link (Unlisted) and whether a remade one is waiting to go up; Publish now / Try again; Turn off; what happens to the old copy when a video is remade (Private, delete, or leave Unlisted); paste links of hand uploads; Download the links (CSV). The nightly job uploads new and remade videos (up to 100 uploads a day, YouTube's quota). Car walkaround videos: on/off and the last hourly run (see Auction list > Walkaround videos for YouTube) | Owners |
+| Settings | Roadmap | What's planned, partly built and built, with how each item works and what's still to decide. Drawn from `docs/roadmap.md` | Owners |
 | Settings | History log | Every text, email, edit, move, estimate and sign-in; plain-English search; filters | Owners |
 | Settings | TV recon board | Turn the TV board on (makes its secret link), View, Copy, New link (old link stops at once), Turn off, and Show dollar totals (off by default). See the TV recon board under Personal pages | Owners |
 | Settings | Settings home | Search box, Launch checklist (owners), and one card per group with its status: People & access, Kintone & Jimmy Lists, Texting & consent, Estimate approvals, Auction sheet & Ask Jimmy, Videos, TV recon board, Security & history. Each card opens a page with only those settings | Owners (managers see People and Text consent) |
@@ -256,13 +257,10 @@ Updates, rollbacks and downtime alerts (Dec 18): see `docs/safe-deploys.md`.
 - [ ] Tick the pilot people on Settings > Test mode and pilot list
 - [ ] Press Go live, then turn test mode off in Settings
 
-**Roadmap:**
+**Roadmap:** `docs/roadmap.md` is the only list. The dashboard shows it on Settings > Roadmap (Owners).
 
-| When | What |
+| When | Milestone |
 | --- | --- |
 | Week of Dec 21 | Pilot with a few vendors and staff |
 | Jan 4 | All vendors on |
-| Jan 15 | V2: money and title (title clerk, NextGear, payments, payoff audit, cash-car pay-seller-by date) and purchase and sale verification |
-| Later | Bill.com matching: match vendor bills to the approved estimate and mark clear to pay |
-| Later | Estimated costs until the invoice arrives: the office adds estimate lines to a car's cost; the real invoice replaces them and shows the difference (Marc, Dec 16, planned) |
-| Later | Pre-approval at price-book rates (needs owner sign-off); Monday partner scorecard |
+| Jan 15 | V2: money and title, and purchase and sale checks |

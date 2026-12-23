@@ -187,23 +187,14 @@ For cars that aren't what we thought we were buying.
 
 ## Part 2: What we're working on next
 
-### In progress now
-1. **V2: Money and title (target Jan 15).** A mockup is ready. It tracks each car's title, sends it to NextGear if the car is floored, collects payment once it's sold, and confirms NextGear is paid off. Marc's answers so far: the Title Clerk follows up on titles and gets them to the sale or NextGear; a weekly NextGear audit (Grok bot) catches cars not paid off from the sale; cash cars get no default payment due date.
-   - **New for V2: paying for cash cars.** If a car was bought with cash (not floored) and wasn't paid for at purchase, Jimmy tracks when the payment is due and gives the payment task to a person. It shows on that person's to-do page, and Jimmy flags it if the due date gets close or is missed.
+What's planned, and how each item will work, is in `docs/roadmap.md`. The dashboard shows it on Settings > Roadmap (Owners).
 
 ### Setup to go live
-2. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
-3. **Walkaround videos:** Cloudflare Stream is set up in Render (Dec 16); record a test video on a final inspection.
-4. **Kintone fields:** add Jimmy's fields to the Inventory app.
-5. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
-6. **Pilot:** tick the pilot people in Settings, press Go live, then turn test mode off.
-
-### Later builds
-7. **Bill.com matching.** Jimmy reads vendor bills in Bill.com, matches each one to the car and approved estimate, flags anything over the estimate, missing photos or duplicates, and marks bills clear to pay. People still approve and pay in Bill.com.
-8. **Estimated costs until the invoice arrives (Marc, Dec 16, planned).** The office adds estimate lines to a car's cost (what for, vendor, amount) for work not yet invoiced. Car cost = purchase price + invoices + open estimates, with the estimated part shown separately. When the real invoice is filed, Jimmy swaps it in and shows the difference; estimates with no invoice after a set number of days go on the office's list.
-9. **Pre-approval at price-book rates** (needs owner sign-off).
-10. **Goals and the Monday partner scorecard.**
-11. **V2: purchase and sale verification** (target Jan 15).
+1. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
+2. **Walkaround videos:** Cloudflare Stream is set up in Render (Dec 16); record a test video on a final inspection.
+3. **Kintone fields:** add Jimmy's fields to the Inventory app.
+4. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
+5. **Pilot:** tick the pilot people in Settings, press Go live, then turn test mode off.
 
 ### Timeline
 - **Now to Dec 18:** finish the build with all texts going only to Marc.

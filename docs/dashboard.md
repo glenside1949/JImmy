@@ -57,7 +57,7 @@ Five sections instead of one long row (Marc, Dec 13: "shorten the menu ... clean
 | Cars | Recon board, Map, Auction list, Underwater |
 | Reports | Auction sheet (owners), Vendor scorecard, Ask Jimmy and Report builder (Prompt Permission) |
 | Team | My list, Team asks, Covering |
-| Settings | Settings home, People, Text consent, History log (owners) |
+| Settings | Settings home, People, Text consent, Roadmap (owners), History log (owners) |
 
 Find a car is a small search box in the top blue bar of every dashboard page (a magnifier on
 phones) that widens when tapped; Enter opens the Find a car results.
