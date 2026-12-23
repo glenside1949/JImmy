@@ -593,7 +593,8 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Save it as a view', 'Give it a name and tap Save as a new view. It keeps the fields, the sort and Hide pending.'),
         ('Open a view any time', 'Saved views are at the top, for everyone who signs in. Only the person who made one, or an owner, can change it.'),
         ('Prices are for Owners and Billing', 'Everyone else sees the same views without the money fields.'),
-        ('Click a car to open it', 'Click anywhere on its row. Back brings you to the same list. This page is for computers only.'),
+        ('Click a car to open it', 'Click anywhere on its row. Back brings you to the same list.'),
+        ('On your phone', 'Each car is a card. Pick what to sort by at the top, and tap a car to open it.'),
     ],
     'notthere': [
         ('Office, then Not at auction yet', "The big number is how many cars due for the next sale aren't at Manheim Auto Auction."),

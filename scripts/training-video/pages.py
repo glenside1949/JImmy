@@ -378,7 +378,7 @@ def notthere_():
 
 
 def inventory_():
-    """Every sample car with made-up buyers, sellers and prices; three saved views; a manager."""
+    """Every sample car with made-up buyers, sellers and prices; three saved views; a manager and a phone."""
     from jimmy import inventory as IV
     money_sample()
     I_ = "/dashboard/inventory"
@@ -412,6 +412,7 @@ def inventory_():
     mgr = next(p for p in snap().team if (p.role or "").lower() == "manager")
     save("in_mgr", get(f"{I_}?view={mid}", mgr.email), desk=True, top=True, hl=[".iv > p.muted"])
     save("in_car", get(I_, MARC), desk=True, top=True, hl=["#ivt tbody tr:nth-of-type(3)"])
+    save("in_phone", get(I_, MARC), at=".iv .bar", off=130, hl=[".iv .bar"])
 
 
 def people_():

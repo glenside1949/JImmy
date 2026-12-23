@@ -2,7 +2,8 @@
 page where we can sort by days in stock, price, or any of the other fields that we want to add").
 
 * Cars: Kintone Status IN STOCK and PENDING, nothing else. "Hide pending" leaves only the cars in stock.
-* It opens on "All cars": year, make, model, buyer, source, location, days in stock and purchase price (START), oldest first.
+* It opens on "All cars": year, make, model, buyer, source, location, Target Run Date (Marc, Dec 22), days in stock and purchase
+  price (START), oldest first.
 * Choose fields: any field Jimmy has (FIELDS below) and any field on the car's Kintone Inventory record. A new
   Kintone field shows up there by itself. To add one of Jimmy's own, add one line to FIELDS.
 * Save view: the fields, the sort and Hide pending under a name. Everyone who signs in sees every saved view. Only the person who
@@ -11,7 +12,7 @@ page where we can sort by days in stock, price, or any of the other fields that 
   else a money field isn't offered, isn't shown in someone else's view (the page says how many were left out) and
   can't be sorted by, since the order alone would give the prices away.
 
-* Computers only (Marc, Dec 22): it isn't in the phone's menu, and a phone that opens the link gets a short note.
+* On a phone each car is a card (Marc, Dec 23: "we need that on phones too", after computers only on Dec 22).
 * A click anywhere on a car's row opens its page (Marc, Dec 22). Back returns to the same view, sort and Hide pending.
 
 Sorting happens in the browser, so it's instant; the address follows along, so Back and Refresh keep it. Views are in
@@ -40,10 +41,11 @@ if TYPE_CHECKING:  # pragma: no cover
     from .models import Snapshot
 
 PATH = "/dashboard/inventory"
-START = ["year", "make", "model", "buyer", "source", "location", "days", "price"]
+START = ["year", "make", "model", "buyer", "source", "location", "run", "days", "price"]
 SORT, DIR = "days", "desc"
 K = "k:"  # a Kintone field's key is k:<field code>
 MAX_NAME = 60
+TITLE = ("stock", "year", "make", "model")  # the top line of a car's card on a phone
 
 views_t = Table(
     "inventory_views", metadata,
@@ -203,7 +205,8 @@ FIELDS: list[Field] = [
 # A Kintone field with one of these in its name is money too (added to carpage.MONEY, the car page's own list).
 MORE_MONEY = ("principal", "interest", "charge", "deduction", "adjustment", "credit", "net sold", "sold for", "funds",
               "estimate", "total", "balance", "check", "expense", "budget", "margin", "cash", "payment", "acquisition",
-              "spend", "recon $")
+              "spend", "recon $", "unbilled")
+OWED = re.compile(r"(?<![a-z])ow(?:ed|es|ing)(?![a-z])")  # Kintone's "Owed", but not "allowed" or "followed"
 NOT_MONEY = ("check in", "checkin", "check-in", "check_in", "final check", "total loss", "total days")
 
 
@@ -242,7 +245,7 @@ def fields(j: "Jimmy", snap: "Snapshot", secret: bool) -> dict[str, Field]:
         plain = text
         for w in NOT_MONEY:
             plain = plain.replace(w, "")
-        money = code in known or any(w in plain for w in (*WORDS, *MORE_MONEY))
+        money = code in known or any(w in plain for w in (*WORDS, *MORE_MONEY)) or bool(OWED.search(plain))
         extra.append(Field(K + code, label, KINTONE, "auto", lambda x, c, code=code: (c.details or {}).get(code), money))
     out.update({f.key: f for f in sorted(extra, key=lambda f: f.label.lower())})
     return {k: f for k, f in out.items() if secret or not f.secret}
@@ -388,15 +391,20 @@ border:1px solid #c9cdd3;color:#2b2f36;text-decoration:none;font-weight:600;font
 .iv .do{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #e3e6ea;
 position:sticky;bottom:0;background:#fff;z-index:3}
 .iv .do input[type=text]{width:220px;font-size:16px;padding:11px}.iv .do button{font-size:15px;padding:11px 14px}
-.iv .tw{max-height:78vh;overflow:auto}.iv th{position:sticky;top:0;z-index:2;padding:0;white-space:nowrap}
+.iv .tw{max-height:78vh;overflow:auto}.iv th{position:sticky;top:0;z-index:2;padding:0;vertical-align:bottom}
 .iv th button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:11px 10px;font-weight:700;font-size:13.5px;color:#1f2328}
 .iv th button:hover{background:#e3e6ea}.iv th button:focus-visible{outline:2px solid #c62828;outline-offset:-2px}
 .iv th button::after{content:"\\2195";color:#9aa1ab;margin-left:6px}
 .iv th[aria-sort] button::after{content:"\\25B2";color:#c62828}.iv th[aria-sort=descending] button::after{content:"\\25BC"}
-.iv td{padding:10px}.iv .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.iv td{padding:10px}.iv .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.iv table th,.iv table th.n{white-space:normal}
 .iv .tag{margin-left:6px;background:#fff3d6;color:#7a4d00}.iv tr.gone{display:none!important}
-.iv tbody tr{cursor:pointer}.iv tbody tr:hover td{background:#f1f2f4}.iv .pc{display:none}
-@media screen and (max-width:760px){.iv>*{display:none!important}.iv>.pc{display:block!important}}
+.iv tbody tr{cursor:pointer}.iv tbody tr:hover td{background:#f1f2f4}
+@media screen and (max-width:760px){.iv .tw{max-height:none;overflow:visible}.iv .do{position:static}.iv .do input[type=text]{width:100%}
+.iv .grid{grid-template-columns:1fr 1fr}
+.iv table.rt tr{display:flex;flex-wrap:wrap;gap:2px 0;padding:10px 12px}.iv table.rt tr::before{content:"";flex:0 0 100%;order:1}
+.iv table.rt td{order:2;flex:0 0 33.33%;padding:3px 8px 3px 0 !important;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.iv table.rt td[data-label]::before{float:none;display:block;width:auto;margin:0;padding:0;font-size:11.5px}
+.iv table.rt td.h{order:0;flex:0 1 auto;font-weight:700;font-size:16px}.iv table.rt td.h::before{display:none}}
 @media print{.iv .noprint,.vidlink{display:none!important}.iv .tw{max-height:none;overflow:visible}}"""
 
 JS = """<script>(function(){var t=document.getElementById('ivt'),f=document.getElementById('ivf'),s=document.getElementById('ivs'),
@@ -496,8 +504,7 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
     secret = carmoney.can_see(j, u.person)
     cols, rows, left_out = table(j, snap, v, secret)
     n_all, n_pend = len(rows), sum(c.status == PENDING for c, _ in rows)
-    h = [f"<style>{CSS}</style><div class=iv><div class='card pc'><b>Open this on a computer</b><p style='margin:6px 0 0'>The inventory "
-         "list is too wide for a phone. To find one car here, tap the search button at the top.</p></div>"]
+    h = [f"<style>{CSS}</style><div class=iv>"]
     if msg:
         h.append(f"<p class='flash{' err' if msg.startswith(('Not saved', 'Only')) else ''}'>{escape(msg)}</p>")
     chips = [View()] + views(j)
@@ -520,13 +527,14 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
     trs = []
     for c, cells in rows:
         tds = []
-        for i, ((_k, _lbl, kind), (key, text)) in enumerate(zip(cols, cells)):
+        for i, ((k, _lbl, kind), (key, text)) in enumerate(zip(cols, cells)):
             show = escape(text)
             if i == 0:
                 show = (f"<a href='{escape('/dashboard' + carpage.path(j.cfg, c), quote=True)}'><b>{show}</b></a>"
                         + ("<span class=tag>Pending</span>" if c.status == PENDING else ""))
             sv = "" if key is None else f" data-v='{escape(f'{key:g}' if isinstance(key, int) else str(key), quote=True)}'"
-            tds.append(f"<td{sv}{'' if kind == 'text' else ' class=n'}>{show}</td>")
+            cls = " ".join(["n"] * (kind != "text") + ["h"] * (k in TITLE))
+            tds.append(f"<td{sv}{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}>{show}</td>")
         trs.append(f"<tr{' data-p' if c.status == PENDING else ''}>{''.join(tds)}</tr>")
     h.append(f"<div class=tw><table id=ivt><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>{JS}</div>")
     return "".join(h)
