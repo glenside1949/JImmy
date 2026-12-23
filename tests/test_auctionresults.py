@@ -98,6 +98,7 @@ def test_every_kind_of_result(make, clock):
     stay(j, "early", status=SOLD, sold_date=date(2026, 12, 19))
     stay(j, "retail", status=SOLD, sold_date=SALE, target_sale=None)  # never on this run
     stay(j, "noprice", status=SOLD, sold_date=SALE)
+    stay(j, "void", status="VOIDED", sold_date=SALE)
     moved = stay(j, "moved")
     ar.keep_run(j, j.k.snapshot(), SALE)
     moved.target_sale = date(2026, 12, 29)
@@ -105,9 +106,9 @@ def test_every_kind_of_result(make, clock):
     assert {w["id"] for w in res.waiting} == {"wait", "oldns", "noprice"}
     assert [p["id"] for p in res.pending] == ["pend"]
     why = {u["id"]: u["why"] for u in res.unsold}
-    assert set(why) == {"ns", "early", "moved"} and why["moved"] == "No-sale, moved to Tue 12/29"
+    assert set(why) == {"ns", "early", "moved", "void"} and why["moved"] == "No-sale, moved to Tue 12/29"
     assert "retail" not in {r["id"] for r in res.sold} and not res.complete
-    assert res.on_run == 12 + 7
+    assert res.on_run == 12 + 8
 
 
 def test_waits_for_every_car_then_sends_once(make, clock):

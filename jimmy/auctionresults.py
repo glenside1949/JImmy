@@ -201,7 +201,9 @@ def build(j: "Jimmy", snap: Snapshot, sale: date) -> Results:
         line = {"id": c.id, "stock": c.stock, "car": ymm, "vin": c.vin, "sold": status == SOLD, "why": ""}
         if status == SOLD and sale not in (goes, salecal.effective(_date(val("run_date")), j)) and c.id not in kept:
             continue  # sold that day some other way, never on this run
-        if status == SOLD and c.sold_date and c.sold_date < sale:
+        if status in ("VOID", "VOIDED"):  # our purchase was undone: not ours, never a sale
+            res.unsold.append({**line, "why": "Voided, our purchase was undone"})
+        elif status == SOLD and c.sold_date and c.sold_date < sale:
             res.unsold.append({**line, "why": f"Sold {salecal.label(c.sold_date)}, before the sale"})
         elif status == SOLD:
             missing = [n for n, ok in (("sold date", c.sold_date), ("sold price", price), ("purchase price", f.paid)) if not ok]
@@ -505,7 +507,8 @@ def page_body(j: "Jimmy", snap: Snapshot, res: Results) -> str:
         n = sum(1 for w in res.waiting if not w["sold"] and not w["why"].startswith("Manheim"))
         out.append(f"<div class=card><h3 style='margin-top:0'>Still missing a result ({len(res.waiting)})</h3>"
                    "<p class=muted>Sold or pending: set the Status on the car's page or in Kintone. Didn't sell: tap No-sale here. "
-                   "That mark stays in Jimmy and doesn't change Kintone.</p>"
+                   "That mark stays in Jimmy and doesn't change Kintone. Or <a href='/dashboard/auction/nosale?sale="
+                   f"{res.sale.isoformat()}'>move them to the next sale</a>, which counts as a No-sale here too.</p>"
                    + (f"<form method=post action='{PATH}'>{hid}<button name=action value=nosale_rest>None of these {n} sold</button></form>" if n > 1 else "")
                    + f"<div class=tw><table><tr><th>Stock</th><th>Car</th><th>What's missing</th><th></th></tr>{''.join(rows)}</table></div></div>")
     out.append(f"<div class=tw style='overflow-x:auto'>{html_table(res)}</div>" if res.sold else "<p>No cars from this sale are marked sold yet.</p>")
