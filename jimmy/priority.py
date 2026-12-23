@@ -206,6 +206,8 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.why = "The buyer can arbitrate any day now, and the sale is lost"
         elif t.id == "pendingsold:due":  # weekly, until paid and titled (carstatus.py, Marc Dec 22)
             sc.why = "Sold cars still waiting on money or a title"
+        elif t.id == "auctionresults:waiting":  # auctionresults.py, Marc Dec 22
+            sc.why = "The auction results email is waiting on these"
         elif t.id == "titles:due":
             sc.why = "You set these dates on Titles"
         elif t.id.startswith("crd:"):  # CR drops rank by what the lower grade costs (Marc, Dec 18)

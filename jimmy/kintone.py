@@ -196,6 +196,9 @@ class FakeKintone:
             cars=copy.deepcopy([c for c in self.cars if not is_void(c.status)]), vendors=copy.deepcopy(self.vendors), team=copy.deepcopy(self.team)
         )
 
+    def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
+        return copy.deepcopy([c for c in self.cars if c.target_sale in days or c.sold_date == sold_on or c.id in ids])
+
     def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
         got = [c for c in self.cars if (car_id and c.id == car_id) or (vin and c.vin.upper() == vin.upper())
                or (stock and c.stock.upper() == stock.upper())]
@@ -767,6 +770,29 @@ class RealKintone:
                                lambda: self._read_all(self.cfg.kintone_car_app, query, fields))
         return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()}} for r in recs
                 if str(self._v(r, cf["status"])).strip().upper() == "SOLD"]
+
+    def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
+        """The cars of one auction, whatever their status now, for the results email (auctionresults.py): on the run
+        (Target Run Date or RUN DATE on one of these days), sold that day, or one of these records. Read only; steps
+        kept in their own app aren't read."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        run = {cf["target_sale"]} | {c for c, label in self.labels().items() if label.strip().upper() == "RUN DATE"}
+        known = self.form_types  # empty when the form can't be read: then only the mapped fields are asked for
+        parts = [f'{c} = "{d.isoformat()}"' for c in sorted(run) if not known or c in known for d in days]
+        sold = self._items().get("sold_on") or cf["sold_date"]
+        parts.append(f'{sold} = "{sold_on.isoformat()}"')
+        nums = [f'"{int(i)}"' for i in ids if str(i).isdigit()]
+        if nums:
+            parts.append(f"$id in ({', '.join(nums)})")
+        query = " or ".join(parts)
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query))
+        out = []
+        for r in recs:
+            car = self._car(r)
+            car.sold_date = car.sold_date or _d(self._v(r, sold, None))
+            out.append(car)
+        return out
 
     def sold_records(self, since: date) -> list[dict]:
         """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never

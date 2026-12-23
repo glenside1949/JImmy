@@ -95,7 +95,9 @@ MENU = [
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
                 ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
-    ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
+    ("Reports", [("/auction-sheet", "Auction sheet", True),
+                 ("/auction-results", "Auction results", True),  # what sold, Floor and profit (auctionresults.py, Dec 22)
+                 ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
                  ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
@@ -1682,6 +1684,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     titles.register(app, j, need, go, edited)
     from . import carstatus  # Office > Pending & sold: every one followed up weekly (Dec 22)
     carstatus.register(app, j, need, go, edited)
+    from . import auctionresults  # Reports > Auction results: what sold, Floor and profit, emailed after the sale (Dec 22)
+    auctionresults.register(app, j, need, go, edited)
     from . import costreview  # Office > Cost review: every car on the next sale, its costs, estimates and Floor (Dec 21)
     costreview.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
