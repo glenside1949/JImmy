@@ -4,7 +4,7 @@
 # Secrets are marked sync: false; enter them in the Render dashboard, never in git.
 databases:
   - name: jimmy-db
-    plan: basic-256mb
+    plan: 0.5c-1g              # Marc, Dec 22 (was basic-256mb). Render applies these sizes on every change to this file
     databaseName: jimmy
     user: jimmy
 
@@ -95,7 +95,7 @@ services:
     name: jimmy-web
     runtime: python
     autoDeployTrigger: "off"   # merges go live only at night via .github/workflows/deploy.yml (Marc, Dec 18)
-    plan: starter
+    plan: 1c-2g                # Marc, Dec 22 (was starter)
     buildCommand: pip install -r requirements.txt && python -m jimmy.cli init-db
     startCommand: uvicorn jimmy.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
