@@ -186,3 +186,15 @@ def test_target_run_date_is_a_starting_column_and_sorts(cars):
     sign_in(j, c, "boss@example.com")
     r = c.get(P + "?sort=run&dir=asc").text
     assert "run" in heads(r) and stocks(r)[:3] == [b.stock, p.stock, a.stock]
+
+
+def test_kintones_own_money_names_are_money(cars):
+    """Column names from Glenside's Kintone exports (Dec 2026)."""
+    j, _c, _, _cars = cars
+    money = ("Owed", "Unbilled_Recon", "Net_Sold_For", "ETF_or_Check", "Floorplan_Payoff", "Unapplied_Funds", "Sold_Price",
+             "Net_Profit_Calculated", "Requested_Adjustment", "Arbitration_Deduction", "Date_We_Paid", "Date_Floored")
+    plain = ("Allowed_Miles", "Followed_Up", "Check_In_Notes", "Title_Status", "CR_Notes", "Days_Behind")
+    for x in j.k.cars:
+        x.details = {k: "1" for k in (*money, *plain)}
+    manager = inventory.fields(j, j.k.snapshot(), False)
+    assert not {f"k:{k}" for k in money} & set(manager) and {f"k:{k}" for k in plain} <= set(manager)

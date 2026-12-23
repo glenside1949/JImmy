@@ -204,7 +204,8 @@ FIELDS: list[Field] = [
 # A Kintone field with one of these in its name is money too (added to carpage.MONEY, the car page's own list).
 MORE_MONEY = ("principal", "interest", "charge", "deduction", "adjustment", "credit", "net sold", "sold for", "funds",
               "estimate", "total", "balance", "check", "expense", "budget", "margin", "cash", "payment", "acquisition",
-              "spend", "recon $")
+              "spend", "recon $", "unbilled")
+OWED = re.compile(r"(?<![a-z])ow(?:ed|es|ing)(?![a-z])")  # Kintone's "Owed", but not "allowed" or "followed"
 NOT_MONEY = ("check in", "checkin", "check-in", "check_in", "final check", "total loss", "total days")
 
 
@@ -243,7 +244,7 @@ def fields(j: "Jimmy", snap: "Snapshot", secret: bool) -> dict[str, Field]:
         plain = text
         for w in NOT_MONEY:
             plain = plain.replace(w, "")
-        money = code in known or any(w in plain for w in (*WORDS, *MORE_MONEY))
+        money = code in known or any(w in plain for w in (*WORDS, *MORE_MONEY)) or bool(OWED.search(plain))
         extra.append(Field(K + code, label, KINTONE, "auto", lambda x, c, code=code: (c.details or {}).get(code), money))
     out.update({f.key: f for f in sorted(extra, key=lambda f: f.label.lower())})
     return {k: f for k, f in out.items() if secret or not f.secret}
