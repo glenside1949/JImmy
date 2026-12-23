@@ -264,7 +264,7 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     from types import SimpleNamespace as N
     from jimmy.dashboard import MENU, NAV, User, nav, visible
     assert [name for name, _ in MENU] == ["Home", "Cars", "Office", "Reports", "Team", "Settings", "Help"]
-    assert [lbl for _, lbl, _ in dict(MENU)["Cars"]] == ["Recon board", "Map", "Fix locations"]  # Marc, Dec 21
+    assert [lbl for _, lbl, _ in dict(MENU)["Cars"]] == ["Recon board", "Inventory", "Map", "Fix locations"]  # Marc, Dec 21 and 22
     assert ("/auction", "Auction list", False) in dict(MENU)["Office"]
     reports = dict(MENU)["Reports"]
     assert ("/auction-sheet", "Auction sheet", True) in reports  # Marc, Dec 13: auction sheet under Reports
@@ -475,7 +475,7 @@ def test_auction_people_costs_invoices_show_their_video(site):
     """Marc, Dec 21: every page gets its own training video, shown on the page."""
     j, c, _ = site
     sign_in(j, c, "boss@example.com")
-    for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/people", "people"),
+    for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/inventory", "inventory"), ("/dashboard/people", "people"),
                        ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices"), ("/dashboard/home", "ownerhome"),
                        ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"), ("/dashboard/crs", "crtracker"), ("/dashboard/carreports", "carreports"),
                        ("/dashboard/statements", "statements"), ("/dashboard/auction-sheet", "auctionsheet"),

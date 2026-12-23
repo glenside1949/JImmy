@@ -138,7 +138,7 @@ FAQ = [
      "disappears. Lost the link? Ask a manager to resend it."),
     ("inspection check-in final", "How do I do a check-in or final inspection?",
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
-     "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
+     "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). At check-in every Fail also needs who does it and a due date, unless the car may go back. Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
      "a recon step. A passing final inspection also needs the walkaround video (a failed one can be saved without it): tap **Record or pick walkaround video**, "
      "pick the video, and once it says **Kept on this phone** you can save the check and go to the next car while it sends. "
      "Keep Jimmy open with the screen on until the bar at the bottom says it's sent; if you lock the phone or leave Jimmy, it carries on "

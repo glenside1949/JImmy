@@ -78,7 +78,8 @@ def build(out_dir: str) -> dict[str, tuple[pathlib.Path, dict]]:
          "glass": "Windshield chip low on the passenger side, starting to run",
          "fluids": "Oil dark and a quart low, coolant low"},
         parts="Yes", notes="Missing second key. Tonneau cover latch broken.",
-        v_body=mockup.V_BODY, v_glass="Bucks Glass Co", v_fluids=mockup.V_MECH),
+        v_body=mockup.V_BODY, v_glass="Bucks Glass Co", v_fluids=mockup.V_MECH,
+        due_body="2026-12-23", due_glass="2026-12-18", due_fluids="2026-12-21"),
         {"p_body": pic[:2], "p_glass": pic[2:3], "p_fluids": pic[3:4]})
     # the Pilot passed its final check with a walkaround video
     at(11, 15, 40)

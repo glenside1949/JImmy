@@ -64,6 +64,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix",
+                 "/dashboard/inventory",  # saved views (inventory.py)
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
                          "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
@@ -76,10 +77,12 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # A new page = one line in the section it belongs to. Each page: (path under /dashboard, label, owners only).
 # The bar shows only the section names; the open section's pages sit on a second row, and every
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
+PC_ONLY = ("/inventory",)  # not in a phone's menus (Marc, Dec 22: the inventory list is for computers only)
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office.
-    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
+    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office. Dec 22: Inventory too.
+    ("Cars", [("", "Recon board", False), ("/inventory", "Inventory", False),  # sort by any field, saved views (inventory.py)
+              ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
     ("Office", [("/auction", "Auction list", False),
                 ("/auction/missing", "Not at auction yet", False),  # due at the auction, not there (notthere.py, Dec 21)
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
@@ -456,6 +459,7 @@ header.has-ds:has(.drun){padding-right:300px !important}
  padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.35);color:#fff !important;font-size:14px;font-weight:600;
  text-decoration:none;white-space:nowrap}
 .drun:hover{background:rgba(255,255,255,.14)}
+@media screen and (max-width:760px){.dsub a.pc{display:none !important}}
 @media print{.drun{display:none}}
 @media print{.dsearch{display:none}}
 @media print{.dnav,.dtabs,.dsub,.skel{display:none !important}body{padding:0 !important}}
@@ -614,8 +618,8 @@ def nav(u: User, active: str) -> str:
     from . import shell
 
     def link(path: str, label: str, own: bool) -> str:
-        on = " on" if path == active else ""
-        cur = " aria-current=page" if on else ""
+        on = (" on" if path == active else "") + (" pc" if path in PC_ONLY else "")
+        cur = " aria-current=page" if path == active else ""
         return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'{cur}>{escape(label)}</a>"
 
     secs = visible(u)
@@ -650,7 +654,7 @@ def nav(u: User, active: str) -> str:
                     f"{' aria-current=page' if path == active else ''}>{shell.icon(ic_name)}<span>{short}</span></a>")
     more_on = active not in picks
     tabs.append(f"<a class='{'on' if more_on else ''}' href='#more'>{shell.icon('menu')}<span>More</span></a>")
-    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items)}</div>"
+    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items if it[0] not in PC_ONLY)}</div>"
                     for name, items, _one in secs)
     more = (f"<div id=more class=dmore role=dialog aria-label='All pages'><a class=shade href='#' aria-label='Close'></a>"
             f"<div class=sheet><div class=grab></div><div class=hd><b>All pages</b><a href='#' class=x>Close</a></div>"
@@ -676,7 +680,8 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere", "/team-scorecard": "teamscore", "/settings/roadmap": "roadmap"}
+               "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore",
+               "/settings/roadmap": "roadmap"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1659,6 +1664,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     costs.register(app, j, need, go, edited)
     from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
     fixloc.register(app, j, need, edited)
+    from . import inventory  # Cars > Inventory: every car, any field as a column, saved views (Dec 22)
+    inventory.register(app, j, need, go, edited)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
