@@ -198,7 +198,7 @@ class FakeKintone:
     def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
         got = [c for c in self.cars if (car_id and c.id == car_id) or (vin and c.vin.upper() == vin.upper())
                or (stock and c.stock.upper() == stock.upper())]
-        return copy.deepcopy(got[-1]) if got else None
+        return copy.deepcopy(max(got, key=lambda c: c.sold_date or date.min)) if got else None
 
     def _step(self, step_id: str) -> Step:
         for c in self.cars:
@@ -651,7 +651,7 @@ class RealKintone:
 
     def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
         """One car whatever its status, read by itself: snapshot() only has the cars in stock and pending, so a
-        sold car's page asks for its record here (soldcar.py). The newest record when a car was bought twice. Read only."""
+        sold car's page asks for its record here (soldcar.py). The record with the latest sale when a VIN has more than one. Read only."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
         if car_id:
             if not str(car_id).isdigit():
@@ -667,10 +667,13 @@ class RealKintone:
         recs = self.recent.get(self._kept_key(app, "one:" + query), lambda: self._read_all(app, query))
         if not recs:
             return None
-        rec = max(recs, key=lambda r: int(r["$id"]["value"]))
+        sold = self._items().get("sold_on") or cf["sold_date"]  # found by its name, as the Titles page does
+
+        def when(r: dict) -> date:
+            return _d(self._v(r, cf["sold_date"], None)) or _d(self._v(r, sold, None)) or date.min
+        rec = max(recs, key=lambda r: (when(r), int(r["$id"]["value"])))  # A98079 has an empty copy dated 1900 (Dec 23)
         car = self._car(rec)
-        if car.sold_date is None:  # Kintone's Sold Date found by its name, as the Titles page does
-            car.sold_date = _d(self._v(rec, self._items().get("sold_on") or cf["sold_date"], None))
+        car.sold_date = car.sold_date or _d(self._v(rec, sold, None))
         if self.cfg.kintone_steps_app:
             q = f'{self.fm["step"]["car_ref"]} in ("{car.id}")'
             for i, r in enumerate(self.recent.get(self._kept_key(self.cfg.kintone_steps_app, q),

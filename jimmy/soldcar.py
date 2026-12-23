@@ -12,7 +12,7 @@ notes, estimates, moves and history are kept by the car's Kintone record number 
   the car's records, and sends nothing. The one thing logged is that the page was opened, as for any car.
 * Who sees what is the same as for a car in stock. What it sold for is only for Owners and Billing (carmoney.can_see).
   Vendors don't get a sold car's page.
-* A car bought twice shows the newest record.
+* A VIN with more than one record (bought twice, or an empty copy) shows the one with the latest sale.
 """
 from __future__ import annotations
 
