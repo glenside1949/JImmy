@@ -62,7 +62,7 @@ STEPS: dict[str, list[tuple[str, str]]] = {
         ("Welcome to the Jimmy dashboard", "Jimmy keeps every car moving from purchase to the Manheim sale: he chases "
          "vendors, departments and drivers by text, keeps Kintone current, and gives everyone one short list a day. "
          "People decide; Jimmy reminds, records and ranks."),
-        ("Cars", "The Recon board shows every off-track car and what's waiting. Cars also has the Map and Fix locations. "
+        ("Cars", "The Recon board shows every off-track car and what's waiting. Cars also has Inventory (every car in one list, sorted your way; computers only), the Map and Fix locations. "
          "Pick a location on the board to see only its cars. Find any car with the search box at the top, by stock, "
          "VIN or plain words."),
         ("Office", "Office has the Thursday Auction list, Not at auction yet, Underwater, Purchase ARB, Sales ARB, CR tracker, CR drops, Carfax & CRs, Invoices, Inbox "

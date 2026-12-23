@@ -9,6 +9,8 @@ Parts (Yes/No) and Inventory Review Notes.
 Rules kept from the Kintone form:
 * Every Fail needs details. Body Damage, PDR, Glass and Wheels Fails also need a photo unless the car
   isn't here; the other photos are optional (Dec 21).
+* At check-in every Fail also needs who does it (a vendor or our own people) and a due date, or it can't be
+  saved. A car that may go back (arbitration, major mechanical) can be saved without them (Dec 22).
 * A major mechanical issue goes to the buyer, who decides whether the car goes
   back (Jimmy texts them; it counts as urgent).
 
@@ -234,6 +236,7 @@ def youtube_url(url: str) -> str:
 
 # ---- vendor box ------------------------------------------------------------------------
 LEAVE = "__manager__"
+DEPT = "__dept__"  # whoever does this kind of work in-house at the car's location
 
 
 def step_type(j: "Jimmy", key: str) -> str:
@@ -252,10 +255,11 @@ def vendor_choices(j: "Jimmy", snap: Snapshot, car: Car, key: str, kind: str) ->
     for i, x in enumerate(picks):
         opts.append((x["vendor"], f"{'Jimmy picks ' if i == 0 else ''}{x['vendor']} ({x['why']})"))
     if dept:
-        opts.append(("", f"In-house: {typ} ({dept})"))
+        opts.append((DEPT, f"In-house: {typ} ({dept})"))
     if typ.lower() != "parts":  # our in-house people at this car's location, any step type (Marc, Dec 17)
         opts += [(v, f"In-house: {lbl}") for v, lbl in roles.inhouse_options(j, snap, car)]
-    opts.append((LEAVE, "Leave it for the manager to pick"))
+    opts.append((LEAVE, "Leave it for the manager to pick" if kind == FINAL else
+                 "Leave it for the manager (only if the car may go back)"))
     prior = next((s.vendor for s in reversed(car.steps) if s.type == typ and s.vendor), "")
     if kind == FINAL and prior:
         if prior not in [v for v, _ in opts]:
@@ -264,7 +268,7 @@ def vendor_choices(j: "Jimmy", snap: Snapshot, car: Car, key: str, kind: str) ->
         return prior, opts
     if picks:
         return picks[0]["vendor"], opts
-    return ("" if dept else LEAVE), opts
+    return DEPT if dept else LEAVE if kind == FINAL else "", opts
 
 
 def other_vendors(snap: Snapshot, opts: list[tuple[str, str]]) -> list[str]:
@@ -278,18 +282,57 @@ def other_vendors(snap: Snapshot, opts: list[tuple[str, str]]) -> list[str]:
 NO_RUN = "back"  # the car may go back to the seller, so it may never run
 
 
+def may_go_back(form: dict[str, str]) -> bool:
+    """Flagged for arbitration or a major mechanical issue: the car may never run, so a check-in can be
+    saved without a run date, and its Fails without a vendor or due date."""
+    return form.get("arb") == "1" or (form.get("r_mechanical") == "fail" and form.get("major_mech") == "1")
+
+
+def due_date(form: dict[str, str], key: str) -> date | None:
+    """The due date picked for one Fail."""
+    try:
+        return date.fromisoformat(form.get(f"due_{key}", "").strip())
+    except ValueError:
+        return None
+
+
+def _who_when(j: "Jimmy", form: dict[str, str]) -> list[str]:
+    """Every Fail at check-in needs who does it and a due date (Marc, Dec 22), unless the car may go back."""
+    from . import roles
+    errs = []
+    snap = None
+    back = may_go_back(form)
+    for key, label in CATEGORIES:
+        if form.get(f"r_{key}") != "fail":
+            continue
+        who = form.get(f"v_{key}", "")
+        if not back:
+            if who not in ("", LEAVE, DEPT) and not who.startswith(roles.INHOUSE):
+                snap = snap or j.k.snapshot()
+                who = who if snap.person(who) else ""
+            if who in ("", LEAVE):
+                errs.append(f"{label}: pick who does it")
+        due = due_date(form, key)
+        if due is None:
+            if not back or form.get(f"due_{key}", "").strip():
+                errs.append(f"{label}: pick a due date")
+        elif due < j.today():
+            errs.append(f"{label}: that due date has passed")
+    return errs
+
+
 def run_date(j: "Jimmy", car: Car | None, form: dict[str, str]) -> tuple[date | None, str]:
     """(date picked on the check-in form or None, what's wrong with it). Required, unless the car may go
     back: flagged for arbitration or a major mechanical issue."""
     from . import salecal
     v = form.get("run_date", "").strip()
-    may_go_back = form.get("arb") == "1" or (form.get("r_mechanical") == "fail" and form.get("major_mech") == "1")
+    back = may_go_back(form)
     if v == NO_RUN:
-        return None, "" if may_go_back else ("Target Run Date: pick a sale. No date is only for a car flagged with "
+        return None, "" if back else ("Target Run Date: pick a sale. No date is only for a car flagged with "
                                              "'Arbitrate this car' or a major mechanical issue")
     if not v:
         cur = salecal.effective(car.target_sale, j) if car is not None else None
-        return None, "" if may_go_back or (cur and cur >= j.today()) else "Target Run Date: pick the sale"
+        return None, "" if back or (cur and cur >= j.today()) else "Target Run Date: pick the sale"
     try:
         d = date.fromisoformat(v)
     except ValueError:
@@ -315,7 +358,7 @@ def run_date_box(j: "Jimmy", car: Car) -> str:
     if cur and cur not in days:
         days = sorted(days + [cur])
     opts = ("" if cur else "<option value='' disabled selected>Pick a sale</option>") + "".join(
-        f"<option value='{x.isoformat()}'{' selected' if x == cur else ''}>{salecal.label(x)} "
+        f"<option value='{x.isoformat()}' data-cut='{j.cutoff_for(x).isoformat()}'{' selected' if x == cur else ''}>{salecal.label(x)} "
         f"(done by {salecal.label(j.cutoff_for(x))} 6 PM)</option>" for x in days) + \
         f"<option value={NO_RUN}>No date: the car may go back to the seller</option>"
     return (f"<label class=lb>Target Run Date (the sale this car is aimed at)</label><select name=run_date required>{opts}"
@@ -351,6 +394,8 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
                 errs.append(f"{label}: say what failed")
             if not absent and key in PHOTO_REQUIRED and not files.get(f"p_{key}"):
                 errs.append(f"{label}: add a photo (or tick 'The car isn't here')")
+    if kind == CHECKIN:
+        errs += _who_when(j, form)
     if form.get("parts") not in ("Yes", "No"):
         errs.append("Parts: pick Yes or No")
     if kind == CHECKIN and form.get("arb") == "1" and not form.get("arb_reason", "").strip():
@@ -486,25 +531,34 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
             write_car(j, car, {"target_sale": picked}, p.name, "set at the check-in inspection")
     # each Fail becomes a recon step (several Fails of one kind of work share one step)
     tag = "Check-in" if kind == CHECKIN else "Final check"
-    by_type: dict[str, list[str]] = {}
+    # at check-in each Fail names who does it, so the same work for two shops is two steps
+    groups: dict[tuple[str, str], list[str]] = {}
     for k in fails:
-        by_type.setdefault(step_type(j, k), []).append(k)
+        groups.setdefault((step_type(j, k), form.get(f"v_{k}", "") if kind == CHECKIN else ""), []).append(k)
+    taken: set[str] = set()
     manager = _recon_manager(j, snap, p)
     made: list[str] = []
     to_vendor: list[str] = []  # steps with a vendor picked on the form: sent to them once everything is saved
-    for typ, keys in by_type.items():
+    for (typ, _who), keys in groups.items():
         note = f"{tag} {fmt_date(j.today())} ({p.name}): " + " / ".join(
             f"{LABEL[k]}: {results[k]['details']}" for k in keys)
         pick = next((form.get(f"v_{k}", "") for k in keys if form.get(f"v_{k}", "") not in ("",)), "")
-        pick = "" if pick == LEAVE else pick
+        pick = "" if pick in (LEAVE, DEPT) else pick
+        due = min((d for d in (due_date(form, k) for k in keys) if d), default=None) if kind == CHECKIN else None
         from . import roles
         inhouse = pick[len(roles.INHOUSE):] if pick.startswith(roles.INHOUSE) else ""
         if inhouse:
             pick = ""
         if pick and not snap.person(pick):
             pick = ""
-        existing = next((s for s in car.open_steps() if s.type == typ), None) if kind == CHECKIN else None
+        existing = next((s for s in car.open_steps() if s.type == typ and s.id not in taken
+                         and (not s.vendor or not (pick or inhouse) or s.vendor == pick)), None) if kind == CHECKIN else None
         if existing is not None:
+            taken.add(existing.id)
+            if due and existing.due and existing.due != due:  # a date already promised stands
+                note += f" (check-in asked for {fmt_date(due)})"
+            elif due and not existing.due:
+                j._write_step(car, existing, {"due": due}, p.name, f"{kind} inspection: due date")
             j._write_step(car, existing, {"notes": (existing.notes + "\n" if existing.notes else "") + note},
                           p.name, f"{kind} inspection")
             if pick and not existing.vendor:
@@ -518,16 +572,19 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
             dept = roles.dept_doer(j, snap, typ, car) if roles.is_dept_type(j, snap, typ) else ""
             owner = inhouse or (dept if (dept and not pick) else manager)
             sid = j.k.add_step(car.id, {"type": typ, "vendor": pick, "owner": owner, "notes": note,
-                                        "status": NOT_SCHEDULED})
+                                        "status": NOT_SCHEDULED, **({"due": due} if due else {})})
             made.append(sid)
             if pick:
                 to_vendor.append(sid)
             if inhouse:  # given to one in-house person by name (jimmy/roles.py)
                 roles.mark_inhouse(j, sid, inhouse, p.name, prev_owner=manager)
             j.db.log("step_added", car_id=car.id, step_id=sid, actor=p.name, type=typ, vendor=pick, owner=owner,
-                     source=f"{kind}_inspection", inspection=iid, notes=note)
+                     source=f"{kind}_inspection", inspection=iid, notes=note,
+                     due=due.isoformat() if due else "")
         for k in keys:
             results[k].update(vendor=pick, step_id=sid)
+            if kind == CHECKIN and due_date(form, k):
+                results[k]["due"] = due_date(form, k).isoformat()
     if form.get("parts") == "Yes":
         which = form.get("parts_notes", "").strip()[:2000] or form.get("notes", "").strip()
         parts_note = f"Parts needed ({tag.lower()} {fmt_date(j.today())}, {p.name})" + (f": {which}" if which else "")
@@ -733,6 +790,8 @@ border-radius:8px;padding:8px 12px;font-size:15px;cursor:pointer;background:#fff
 .icf label,.insp .lb{display:block;font-size:13px;color:#555;margin:6px 0 2px;font-weight:600}.insp textarea{width:100%;box-sizing:border-box;
 font-size:15px;font-family:inherit;padding:7px;border:1px solid #ccd;border-radius:6px}.insp .rule{color:#c62828;font-weight:600;
 font-size:13px;margin:4px 0 8px}.insp .note{font-size:12px;color:#666}.insp .vend{background:#fff;border:1px solid #f0c8c4}
+.insp .due{font-size:16px;padding:7px;border:1px solid #f0c8c4;border-radius:6px;background:#fff}.insp .duew{color:#a15c00}
+.insp .miss{border:2px solid #c62828}
 .insp button.save{width:100%;font-size:17px;padding:12px;margin-top:12px}.ires td{font-size:13px}
 .ires .pass{color:#2e7d32;font-weight:600}.ires .fail{color:#c62828;font-weight:600}.yt{display:flex;gap:10px;align-items:center;margin:6px 0}
 .yt img{width:160px;border-radius:6px}.ierr{background:#fdecea;color:#c62828;border-radius:8px;padding:8px;font-size:14px;display:none}"""
@@ -744,17 +803,26 @@ l.classList.toggle('on',l.querySelector('input').checked)})});
 f.querySelectorAll('.pf2 label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
 var py=f.querySelector('input[name=parts][value=Yes]'),pn=f.querySelector('.pnotes');if(py&&pn)pn.style.display=py.checked?'block':'none';
 var ab=f.querySelector('input[name=arb]'),aw=f.querySelector('.arbwhy');if(ab&&aw)aw.style.display=ab.checked?'block':'none';
-var mm=f.querySelector('.majr');if(mm){var mf=f.querySelector('input[name=r_mechanical][value=fail]');mm.style.display=mf&&mf.checked?'block':'none'}}
+var mm=f.querySelector('.majr');if(mm){var mf=f.querySelector('input[name=r_mechanical][value=fail]');mm.style.display=mf&&mf.checked?'block':'none'}
+var ro=(f.querySelector('select[name=run_date]')||{}).selectedOptions,cut=ro&&ro[0]&&ro[0].dataset.cut;
+f.querySelectorAll('.due').forEach(function(d){var late=cut&&d.value&&d.value>cut;if(d.value)d.classList.remove('miss');
+d.parentNode.querySelector('.duew').textContent=late?'That is after '+cut.slice(5).replace('-','/').replace(/\\b0/g,'')+', when this car has to be done to make its sale.':''});
+f.querySelectorAll('.vend.miss').forEach(function(v){if(v.value&&v.value!='__manager__')v.classList.remove('miss')})}
 f.addEventListener('change',paint);paint();
+function goback(){var a=f.querySelector('input[name=arb]'),m=f.querySelector('input[name=major_mech]'),r=f.querySelector('input[name=r_mechanical][value=fail]');
+return !!((a&&a.checked)||(m&&m.checked&&r&&r.checked))}
 f.addEventListener('submit',function(e){var bad=[],abs=f.querySelector('input[name=car_absent]').checked;
 f.querySelectorAll('.ic').forEach(function(ic){var n=ic.dataset.label;if(!n)return;var v=(ic.querySelector('input[type=radio]:checked')||{}).value;
 if(!v){bad.push(n+': pick Pass or Fail');return}if(v!='fail')return;
 if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
-if(!abs&&ic.dataset.photo&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo')});
+if(!abs&&ic.dataset.photo&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo');
+var du=ic.querySelector('.due'),ve=ic.querySelector('.vend');if(du){var bk=goback(),nv=!bk&&(!ve.value||ve.value=='__manager__'),nd=du.value?du.value<du.dataset.min:!bk;
+ve.classList.toggle('miss',nv);du.classList.toggle('miss',nd);
+if(nv)bad.push(n+': pick who does it');if(nd)bad.push(n+(du.value?': that due date has passed':': pick a due date'))}});
 if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
 var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('textarea[name=arb_reason]').value.trim())bad.push('Arbitration: say why we are arbitrating it');
-var rd=f.querySelector('select[name=run_date]'),mj=f.querySelector('input[name=major_mech]');
-if(rd&&rd.value=='back'&&!(ab&&ab.checked)&&!(mj&&mj.checked&&f.querySelector('input[name=r_mechanical][value=fail]').checked))
+var rd=f.querySelector('select[name=run_date]');
+if(rd&&rd.value=='back'&&!goback())
 bad.push('Target Run Date: pick a sale. No date is only for a car you flag for arbitration or a major mechanical issue');
 var vid=f.querySelector('input[name=video]'),vu=f.querySelector('input[name=video_uid]');var anyF=!!f.querySelector('.ic input[type=radio][value=fail]:checked:not([name=parts])');if(vu&&!vu.value&&!vid.value.trim()){if(!anyF)bad.push('Walkaround video: record or pick the video (not needed if something fails)')}
 else if(vid&&!(vu&&vu.value)&&!/^(https?:\\/\\/)?((www|m)\\.)?(youtube\\.com\\/(watch\\?(.*&)?v=|shorts\\/|live\\/|embed\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}/.test(vid.value.trim()))
@@ -773,12 +841,14 @@ def _radio(name: str, value: str, label: str, cls: str = "") -> str:
 
 def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: str) -> str:
     """The inspection form (mobile first). action = where it posts (multipart)."""
+    need = ("<div class=rule>Every Fail also needs who does it and a due date, unless the car may go back "
+            "(arbitration or a major mechanical issue).</div>" if kind == CHECKIN else "")
     h = [f"<form class=insp method=post action='{escape(action)}' enctype='multipart/form-data'>"
          f"<input type=hidden name=me value='{escape(me)}'><input type=hidden name=kind value='{kind}'>"
          "<label class=lb style='font-weight:400'><input type=checkbox name=car_absent value=1 style='width:auto'> "
          "The car isn't here (photos not required)</label>"
          "<div class=rule>Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo "
-         "(unless the car isn't here); other photos are optional.</div>"]
+         "(unless the car isn't here); other photos are optional.</div>" + need]
     # what was known at purchase: light, CR, Carfax, pre-existing conditions (Marc, Dec 14)
     from . import purchase
     h.append(purchase.form_box(car, action.rsplit("/inspect", 1)[0]))
@@ -805,8 +875,9 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                  "It goes on the car page and the auction list.</div>")
     for key, label in CATEGORIES:
         pick, opts = vendor_choices(j, snap, car, key, kind)
-        sel = "".join(f"<option value='{escape(v)}'{' selected' if v == pick else ''}>{escape(lbl)}</option>"
-                      for v, lbl in opts)
+        sel = ("<option value='' disabled selected>Pick who does it</option>" if kind == CHECKIN and not pick else "") + \
+            "".join(f"<option value='{escape(v)}'{' selected' if v == pick else ''}>{escape(lbl)}</option>"
+                    for v, lbl in opts)
         rest = other_vendors(snap, opts)
         if rest:
             sel += "<optgroup label='Other vendors'>" + "".join(f"<option>{escape(n)}</option>" for n in rest) + "</optgroup>"
@@ -819,8 +890,10 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
         if key == "mechanical":
             h.append("<label class='lb majr' style='font-weight:400;color:#c62828'><input type=checkbox name=major_mech "
                      "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>")
-        h.append(f"<label>Who does this ({escape(typ)} step)</label><select class=vend name=v_{key}>{sel}</select>"
-                 "</div></div>")
+        h.append(f"<label>Who does this ({escape(typ)} step){' (required)' if kind == CHECKIN else ''}</label>"
+                 f"<select class=vend name=v_{key}>{sel}</select>"
+                 + (f"<label>Due date (required)</label><input type=date class=due name=due_{key} data-min='{j.today().isoformat()}'>"
+                    "<div class='note duew'></div>" if kind == CHECKIN else "") + "</div></div>")
     if kind == FINAL:
         h.append(knownissues.question(j, car))
     if kind == CHECKIN:  # Marc, Dec 15: flag cars that aren't what we thought we were buying
@@ -867,6 +940,8 @@ def result_html(j: "Jimmy", car: Car, r: dict, base: str, when: Any) -> str:
             extra += f" <span class=note>→ step for {escape(v['vendor'])}</span>"
         elif res == "fail" and v.get("step_id"):
             extra += " <span class=note>→ step added</span>"
+        if res == "fail" and v.get("due"):
+            extra += f" <span class=note>due {fmt_date(date.fromisoformat(v['due']))}</span>"
         imgs = "".join(f"<a href='{base}/photo/{ph['id']}'><img src='{base}/photo/{ph['id']}'></a>"
                        for ph in pics.get(k, []))
         rows.append(f"<tr><td>{escape(label)}</td><td class={escape(res)}>{escape(res.capitalize())}</td>"
@@ -914,6 +989,9 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
     rows = all_rows(j, car.id)
     last = {r["kind"]: r for r in rows}
     need = CHECKIN if needs_checkin(j, car, last) else FINAL if needs_final(j, car, last) else ""
+    sold = car.status not in (IN_STOCK, PENDING)
+    if sold:  # nothing waits for a check any more
+        need = ""
     h = [f"<h2 id=inspect>Inspections</h2>"]
     wait = waiting_video(rows)
     if wait:  # checked; only the walkaround video is missing (Dec 22)
@@ -922,7 +1000,7 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
         h.append(f"<div class=card style='border-left:4px solid {'#c62828' if bad else '#a15c00'}'><div class=t>Final check saved, "
                  f"waiting for its video</div><div class=note{' style=color:#c62828;font-weight:600' if bad else ''}>{escape(note)}</div>"
                  "<div class=note>The car passes, and buyers get the video, once all of it is in.</div>")
-        if can_inspect(j, viewer, FINAL):
+        if not sold and can_inspect(j, viewer, FINAL):
             h.append(f"<details{' open' if bad else ''} style='margin-top:8px'><summary>Film it again</summary>"
                      f"{W.refilm_html(j, f'{base}/video/start', car, me, wait['id'])}</details>"
                      "<details style='margin-top:8px'><summary>Do the whole final check again</summary>"
@@ -943,9 +1021,13 @@ def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person 
             h.append("<div class=note style='margin-top:6px'>Inspectors: open this car from your Jimmy list to do it.</div>")
         h.append("</div>")
     vid = car.walkaround_video or next((r["video_url"] for r in reversed(rows) if r["video_url"]), "")
+    if sold and not vid:  # its video stays with the car even when its Kintone link was never written
+        from . import walkaround as W
+        got = W.current(j, car_id=car.id)
+        vid = "" if got is None else f"https://youtu.be/{got['ref']}" if got["source"] == "youtube" else W.public_link(j.cfg, car.stock)
     if vid and not any(r["video_url"] == vid for r in rows[-1:]):
         h.append(f"<div class=card>{video_html(j, vid)}</div>")
-    for r in reversed(rows[-4:]):
+    for r in reversed(rows if sold else rows[-4:]):  # sold: the whole record
         h.append(result_html(j, car, r, base, when))
     from . import checkinimport, purchase
     if checkinimport.old_checkin(car) and purchase.visible(viewer) and not any(r["kind"] == CHECKIN for r in rows):

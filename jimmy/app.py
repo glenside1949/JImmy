@@ -374,9 +374,20 @@ def photo_file(car_id: str, photo_id: int, sig: str = "") -> Response:
 
 # ---- per-car Jimmy page (linked from Kintone): https://<jimmy>/car/<code>/<VIN> -------------
 def _car(c: str, vin: str):
+    """A car in stock or pending: everything that saves uses this, so a sold car's page can't be changed."""
     snap = jimmy.k.snapshot()
     car = carpage.find(jimmy.cfg, snap, c, vin)
     if not car:
+        raise HTTPException(404)
+    return snap, car
+
+
+def _any_car(c: str, vin: str, me: str = ""):
+    """The same, and a sold car too (soldcar.py): its page and its files. Vendors don't get a sold car's page."""
+    from . import soldcar
+    snap = jimmy.k.snapshot()
+    car = soldcar.get(jimmy, snap, c, vin)
+    if not car or (soldcar.is_sold(car) and me and todo.lookup(jimmy.cfg, me, jimmy.db, [v.name for v in snap.vendors])):
         raise HTTPException(404)
     return snap, car
 
@@ -391,7 +402,7 @@ def _viewer(snap, me: str):
 
 @app.get("/car/{c}/{vin}", response_class=HTMLResponse)
 def car_page(c: str, vin: str, me: str = "", msg: str = "", hq: str = "", htype: str = "") -> str:
-    snap, car = _car(c, vin)
+    snap, car = _any_car(c, vin, me)
     viewer = _viewer(snap, me)
     return carpage.render(jimmy, snap, car, f"/car/{c}/{vin}", viewer, me if viewer else "", msg, hq, htype)
 
@@ -399,17 +410,18 @@ def car_page(c: str, vin: str, me: str = "", msg: str = "", hq: str = "", htype:
 @app.post("/car/{c}/{vin}/act")
 async def car_action(c: str, vin: str, req: Request) -> Response:
     from urllib.parse import quote
-    snap, car = _car(c, vin)
+    from . import soldcar
     form = {k: str(v) for k, v in (await req.form()).items()}
     me = form.get("me", "")
+    snap, car = _any_car(c, vin, me)
     p = _viewer(snap, me)
     if p is None:
         raise HTTPException(403)
+    if soldcar.is_sold(car) and form.get("action", "") not in soldcar.ACTIONS:
+        return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
     msg, anchor = carpage.act(jimmy, snap, car, p, form)
     if form.get("action") == "move_car" and form.get("q"):  # tapped on a Find a car result: back to that search
         return RedirectResponse(f"/t/{quote(me, safe='')}/search?q={quote(form['q'][:200])}&msg={quote(msg[:300])}", status_code=303)
-    if car.status == "SOLD":  # it just left the open cars, so its page is gone: back to their list (carstatus.py)
-        return RedirectResponse(f"/t/{quote(me, safe='')}?msg={quote(msg[:300])}", status_code=303)
     return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(msg[:300])}{anchor}", status_code=303)
 
 
@@ -519,7 +531,7 @@ async def car_arb(c: str, vin: str, req: Request) -> Response:
 @app.get("/car/{c}/{vin}/arbphoto/{photo_id}")
 def car_arb_photo(c: str, vin: str, photo_id: int, me: str = "") -> Response:
     from . import arbitration, purchase
-    snap, car = _car(c, vin)
+    snap, car = _any_car(c, vin, me)
     if not purchase.visible(_viewer(snap, me)):
         raise HTTPException(403)
     got = arbitration.photo_bytes(jimmy, car, photo_id)
@@ -531,7 +543,7 @@ def car_arb_photo(c: str, vin: str, photo_id: int, me: str = "") -> Response:
 @app.get("/car/{c}/{vin}/arbphotos/{aid}.zip")
 def car_arb_zip(c: str, vin: str, aid: int, me: str = "") -> Response:
     from . import arbitration, purchase
-    snap, car = _car(c, vin)
+    snap, car = _any_car(c, vin, me)
     if not purchase.visible(_viewer(snap, me)):
         raise HTTPException(403)
     data = arbitration.zip_bytes(jimmy, car, aid)
@@ -551,7 +563,7 @@ def walkaround_video(stock: str) -> Response:
 
 @app.get("/car/{c}/{vin}/photo/{photo_id}")
 def car_photo(c: str, vin: str, photo_id: int) -> Response:
-    _, car = _car(c, vin)
+    _, car = _any_car(c, vin)
     row = next((x for x in jimmy.db.photos(car_id=car.id) if x["id"] == photo_id), None)
     if not row or row["phase"] == "arb":  # arbitration photos: /arbphoto/, never vendors
         raise HTTPException(404)
@@ -564,7 +576,7 @@ def car_purchase_file(c: str, vin: str, item: str, idx: int, me: str = "") -> Re
     Same rule as the car page's purchase info: vendors can't open them."""
     from . import purchase
     from . import carmoney
-    snap, car = _car(c, vin)
+    snap, car = _any_car(c, vin, me)
     v = _viewer(snap, me)
     if not purchase.visible(v) or (item in purchase.MONEY_KEYS and not carmoney.can_see(jimmy, v)):
         raise HTTPException(403)
@@ -573,7 +585,7 @@ def car_purchase_file(c: str, vin: str, item: str, idx: int, me: str = "") -> Re
 
 @app.get("/car/{c}/{vin}/est/{est_id}")
 def car_estimate_file(c: str, vin: str, est_id: int) -> Response:
-    _, car = _car(c, vin)
+    _, car = _any_car(c, vin)
     est = next(iter(jimmy.db.estimates(id=[est_id])), None)
     if not est or est["car_id"] != car.id or not est["file_key"]:
         raise HTTPException(404)
@@ -585,7 +597,7 @@ def car_estimate_file(c: str, vin: str, est_id: int) -> Response:
 def car_bill_file(c: str, vin: str, doc_id: int) -> Response:
     """A forwarded invoice filed to this car (jimmy/bills.py)."""
     from . import bills
-    _, car = _car(c, vin)
+    _, car = _any_car(c, vin)
     got = bills.file_for_car(jimmy, car, doc_id)
     if got is None:
         raise HTTPException(404)
@@ -613,7 +625,7 @@ async def car_cost(c: str, vin: str, req: Request) -> Response:
 def car_cost_receipt(c: str, vin: str, lid: int, me: str = "") -> Response:
     """A cost line's receipt: team only (never vendors), and only for this car."""
     from . import costs
-    snap, car = _car(c, vin)
+    snap, car = _any_car(c, vin, me)
     p = _viewer(snap, me)
     x = costs.get(jimmy, lid)
     if (p is not None and p.kind == "vendor") or x is None or x["car_id"] != car.id:
@@ -628,13 +640,15 @@ _inbox.register_staff(app, jimmy)
 from . import costs as _costs  # noqa: E402
 _costs.register_staff(app, jimmy)
 from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card (Owners and Billing)
-_carmoney.register_staff(app, jimmy, _car, _viewer)
+_carmoney.register_staff(app, jimmy, _car, _viewer, _any_car)
 from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
 _fixloc.register_staff(app, lambda: jimmy)
 from . import runorder as _runorder  # noqa: E402  /t/<code>/auction/order: drag or number the run list
 _runorder.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import runmove as _runmove  # noqa: E402  /t/<code>/auction/date: move a car to another sale
 _runmove.register_staff(app, lambda: jimmy, lambda c: _me(c))
+from . import nosale as _nosale  # noqa: E402  /t/<code>/auction/nosale: move the no-sales to the next sale
+_nosale.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import notthere as _notthere  # noqa: E402  /t/<code>/auction/missing: due at the auction, not there yet
 _notthere.register_staff(app, lambda: jimmy, lambda c: _who(c))
 from . import pulled as _pulled  # noqa: E402  /t/<code>/pulled: the board's Pulled from run card (managers)

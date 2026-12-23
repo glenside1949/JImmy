@@ -44,6 +44,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/crdrops", "/dashboard/crdrops/settings",  # CR drops: Jimmy's own database (crdrop.py)
                 "/dashboard/salearb", "/dashboard/salearb/import",  # sale arbitrations: Jimmy's own database (salearb.py)
                 "/dashboard/arbitration",  # the Arbitration list is kept in Jimmy's own database (arbitration.py)
+                "/dashboard/inventory",  # saved list views: Jimmy's own database (inventory.py)
                 "/dashboard/underwater",  # MMRs are saved in Jimmy's own database, never in Kintone
                 "/dashboard/agreement",  # vendor agreement links, wording and insurance certificates (agreement.py)
                 "/dashboard/consent",  # text consent links: one message an owner/manager asked for (consent.py)

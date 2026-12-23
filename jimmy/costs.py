@@ -603,7 +603,9 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
     if viewer is not None and getattr(viewer, "kind", "") == "vendor":
         return ""
     from . import kintonecosts  # this car's Kintone boxes, brought over now if the hourly run hasn't yet
-    kintonecosts.auto(j, j.k.snapshot(), car)
+    from . import soldcar
+    if not soldcar.is_sold(car):  # a sold car's page only shows what's there
+        kintonecosts.auto(j, j.k.snapshot(), car)
     ls = lines(j, car.id)
     adder = can_edit_costs(j, viewer)
     if not ls and not adder:

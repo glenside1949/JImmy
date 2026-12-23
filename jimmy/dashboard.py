@@ -64,6 +64,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix",
+                 "/dashboard/inventory",  # saved views (inventory.py)
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
                          "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
@@ -76,10 +77,12 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # A new page = one line in the section it belongs to. Each page: (path under /dashboard, label, owners only).
 # The bar shows only the section names; the open section's pages sit on a second row, and every
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
+PC_ONLY = ("/inventory",)  # not in a phone's menus (Marc, Dec 22: the inventory list is for computers only)
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
-    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office.
-    ("Cars", [("", "Recon board", False), ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
+    # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office. Dec 22: Inventory too.
+    ("Cars", [("", "Recon board", False), ("/inventory", "Inventory", False),  # sort by any field, saved views (inventory.py)
+              ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
     ("Office", [("/auction", "Auction list", False),
                 ("/auction/missing", "Not at auction yet", False),  # due at the auction, not there (notthere.py, Dec 21)
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
@@ -457,6 +460,7 @@ header.has-ds:has(.drun){padding-right:300px !important}
  padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.35);color:#fff !important;font-size:14px;font-weight:600;
  text-decoration:none;white-space:nowrap}
 .drun:hover{background:rgba(255,255,255,.14)}
+@media screen and (max-width:760px){.dsub a.pc{display:none !important}}
 @media print{.drun{display:none}}
 @media print{.dsearch{display:none}}
 @media print{.dnav,.dtabs,.dsub,.skel{display:none !important}body{padding:0 !important}}
@@ -615,8 +619,8 @@ def nav(u: User, active: str) -> str:
     from . import shell
 
     def link(path: str, label: str, own: bool) -> str:
-        on = " on" if path == active else ""
-        cur = " aria-current=page" if on else ""
+        on = (" on" if path == active else "") + (" pc" if path in PC_ONLY else "")
+        cur = " aria-current=page" if path == active else ""
         return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'{cur}>{escape(label)}</a>"
 
     secs = visible(u)
@@ -651,7 +655,7 @@ def nav(u: User, active: str) -> str:
                     f"{' aria-current=page' if path == active else ''}>{shell.icon(ic_name)}<span>{short}</span></a>")
     more_on = active not in picks
     tabs.append(f"<a class='{'on' if more_on else ''}' href='#more'>{shell.icon('menu')}<span>More</span></a>")
-    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items)}</div>"
+    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items if it[0] not in PC_ONLY)}</div>"
                     for name, items, _one in secs)
     more = (f"<div id=more class=dmore role=dialog aria-label='All pages'><a class=shade href='#' aria-label='Close'></a>"
             f"<div class=sheet><div class=grab></div><div class=hd><b>All pages</b><a href='#' class=x>Close</a></div>"
@@ -677,7 +681,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere", "/team-scorecard": "teamscore"}
+               "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1286,23 +1290,32 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
             raise HTTPException(404)
         return car
 
+    def any_car(snap: Snapshot, c: str, vin: str):
+        """A sold car too (soldcar.py): for its page and its files. Everything that saves uses car_of."""
+        from . import soldcar
+        car = soldcar.get(j, snap, c, vin)
+        if not car:
+            raise HTTPException(404)
+        return car
+
     @app.get("/dashboard/car/{c}/{vin}", response_class=H)
     def car(req: Request, c: str, vin: str, msg: str = "", hq: str = "", htype: str = "") -> str:
         snap, u = need(req)
-        return adapt(j, carpage.render(j, snap, car_of(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg, hq, htype),
+        return adapt(j, carpage.render(j, snap, any_car(snap, c, vin), f"/car/{c}/{vin}", u.person, me(u), msg, hq, htype),
                      u, "/search")
 
     @app.post("/dashboard/car/{c}/{vin}/act")
     async def car_act(req: Request, c: str, vin: str) -> Response:
+        from . import soldcar
         snap, u = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         form = await form_of(req)
+        if soldcar.is_sold(car_) and form.get("action", "") not in soldcar.ACTIONS:
+            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
         if u.billing and form.get("action", "") not in BILLING_CAR_ACTIONS:
             return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(BILLING_NO)}", status_code=303)
         edited(u, "car", form, req, car_.id)
         msg, anchor = carpage.act(j, snap, car_, u.person, form)
-        if car_.status == "SOLD":  # it just left the open cars, so its page is gone (carstatus.py)
-            return go("/dashboard/pendingsold?show=sold", msg)
         return go(f"/dashboard/car/{c}/{vin}", msg + "​") if False else RedirectResponse(
             f"/dashboard/car/{c}/{vin}?msg={quote(msg[:300])}{anchor}", status_code=303)
 
@@ -1322,14 +1335,14 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def car_cost_receipt(req: Request, c: str, vin: str, lid: int) -> Response:
         from . import costs
         snap, _u = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         x = costs.get(j, lid)
         if x is None or x["car_id"] != car_.id:
             raise HTTPException(404)
         return costs._file_response(j, x)
 
     from . import carmoney  # purchase and floor plan card: price, dates, principal, buyer's order, title (Dec 21)
-    carmoney.register(app, j, need, car_of, edited)
+    carmoney.register(app, j, need, car_of, edited, any_car)
 
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:
@@ -1363,7 +1376,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     @app.get("/dashboard/car/{c}/{vin}/photo/{photo_id}")
     def car_photo(req: Request, c: str, vin: str, photo_id: int) -> Response:
         snap, _ = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         row = next((x for x in j.db.photos(car_id=car_.id) if x["id"] == photo_id), None)
         if not row:
             raise HTTPException(404)
@@ -1375,12 +1388,12 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         snap, u = need(req)
         if item in purchase.MONEY_KEYS and not carmoney.can_see(j, u.person):
             raise HTTPException(404)
-        return purchase.response(purchase.file_for(j, car_of(snap, c, vin), item, idx))
+        return purchase.response(purchase.file_for(j, any_car(snap, c, vin), item, idx))
 
     @app.get("/dashboard/car/{c}/{vin}/est/{est_id}")
     def car_est(req: Request, c: str, vin: str, est_id: int) -> Response:
         snap, _ = need(req)
-        car_ = car_of(snap, c, vin)
+        car_ = any_car(snap, c, vin)
         est = next(iter(j.db.estimates(id=[est_id])), None)
         if not est or est["car_id"] != car_.id or not est["file_key"]:
             raise HTTPException(404)
@@ -1391,7 +1404,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def car_bill(req: Request, c: str, vin: str, doc_id: int) -> Response:
         from . import bills
         snap, _ = need(req)
-        got = bills.file_for_car(j, car_of(snap, c, vin), doc_id)
+        got = bills.file_for_car(j, any_car(snap, c, vin), doc_id)
         if got is None:
             raise HTTPException(404)
         return Response(got[0], media_type=got[1])
@@ -1519,9 +1532,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
 
-    from . import runmove, runorder, walkyt
+    from . import nosale, runmove, runorder, walkyt
     runorder.register(app, j, need)  # drag or number the cars (Marc, Dec 22)
     runmove.register(app, j, need)  # move a car to another sale, with a note
+    nosale.register(app, j, need, go, edited)  # the cars that didn't sell, all to the next sale
     walkyt.register(app, j, need, adapt, go)
 
     @app.get("/dashboard/auction/videos.csv")
@@ -1650,6 +1664,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     costs.register(app, j, need, go, edited)
     from . import fixloc  # Cars > Fix locations: move cars whose location is wrong (Dec 21)
     fixloc.register(app, j, need, edited)
+    from . import inventory  # Cars > Inventory: every car, any field as a column, saved views (Dec 22)
+    inventory.register(app, j, need, go, edited)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)

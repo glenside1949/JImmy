@@ -206,7 +206,7 @@ def car_act(j: "Jimmy", car: Car, p: "Person", form: dict[str, str]) -> str:
         n = len(car.open_steps())
         if new == SOLD and n:
             msg += f" It still had {n} open recon step{'s' if n != 1 else ''}: tell the vendor if one has the car."
-        car.status = new  # the caller sends a sold car's page to the list: the car page is gone
+        car.status = new
     return msg
 
 
@@ -448,11 +448,13 @@ def _in(r: dict, show: str) -> bool:
 
 
 def _card(j: "Jimmy", r: dict, show: str, money: bool, edit: bool) -> str:
-    from . import carpage
+    from . import carpage, soldcar
     e = r["last"] or None
     name = f"<b>{escape(r['stock'] or r['vin'][-6:])}</b> {escape(r['ymm'])}"
     if r["car"] is not None:
         name = f"<a href='/dashboard{escape(carpage.path(j.cfg, r['car']), quote=True)}'>{name}</a>"
+    elif r["vin"]:  # sold: its page is still there (soldcar.py)
+        name = f"<a href='/dashboard{escape(soldcar.path(j.cfg, r['vin'], r['stock']), quote=True)}'>{name}</a>"
     tags = f"<span class='tag'>{LABELS[r['status']]}</span>"
     for w in r["waits"]:
         text = {"title": "No title", "sold date": "Missing sold date", "sold amount": "Missing sold amount", "payment": "Waiting on payment", "proof it's paid": "No proof it's paid",

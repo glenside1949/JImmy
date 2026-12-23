@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 from datetime import date, datetime
 from typing import Any, Protocol
 
@@ -196,6 +197,11 @@ class FakeKintone:
 
     def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
         return copy.deepcopy([c for c in self.cars if c.target_sale in days or c.sold_date == sold_on or c.id in ids])
+
+    def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
+        got = [c for c in self.cars if (car_id and c.id == car_id) or (vin and c.vin.upper() == vin.upper())
+               or (stock and c.stock.upper() == stock.upper())]
+        return copy.deepcopy(got[-1]) if got else None
 
     def _step(self, step_id: str) -> Step:
         for c in self.cars:
@@ -594,8 +600,9 @@ class RealKintone:
             return None
         return r.content, r.headers.get("content-type", "application/octet-stream").split(";")[0]
 
-    def _car(self, r: dict, cf: dict[str, str]) -> Car:
-        """One Inventory record as a Car, without its recon steps."""
+    def _car(self, r: dict) -> Car:
+        """One Inventory record as a Car, with the recon steps in its own table."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
         cid = r["$id"]["value"]
         car = Car(
             id=cid,
@@ -637,6 +644,41 @@ class RealKintone:
         )
         car.details = self._details(r)
         car.purchase = purchase.extract(r, self._purchase_codes(r))
+        if not self.cfg.kintone_steps_app:
+            rows = r.get(cf["steps_subtable"], {}).get("value", [])
+            for i, row in enumerate(rows):
+                sid = f"{cid}:{row['id']}"
+                self._step_rows[sid] = (cid, row["id"])
+                car.steps.append(self._step_from(row["value"], sid, cid, i))
+        return car
+
+    def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
+        """One car whatever its status, read by itself: snapshot() only has the cars in stock and pending, so a
+        sold car's page asks for its record here (soldcar.py). The newest record when a car was bought twice. Read only."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        if car_id:
+            if not str(car_id).isdigit():
+                return None
+            query = f'$id = "{car_id}"'
+        else:
+            name, value = ("vin", vin) if vin else ("stock", stock)
+            code = self.used.get(name) or getattr(self.cfg, "field_picks", {}).get(name) or cf[name]
+            if not re.fullmatch(r"[A-Za-z0-9 ./_-]{1,40}", value or ""):
+                return None
+            query = f'{code} = "{value}"'
+        app = self.cfg.kintone_car_app
+        recs = self.recent.get(self._kept_key(app, "one:" + query), lambda: self._read_all(app, query))
+        if not recs:
+            return None
+        rec = max(recs, key=lambda r: int(r["$id"]["value"]))
+        car = self._car(rec)
+        if car.sold_date is None:  # Kintone's Sold Date found by its name, as the Titles page does
+            car.sold_date = _d(self._v(rec, self._items().get("sold_on") or cf["sold_date"], None))
+        if self.cfg.kintone_steps_app:
+            q = f'{self.fm["step"]["car_ref"]} in ("{car.id}")'
+            for i, r in enumerate(self.recent.get(self._kept_key(self.cfg.kintone_steps_app, q),
+                                                  lambda: self._read_all(self.cfg.kintone_steps_app, q))):
+                car.steps.append(self._step_from(r, r["$id"]["value"], car.id, i))
         return car
 
     def snapshot(self) -> Snapshot:
@@ -645,15 +687,7 @@ class RealKintone:
         cars_raw = self._get_all(self.cfg.kintone_car_app, self.OPEN_CAR_QUERY)
         cars: dict[str, Car] = {}
         for r in cars_raw:
-            cid = r["$id"]["value"]
-            car = self._car(r, cf)
-            cars[cid] = car
-            if not self.cfg.kintone_steps_app:
-                rows = r.get(cf["steps_subtable"], {}).get("value", [])
-                for i, row in enumerate(rows):
-                    sid = f"{cid}:{row['id']}"
-                    self._step_rows[sid] = (cid, row["id"])
-                    car.steps.append(self._step_from(row["value"], sid, cid, i))
+            cars[r["$id"]["value"]] = self._car(r)
         if self.cfg.kintone_steps_app:
             ids = ",".join(f'"{c}"' for c in cars) or '"0"'
             for i, r in enumerate(self._get_all(self.cfg.kintone_steps_app, f"{sf['car_ref']} in ({ids})")):
@@ -695,19 +729,25 @@ class RealKintone:
     def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
         """The cars of one auction, whatever their status now, for the results email (auctionresults.py): on the run
         (Target Run Date or RUN DATE on one of these days), sold that day, or one of these records. Read only; steps
-        aren't read."""
+        kept in their own app aren't read."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
         run = {cf["target_sale"]} | {c for c, label in self.labels().items() if label.strip().upper() == "RUN DATE"}
         known = self.form_types  # empty when the form can't be read: then only the mapped fields are asked for
         parts = [f'{c} = "{d.isoformat()}"' for c in sorted(run) if not known or c in known for d in days]
-        parts.append(f'{self._items().get("sold_on") or cf["sold_date"]} = "{sold_on.isoformat()}"')
+        sold = self._items().get("sold_on") or cf["sold_date"]
+        parts.append(f'{sold} = "{sold_on.isoformat()}"')
         nums = [f'"{int(i)}"' for i in ids if str(i).isdigit()]
         if nums:
             parts.append(f"$id in ({', '.join(nums)})")
         query = " or ".join(parts)
         recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query),
                                lambda: self._read_all(self.cfg.kintone_car_app, query))
-        return [self._car(r, cf) for r in recs]
+        out = []
+        for r in recs:
+            car = self._car(r)
+            car.sold_date = car.sold_date or _d(self._v(r, sold, None))
+            out.append(car)
+        return out
 
     def sold_records(self, since: date) -> list[dict]:
         """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never
@@ -717,6 +757,8 @@ class RealKintone:
         sold = items.get("sold_on") or cf["sold_date"]
         ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
                  for k in ("stock", "vin", "year", "make", "model", "source")}
+        if self.used.get("color"):  # only a field the cars in stock are known to have (search.py)
+            ident["color"] = self.used["color"]
         keep = {k: c for k, c in items.items() if k in purchase.TITLE_KEYS}
         fields = sorted({"$id", sold, *ident.values(), *keep.values()})
         query = f'{sold} >= "{since.isoformat()}" and status not in ("IN STOCK", "PENDING")'

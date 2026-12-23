@@ -161,6 +161,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
                 "covers": "The sale day and cutoff, walkaround video links, each car's row, ready and not ready, what's still to do, "
                           "printing it, and the drivers' list on a phone."},
+    "inventory": {"label": "Inventory", "for": "For owners, managers and Billing", "title": "The inventory page",
+                  "short": "Inventory", "length": "1½ min", "who": "Glenside's owners, managers and Billing",
+                  "ask": "Questions? Text Jimmy HELP and your question.",
+                  "covers": "Every car in stock or pending in one list, sorting by any column, hiding pending cars, adding any field, "
+                            "and saving it all as a named view."},
     "notthere": {"label": "Not at auction yet", "for": "For the Glenside team", "title": "Not at the auction yet",
                  "short": "Not at auction yet", "length": "1 min", "who": "Glenside employees",
                  "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -284,7 +289,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
@@ -358,7 +363,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
         ('New: find a car on your list', 'Type a stock number, part of the VIN, a color or a model, and your list shows only those cars. Run list, next to it, opens every car on the next sale.'),
-        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people."),
+        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Every Fail also needs who does it and a due date before you can save. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
         ('New: pick the sale at check-in', 'Target Run Date is required. Pick the sale the car is aimed at. No date is only for a car you flag for arbitration or a major mechanical issue.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
@@ -578,6 +583,16 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Print it', 'Print gives a paper copy, with a column for drivers and notes.'),
         ('The team opens it from their list', 'Drivers and the team open it from their own Jimmy list. No sign-in.'),
         ('Same list on the phone', 'Drivers tap Picked up and Delivered on their own list, at the car, like every other move.'),
+    ],
+    'inventory': [
+        ('Cars, then Inventory', "Every car in stock or pending, one row each. It opens with the car that's been here longest at the top."),
+        ('Sort by any column', "Click a column's name to sort by it. Click it again to flip the order."),
+        ('Hide pending', 'Tick Hide pending to see only the cars still in stock.'),
+        ('Add any field', 'Open Choose fields. Type to find a field, tick it, then tap Show these fields.'),
+        ('Save it as a view', 'Give it a name and tap Save as a new view. It keeps the fields, the sort and Hide pending.'),
+        ('Open a view any time', 'Saved views are at the top, for everyone who signs in. Only the person who made one, or an owner, can change it.'),
+        ('Prices are for Owners and Billing', 'Everyone else sees the same views without the money fields.'),
+        ('Click a car to open it', 'Click anywhere on its row. Back brings you to the same list. This page is for computers only.'),
     ],
     'notthere': [
         ('Office, then Not at auction yet', "The big number is how many cars due for the next sale aren't at Manheim Auto Auction."),
@@ -919,7 +934,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
+            kinds += ["board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
                 kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats", "teamscore"]

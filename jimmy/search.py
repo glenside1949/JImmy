@@ -21,21 +21,26 @@ Who sees what:
 
 Sold cars (Marc, Dec 22: "This car sold at auction today and is not coming up"): a stock number, the last 6
 of a VIN or a full VIN also finds cars sold in the last titles.SOLD_DAYS days, read from Kintone. They show as
-Sold with the date and nothing to tap: they've left the stock list, so they have no car page. A number that
+Sold with the date and open their car page, which is view only (soldcar.py). A number that
 isn't one of ours gets "no match", never a lookalike (a search for a sold car once offered a different one).
+Words ("2016 traverse", "sold silverado") find those sold cars too.
+
+Order (Marc, Dec 22: "always start with in stock cars first then the newest sold cars"): in stock, then pending,
+then sold with the newest sale on top. Within in stock and pending, the closest match comes first.
 
 Every search is logged (who, what they typed, how many cars matched).
 """
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
 from . import assign, carpage, shell
-from .models import AT_VENDOR, DONE, IN_STOCK, SOLD, Car, Person, Snapshot
+from .models import AT_VENDOR, DONE, IN_STOCK, PENDING, SOLD, Car, Person, Snapshot
 from .todo import CSS as TODO_CSS
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
@@ -304,8 +309,15 @@ def find(snap: Snapshot, q: str, limit: int = 40, today: date | None = None) -> 
     # nothing but soft details (color, body, seller, date) and Kintone knows none of them: no real match
     if not pq.words and scored and all(s <= 4 for s, _ in scored):
         return []
-    scored.sort(key=lambda x: (-x[0], x[1].status == SOLD, x[1].stock))
+    scored.sort(key=lambda x: (_rank(x[1]), -x[0], x[1].stock))
     return [c for _, c in scored[:limit]]
+
+
+def _rank(car: Car) -> tuple[int, int]:
+    """Marc, Dec 22: "always start with in stock cars first then the newest sold cars". Pending sits between them."""
+    if car.status in (IN_STOCK, PENDING):
+        return (0 if car.status == IN_STOCK else 1), 0
+    return 2, -(car.sold_date.toordinal() if car.sold_date else 0)
 
 
 def understood(pq: Query) -> str:
@@ -370,11 +382,53 @@ def find_sold(j: "Jimmy", snap: Snapshot, ws: list[str], cars: list[Car]) -> tup
     here = {(c.vin or "").upper() for c in snap.cars if c.vin}
     rows = [r for r in rows if r["vin"].upper() not in here]  # bought back or returned: it's in stock again
     exact = [r for r in rows if any(_exact(r["stock"], r["vin"], w) for w in nums)]
+    from . import soldcar  # sold longer ago than the list goes back: ask Kintone for that one car
+    older = [w for w in nums if len(w) >= 6 and not any(_exact(r["stock"], r["vin"], w) for r in exact)][:3]
+    exact += [r for w in older if (r := soldcar.lookup(j, w)) is not None]
     hits = exact or [r for r in rows if any(_ends(r["stock"], r["vin"], w) for w in nums)]
     return sorted(hits, key=lambda r: r["sold_date"], reverse=True)[:20], bool(exact), err
 
 
-def sold_card(r: dict) -> str:
+SOLD_SHOWN = 20
+SOLD_KEPT = 300  # seconds a word search may reuse the sold list; a stock number or VIN always asks Kintone
+
+
+def _sold_list(j: "Jimmy") -> tuple[list[dict], str]:
+    from . import titles
+    at, rows = getattr(j, "_sold_words", (0.0, []))
+    if at and time.monotonic() - at < SOLD_KEPT:
+        return rows, ""
+    rows, err = titles._sold_live(j)
+    if not err:
+        j._sold_words = (time.monotonic(), rows)
+    return rows, err
+
+
+def sold_by_words(j: "Jimmy", snap: Snapshot, pq: Query) -> tuple[list[dict], str]:
+    """(every sold car the words describe, newest sale first; why Kintone couldn't be read). Same matching as cars
+    in stock, except that a color or purchase date Kintone didn't give rules a sold car out: there are too many."""
+    if pq.bought or not (pq.words or pq.colors or pq.bodies or pq.source) or car_numbers(pq.words):
+        return [], ""
+    digits = [w for w in pq.words if re.fullmatch(r"\d{4,}", w)]
+    if any(_exact(c.stock, c.vin, w) for c in snap.cars for w in digits):
+        return [], ""  # that's a car we have
+    rows, err = _sold_list(j)
+    here = {(c.vin or "").upper() for c in snap.cars if c.vin}
+    out = []
+    for r in rows:
+        car = Car(id=r["car_id"], stock=r["stock"], vin=r["vin"], year=r["year"], make=r["make"], model=r["model"], status=SOLD,
+                  color=r.get("color", ""), source=r["source"])
+        if (car.vin or "").upper() in here or (pq.colors and not car.color) or (pq.bodies and not body_of(car)) \
+                or (pq.source and not car.source):
+            continue
+        about = f"{car.year} {car.model}".lower()
+        if all(w in about or _ends(car.stock, car.vin, w) for w in digits) and score(car, pq):
+            out.append(r)
+    return sorted(out, key=lambda r: r["sold_date"], reverse=True), err
+
+
+def sold_card(j: "Jimmy", r: dict, me: str = "") -> str:
+    from . import soldcar
     ymm = " ".join(x for x in (r["year"], r["make"], r["model"]) if x)
     try:
         when = f"{date.fromisoformat(r['sold_date']):%b %-d, %Y}"
@@ -383,7 +437,7 @@ def sold_card(r: dict) -> str:
     return (f"<div class=card><div class=t><span class='badge'>Sold</span> Stock {escape(r['stock'])} · {escape(ymm)}</div>"
             f"<div class=vin>VIN {escape(r['vin'] or '?')}</div>"
             f"<div class=kv><b>Sold</b><span>{escape(when)}</span></div>"
-            "<div class=vin>This car has left the stock list, so it has no car page to open.</div></div>")
+            f"<a class=open href='{escape(soldcar.path(j.cfg, r['vin'], r['stock']) + (f'?me={me}' if me else ''))}'>Open car page ›</a></div>")
 
 
 # ---- the box -------------------------------------------------------------------------
@@ -486,9 +540,14 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
         nums = car_numbers(pq.words)
         cars = [c for c in cars if any(_exact(c.stock, c.vin, w) for w in nums)]
     a_number = bool(car_numbers(pq.words))
+    total = len(sold)
+    if not sold and not a_number and q.strip():
+        sold, err = sold_by_words(j, snap, pq)
+        total, sold_err = len(sold), sold_err or err
+        sold = sold[:SOLD_SHOWN]
     guesses: list[tuple[Car, str]] = ai_find(j, snap, q) if q.strip() and not (cars or sold or a_number) else []
     j.db.log("car_search", person=who or (viewer.name if viewer else "recon board"), query=q[:200],
-             results=len(cars), sold_results=len(sold), ai_results=len(guesses), manager=manager)
+             results=len(cars), sold_results=total, ai_results=len(guesses), manager=manager)
     if sold_err:
         j.db.log("car_search_sold_failed", query=q[:200], error=sold_err)
     h = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -502,16 +561,15 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                  "a color, make, model or body (truck, SUV), where it was bought, when, a vendor or a location. "
                  "For example “blue Chevy truck from JL Freed last Tuesday”.</p>")
     elif a_number and not cars and not sold:
-        from . import titles
         h.append(shell.empty("search", f"No car matches “{q}”",
                              "It isn't in stock, and Jimmy couldn't check the sold cars in Kintone just now. Try again "
                              "in a minute." if sold_err else
-                             f"It isn't in stock or sold in the last {titles.SOLD_DAYS} days. Check the number, or "
+                             "It isn't in stock, and it isn't a sold car Jimmy can find. Check the number, or "
                              "search by year, make and model."))
     elif not cars and not guesses and not sold:
         h.append(shell.empty("search", f"No car matches “{q}”",
                              "Jimmy couldn't guess one. Try fewer words, the last 6 of the VIN, or the stock "
-                             "number. A sold car comes up by its stock number or VIN."))
+                             "number. Sold cars older than 180 days come up only by stock number or VIN."))
     elif guesses:
         h.append(f"<p class=note>No exact match for “{escape(q)}”. Jimmy's best guesses from the inventory:</p>")
         h += [result_card(j, c, me, manager, why or "close match", viewer, q) for c, why in guesses]
@@ -525,8 +583,11 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                  + "</p>")
         h += [result_card(j, c, me, manager, "", viewer, q) for c in cars]
     if sold:
-        h.append(f"<p class=note>{len(sold)} sold car{'s' if len(sold) != 1 else ''}</p>")
-        h += [sold_card(r) for r in sold]
+        h.append(f"<p class=note>{total} sold car{'s' if total != 1 else ''}"
+                 f"{f', newest {len(sold)} shown' if total > len(sold) else ', newest first' if total > 1 else ''}</p>")
+        h += [sold_card(j, r, me) for r in sold]
+    elif sold_err and cars:
+        h.append("<p class=note>Jimmy couldn't check the sold cars in Kintone just now.</p>")
     if (cars or guesses) and viewer is not None and me:
         from . import fixloc
         h.append(fixloc.places_list(j))

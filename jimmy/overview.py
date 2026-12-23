@@ -201,6 +201,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Settings > TV recon board", "/settings/tv"),
         ("Underwater", "Each car's cost so far (purchase, recon and holding cost) against its MMR at purchase. MMR comes "
          "from Kintone or is typed in, never guessed.", "Office > Underwater", "/underwater"),
+        ("Inventory", "Every car in stock or pending in one list. Sort by any column, hide pending cars, add any field from Jimmy or "
+         "Kintone, and save it as a named view everyone can open. Click a car to open its page. On a computer only. Prices show only for Owners and Billing.",
+         "Cars > Inventory", "/inventory"),
         ("CR tracker", "Which cars on each run have a good CR, which need one, and which need a new one because it's old, needs "
          "fixing, or the car ran and didn't sell. Tap any number to see those cars.", "Office > CR tracker", "/crs"),
         ("Carfax & CRs", "Every hour Jimmy reads new Carfax and condition report PDFs from Google Drive, matches each to its car "
@@ -213,6 +216,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Kintone gets the new numbers, and Undo takes it back. Owners and managers.", "Office > Auction list", "/auction"),
         ("Move a car to another sale", "Tap Change date on the run list, pick the sale and say why. The car moves to that run and its "
          "unfinished steps get new due dates. Owners and managers.", "Office > Auction list", "/auction"),
+        ("Move the cars that didn't sell", "After a sale, one page lists its cars that still say In stock. Untick any that sold or "
+         "shouldn't run again, and move the rest to the next sale in one step, with Undo. Owners and managers.",
+         "Office > Auction list", "/auction"),
         ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",
          "Reports > Auction sheet", "/auction-sheet"),
         ("Auction results", "After each sale, once every car has a result, the cars that sold go out by email with an Excel file: Floor, "

@@ -179,12 +179,30 @@ def _kintone_principal(j: "Jimmy", car: "Car") -> float | None:
     return _num((car.details or {}).get(code)) if code else None
 
 
-def values(j: "Jimmy", car: "Car") -> dict[str, tuple[Any, str]]:
+def all_values(j: "Jimmy", cars: list["Car"]) -> dict[str, dict[str, tuple[Any, str]]]:
+    """car id -> values(), for a whole list with one read of each table (inventory.py)."""
+    from . import auctionsheet, statements
+    with j.db.engine.begin() as c:
+        rows = [_row(r) for r in c.execute(select(car_money).order_by(car_money.c.id))]
+    t: dict[str, dict[str, dict]] = {}
+    for r in rows:
+        t.setdefault(r["car_id"], {})[r["field"]] = r
+    ng: dict[str, dict] = {}
+    for x in statements.current_units(j):
+        ng.setdefault(str(x["car_id"]), x)
+    try:
+        code = auctionsheet.field_codes(j, j.k.snapshot()).get("principal", "")
+    except Exception:  # noqa: BLE001 - as in _kintone_principal
+        code = ""
+    return {c.id: values(j, c, ({k: v for k, v in t.get(c.id, {}).items() if v["value"]}, ng.get(c.id),
+                                _num((c.details or {}).get(code)) if code else None)) for c in cars}
+
+
+def values(j: "Jimmy", car: "Car", known: tuple | None = None) -> dict[str, tuple[Any, str]]:
     """field -> (value, where it came from). value is None when nobody has it. Money is a float, dates a date,
-    the purchase type Cash / Floorplan."""
+    the purchase type Cash / Floorplan. known = (typed, NextGear unit, Kintone principal) already read by all_values."""
     p = car.purchase or {}
-    t = typed(j, car.id)
-    ng = _ng(j, car)
+    t, ng, kp = known if known else (typed(j, car.id), _ng(j, car), _kintone_principal(j, car))
     out: dict[str, tuple[Any, str]] = {}
 
     def jimmy(k: str) -> tuple[Any, str] | None:
@@ -205,7 +223,6 @@ def values(j: "Jimmy", car: "Car") -> dict[str, tuple[Any, str]]:
     ngfloor = _day(ng.get("flooring_date")) if ng else None
     out["date_floored"] = jimmy("date_floored") or ((kfloor, "Kintone") if kfloor else
                                                     (ngfloor, ng_from) if ngfloor else (None, ""))
-    kp = _kintone_principal(j, car)
     out["principal"] = jimmy("principal") or (
         (ng["principal"], ng_from) if ng and ng.get("principal") is not None else
         (kp, "Kintone") if kp is not None else (None, ""))
@@ -486,7 +503,7 @@ def file_response(j: "Jimmy", car: "Car", doc_id: int) -> Any:
                     headers={"Content-Disposition": f'inline; filename="{safe}"', "Cache-Control": "private, max-age=300"})
 
 
-def register_staff(app: Any, j: "Jimmy", car_of: Any, viewer_of: Any) -> None:
+def register_staff(app: Any, j: "Jimmy", car_of: Any, viewer_of: Any, any_car: Any) -> None:
     """/car/<code>/<VIN>/money from a person's own list (me=<their code>)."""
     from urllib.parse import quote
 
@@ -507,13 +524,13 @@ def register_staff(app: Any, j: "Jimmy", car_of: Any, viewer_of: Any) -> None:
 
     @app.get("/car/{c}/{vin}/money/doc/{doc_id}")
     def car_money_doc(c: str, vin: str, doc_id: int, me: str = "") -> Response:
-        snap, car = car_of(c, vin)
+        snap, car = any_car(c, vin, me)
         if not can_see(j, viewer_of(snap, me)):
             raise HTTPException(404)
         return file_response(j, car, doc_id)
 
 
-def register(app: Any, j: "Jimmy", need: Any, car_of: Any, edited: Any) -> None:
+def register(app: Any, j: "Jimmy", need: Any, car_of: Any, edited: Any, any_car: Any) -> None:
     """The same from the dashboard (signed in)."""
     from urllib.parse import quote
 
@@ -536,7 +553,7 @@ def register(app: Any, j: "Jimmy", need: Any, car_of: Any, edited: Any) -> None:
     @app.get("/dashboard/car/{c}/{vin}/money/doc/{doc_id}")
     def dash_money_doc(req: Request, c: str, vin: str, doc_id: int) -> Response:
         snap, u = need(req)
-        car = car_of(snap, c, vin)
+        car = any_car(snap, c, vin)
         if not can_see(j, u.person):
             raise HTTPException(404)
         return file_response(j, car, doc_id)
