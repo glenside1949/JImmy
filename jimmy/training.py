@@ -157,10 +157,10 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "covers": "Every car running the next sale: costs by type, a missing purchase price, adding estimates, the Floor, "
                              "the Reviewed tick, when the real bill comes in, and the auction sheet."},
     "auction": {"label": "Auction list", "for": "For the Glenside team", "title": "The auction list",
-                "short": "Auction list", "length": "2 min", "who": "Glenside employees",
+                "short": "Auction list", "length": "4 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "The sale day and cutoff, walkaround video links, each car's row, ready and not ready, what's still to do, "
-                          "printing it, and the drivers' list on a phone."},
+                "covers": "Each car's row, ready or not and what's still to do, changing the run order, moving a car to another "
+                          "sale, moving the cars that didn't sell, printing it, and the list on a phone."},
     "inventory": {"label": "Inventory", "for": "For owners, managers and Billing", "title": "The inventory page",
                   "short": "Inventory", "length": "1½ min", "who": "Glenside's owners, managers and Billing",
                   "ask": "Questions? Text Jimmy HELP and your question.",
@@ -577,11 +577,20 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'auction': [
         ('Office, then Auction list', 'The sale day and the cutoff are at the top. Download the walkaround video links for the auction listing.'),
-        ('One row per car', 'Stock, vin, the car, and where it is now.'),
+        ('One row per car, in run order', 'The Run # from Kintone, stock, vin, the car, and where it is now.'),
         ('Ready, and on the move', 'Ready means recon is done. Move to auction shows the driver and the pickup.'),
         ("Not ready? See what's left", 'Still to do lists the steps left and where the car is. These are the cars to chase.'),
+        ('Change the order: drag a car', 'Owners and managers: hold the three lines next to the run number and drag. The red line shows where the car will land.'),
+        ('Or type its new number', 'Type the new Run # and press Enter. If cars have no number yet, tap Number the cars without one.'),
+        ('It changes in Kintone too', 'The other cars shift to make room, and the new numbers save in Kintone. Tap Undo to put them back.'),
+        ('Change date: move a car to another sale', "Tap Change date on the car's row. Pick the new auction date, say why it's moving, and tap Move it."),
+        ('Its steps get new due dates', "The car is on the new date's list with your note. Unfinished steps are planned again, and the old run number is cleared."),
+        ("After the sale: cars that didn't sell", "From noon on sale day, this line shows how many cars still say In stock. Tap it to move the ones that didn't sell."),
+        ('Check the list first', "Untick any car that sold, and mark it Sold or Pending on its car page. Untick any car that shouldn't run again yet."),
+        ('Pick the sale and tap Move', 'The next sale is already picked. The button says how many cars will move.'),
+        ('See what moved, or undo it', 'Every car that moved is listed, and so are any that may not be done in time. Undo puts them back.'),
         ('Print it', 'Print gives a paper copy, with a column for drivers and notes.'),
-        ('The team opens it from their list', 'Drivers and the team open it from their own Jimmy list. No sign-in.'),
+        ('The team opens it from their list', 'Tap Run list at the top of your own Jimmy list. No sign-in.'),
         ('Same list on the phone', 'Drivers tap Picked up and Delivered on their own list, at the car, like every other move.'),
     ],
     'inventory': [
