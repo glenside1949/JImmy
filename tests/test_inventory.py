@@ -162,18 +162,15 @@ def test_reads_do_not_grow_with_the_cars(cars):
     assert reads() <= few + 2, few
 
 
-def test_computers_only(cars):
-    """Marc, Dec 22: not in a phone's menus, and a phone that opens the link gets a note instead of the table."""
-    j, c, _, _cars = cars
+def test_on_phones_too(cars):
+    """Marc, Dec 23: "we need that on phones too": in the phone's menus, each car a card with its name on top."""
+    j, c, _, (a, *_rest) = cars
     sign_in(j, c, "boss@example.com")
-    t = c.get("/dashboard/map").text
-    link = f"href='{P}'"
-    side, rest = t.split("<div class=dsub>")
-    sub, more = rest.split("<nav class=dtabs")
-    assert link in side and link not in more and "/dashboard/locations/fix'" in more
-    assert re.search(rf"<a class='[^']*\bpc\b[^']*' {link}", sub) and ".dsub a.pc{display:none" in t
-    t = c.get(P).text
-    assert "Open this on a computer" in t and "{.iv>*{display:none!important}.iv>.pc{display:block!important}}" in t
+    sub, more = c.get("/dashboard/map").text.split("<div class=dsub>")[1].split("<nav class=dtabs")
+    assert f"href='{P}'" in sub and f"href='{P}'" in more
+    row = next(r for r in c.get(P).text.split("<tr") if f"<b>{a.stock}</b>" in r)
+    assert [m for m in re.findall(r"data-label='([^']+)'[^>]*class='[^']*\bh\b", row)] == ["Stock", "Year", "Make", "Model"]
+    assert "data-label='Buyer'" in row
 
 
 def test_target_run_date_is_a_starting_column_and_sorts(cars):

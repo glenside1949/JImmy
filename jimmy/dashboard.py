@@ -77,7 +77,6 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # A new page = one line in the section it belongs to. Each page: (path under /dashboard, label, owners only).
 # The bar shows only the section names; the open section's pages sit on a second row, and every
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
-PC_ONLY = ("/inventory",)  # not in a phone's menus (Marc, Dec 22: the inventory list is for computers only)
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
     # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office. Dec 22: Inventory too.
@@ -458,7 +457,6 @@ header.has-ds:has(.drun){padding-right:300px !important}
  padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.35);color:#fff !important;font-size:14px;font-weight:600;
  text-decoration:none;white-space:nowrap}
 .drun:hover{background:rgba(255,255,255,.14)}
-@media screen and (max-width:760px){.dsub a.pc{display:none !important}}
 @media print{.drun{display:none}}
 @media print{.dsearch{display:none}}
 @media print{.dnav,.dtabs,.dsub,.skel{display:none !important}body{padding:0 !important}}
@@ -617,8 +615,8 @@ def nav(u: User, active: str) -> str:
     from . import shell
 
     def link(path: str, label: str, own: bool) -> str:
-        on = (" on" if path == active else "") + (" pc" if path in PC_ONLY else "")
-        cur = " aria-current=page" if path == active else ""
+        on = " on" if path == active else ""
+        cur = " aria-current=page" if on else ""
         return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'{cur}>{escape(label)}</a>"
 
     secs = visible(u)
@@ -653,7 +651,7 @@ def nav(u: User, active: str) -> str:
                     f"{' aria-current=page' if path == active else ''}>{shell.icon(ic_name)}<span>{short}</span></a>")
     more_on = active not in picks
     tabs.append(f"<a class='{'on' if more_on else ''}' href='#more'>{shell.icon('menu')}<span>More</span></a>")
-    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items if it[0] not in PC_ONLY)}</div>"
+    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items)}</div>"
                     for name, items, _one in secs)
     more = (f"<div id=more class=dmore role=dialog aria-label='All pages'><a class=shade href='#' aria-label='Close'></a>"
             f"<div class=sheet><div class=grab></div><div class=hd><b>All pages</b><a href='#' class=x>Close</a></div>"

@@ -12,7 +12,7 @@ page where we can sort by days in stock, price, or any of the other fields that 
   else a money field isn't offered, isn't shown in someone else's view (the page says how many were left out) and
   can't be sorted by, since the order alone would give the prices away.
 
-* Computers only (Marc, Dec 22): it isn't in the phone's menu, and a phone that opens the link gets a short note.
+* On a phone each car is a card (Marc, Dec 23: "we need that on phones too", after computers only on Dec 22).
 * A click anywhere on a car's row opens its page (Marc, Dec 22). Back returns to the same view, sort and Hide pending.
 
 Sorting happens in the browser, so it's instant; the address follows along, so Back and Refresh keep it. Views are in
@@ -45,6 +45,7 @@ START = ["year", "make", "model", "buyer", "source", "location", "run", "days", 
 SORT, DIR = "days", "desc"
 K = "k:"  # a Kintone field's key is k:<field code>
 MAX_NAME = 60
+TITLE = ("stock", "year", "make", "model")  # the top line of a car's card on a phone
 
 views_t = Table(
     "inventory_views", metadata,
@@ -397,8 +398,13 @@ position:sticky;bottom:0;background:#fff;z-index:3}
 .iv th[aria-sort] button::after{content:"\\25B2";color:#c62828}.iv th[aria-sort=descending] button::after{content:"\\25BC"}
 .iv td{padding:10px}.iv .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.iv table th,.iv table th.n{white-space:normal}
 .iv .tag{margin-left:6px;background:#fff3d6;color:#7a4d00}.iv tr.gone{display:none!important}
-.iv tbody tr{cursor:pointer}.iv tbody tr:hover td{background:#f1f2f4}.iv .pc{display:none}
-@media screen and (max-width:760px){.iv>*{display:none!important}.iv>.pc{display:block!important}}
+.iv tbody tr{cursor:pointer}.iv tbody tr:hover td{background:#f1f2f4}
+@media screen and (max-width:760px){.iv .tw{max-height:none;overflow:visible}.iv .do{position:static}.iv .do input[type=text]{width:100%}
+.iv .grid{grid-template-columns:1fr 1fr}
+.iv table.rt tr{display:flex;flex-wrap:wrap;gap:2px 0;padding:10px 12px}.iv table.rt tr::before{content:"";flex:0 0 100%;order:1}
+.iv table.rt td{order:2;flex:0 0 33.33%;padding:3px 8px 3px 0 !important;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.iv table.rt td[data-label]::before{float:none;display:block;width:auto;margin:0;padding:0;font-size:11.5px}
+.iv table.rt td.h{order:0;flex:0 1 auto;font-weight:700;font-size:16px}.iv table.rt td.h::before{display:none}}
 @media print{.iv .noprint,.vidlink{display:none!important}.iv .tw{max-height:none;overflow:visible}}"""
 
 JS = """<script>(function(){var t=document.getElementById('ivt'),f=document.getElementById('ivf'),s=document.getElementById('ivs'),
@@ -498,8 +504,7 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
     secret = carmoney.can_see(j, u.person)
     cols, rows, left_out = table(j, snap, v, secret)
     n_all, n_pend = len(rows), sum(c.status == PENDING for c, _ in rows)
-    h = [f"<style>{CSS}</style><div class=iv><div class='card pc'><b>Open this on a computer</b><p style='margin:6px 0 0'>The inventory "
-         "list is too wide for a phone. To find one car here, tap the search button at the top.</p></div>"]
+    h = [f"<style>{CSS}</style><div class=iv>"]
     if msg:
         h.append(f"<p class='flash{' err' if msg.startswith(('Not saved', 'Only')) else ''}'>{escape(msg)}</p>")
     chips = [View()] + views(j)
@@ -522,13 +527,14 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
     trs = []
     for c, cells in rows:
         tds = []
-        for i, ((_k, _lbl, kind), (key, text)) in enumerate(zip(cols, cells)):
+        for i, ((k, _lbl, kind), (key, text)) in enumerate(zip(cols, cells)):
             show = escape(text)
             if i == 0:
                 show = (f"<a href='{escape('/dashboard' + carpage.path(j.cfg, c), quote=True)}'><b>{show}</b></a>"
                         + ("<span class=tag>Pending</span>" if c.status == PENDING else ""))
             sv = "" if key is None else f" data-v='{escape(f'{key:g}' if isinstance(key, int) else str(key), quote=True)}'"
-            tds.append(f"<td{sv}{'' if kind == 'text' else ' class=n'}>{show}</td>")
+            cls = " ".join(["n"] * (kind != "text") + ["h"] * (k in TITLE))
+            tds.append(f"<td{sv}{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}>{show}</td>")
         trs.append(f"<tr{' data-p' if c.status == PENDING else ''}>{''.join(tds)}</tr>")
     h.append(f"<div class=tw><table id=ivt><thead><tr>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>{JS}</div>")
     return "".join(h)

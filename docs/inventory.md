@@ -10,7 +10,7 @@ Code: `jimmy/inventory.py`. Table `inventory_views`. Tests: `tests/test_inventor
 - One row per car whose Kintone Status is In stock or Pending. Opens with the car here longest at the top.
 - Click a column's name to sort, again to flip. Blanks always go last.
 - Click anywhere on a car's row to open its page. Back returns to the same view, sort and Hide pending.
-- Computers only (Marc, Dec 22): not in the phone's menus (`dashboard.PC_ONLY`); a phone that opens the link sees a short note.
+- On a phone each car is a card: stock, year, make and model on top, the other fields under it. Marc asked for computers only on Dec 22, then for phones too on Dec 23.
 - **Hide pending** leaves only the cars in stock.
 - **Choose fields**: Jimmy's own fields, then every field on the Kintone Inventory record (a new one shows up by itself).
   Fields an owner hid in Settings are left out.
