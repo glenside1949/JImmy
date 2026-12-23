@@ -354,7 +354,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
 
     if sold:
-        h.append(f"<p class=note style='font-size:13px;color:#555;margin:6px 4px'>{soldcar.VIEW_ONLY}</p>")
+        h.append(f"<p class=note style='font-size:13px;color:#555;margin:6px 4px'>{soldcar.view_note(car)}</p>")
     top = len(h)  # from here down a sold car's page has no forms
     # ---- the car's details and whether it's on track
     h.append(f"<h2>Details</h2><div class=card>{badge}<div class=kv style='margin-top:10px'>"

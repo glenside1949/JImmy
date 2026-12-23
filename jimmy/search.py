@@ -380,7 +380,7 @@ def find_sold(j: "Jimmy", snap: Snapshot, ws: list[str], cars: list[Car]) -> tup
     from . import titles
     rows, err = titles._sold_live(j)
     here = {(c.vin or "").upper() for c in snap.cars if c.vin}
-    rows = [r for r in rows if r["vin"].upper() not in here]  # bought back or returned: it's in stock again
+    rows = [r for r in rows + _voided(j) if r["vin"].upper() not in here]  # bought back or returned: it's in stock again
     exact = [r for r in rows if any(_exact(r["stock"], r["vin"], w) for w in nums)]
     from . import soldcar  # sold longer ago than the list goes back: ask Kintone for that one car
     older = [w for w in nums if len(w) >= 6 and not any(_exact(r["stock"], r["vin"], w) for r in exact)][:3]
@@ -391,6 +391,14 @@ def find_sold(j: "Jimmy", snap: Snapshot, ws: list[str], cars: list[Car]) -> tup
 
 SOLD_SHOWN = 20
 SOLD_KEPT = 300  # seconds a word search may reuse the sold list; a stock number or VIN always asks Kintone
+
+
+def _voided(j: "Jimmy") -> list[dict]:
+    """Cars whose purchase was undone, as sold list rows: they've left the stock list the same way (carstatus.py)."""
+    from . import carstatus
+    return [{"car_id": r["car_id"], "stock": r["stock"], "vin": r["vin"], "year": r.get("year", ""), "make": r.get("make", ""),
+             "model": r.get("model") or ("" if r.get("make") else r["ymm"]), "source": "", "sold_date": "", "purchase": {}, "voided": True}
+            for r in carstatus.voided(j).values()]
 
 
 def _sold_list(j: "Jimmy") -> tuple[list[dict], str]:
@@ -413,6 +421,7 @@ def sold_by_words(j: "Jimmy", snap: Snapshot, pq: Query) -> tuple[list[dict], st
     if any(_exact(c.stock, c.vin, w) for c in snap.cars for w in digits):
         return [], ""  # that's a car we have
     rows, err = _sold_list(j)
+    rows = rows + _voided(j)
     here = {(c.vin or "").upper() for c in snap.cars if c.vin}
     out = []
     for r in rows:
@@ -430,13 +439,14 @@ def sold_by_words(j: "Jimmy", snap: Snapshot, pq: Query) -> tuple[list[dict], st
 def sold_card(j: "Jimmy", r: dict, me: str = "") -> str:
     from . import soldcar
     ymm = " ".join(x for x in (r["year"], r["make"], r["model"]) if x)
+    void = r.get("voided")
     try:
         when = f"{date.fromisoformat(r['sold_date']):%b %-d, %Y}"
     except ValueError:
         when = "no date in Kintone"
-    return (f"<div class=card><div class=t><span class='badge'>Sold</span> Stock {escape(r['stock'])} · {escape(ymm)}</div>"
+    return (f"<div class=card><div class=t><span class='badge'>{'Voided' if void else 'Sold'}</span> Stock {escape(r['stock'])} · {escape(ymm)}</div>"
             f"<div class=vin>VIN {escape(r['vin'] or '?')}</div>"
-            f"<div class=kv><b>Sold</b><span>{escape(when)}</span></div>"
+            f"<div class=kv><b>{'Voided' if void else 'Sold'}</b><span>{'Our purchase was undone' if void else escape(when)}</span></div>"
             f"<a class=open href='{escape(soldcar.path(j.cfg, r['vin'], r['stock']) + (f'?me={me}' if me else ''))}'>Open car page ›</a></div>")
 
 
@@ -583,7 +593,7 @@ def render(j: "Jimmy", snap: Snapshot, viewer: Person | None, q: str, action: st
                  + "</p>")
         h += [result_card(j, c, me, manager, "", viewer, q) for c in cars]
     if sold:
-        h.append(f"<p class=note>{total} sold car{'s' if total != 1 else ''}"
+        h.append(f"<p class=note>{total} {"voided" if all(r.get("voided") for r in sold) else "sold or voided" if any(r.get("voided") for r in sold) else "sold"} car{'s' if total != 1 else ''}"
                  f"{f', newest {len(sold)} shown' if total > len(sold) else ', newest first' if total > 1 else ''}</p>")
         h += [sold_card(j, r, me) for r in sold]
     elif sold_err and cars:

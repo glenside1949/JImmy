@@ -21,7 +21,7 @@ import re
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from .models import IN_STOCK, PENDING, Car, Snapshot
+from .models import IN_STOCK, PENDING, Car, Snapshot, is_void
 from .util import fmt_date
 
 if TYPE_CHECKING:
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 ACTIONS = {"comment", "answer_ask", "car_status"}  # what a sold car's page can still do
 VIEW_ONLY = "This car is sold, so its page is view only. You can still add a note."
+VOID_ONLY = "Our purchase of this car was undone, so its page is view only. You can still add a note."
 # sale money among Kintone's own fields: the car had none of these while it was in stock
 SALE_MONEY = ("sold for", "sold price", "sold amount", "sale price", "net sold", "payoff", "unapplied", "etf", "title note", "profit",
               "gross")
@@ -36,6 +37,10 @@ SALE_MONEY = ("sold for", "sold price", "sold amount", "sale price", "net sold",
 
 def is_sold(car: Car) -> bool:
     return (car.status or IN_STOCK).upper() not in (IN_STOCK, PENDING)
+
+
+def view_note(car: Car) -> str:
+    return VOID_ONLY if is_void(car.status) else VIEW_ONLY
 
 
 def _store(j: "Jimmy") -> Any:
@@ -110,11 +115,13 @@ def lookup(j: "Jimmy", number: str) -> dict | None:
     if car is None or not is_sold(car):
         return None
     return {"car_id": car.id, "stock": car.stock, "vin": car.vin, "year": car.year, "make": car.make, "model": car.model,
-            "sold_date": car.sold_date.isoformat() if car.sold_date else "", "source": car.source, "purchase": {}}
+            "sold_date": car.sold_date.isoformat() if car.sold_date else "", "source": car.source, "purchase": {}, "voided": is_void(car.status)}
 
 
 # ---- the page ------------------------------------------------------------------------------
 def badge(car: Car) -> str:
+    if is_void(car.status):
+        return "<span class=badge style='background:#6b7280;color:#fff'>Voided</span>"
     return f"<span class=badge style='background:#33373d;color:#fff'>Sold{' ' + fmt_date(car.sold_date) if car.sold_date else ''}</span>"
 
 

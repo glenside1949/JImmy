@@ -421,7 +421,9 @@ def sync_principal(j: "Jimmy", snap: Snapshot) -> tuple[int, str]:
 # ---- Pay off NextGear --------------------------------------------------------------------------
 def payoff_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
     """Cars on the current NextGear report that aren't in our inventory: sold in Kintone, or not in Kintone."""
+    from . import carstatus
     cars = {c.id: c for c in snap.cars}
+    void = {k for v, r in carstatus.voided(j).items() for k in (v, r["car_id"]) if k}
     out = []
     for u in current_units(j):
         car = cars.get(u["car_id"])
@@ -429,6 +431,8 @@ def payoff_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
             continue
         last = next(iter(sales(j, vin=u["vin"])), None)
         why = (f"sold {_d(car.sold_date)}" if car.sold_date else "sold") if car else "not in Kintone"
+        if car is None and (u["car_id"] in void or _vin(u["vin"]) in void):
+            why = "purchase voided: ask NextGear to void it too"
         out.append({**u, "car": car, "why": why, "sale": last})
     return sorted(out, key=lambda x: (x["sale"] is None or x["sale"]["invoice_status"] != "PAID", x["due_date"] or ""))
 

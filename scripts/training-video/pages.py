@@ -274,6 +274,8 @@ def pendingsold_():
          select={"#status + .card select[name=how]": "Retail"}, hl=[".soldf"])
     save("ps_needs", get(d, MARC), desk=True, at="#status", off=70,
          js="document.getElementById('stsold').click();document.querySelector('.soldf .marksold').click()", hl=["#soldno"])
+    save("ps_void", get(d, MARC), desk=True, at="#status", off=70, js="document.getElementById('stvoid').click()",
+         type={".voidf input[name=note]": "Arbitrated back to the seller, void on NextGear"}, hl=[".voidf"])
     mark(pend, "PENDING", 8)
     mark(retail, "SOLD", 9, how="Retail", note="Sold to a local buyer")
     mark(sold, "SOLD", 11, how="Auction")

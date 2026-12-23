@@ -249,6 +249,11 @@ class Jimmy:
                             read_only=True, seconds=(self.now() - started).total_seconds())
                 return res
             self.bookkeeping(snap)
+            try:  # cars whose purchase was undone, voided in Kintone: nothing more goes out about them (carstatus.py)
+                from . import carstatus
+                carstatus.sweep(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("voided_sweep_failed", error=repr(e)[:500])
             if self.open_hours():
                 self.flush_queue(snap)
                 self.chase(snap)
