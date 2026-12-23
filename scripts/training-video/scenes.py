@@ -1308,6 +1308,30 @@ SETTINGSHOME = dict(
       vo="That's Settings. Set it up once, and Jimmy runs. Thanks!"),
 ])
 
+ROADMAP = dict(
+ title="Roadmap", tag="Roadmap",
+ scenes=[
+ dict(card=True, t="Roadmap", s="What's coming next for Jimmy, and how each thing will work",
+      vo="Here's the Roadmap. It shows what's coming next for Jimmy, and how each thing will work. It takes about a minute."),
+ dict(shot="rm_top", hl=[0], t="Settings, then Roadmap",
+      c="Owners only. Coming up is at the top, in order.",
+      vo="Open Settings, then Roadmap. Only owners see it. What's coming up is at the top, in order."),
+ dict(shot="rm_status", hl=[0, 1], t="Planned, or partly built",
+      c="Planned hasn't been started. Partly built means some of it already works.",
+      vo="Each item says where it stands. Planned hasn't been started. Partly built means some of it already works today."),
+ dict(shot="rm_open", hl=[0, 1], t="Tap one to see how it works",
+      c="Who uses it, and the steps, one at a time.",
+      vo="Tap an item to see how it works: who uses it, and the steps, one at a time."),
+ dict(shot="rm_decide", hl=[0], t="Still to decide",
+      c="The yellow box lists the questions an owner needs to answer before it's built.",
+      vo="The yellow box lists what's still to decide. Those are the questions an owner needs to answer before it's built."),
+ dict(shot="rm_built", hl=[0], t="Built from this roadmap",
+      c="Finished items move to the bottom, with a link to the page.",
+      vo="Finished items move to the bottom, each with a link to the page, so you can go and use it."),
+ dict(card=True, t="Want something changed?", s="Ask Claude in the Jimmy project",
+      vo="To add something, or answer a question, ask Claude in the Jimmy project. The page changes with the next nightly update. Thanks!"),
+])
+
 CONSENTPAGE = dict(
  title="Text consent", tag="Text consent",
  scenes=[

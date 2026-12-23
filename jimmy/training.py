@@ -250,6 +250,10 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'Settings', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
            "covers": 'Searching settings, the launch checklist, the grouped cards and their status, and the History log.'},
+    'roadmap': {"label": 'Roadmap', "for": 'For owners', "title": 'The Roadmap',
+           "short": 'Roadmap', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "What's coming next, how each thing will work, what's still to decide, and what's been built."},
     'consentpage': {"label": 'Text consent', "for": 'For owners and managers', "title": 'Text consent',
            "short": 'Text consent', "length": '1 min', "who": "Glenside's owners and managers",
            "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
@@ -285,7 +289,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
-         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
+         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "roadmap",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
@@ -746,6 +750,13 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Type a word, see just that', 'The cards narrow to the settings that match.'),
         ('History and all settings', 'Security & history has the History log and sign-ins. All owner settings on one page is at the bottom.'),
     ],
+    'roadmap': [
+        ('Settings, then Roadmap', 'Owners only. Coming up is at the top, in order.'),
+        ('Planned, or partly built', "Planned hasn't been started. Partly built means some of it already works."),
+        ('Tap one to see how it works', 'Who uses it, and the steps, one at a time.'),
+        ('Still to decide', "The yellow box lists the questions an owner needs to answer before it's built."),
+        ('Built from this roadmap', 'Finished items move to the bottom, with a link to the page.'),
+    ],
     'consentpage': [
         ('Settings, then Text consent', 'How many signed. Each link opens a private page to sign; the signed copy is kept on their record.'),
         ('Not signed yet', "Everyone who hasn't signed. Send to everyone not asked yet, in one tap."),
@@ -922,7 +933,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds += ["board", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats", "teamscore"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "roadmap", "history", "videostats", "teamscore"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]

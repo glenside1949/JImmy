@@ -274,7 +274,7 @@ def test_menu_is_grouped_and_owner_pages_stay_owner_only():
     assert [s[0] for s in visible(owner)] == ["Home", "Cars", "Office", "Reports", "Team", "Settings", "Help"]
     assert [s[0] for s in visible(mgr)] == ["Cars", "Office", "Reports", "Team", "Settings", "Help"]  # no Home, Help for everyone
     assert [lbl for _, lbl, _ in dict((n, i) for n, i, _ in visible(mgr))["Settings"]] == ["Settings home", "People", "Text consent", "Vendor agreement"]
-    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["Settings home", "People", "Text consent", "Vendor agreement", "History log"]
+    assert [lbl for _, lbl, _ in dict(MENU)["Settings"]] == ["Settings home", "People", "Text consent", "Vendor agreement", "Roadmap", "History log"]
     assert "/search" not in {p for p, _, _ in NAV}  # Find a car is the search box in the blue bar
     bar = nav(mgr, "")
     for owner_only in ("/dashboard/home", "/dashboard/owner", "/dashboard/activity", "/dashboard/auction-sheet",

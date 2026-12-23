@@ -103,6 +103,7 @@ MENU = [
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
     ("Settings", [("/settings", "Settings home", False), ("/people", "People", False), ("/consent", "Text consent", False),
                   ("/agreement", "Vendor agreement", False),
+                  ("/settings/roadmap", "Roadmap", True),  # drawn from docs/roadmap.md (roadmap.py, Dec 22)
                   ("/activity", "History log", True)]),  # Settings home: grouped cards (settingshome.py)
     ("Help", [("/help", "Help", False), ("/about", "What Jimmy does", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
 ]
@@ -675,7 +676,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere", "/team-scorecard": "teamscore"}
+               "/auction/missing": "notthere", "/team-scorecard": "teamscore", "/settings/roadmap": "roadmap"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1834,7 +1835,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if key not in settingshome.BY_KEY:
             raise HTTPException(404)
         snap, u = need(req, owner=True)
-        return adapt(j, settingshome.group_page(j, snap, key, here_of(req), msg), u, "/settings")
+        return adapt(j, settingshome.group_page(j, snap, key, here_of(req), msg), u,
+                     "/settings/roadmap" if key == "roadmap" else "/settings")
 
     @app.middleware("http")
     async def back_to_settings_group(req: Request, call_next):  # noqa: ANN001, ANN202
