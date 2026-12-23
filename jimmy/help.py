@@ -195,7 +195,7 @@ FAQ = [
     ("change auction date move car next sale different run postpone", "How do I move a car to another auction date?",
      "Owners and managers: open the **Run list** and tap **Change date** under the car's stock number. Pick the new sale and say "
      "why it's moving. The car goes to that run list, its unfinished steps get new due dates planned back from the new sale, "
-     "and its old Run # is cleared. If Manheim already has the car on its run, Jimmy reminds you to tell them."),
+     "and its old Run # is cleared."),
     ("no sale no-sale didn't sell unsold next week target run date move all", "What do I do with the cars that didn't sell?",
      "Owners and managers: first mark the sold cars **Sold** or **Pending** on their car pages. Then open the **Run list** and tap "
      "**Move the ones that didn't sell to the next sale** at the top (from noon on sale day). Check the list, untick any car that "

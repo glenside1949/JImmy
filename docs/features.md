@@ -137,7 +137,7 @@ For cars that aren't what we thought we were buying.
 ### Target Run Date and off-track cars
 - A person enters each car's **Target Run Date** (the Friday sale it's aimed at) at check-in.
 - The car must be done by **6 PM the night before**. Jimmy plans every step backward from that.
-- A car is flagged **off track** if a step runs late, the projected ready date misses the cutoff, or no run date was entered. Its manager gets one text.
+- A car is flagged **off track** if a step runs late, the projected ready date misses the cutoff, or no run date was entered. Its manager gets one text. A car whose work is done isn't off track on sale day. If its sale is over and it isn't marked sold, it joins the one "Enter Target Run Dates" item.
 - Jimmy never sets or moves the date himself. If a car misses its sale, he counts a "Friday Slip" and suggests the next sale it can make.
 - **Recon board:** one page listing every off-track car.
 
@@ -173,6 +173,7 @@ For cars that aren't what we thought we were buying.
   - **Other staff** see any car, assigned to them or not (where it is and what step it's on, no prices), and tap where it is now if Jimmy has it wrong (Dec 22).
   - **Vendors** don't get search and see only their own cars.
   - **Inspectors** (and managers and owners) can start a check-in or final check right from a result.
+- **Short lists (Dec 22).** More than 3 of the same kind of work (check-ins, final checks, moves to one place, cars to schedule, updates) show as one card with the count; Show all opens every car with its own buttons, and typing in the Find box opens it for you. Updates have a "Got it, clear all" button. News clears itself after 3 days (History keeps it); vendor problems and vendors waiting on us stay until someone taps Got it. The morning text counts each pile as one item.
 - **Find on your own list.** The box at the top of My list filters the list as you type: stock, any part of the VIN, make, color, truck or SUV, location. The count buttons (Check-in inspection: 14) show one kind of work. It all happens on the phone, so it adds nothing to the page's load. Vendors get the same box over their own jobs only.
 - **Run list, one tap away.** The auction list for the next sale opens from a Run list button that stays at the top of My list, car pages, every page opened from a list, and the dashboard's top bar. It has its own search, and each stock number opens the car. Team only.
 - **Automatic Prioritization.** Every person's page is sorted by what it costs Glenside if each item waits ($27 a day per car; a missed Friday sale is a week, about $189). Each item shows a short "why" and the page opens with "Do this next." People and roles page lets managers set each role's watch-fors.

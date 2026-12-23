@@ -9,7 +9,7 @@ reason on the tile." Code: `jimmy/pulled.py`; tests: `tests/test_pulled.py`; vid
 FLAGS ("May need pulling", state `flag`): the car stays on the run and its drive to the auction still happens. The
 decider (an active Owner named Rob, else the escalation owner) gets ONE text per run listing new flags and a
 "Pull from the run?" item per car on his list; any owner or manager can tap **Pull it** (becomes a real pull,
-Manheim told tracking and the pull text start) or **Keep it on the run** (the flag closes and isn't raised again
+Manheim told tracking starts) or **Keep it on the run** (the flag closes and isn't raised again
 for that sale). Reports > Pulled from run counts only pulls, plus a "Flagged by Jimmy, not pulled" column.
 
 ## What counts as a pull
@@ -33,7 +33,6 @@ how it was found, where the car was, Manheim told (no / yes with who and when / 
 * Reports > Pulled from run: all weeks, counts by reason, each week's cars.
 * Auction list: PULLED + reason in the Ready column, "Pulled from this run" list for cars whose date already moved;
   no driver move to the auction (an open one is cancelled).
-* Texts: when Manheim must be told (car at the auction, or pulled after the cutoff), one text to the person who
-  pulled it and the escalation owner with their board link. Never in read-only mode.
-  Cars moved with Change date on the run list (`jimmy/runmove.py`) are pulled with the note as well; those that Manheim must
-  be told about go out as one text for all of them, on the next hourly run.
+* No texts and no list items about telling Manheim, for anyone (Marc, Dec 22). The recon board card and the report
+  still record whether Manheim was told. Cars moved with Change date on the run list (`jimmy/runmove.py`) are pulled with
+  the note as well.

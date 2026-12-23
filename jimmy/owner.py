@@ -190,12 +190,12 @@ def team_load(j: "Jimmy", snap: Snapshot) -> list[dict]:
     out = []
     for p in sorted((x for x in snap.team if x.contact_status != "Inactive"), key=lambda x: x.name.lower()):
         try:
-            tasks = todo.tasks_for(j, snap, p)
+            n, urgent = todo.summary(j, snap, p)  # piles count once, like on their list
         except Exception:  # noqa: BLE001  a bad row never breaks the page
-            tasks = []
+            n = urgent = 0
         open_asks = teamasks.asks(j, to=p.name, status="open")
         late_asks = [a for a in open_asks if a["due_date"] and a["due_date"] < today]
-        out.append({"name": p.name, "role": p.role, "tasks": len(tasks), "urgent": sum(1 for t in tasks if t.urgent),
+        out.append({"name": p.name, "role": p.role, "tasks": n, "urgent": urgent,
                     "asks": len(open_asks), "late_asks": len(late_asks)})
     return out
 

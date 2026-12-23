@@ -85,11 +85,13 @@ def test_failed_final_at_auction_is_only_flagged_rob_decides(make, clock):
     assert "FLAGGED, may need pulling" in auction.render(j, snap, FRI)
     # Rob pulls it: now it's a pull, Manheim must be told
     msg = pulled.act(j, snap, rob, {"action": "pull_flag", "car": "c5", "sale": FRI.isoformat()})
-    assert "is pulled" in msg and "Tell Manheim" in msg.replace("Manheim Auto Auction", "Manheim")
+    assert "is pulled" in msg and "Tell" not in msg
     r = pulled.is_pulled(j, "c5", FRI)
     assert r["by"] == "Rob Florig" and r["reason"] == pulled.AUTO_FINAL and r["manheim"] == pulled.TOLD_NO
     assert pulled.for_sale(j, FRI, flags=True) == []
-    assert any("PULL FROM THE RUN" in b for b in texts_to(j, BEN))
+    j.run()
+    assert not any("PULL FROM THE RUN" in b or "Tell Manheim" in b for _, b in j.sms.sent)  # Marc, Dec 22
+    assert not any("PULL FROM" in (m["body"] or "") for m in j.db.held())
     # the auction list says PULLED and the driver move isn't set up
     assert "PULLED: Failed final check" in auction.render(j, _snap(j), FRI)
     assert "Manheim NOT told yet" in board.render(j, _snap(j), me=todo.code(j.cfg, "Sam Manager", j.db))

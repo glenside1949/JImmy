@@ -24,7 +24,7 @@ def test_counts_only_cars_due_and_not_there(make):
     _place(j, run[0], "Manheim Auto Auction", "Auction")
     _place(j, run[1], "Manheim lot", "Lot")        # our lot is not the auction
     _place(j, run[2], "Harrisburg Auction", "Auction")  # neither is somebody else's
-    pulled.pull(j, j.k.snapshot(), run[3], SALE, "Mechanical problem", "", "Boss", "by hand", tell=False)
+    pulled.pull(j, j.k.snapshot(), run[3], SALE, "Mechanical problem", "", "Boss", "by hand")
     d = notthere.split(j, j.k.snapshot())
     away = {c.id for c in d["away"]}
     assert run[0].id not in away and {run[1].id, run[2].id} <= away and run[3].id not in away
