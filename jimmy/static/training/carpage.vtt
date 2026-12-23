@@ -1,82 +1,94 @@
 WEBVTT
 
-00:00:00.350 --> 00:00:01.694
+00:00:00.350 --> 00:00:01.675
 Here's the car page.
 
-00:00:01.694 --> 00:00:04.316
+00:00:01.675 --> 00:00:04.258
 Everything about one car, in one place.
 
-00:00:04.316 --> 00:00:06.131
+00:00:04.258 --> 00:00:06.046
 It takes about two minutes.
 
-00:00:07.231 --> 00:00:11.074
+00:00:07.146 --> 00:00:11.473
 Open a car from your list, from the board, or with Find a car.
 
-00:00:11.074 --> 00:00:17.706
-The top says whether it's on track, its target run date, the stock number, the VIN, and where we bought it.
+00:00:11.473 --> 00:00:15.172
+At the top is its status: in stock, pending, or sold.
 
-00:00:18.806 --> 00:00:23.990
-Where the days went shows how long it's been in stock, and what the days went to.
+00:00:15.172 --> 00:00:17.685
+The team's notes are right below it.
 
-00:00:23.990 --> 00:00:25.974
-Tap Day by day to see each one.
+00:00:17.685 --> 00:00:22.361
+Owners and managers can change the status, and Kintone changes too.
 
-00:00:27.074 --> 00:00:29.864
-Where it is shows its location right now.
+00:00:22.361 --> 00:00:24.106
+Everyone else can see it.
 
-00:00:29.864 --> 00:00:30.545
-Not right?
-
-00:00:30.545 --> 00:00:32.110
-Tap where it really is.
-
-00:00:32.110 --> 00:00:33.879
-It's saved with your name.
-
-00:00:34.979 --> 00:00:37.988
+00:00:25.206 --> 00:00:28.221
 Team notes is where the team talks about the car.
 
-00:00:37.988 --> 00:00:40.198
+00:00:28.221 --> 00:00:30.437
 Type at, and a name, to ask someone.
 
-00:00:40.198 --> 00:00:44.558
+00:00:30.437 --> 00:00:34.806
 It goes to the top of their list, with the due date, until they answer.
 
-00:00:45.658 --> 00:00:52.016
+00:00:35.906 --> 00:00:42.242
+Details says whether it's on track, its target run date, the stock number, the VIN, and where we bought it.
+
+00:00:43.342 --> 00:00:48.480
+Where the days went shows how long it's been in stock, and what the days went to.
+
+00:00:48.480 --> 00:00:50.446
+Tap Day by day to see each one.
+
+00:00:51.546 --> 00:00:54.319
+Where it is shows its location right now.
+
+00:00:54.319 --> 00:00:54.995
+Not right?
+
+00:00:54.995 --> 00:00:56.550
+Tap where it really is.
+
+00:00:56.550 --> 00:00:58.309
+It's saved with your name.
+
+00:00:59.409 --> 00:01:05.786
 Recon steps lists every step, with its vendor or department, its status and its dates.
 
-00:00:52.016 --> 00:00:56.155
+00:01:05.786 --> 00:01:09.938
 Managers move the dates or change the vendor right here.
 
-00:00:56.155 --> 00:00:59.482
+00:01:09.938 --> 00:01:13.275
 The last stop is always Manheim Auto Auction.
 
-00:01:00.582 --> 00:01:08.569
+00:01:14.375 --> 00:01:22.418
 History keeps everything that happened to the car: every text, estimate, approval, move, cost and note, newest first.
 
-00:01:08.569 --> 00:01:09.798
+00:01:22.418 --> 00:01:23.655
 Search it by word.
 
-00:01:10.898 --> 00:01:15.103
+00:01:24.755 --> 00:01:28.961
 Owners, managers and billing see the same page on the dashboard.
 
-00:01:15.103 --> 00:01:17.469
+00:01:28.961 --> 00:01:31.326
 Managers can edit the car from here.
 
-00:01:18.569 --> 00:01:24.017
+00:01:32.426 --> 00:01:37.780
 On the dashboard, Costs shows every cost on the car, by box, with its receipt.
 
-00:01:24.017 --> 00:01:27.230
+00:01:37.780 --> 00:01:40.938
 Billing adds costs here, or on the Costs page.
 
-00:01:28.330 --> 00:01:35.775
+00:01:42.038 --> 00:01:49.419
 To find any car, type the stock number, the last six of the VIN, or words like white Camry, and tap the car.
 
-00:01:36.875 --> 00:01:38.247
+00:01:50.519 --> 00:01:51.865
 That's the car page.
 
-00:01:38.247 --> 00:01:40.854
+00:01:51.865 --> 00:01:54.422
 One car, one page, for the whole team.
 
-00:01:40.854 --> 00:01:41.334
+00:01:54.422 --> 00:01:54.893
 Thanks!

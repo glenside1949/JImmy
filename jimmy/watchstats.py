@@ -446,13 +446,13 @@ def page(j: "Jimmy", snap: "Snapshot", days: int = 30, who: str = "", video: str
     not_yet = [p for p in active if not any(r.get("finished") or pct(r) >= 50
                                             for r in [allw["people"].get(p.name, {}).get(own(p), {})] if r)]
     vend = sorted((p for p in not_yet if training.is_vendor_kind(own(p))), key=lambda p: p.name.lower())
-    team = sorted((p for p in not_yet if own(p) == "team"), key=lambda p: p.name.lower())
+    team = sorted((p for p in not_yet if not training.is_vendor_kind(own(p))), key=lambda p: p.name.lower())
 
     def names(ps: list[Any]) -> str:
         return ", ".join(f"<a href='{link(who=p.name, v='')}'>{escape(p.name)}</a>" for p in ps) or "Everyone has."
     todo_box = (f"<div class=card><h3 style='margin:0 0 6px'>Haven't watched their video yet</h3>"
                 f"<p class=sm>Less than half of their own video, any time since stats began: vendors the vendor video, "
-                f"the team the team video. Only people Jimmy could recognize count (see the note at the bottom).</p>"
+                f"the team the team video, drivers the driver video. Only people Jimmy could recognize count (see the note at the bottom).</p>"
                 f"<p><b>Vendors ({len(vend)}):</b> {names(vend)}</p><p><b>Team ({len(team)}):</b> {names(team)}</p></div>")
 
     rows = "".join(

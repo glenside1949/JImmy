@@ -213,6 +213,13 @@ def grant_admin_if_none(db: Any, snap: "Snapshot", email: str) -> str:
     return ""
 
 
+def add_tag(db: Any, p: "Person", tags: dict[str, list[str]]) -> None:
+    """Save this person's role tags, leaving everything else on their record as it is (carreports.first_holder)."""
+    rec = get(db, p.name)
+    rec.update({"name": p.name, "roles": tags})
+    db.put(_key(p.name), json.dumps(rec))
+
+
 LAST_OWNER = ("{who} is the last Owner who can sign in. Make someone else an Owner (with an email) first, "
               "so Jimmy always has an owner to manage roles.")
 

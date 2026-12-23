@@ -14,6 +14,7 @@ UID = "0123456789abcdef0123456789abcdef"
 class FakeStream:
     def __init__(self):
         self.started, self.deleted = [], []
+        self.state = {}  # uid -> Cloudflare's state while it isn't ready (or an Exception)
 
     def start(self, size, name):
         self.started.append((size, name))
@@ -21,6 +22,11 @@ class FakeStream:
         return f"https://upload.videodelivery.net/tus/{uid}?tusv2=true", uid
 
     def details(self, uid):
+        st = self.state.get(uid)
+        if isinstance(st, Exception):
+            raise st
+        if st:
+            return {"uid": uid, "status": {"state": st}, "readyToStream": False}
         return {"uid": uid, "thumbnail": f"https://customer-abc.cloudflarestream.com/{uid}/thumbnails/thumbnail.jpg",
                 "preview": f"https://customer-abc.cloudflarestream.com/{uid}/watch", "readyToStream": True}
 
@@ -48,7 +54,7 @@ def test_final_form_has_record_button_and_upload_attaches_public_link(make):
     car, fran = snap.car(cid), snap.person("Fran Final")
     html = I.form_html(j, snap, car, I.FINAL, "/car/x/y/inspect", "me")
     assert "Record or pick walkaround video" in html and "accept='video/*'" in html
-    assert '"/car/x/y/video/start"' in html and "paste a YouTube link instead" in html
+    assert "data-start='/car/x/y/video/start'" in html and "paste a YouTube link instead" in html
     # nothing uploaded, no link: not saved
     ok, msg = I.save(j, snap, car, fran, I.FINAL, _form(), {})
     assert not ok and "record or pick the video" in msg
@@ -145,7 +151,16 @@ def test_web_routes(tmp_path, monkeypatch):
     r = c.post(f"{path}/video/start", json={"me": me, "size": 5_000_000, "name": "walk.mov"})
     assert r.status_code == 200 and r.json()["uid"] == UID
     assert c.get(f"/v/{car.stock}").status_code == 404  # not attached to a final inspection yet
-    W.attach(j, car, mgr.name, 1, uid=UID)
+    W.attach(j, car, mgr.name, 1, uid=UID)  # Cloudflare doesn't have all of it: buyers still see nothing
+    assert c.get(f"/v/{car.stock}").status_code == 404
+    page = c.get(f"{path}?me={me}").text
+    assert W.JS_TAG in page and page.count(W.JS_PATH) == 1  # every staff page carries on sending
+    assert W.JS_TAG not in c.get(f"/v/{car.stock}").text  # not the buyers' page
+    js = c.get(W.JS_PATH)
+    assert js.status_code == 200 and "indexedDB" in js.text and js.headers["content-type"].startswith("text/javascript")
+    assert c.post("/video/status", json={"uids": [UID, "nope", "f" * 32]}).json() == {
+        UID: {"state": "done", "saved": False}, "f" * 32: {"state": "gone", "saved": False}}
+    W.attach(j, car, mgr.name, 1, uid=UID, details=j.stream.details(UID))
     r = c.get(f"/v/{car.stock}")
     assert r.status_code == 200 and f"{UID}/iframe" in r.text
     board_code = todo.code(j.cfg, mgr.name, j.db)
@@ -158,7 +173,7 @@ def test_quality_setting_starts_at_720_and_can_change(make, clock):
     snap = j.k.snapshot()
     assert W.quality(j) == 720 and W.keep_days(j) == 365
     html = I.form_html(j, snap, snap.car(cid), I.FINAL, "/car/x/y/inspect", "me")
-    assert "720p HD at 30 fps" in html and "JIMMY_VIDEO_Q=720" in html
+    assert "720p HD at 30 fps" in html and "data-q=720" in html
     card = W.settings_card(j)
     assert "value=720 checked" in card and "Recommended" in card
     assert W.save_settings(j, {"quality": "1080", "keep_days": "90"}, "Marc").startswith("Saved")
@@ -195,3 +210,172 @@ def test_link_is_written_to_kintone_final_check_video(make):
     load(j.cfg, j.db)
     assert "walkaround_video" not in j.cfg.kintone_car_fields
 
+
+
+# ---- saving while the phone is still sending (Marc's inspector, Dec 22) ----------------------
+def _save(j, cid, fails=(), uid=UID, **kw):
+    snap = j.k.snapshot()
+    pic = {f"p_{k}": [(b"\xff\xd8 jpg", "image/jpeg")] for k in fails}
+    return I.save(j, snap, snap.car(cid), snap.person("Fran Final"), I.FINAL,
+                  _form(fails, **_ok(j, cid), video_uid=uid, **{f"v_{k}": "__manager__" for k in fails}, **kw), pic)
+
+
+def _start(j, cid, **kw):
+    return W.start(j, j.k.snapshot().car(cid), "Fran Final", 90_000_000, "a.mov", **kw)["uid"]
+
+
+def _final(j, cid):
+    return [r for r in I.all_rows(j, cid) if r["kind"] == I.FINAL][-1]
+
+
+def _seen(j, cid):
+    """Everything outsiders read: the buyer page, the CSV, the Kintone link."""
+    car = j.k.snapshot().car(cid)
+    return W.page(j, "4999")[0], W.link_for(j, car), car.walkaround_video
+
+
+def test_check_saved_while_sending_passes_only_when_the_whole_video_is_in(make):
+    j, cid = _setup(make)
+    uid = _start(j, cid)
+    j.stream.state[uid] = "pendingupload"
+    ok, msg = _save(j, cid)
+    assert ok and "passes as soon as" in msg and "next car" in msg
+    snap = j.k.snapshot()
+    car, fran = snap.car(cid), snap.person("Fran Final")
+    assert _final(j, cid)["outcome"] == "sending" and _seen(j, cid) == (404, "", "")
+    assert I.needs_final(j, car, {r["kind"]: r for r in I.all_rows(j, cid)})
+    assert "waiting for the walkaround video" in car.final_inspection
+    html = carpage.render(j, snap, car, "/car/x/y", fran, "me")
+    assert "waiting for its video" in html and "still sending" in html and f"data-replace='{uid}'" in html
+    t = next(t for t in I.tasks(j, snap, fran) if t.id == f"insp:{cid}:final")
+    assert t.detail.startswith("Check saved.") and "still sending" in t.detail
+    assert "still sending" in I.auction_cell(j, car)[0] and "still sending" in I.board_html(j, snap)
+    # all sent but Cloudflare isn't done, or Cloudflare doesn't answer: still not a pass
+    for st in ("inprogress", RuntimeError("down")):
+        j.stream.state[uid] = st
+        assert W.sweep(j) == 0 and _final(j, cid)["outcome"] == "sending" and _seen(j, cid) == (404, "", "")
+    del j.stream.state[uid]
+    assert W.status(j, [uid]) == {uid: {"state": "done", "saved": True}}
+    link = "https://jimmy.example.com/v/4999"
+    assert _final(j, cid)["outcome"] == "pass" and _seen(j, cid) == (200, link, link)
+    car = j.k.snapshot().car(cid)
+    assert car.final_inspection.startswith("Passed all 8")
+    assert not I.needs_final(j, car, {r["kind"]: r for r in I.all_rows(j, cid)})
+    assert W.sweep(j) == 0 and len(j.db.events("final_video_arrived")) == 1
+
+
+def test_hourly_run_finishes_it_when_the_phone_was_put_away(make):
+    j, cid = _setup(make)
+    uid = _start(j, cid)
+    j.stream.state[uid] = "pendingupload"
+    _save(j, cid)
+    del j.stream.state[uid]
+    assert W.sweep(j) == 1 and _final(j, cid)["outcome"] == "pass"
+
+
+def test_failed_check_saves_at_once_and_its_clip_never_reaches_buyers(make):
+    j, cid = _setup(make)
+    uid = _start(j, cid)
+    j.stream.state[uid] = "pendingupload"
+    ok, msg = _save(j, cid, ["pdr"])
+    assert ok and "Final check failed" in msg and _final(j, cid)["outcome"] == "fail"
+    del j.stream.state[uid]
+    assert W.arrived(j, uid) == "done" and _seen(j, cid) == (404, "", "")
+    assert W.rows(j, ref=uid)[0]["state"] == W.FAIL_CLIP
+    ok, msg = _save(j, cid)  # that clip can't be used to pass
+    assert not ok and "from a failed check" in msg
+
+
+def test_newer_check_wins_over_an_older_video_that_arrives_late(make):
+    j, cid = _setup(make)
+    uid = _start(j, cid)
+    j.stream.state[uid] = "pendingupload"
+    _save(j, cid)
+    ok, _ = _save(j, cid, ["pdr"], uid="")
+    assert ok
+    del j.stream.state[uid]
+    W.sweep(j)
+    assert _final(j, cid)["outcome"] == "fail" and _seen(j, cid) == (404, "", "")
+    assert "failed final check" in I.final_fail(j, j.k.snapshot().car(cid))
+
+
+def test_failed_car_stays_off_track_until_the_new_video_is_in(make):
+    j, cid = _setup(make)
+    _save(j, cid, ["pdr"], uid="")
+    uid = _start(j, cid)
+    j.stream.state[uid] = "pendingupload"
+    ok, _ = _save(j, cid)
+    assert ok and "failed final check" in I.final_fail(j, j.k.snapshot().car(cid))
+    del j.stream.state[uid]
+    W.sweep(j)
+    assert I.final_fail(j, j.k.snapshot().car(cid)) == ""
+
+
+def test_filmed_again_or_new_link_takes_over_the_saved_check(make):
+    j, cid = _setup(make)
+    uid = _start(j, cid)
+    j.stream.state[uid] = "pendingupload"
+    _save(j, cid)
+    j.stream.state[uid] = "error"
+    assert W.status(j, [uid])[uid]["state"] == "error"
+    snap = j.k.snapshot()
+    assert "Film it again" in carpage.render(j, snap, snap.car(cid), "/car/x/y", snap.person("Fran Final"), "me")
+    new = _start(j, cid, replaces=uid)
+    assert new != uid and W.status(j, [uid])[uid]["state"] == "gone"
+    assert W.arrived(j, new) == "done" and _final(j, cid)["outcome"] == "pass" and W.current(j, stock="4999")["ref"] == new
+    # a video buyers can already see is never replaced by starting another upload
+    _start(j, cid, replaces=new)
+    assert W.current(j, stock="4999")["ref"] == new
+    # a form saved with the old id (its link ran out while the form was open) uses the new upload
+    a = _start(j, cid)
+    b = _start(j, cid, replaces=a)
+    ok, _ = _save(j, cid, uid=a)
+    assert ok and W.current(j, stock="4999")["ref"] == b
+
+
+def test_unplayable_video_cannot_pass(make):
+    j, cid = _setup(make)
+    uid = _start(j, cid)
+    j.stream.state[uid] = "error"
+    ok, msg = _save(j, cid)
+    assert not ok and "can't be played" in msg
+
+
+def test_late_video_is_flagged_and_kintone_trouble_is_tried_again(make, clock, monkeypatch):
+    j, cid = _setup(make)
+    uid = _start(j, cid)
+    j.stream.state[uid] = "pendingupload"
+    _save(j, cid)
+    clock.dt = clock.dt + timedelta(hours=3)
+    note, bad = W.waiting_note(j, _final(j, cid))
+    assert bad and "film it again" in note
+    clock.dt = clock.dt + timedelta(days=3)
+    assert W.cleanup(j) == 0  # still wanted
+    del j.stream.state[uid]
+    real = j._write_car
+
+    def boom(*a, **k):
+        raise RuntimeError("Kintone 500")
+    monkeypatch.setattr(j, "_write_car", boom)
+    assert W.arrived(j, uid) == "processing" and _final(j, cid)["outcome"] == "sending" and W.page(j, "4999")[0] == 404
+    monkeypatch.setattr(j, "_write_car", real)
+    assert W.sweep(j) == 1 and _final(j, cid)["outcome"] == "pass"
+
+
+def test_upload_link_lasts_a_day_and_falls_back(monkeypatch):
+    import base64
+    import httpx
+    sent = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code, self.text = code, ""
+            self.headers = {"location": f"https://x/tus/{UID}", "stream-media-id": UID}
+    codes = [400, 201]
+    monkeypatch.setattr(httpx, "post", lambda url, **k: sent.append(k["headers"]["Upload-Metadata"]) or R(codes.pop(0)))
+
+    class Cfg:
+        cf_account_id, cf_stream_token = "a", "t"
+    assert W.Cloudflare(Cfg()).start(10, "n") == (f"https://x/tus/{UID}", UID)
+    exp = next(p.split(" ")[1] for p in sent[0].split(",") if p.startswith("expiry "))
+    assert base64.b64decode(exp).endswith(b"Z") and "expiry" not in sent[1]

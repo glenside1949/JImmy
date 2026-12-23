@@ -110,6 +110,14 @@ FAQ = [
      "a video** button. Add as many photos as you need, any time (open the car, then **Add photos, video or a note**). "
      "Photos stay sharp for the auction, and **Download all photos (.zip)** and **Video link for the auction** are "
      "right on the car page to send to Manheim."),
+    ("sold pending in stock status mark retail sale fell through", "How do I mark a car pending or sold?",
+     "Open the car. **Status** is at the top of the page: **In stock**, **Pending** (sold, waiting on payment) or **Sold**. "
+     "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
+     "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
+     "The car then goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
+     "title is in. If the sale falls through, put it back in stock from that list.\n\n"
+     "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
+     "stock number or VIN. The page is view only, but you can still add a note."),
     ("title titles bobbi diane follow up critical", "Where do I see which cars are missing a title?",
      "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
      "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"
@@ -132,7 +140,9 @@ FAQ = [
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
      "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
      "a recon step. A passing final inspection also needs the walkaround video (a failed one can be saved without it): tap **Record or pick walkaround video**, "
-     "pick the video and keep the page open until it says Uploaded. Set the camera to what the form shows "
+     "pick the video, and once it says **Kept on this phone** you can save the check and go to the next car while it sends. "
+     "Keep Jimmy open with the screen on until the bar at the bottom says it's sent; if you lock the phone or leave Jimmy, it carries on "
+     "when you open Jimmy again. The car passes once its video is in. Set the camera to what the form shows "
      "(720p HD at 30 fps to start; owners can pick 1080p in Settings > Videos): 4K only makes the upload slower. Buyers get a public "
      "link to watch it, and the auction list has a CSV of every car's link."),
     ("cover covering vacation sick", "How do I cover for someone who is out?",
@@ -176,6 +186,17 @@ FAQ = [
      "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
      "due for the next sale aren't at Manheim Auto Auction, with where each one is and what's holding it up. If one is "
      "already there, tap **It's there**."),
+    ("run order run number reorder move car auction list sheet drag", "How do I change the run order?",
+     "Owners and managers: open the **Run list** (or Reports > Auction sheet). Drag a car by the three lines, or type its new "
+     "**Run #** and press Enter. The cars between shift by one and Kintone gets the new numbers. Tap **Undo** to take it back."),
+    ("change auction date move car next sale different run postpone", "How do I move a car to another auction date?",
+     "Owners and managers: open the **Run list** and tap **Change date** under the car's stock number. Pick the new sale and say "
+     "why it's moving. The car goes to that run list, its unfinished steps get new due dates planned back from the new sale, "
+     "and its old Run # is cleared. If Manheim already has the car on its run, Jimmy reminds you to tell them."),
+    ("no sale no-sale didn't sell unsold next week target run date move all", "What do I do with the cars that didn't sell?",
+     "Owners and managers: first mark the sold cars **Sold** or **Pending** on their car pages. Then open the **Run list** and tap "
+     "**Move the ones that didn't sell to the next sale** at the top (from noon on sale day). Check the list, untick any car that "
+     "shouldn't move, and tap **Move**. The cars go to the next sale in Jimmy and Kintone, and **Undo** puts them back."),
     ("cost review estimate floor sale day before auction sheet reviewed", "How do I do the cost review before a sale?",
      "Owners and Billing: open **Office > Cost review** the day before the sale. It lists every car running.\n\n"
      "1. Check each car's purchase price and costs. **No price** means the car has no Floor until you type one.\n"

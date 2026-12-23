@@ -486,7 +486,7 @@ def file_response(j: "Jimmy", car: "Car", doc_id: int) -> Any:
                     headers={"Content-Disposition": f'inline; filename="{safe}"', "Cache-Control": "private, max-age=300"})
 
 
-def register_staff(app: Any, j: "Jimmy", car_of: Any, viewer_of: Any) -> None:
+def register_staff(app: Any, j: "Jimmy", car_of: Any, viewer_of: Any, any_car: Any) -> None:
     """/car/<code>/<VIN>/money from a person's own list (me=<their code>)."""
     from urllib.parse import quote
 
@@ -507,13 +507,13 @@ def register_staff(app: Any, j: "Jimmy", car_of: Any, viewer_of: Any) -> None:
 
     @app.get("/car/{c}/{vin}/money/doc/{doc_id}")
     def car_money_doc(c: str, vin: str, doc_id: int, me: str = "") -> Response:
-        snap, car = car_of(c, vin)
+        snap, car = any_car(c, vin, me)
         if not can_see(j, viewer_of(snap, me)):
             raise HTTPException(404)
         return file_response(j, car, doc_id)
 
 
-def register(app: Any, j: "Jimmy", need: Any, car_of: Any, edited: Any) -> None:
+def register(app: Any, j: "Jimmy", need: Any, car_of: Any, edited: Any, any_car: Any) -> None:
     """The same from the dashboard (signed in)."""
     from urllib.parse import quote
 
@@ -536,7 +536,7 @@ def register(app: Any, j: "Jimmy", need: Any, car_of: Any, edited: Any) -> None:
     @app.get("/dashboard/car/{c}/{vin}/money/doc/{doc_id}")
     def dash_money_doc(req: Request, c: str, vin: str, doc_id: int) -> Response:
         snap, u = need(req)
-        car = car_of(snap, c, vin)
+        car = any_car(snap, c, vin)
         if not can_see(j, u.person):
             raise HTTPException(404)
         return file_response(j, car, doc_id)

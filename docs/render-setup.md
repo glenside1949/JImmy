@@ -30,7 +30,7 @@ Render fills these in automatically, so leave them alone: `DATABASE_URL`, `JIMMY
 ## Google service account (lets Jimmy read the Jimmy Lists sheet)
 
 1. Signed in as jimmy@, go to console.cloud.google.com and create a project named "Jimmy".
-2. Under **APIs & Services**, then **Library**, turn on **Google Sheets API**.
+2. Under **APIs & Services**, then **Library**, turn on **Google Sheets API** and **Google Drive API** (Drive is for the Carfax and condition report folders).
 3. Under **IAM & Admin**, then **Service Accounts**, click **Create**, name it "jimmy-sheets", and give it no roles.
 4. Open the service account, go to **Keys**, click **Add key**, then **JSON**. A file downloads. Paste its entire contents into `GOOGLE_SERVICE_ACCOUNT_JSON`, then delete the file.
 5. Share the Jimmy Lists sheet with the service account's email (it ends in `iam.gserviceaccount.com`) as **Editor**.

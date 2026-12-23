@@ -15,7 +15,7 @@ class Raw:
     codes: list = []
 
     def __init__(self, names):
-        self.names = names
+        self.names, self.form_codes = names, list(names)
 
     def labels(self):
         return self.names
@@ -46,7 +46,7 @@ def test_kintones_number_everywhere_in_number_order_and_blank_last(jim):
     sheet = auctionsheet.build(jim, snap, SALE)
     assert [(r["run"], r["stock"]) for r in sheet.rows][:3] == want and all(r["run"] == "" for r in sheet.rows[3:])
     html = auction.render(jim, snap, SALE)
-    assert re.findall(r"<td>(\d*)</td><td>(?:<a [^>]*>)?<b>([^<]+)</b>", html)[:3] == want
+    assert re.findall(r"<td[^>]*>(\d*)</td><td>(?:<a [^>]*>)?<b>([^<]+)</b>", html)[:3] == want
     assert "No run number: " in html and cars[2].stock in html.split("No run number: ")[1].split("<")[0]
     assert auctionsheet.pdf(sheet)
     crv = costreview.render_body(jim, snap, SALE)

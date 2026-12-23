@@ -183,7 +183,7 @@ def test_board_columns_swipe_and_empty_states(site):
     j, c, _ = site
     sign_in(j, c, "boss@example.com")
     page = c.get("/dashboard").text
-    assert "<div class=cols>" in page and "Cars by step" in page and "scroll-snap-type:x mandatory" in page
+    assert "<div class=cols data-move=" in page and "Cars by step" in page and "scroll-snap-type:x mandatory" in page
     cols = boardcols.columns(j.k.snapshot())
     assert cols and all(cars for _, cars in cols)
     names = [n for n, _ in cols]
@@ -477,7 +477,7 @@ def test_auction_people_costs_invoices_show_their_video(site):
     sign_in(j, c, "boss@example.com")
     for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/people", "people"),
                        ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices"), ("/dashboard/home", "ownerhome"),
-                       ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"), ("/dashboard/crs", "crtracker"),
+                       ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"), ("/dashboard/crs", "crtracker"), ("/dashboard/carreports", "carreports"),
                        ("/dashboard/statements", "statements"), ("/dashboard/auction-sheet", "auctionsheet"),
                        ("/dashboard/days", "days"), ("/dashboard/locations", "locations"), ("/dashboard/vendors", "scorecard"),
                        ("/dashboard/ask", "ask"), ("/dashboard/reports/builder", "builder"), ("/dashboard/asks", "teamasks"),

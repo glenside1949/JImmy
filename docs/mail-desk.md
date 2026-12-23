@@ -16,6 +16,24 @@ to someone to approve, decide or give feedback (tagging), and it doesn't go away
 - Invoices, estimates and statements still go to Office > Invoices as before. Texts never go here.
 - A Postmark retry of the same Message-ID is not filed twice.
 
+## Getting email to Jimmy (Dec 22)
+jimmy@glensideauto.com is a Google mailbox. Jimmy only sees an email if that mailbox **forwards** to Postmark's inbound
+address (Gmail > Settings > Forwarding and POP/IMAP) and Postmark's inbound webhook points at
+`https://jimmy.glensideauto.com/email/inbound?token=<JIMMY_INBOUND_EMAIL_SECRET>`. Until Dec 22 this wasn't connected and
+no email had ever arrived, while the team was emailing all along. To check it: History log, Texts and emails, "From".
+
+- A teammate's own new email (not a "Re:") always lands here for a person, and never moves a car by itself (Kevin's
+  "2 vehicles transport. Manheim to Salem"). Replies to Jimmy, "Ask ..." and "Help ..." work as before.
+- An email whose attachment went to Invoices is listed too: To check when the email names cars the paper doesn't,
+  otherwise under Jimmy handled.
+- A bare number like "20 Fusion 183567" matches a car only when that car's model is on the same line.
+
+**Bring in old emails** (owners, bottom of the page): upload the jimmy@ mailbox from Google Takeout (.zip or .mbox) or
+single emails (.eml). Each lands in To check with its own sender and date. Old emails never text anyone, move a car, add a
+cost, make an arbitration claim or go to Bill.com by themselves. An attached bill goes to Invoices when a person presses
+"It's a bill: put it on Invoices". Emails are known by their Message-ID, so nothing comes in twice, live or
+uploaded; emails Jimmy sent, spam, trash and drafts are left out and counted. Code: `jimmy/inboximport.py`.
+
 ## What Jimmy does
 Claude reads each email once: summary, the real sender of a forward, which of our cars (VIN and "stock #" matches
 are found without Claude), cars mentioned that aren't ours, urgent or not, and up to 3 suggested asks. Urgent emails

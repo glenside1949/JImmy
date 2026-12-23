@@ -72,17 +72,10 @@ Marc: "only accessible to Ben, Rob and I, I would like to have all of our financ
 
 Open for the build: which accounting system and bank Glenside uses and what API access they allow, how far back to load history, and whether Connor ever needs a limited view.
 
-## Planned (Marc, Dec 17, not started): condition reports read at check-in
+## Built Dec 22: Carfax and condition reports read from Google Drive
 
-Today (Marc's "Condition Report Check in" note): Connor downloads every condition report from Manheim, Northeast PAA, America's, Garden Spot and Central PA auctions, saves each as "Condition Report (VIN)" in a shared Google Drive folder, and runs the extraction prompt (kept in `docs/condition-report-prompt.md`) through Claude to get each car's pre-existing damage. Red/Green lights and comments are gathered by hand.
-
-- **Read the folder:** Connor gives Jimmy's Google service account editor access to the Drive folder. Every hour Jimmy picks up new PDFs, matches each to a car by the VIN in the file name (or inside the report), and skips files he has already read.
-- **Extract:** Jimmy runs the extraction prompt on the PDF (Manheim, Manheim Inspection Report, CRSimplified/AAA, CPAAA formats), using page images when the text comes out scrambled, and checks the row count against the report's header counts.
-- **Write and show:** the damage lines go into the Kintone "Preexisting Conditions" field and appear on the car page and the check-in inspection form, so the inspector only marks what is new or different (feeds the arbitration flag).
-- **Flags:** structure/frame items, mechanical problems, warning lights, missing catalytic converter, Title Absent or Open Recall, and a failed count check go on Connor's list and the buyer's page instead of being written silently.
-- **Lights and comments:** Connor uploads the Excel of Red/Green lights and comments on a Jimmy import page; Jimmy matches rows by VIN, shows a preview, then writes the Kintone fields.
-
-Open for the build: the exact Kintone field codes for lights and comments, whether the report link or PDF should also be stored on the car, and whether Jimmy should overwrite a Preexisting Conditions field that already has text.
+Office > Carfax & CRs. See `docs/car-reports.md`. Still open from the Dec 17 plan: Connor's Excel of Red/Green lights and
+comments (Jimmy reads the light off reports that print one), and turning on the switch that writes into Kintone.
 
 ## Other items not built yet
 

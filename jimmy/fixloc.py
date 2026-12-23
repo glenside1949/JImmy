@@ -153,6 +153,9 @@ def move(j: "Jimmy", snap: "Snapshot", p: "Person", car_ids: list[str], where: s
     if got is None:
         return "Pick a place, or type where the car is."
     loc, ltype = got
+    from . import carstatus  # "SOLD ReTail" typed as a place (Ben, Dec 22)
+    if where == "other" and carstatus.looks_like_status(loc) and loc not in _places(j):
+        return carstatus.NOT_A_PLACE
     picked = [c for c in (snap.car(i) for i in dict.fromkeys(car_ids[:MAX_BULK])) if c is not None]
     if not picked:
         return "Tick at least one car first."
@@ -474,6 +477,9 @@ def text_move(j: "Jimmy", snap: "Snapshot", p: "Person | None", body: str) -> st
                 "\"Move stock B96936 to Manheim lot\".")
     got = _known_place(j, snap, dest)
     if got is None:
+        from . import carstatus
+        if carstatus.looks_like_status(dest):
+            return carstatus.NOT_A_PLACE
         lots = ", ".join(lot_label(x) for x in own_lots(j)[:3])
         return (f"I don't know a place called \"{dest[:60]}\". Text the vendor's name as it is on Jimmy's list, "
                 f"one of our lots ({lots}) or {j.cfg.auction_location}. Or use Fix car locations on your Jimmy list.")
