@@ -131,22 +131,29 @@ def test_daily_task_weekdays_until_all_files(make, clock):
     assert [p.name for p in S.assignees(j, snap)] == ["Bev Billing"]
     clock.set(2027, 1, 4, 9)  # Monday 9 AM ET
     t = S.tasks(j, snap, bev)
-    assert len(t) == 1 and "Manheim sales, Manheim Payment History and NextGear inventory" in t[0].detail and not t[0].urgent
+    assert len(t) == 1 and "Manheim sales, Manheim Payment History, NextGear inventory and NextGear Disbursement Detail" in t[0].detail and not t[0].urgent
     assert any(x.id == t[0].id for x in todo.team_tasks(j, snap, bev))
     a, _ = _cars(j)
     S.upload(j, snap, "Bev Billing", "s.csv", _csv(_row(a.vin)))
-    assert "Still needed: Manheim Payment History and NextGear inventory" in S.tasks(j, snap, bev)[0].detail
+    assert "Still needed: Manheim Payment History, NextGear inventory and NextGear Disbursement Detail." in S.tasks(j, snap, bev)[0].detail
     clock.set(2027, 1, 4, 12)  # noon ET: urgent, and one text
     assert S.tasks(j, snap, bev)[0].urgent
     assert S.nudge(j, snap) == 1 and S.nudge(j, snap) == 0
     S.upload(j, snap, "Bev Billing", "n.xlsx", _xlsx([(a.vin, a.stock, 1.0, "In Stock")]))
-    assert "Still needed: Manheim Payment History." in S.tasks(j, snap, bev)[0].detail
-    from tests.test_paymatch import HIST
+    assert "Still needed: Manheim Payment History and NextGear Disbursement Detail." in S.tasks(j, snap, bev)[0].detail
+    from tests.test_paymatch import HIST, _disb
     S.upload(j, snap, "Bev Billing", "Payment_History.xlsx", HIST)
+    assert "Still needed: NextGear Disbursement Detail." in S.tasks(j, snap, bev)[0].detail
+    assert "counts as today's file" in S.upload(j, snap, "Bev Billing", "d.xlsx", _disb())  # no money sent today
     assert S.tasks(j, snap, bev) == []
     clock.set(2027, 1, 5, 9)  # Tuesday: back, until "No files today"
     t = S.tasks(j, snap, bev)
     assert t and "OK" in S.todo_act(j, bev, t[0].id.split(":", 1)[1], "skip") and S.tasks(j, snap, bev) == []
+    S.upload(j, snap, "Bev Billing", "d2.xlsx", _disb(("[Paid from Unapplied Funds]", None, 500.0, None)))
+    clock.set(2027, 1, 6, 9)  # Wednesday: says where the next export starts; the same lines again still count as today's
+    assert "Disbursement Detail from Mon 12/21/2026 on" in S.tasks(j, snap, bev)[0].detail, S.tasks(j, snap, bev)[0].detail
+    S.upload(j, snap, "Bev Billing", "d3.xlsx", _disb(("[Paid from Unapplied Funds]", None, 500.0, None), ("Void", None, 9.0, "X")))
+    assert "Disbursement" not in S.tasks(j, snap, bev)[0].detail.split(". ")[0]
     clock.set(2027, 1, 9, 9)  # Saturday: nothing
     assert S.tasks(j, snap, bev) == []
     # Owners can give it to someone else

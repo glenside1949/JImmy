@@ -527,6 +527,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
     since += f"<p style='margin:0 0 10px'>Latest NextGear report: run <b>{escape(lr)}</b>.</p>" if lr else ""
     lpd = last_payment(j)
     since += f"<p style='margin:0 0 10px'>Latest Manheim payment: <b>{_d(lpd)}</b>. Export Payment History from that date on.</p>" if lpd else ""
+    ldd = last_disbursement(j)
+    since += f"<p style='margin:0 0 10px'>Latest NextGear disbursement: <b>{_d(ldd)}</b>. Export Disbursement Detail from that date on.</p>" if ldd else ""
     left = due_today(j)
     since += (f"<p class=warn style='margin:0 0 10px'>Still needed today: {escape(_and(left))}.</p>" if left else "")
     up = (f"<div class='card stm'>{since}<form method=post action=/dashboard/statements/upload "
@@ -698,14 +700,20 @@ def last_payment(j: "Jimmy") -> str:
     return f(j)
 
 
+def last_disbursement(j: "Jimmy") -> str:
+    from .paymatch import last_disbursement as f
+    return f(j)
+
+
 def uploaded_today(j: "Jimmy") -> set[str]:
     from .util import local
     today = j.today()
     with j.db.engine.begin() as c:
         rs = list(c.execute(select(stmt_files.c.source, stmt_files.c.ts).order_by(stmt_files.c.id.desc()).limit(50)))
     have = {src for src, ts in rs if local(j.cfg, ts).date() == today}
-    from .paymatch import paid_file_days
-    return have | ({"payments"} if today in paid_file_days(j) else set())
+    from .paymatch import in_today, paid_file_days
+    have |= {"payments"} if today in paid_file_days(j) or in_today(j, "history") else set()
+    return have | ({"disbursement"} if in_today(j, "disbursement") else set())
 
 
 def _and(xs: list[str]) -> str:
@@ -719,7 +727,8 @@ def due_today(j: "Jimmy") -> list[str]:
         return []
     have = uploaded_today(j)
     return [n for k, n in (("manheim", "Manheim sales"), ("payments", "Manheim Payment History"),
-                              ("nextgear", "NextGear inventory")) if k not in have]
+                              ("nextgear", "NextGear inventory"),
+                              ("disbursement", "NextGear Disbursement Detail")) if k not in have]
 
 
 def tasks(j: "Jimmy", snap: Snapshot, p: Any) -> list:
@@ -736,7 +745,9 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Any) -> list:
                       f"Still needed: {_and(left)}. "
                       + (f"Manheim: export Sales from {_d(lsd)} on (the latest sale date in Jimmy). " if lsd else "")
                       + (f"Payment History: from {_d(lpd)} on. " if (lpd := last_payment(j)) else "")
-                      + "NextGear: the Exportable Inventory, and the Disbursement Detail when they sent us money (Excel).",
+                      + "NextGear: the Exportable Inventory, and the Disbursement Detail"
+                      + (f" from {_d(ldd)} on" if (ldd := last_disbursement(j)) else "")
+                      + " (Excel; upload it even if it's empty).",
                       [("skip", "No files today")], href="/dashboard/statements", urgent=late)]
 
 
