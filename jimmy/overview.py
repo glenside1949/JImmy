@@ -204,6 +204,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Inventory", "Every car in stock or pending in one list. Sort by any column, hide pending cars, add any field from Jimmy or "
          "Kintone, and save it as a named view everyone can open. Click a car to open its page. Prices show only for Owners and Billing.",
          "Cars > Inventory", "/inventory"),
+        ("Export CSV and Print", "Every list has both buttons. You get the list as you see it: your columns, sort and filters. The CSV opens in "
+         "Excel or Google Sheets, and Print is a clean page with the list's name and the date.", "Above any list", ""),
         ("CR tracker", "Which cars on each run have a good CR, which need one, and which need a new one because it's old, needs "
          "fixing, or the car ran and didn't sell. Tap any number to see those cars.", "Office > CR tracker", "/crs"),
         ("Carfax & CRs", "Every hour Jimmy reads new Carfax and condition report PDFs from Google Drive, matches each to its car "

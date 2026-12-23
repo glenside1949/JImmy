@@ -168,6 +168,7 @@ For cars that aren't what we thought we were buying.
 - **"Since 1949!" footer** on every page.
 - **Last stop is always Manheim Auto Auction.** Each car page shows its auction drive date.
 - **Thursday auction list:** a printable page, plus texts with the link to drivers, managers and owners at noon (preview) and 5 PM (final).
+- **Export CSV and Print on every list (Dec 23).** The two buttons sit above each list on the dashboard and on the team's own list pages. You get the list as you see it: same columns, order, search and filters, so nobody can export money their role doesn't see. The CSV opens in Excel or Google Sheets; Print is a clean page with the list's name, the date and page numbers. Each one is saved in the History log.
 - **Find a car search** on the recon board and team pages. Search by stock number, last 6 of the VIN, year, make, model, vendor or location.
   - **Managers and owners** can edit the Target Run Date, where the car is, and each step's due date and notes. Every edit is logged with their name.
   - **Other staff** see any car, assigned to them or not (where it is and what step it's on, no prices), and tap where it is now if Jimmy has it wrong (Dec 22).

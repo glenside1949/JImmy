@@ -16,6 +16,9 @@ Code: `jimmy/inventory.py`. Table `inventory_views`. Tests: `tests/test_inventor
   Fields an owner hid in Settings are left out.
 - **Save as a new view** keeps the fields, the sort and Hide pending under a name.
 
+- **Export CSV and Print** (Marc, Dec 23) sit at the right above the list, as on every other list in Jimmy (`jimmy/listout.py`,
+  docs/export-print.md). Both follow the view, the sort and Hide pending, and add In stock or Pending as its own column.
+
 ## Rules
 - Money fields are for Owners, Admins and Billing, like the Purchase and floor plan card. Managers don't get them in the
   list of fields, in someone else's view, or as a sort. A Kintone field counts as money by its name or because Jimmy
