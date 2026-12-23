@@ -36,7 +36,7 @@ def build(out_dir: str) -> dict:
     f = {f"r_{key}": "pass" for key, _ in I.CATEGORIES}
     f.update(r_body="fail", d_body="Rear bumper cracked on the left corner, RF door dent",
              r_glass="fail", d_glass="Star in the windshield, passenger side", v_body=mockup.V_BODY,
-             v_glass="Bucks Glass Co", parts="No", notes="Only one key", arb="1",
+             v_glass="Bucks Glass Co", due_body="2026-12-11", due_glass="2026-12-10", parts="No", notes="Only one key", arb="1",
              arb_reason="Frame damage at the left rear rail, not announced")
     I.save(j, snap, snap.car("c4942"), snap.person("Nick Inspector"), I.CHECKIN, f, {"p_body": pic, "p_glass": pic})
     for s in k.snapshot().car("c4942").open_steps():
@@ -65,7 +65,8 @@ def build(out_dir: str) -> dict:
     plan = {"Cracked": "fixed", "Dent/Paint": "fixed", "Check Engine Light · On": "disclose",
             "Check engine light on, announced": "disclose", "Star in Glass": "fixed", "windshield": "fixed",
             "Rear bumper cracked": "fixed", "Only one key": "disclose", "Frame damage": "disclose"}
-    js = ["const pick=(k,v)=>document.querySelector(`input[name=\"ki_${k}\"][value=${v}]`).click();",
+    js = ["document.querySelector('input[name=ki_any][value=some]').click();",
+          "const pick=(k,v)=>{if(v=='disclose')document.querySelector(`input[name=\"ki_${k}\"]`).click()};",
           "const note=(k,t)=>document.querySelector(`textarea[name=\"kn_${k}\"]`).value=t;"]
     for i in items:
         mark = next((v for w, v in plan.items() if w.lower() in i["text"].lower()), "fixed")
@@ -79,9 +80,10 @@ def build(out_dir: str) -> dict:
 
     # save that final check: 4 not fixed
     form = {f"r_{key}": "pass" for key, _ in I.CATEGORIES}
-    form.update(parts="No", video="https://youtu.be/dQw4w9WgXcQ")
+    form.update(ki_any="some", parts="No", video="https://youtu.be/dQw4w9WgXcQ")
     for i in items:
-        form[f"ki_{i['key']}"] = next((v for w, v in plan.items() if w.lower() in i["text"].lower()), "fixed")
+        if next((v for w, v in plan.items() if w.lower() in i["text"].lower()), "fixed") == "disclose":
+            form[f"ki_{i['key']}"] = "1"
     form[f"kn_{ce['key']}"] = "Code P0420, catalytic converter"
     ok, msg = I.save(j, snap, snap.car("c4942"), ray, I.FINAL, form, {})
     assert ok, msg

@@ -436,13 +436,14 @@ class Jimmy:
                 end -= timedelta(days=self.cfg.transport_days_between_vendors)
         return plan
 
-    def _friday_target(self, car: Car, snap: Snapshot) -> None:
+    def _friday_target(self, car: Car, snap: Snapshot, tell: bool = True) -> None:
         """Marc, Dec 10: every car gets a Target Run Date at check-in (a person
         enters it in Kintone), all recon is planned backward from it, and any
         car off track shows on the dashboard. Jimmy never sets or moves the
         date. A car with no date, or whose sale passed without it, is off
         track until someone enters one; Jimmy suggests the earliest sale it
-        can still make."""
+        can still make. tell=False: the person moving the date sees it on screen,
+        so nobody is texted (runmove.py)."""
         today = self.today()
         ready, cause = self.est_ready(car, snap)
         target = car.target_sale
@@ -509,8 +510,9 @@ class Jimmy:
             if not self.db.already_sent(k):
                 self.db.mark_sent(k)
                 who = self._owner_of(snap, cause_step) if cause_step else snap.person(self.cfg.escalation_owner)
-                self._send(who, T.off_track(car, target, cutoff, reasons), kind="off_track", cars=[car],
-                           steps=[cause_step] if cause_step else [])
+                if tell:
+                    self._send(who, T.off_track(car, target, cutoff, reasons), kind="off_track", cars=[car],
+                               steps=[cause_step] if cause_step else [])
         elif off == "No" and car.off_track == "Yes":
             self.db.log("back_on_track", car_id=car.id, target=target)
 
@@ -699,15 +701,17 @@ class Jimmy:
                     if s.type != dept or not self.is_dept(s) or self.dept_doer(snap, s, car) != mgr_name:
                         continue
                     earlier = [o for o in opens if o.order < s.order]
-                    if s.status in (NOT_SCHEDULED, SCHEDULED) and not s.due:
+                    new = not parts and s.status == NOT_SCHEDULED and s.due and s.due >= today
+                    by = f", due {fmt_date(s.due)}" if new else ""  # a check-in Fail comes with a due date
+                    if s.status in (NOT_SCHEDULED, SCHEDULED) and not s.due or new:
                         if parts:
                             sec["Need ordering"].append(f"{car.label}{': ' + s.notes if s.notes else ''}")
                         elif earlier:
                             eta = max((o.due for o in earlier if o.due), default=None)
                             sec["Coming to you"].append(f"{car.label}, after {earlier[-1].type}"
-                                                        f"{' (about ' + fmt_date(eta) + ')' if eta else ''}")
+                                                        f"{' (about ' + fmt_date(eta) + ')' if eta else ''}{by}")
                         else:
-                            sec["Ready to start"].append(car.label)
+                            sec["Ready to start"].append(f"{car.label}{by}")
                     elif s.due and s.due < today:
                         sec["Late" if not parts else "Parts late"].append(
                             f"{car.label}, due {fmt_date(s.due)}, {(today - s.due).days}d late")
@@ -845,6 +849,22 @@ class Jimmy:
     def _not_bills(self) -> bool:
         return any(r.get("status") == "not_a_bill" for r in getattr(self, "_bill_results", []))
 
+    def _bill_email(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str) -> bool:
+        """An email whose attachment went to Invoices is listed in the Inbox too, so no email is invisible. It's
+        there to check (True) when the email names cars the paper doesn't (Kevin, Dec 22: a photo of the check, and
+        the two cars only in the email); otherwise it's under Jimmy handled."""
+        em = getattr(self, "_email", None)
+        if channel != "email" or not em:
+            return False
+        from . import bills, inbox
+        docs = [bills.doc(self, r["doc_id"]) or {} for r in self._bill_results if r.get("doc_id")]
+        named = any(ln.get("car_id") for d in docs for ln in (d.get("reading") or {}).get("lines") or [])
+        if not named and inbox.match_cars(snap, f"{em.get('subject') or ''}\n{em.get('text') or body}"):
+            return self._inbox(snap, p, channel, from_addr, body, "the cars are in the email, not on the paper") is not None
+        self._inbox(snap, p, channel, from_addr, body, "bill attached", status="auto",
+                    result="The attachment is on Office > Invoices.")
+        return False
+
     def _handle_inbound(self, channel: str, from_addr: str, body: str,
                         media: list[tuple[bytes, str]] | None = None, as_person: Person | None = None) -> list[str]:
         body = (body or "").strip()
@@ -927,7 +947,11 @@ class Jimmy:
         from . import inbox as _inbox
         _em = getattr(self, "_email", None) or {}
         forwarded = channel == "email" and _inbox.looks_forwarded(_em.get("subject", ""), _em.get("text") or body)
-        if not media and p is not None and p.kind == "team" and not forwarded:
+        # A teammate's own new email (not a reply to Jimmy) is for the Inbox too: a person acts on it, and it never
+        # moves a car by itself (Marc, Dec 22: Kevin's "2 vehicles transport. Manheim to Salem")
+        for_inbox = forwarded or (channel == "email" and bool(_em) and p is not None and p.kind == "team"
+                                  and not _inbox.is_reply(_em.get("subject", "")))
+        if not media and p is not None and p.kind == "team" and not for_inbox:
             # "Move stock B96936 to C&H Quality Car Care" (fixloc.py). Not a forwarded email: an arbitration or
             # transport email saying a car "is located at ..." is for the Inbox (Marc, Dec 21)
             from . import fixloc
@@ -949,14 +973,19 @@ class Jimmy:
             lines = self._bills_intake(snap, p, channel, from_addr, body, media)
             if self._not_bills():  # a photo or paper that isn't a bill: a person looks (inbox.py)
                 self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice")
+            else:
+                self._bill_email(snap, p, channel, from_addr, body)
             if p is None and not (channel == "email" and all(r.get("status") == "not_a_bill"
                                                              for r in self._bill_results)):
                 self.alert(f"bill from unknown sender {from_addr}: " + " / ".join(lines)[:300])
             return self._reply_raw(channel, from_addr, p.name if p else from_addr, f"{T.SIGN}: " + " ".join(lines), p) \
                 if p is not None else []
-        if p is not None and not media and body:  # the answer to "which vendor is this bill from?" (bills.py)
+        # an emailed answer has a signature under it ("Napa", then Kevin's name and phone, Dec 22): the first line
+        # is the answer
+        said = _inbox.first_line(body) if channel == "email" and _em and _inbox.is_reply(_em.get("subject", "")) else body
+        if p is not None and not media and body and not for_inbox:  # the answer to "which vendor is this bill from?"
             from . import bills
-            got = bills.answer_vendor(self, snap, p, body)
+            got = bills.answer_vendor(self, snap, p, said)
             if got is not None:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got[:1].upper() + got[1:], p)
         if self.cfg.read_only:  # read-only mode: only Ask Jimmy questions are answered (they change nothing)
@@ -1010,15 +1039,15 @@ class Jimmy:
                 handled = askjimmy.handle_message(self, asker, channel, from_addr, body)
                 if handled is not None:
                     return handled
-            decided = A.handle_decision(self, snap, p, body)
+            decided = A.handle_decision(self, snap, p, said)
             if decided is not None:
                 self.db.close_asks(p.name, None)
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + "\n".join(decided), p)
             from . import inbox
-            em = getattr(self, "_email", None) or {}
-            if channel == "email" and inbox.looks_forwarded(em.get("subject", ""), em.get("text") or body):
-                # a teammate forwarding the auction's or a transporter's email: a person checks it (inbox.py)
-                eid = self._inbox(snap, p, channel, from_addr, body, f"forwarded by {p.name}")
+            if for_inbox:
+                # a teammate's email, or one they forward from the auction or a transporter: a person checks it (inbox.py)
+                eid = self._inbox(snap, p, channel, from_addr, body, f"forwarded by {p.name}" if forwarded else
+                                  f"from {p.name}")
                 if eid is not None:
                     row = inbox.get(self, eid) or {}
                     if (row.get("reading") or {}).get("arb_done") and row.get("result"):  # put on its page (arbmail.py)
@@ -1044,6 +1073,8 @@ class Jimmy:
                         got.append(row["result"] + " It's in the Inbox for someone to check off.")
                     else:
                         got.append("It's in the Inbox for the office to check.")
+            elif self._bill_email(snap, p, channel, from_addr, body):
+                got.append("Your email is in the Inbox for the office to check.")
             return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + " ".join(got), p)
         for blob, ctype in media:
             try:

@@ -106,7 +106,7 @@ def texts(j, suffix):
 def test_one_car_from_check_in_to_the_auction(shop):
     s, j = shop, shop.j
     # check-in: a body Fail with the vendor picked on the form, and a part to order
-    s.inspect("Nick Inspector", I.CHECKIN, {"r_body": "fail", "d_body": "Bumper scuffed", "v_body": BODY, "parts": "Yes",
+    s.inspect("Nick Inspector", I.CHECKIN, {"r_body": "fail", "d_body": "Bumper scuffed", "v_body": BODY, "due_body": "2027-01-06", "parts": "Yes",
                                             "parts_notes": "Second key", "checkin_loc": "Salem"}, ["p_body"])
     assert s.step("BodyShop").vendor == BODY and s.step("BodyShop").status == SCHEDULED
     told = [b for b in texts(j, "5550101") if STOCK in b]
@@ -134,13 +134,12 @@ def test_one_car_from_check_in_to_the_auction(shop):
     s.tap("Dan Driver", "picked_up")
     s.tap("Dan Driver", "delivered")
     assert s.car().current_location == "Salem lot" and s.car().location_type == LOC_LOT
-    # final check: every known issue marked, then the auction run on the cutoff day
+    # final check: known issues answered, then the auction run on the cutoff day
     page = s.c.get(next(t for t in s.cards("Nick Inspector")).href).text
-    marks = {n: "fixed" for n in re.findall(r"name='?(ki_[^' >]+)", page)}
-    assert marks
+    assert "name=ki_any" in page
     no = s.inspect("Nick Inspector", I.FINAL, {"video": "https://youtu.be/abcdefghijk"})
     assert "Not%20saved" in no
-    yes = s.inspect("Nick Inspector", I.FINAL, {"video": "https://youtu.be/abcdefghijk", **marks})
+    yes = s.inspect("Nick Inspector", I.FINAL, {"video": "https://youtu.be/abcdefghijk", "ki_any": "none"})
     assert "Final%20check%20passed" in yes
     s.clock.set(2027, 1, 14, 9)
     j.run()

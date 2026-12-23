@@ -94,11 +94,18 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
          "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
          "Office > Titles", "/titles"),
+        ("Pending and sold cars", "Owners and managers mark a car In stock, Pending or Sold at the top of its page, and Kintone "
+         "changes too. Every pending car, and every sold car still waiting on money or a title, is followed up on once a week "
+         "until it's finished.", "The car's page; Office > Pending & sold", "/pendingsold"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
          "before. Jimmy plans every step backward from it, and never sets or moves the date himself.", "The car's page", ""),
         ("Off track", "A car is off track if a step runs late, its projected ready date misses the cutoff, or it has no run "
          "date. Its manager gets one text. A car that misses its sale counts as a Friday slip, and Jimmy suggests the "
          "next sale it can make.", "Recon board", ""),
+        ("Drag a car to its next step", "On a computer, owners and managers can drag a car's card from one step to another on "
+         "the recon board. Before anything is saved, a box says what will happen: mark the earlier work done, do the new "
+         "step first, or add a step the car doesn't have. A vendor's job still needs its approved estimate and completed "
+         "photos to be marked done.", "Recon board (computer)", ""),
         ("Picking vendors", "For a step with no vendor, Jimmy ranks the best vendors by speed, workload and on-time record. "
          "A person confirms with one tap.", "The car's page", ""),
         ("Drivers move the cars", "Pickups, drop-offs and the Thursday auction run go on the drivers' lists. Vendors who "
@@ -128,7 +135,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "car, and it stays with the car even at a vendor. Its in-house work goes to that location's people. Managers can "
          "change it on the car page.", "The car's page", ""),
         ("Final inspection and walkaround video", "When recon is done, the car waits for the final check (Check In / Final Check at its location): the same form "
-         "plus a walkaround video, recorded or picked on the phone and uploaded on its own. Buyers watch it on a public "
+         "plus a walkaround video, recorded or picked on the phone, which keeps sending while the inspector goes on to the next car. Buyers watch it on a public "
          "Glenside page with no sign-in. The link goes on the car page, Kintone and the auction list. A Fail adds a redo "
          "step and marks the car off track.", "The car's page", ""),
         ("Thursday auction list", "A preview at noon and the final list at 5 PM, texted to drivers, managers and owners. "
@@ -156,12 +163,20 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Paid or not paid", "Jimmy reads whether an invoice is already paid: a PAID stamp, a $0 balance or a card, check or "
          "cash payment. Only unpaid invoices go to Bill.com. Paid ones are added as costs on the car instead. If Jimmy "
          "can't tell, Billing gets a Paid or not? item with two buttons.", "Office > Invoices", "/bills"),
-        ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type.",
+        ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type, plus vendors who aren't using Jimmy.",
          "Reports > Vendor scorecard", "/vendors"),
+        ("Team scorecard", "What our own team got done, by person and day: internal details, check-ins, final checks and cars "
+         "moved by drivers, plus each person's average response time and who isn't using Jimmy. Owners only.", "Reports > Team scorecard",
+         "/team-scorecard"),
     ]),
     ("team", "Team tools", "For managers and staff working the cars every day.", [
         ("Find a car", "Search by stock, VIN, year, make, model, vendor or location, or in plain words: \"blue Chevy truck "
-         "from JL Freed last Tuesday\". Nothing matches? The AI suggests the closest cars.", "The search box", "/search"),
+         "from JL Freed last Tuesday\". Nothing matches? The AI suggests the closest cars. Inspectors can start a "
+         "check-in or final check right from the result. On your own list, the same box filters your list as you type, and "
+         "the count buttons show one kind of work.", "The search box", "/search"),
+        ("Run list", "Every car in the next sale, one tap from any page: the Run list button on your list, on car pages and "
+         "in the dashboard's top bar. Search it by stock, VIN or words, and tap a stock number to open the car.",
+         "The Run list button", "/auction"),
         ("Car page", "Every car has one page: steps, vendors, estimates, photos, dates, location, map, notes, inspections, "
          "purchase info and full history. Kintone links to it. Managers can change the run date, location, step order, "
          "vendor, due dates and notes. Staff see it without prices; vendors never see team notes.", "Linked from Kintone and every list", ""),
@@ -171,8 +186,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "vendors waiting on us, pending sales and overdue asks. Every car card has a mark: a green check on track, an "
          "amber ! at risk (its step is due), a red ! off track, plus days in step and days in stock. Each column says how "
          "many need attention.", "Cars > Recon board", ""),
-        ("Map", "A Manheim-area map with every lot, vendor and the auction as a pin with its car count. Tap a pin for its "
-         "cars.", "Cars > Map", "/map"),
+        ("Map", "A Manheim-area map with a pin for each lot, vendor and auction that has cars there now, with the count. "
+         "Tap a pin for its cars. Show all vendors adds the empty ones.", "Cars > Map", "/map"),
         ("Who's covering", "Hand someone's role and tasks to another person for a few days (it switches back on its own) "
          "or for good.", "Team > Covering", "/cover"),
     ]),
@@ -186,10 +201,24 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Settings > TV recon board", "/settings/tv"),
         ("Underwater", "Each car's cost so far (purchase, recon and holding cost) against its MMR at purchase. MMR comes "
          "from Kintone or is typed in, never guessed.", "Office > Underwater", "/underwater"),
+        ("Inventory", "Every car in stock or pending in one list. Sort by any column, hide pending cars, add any field from Jimmy or "
+         "Kintone, and save it as a named view everyone can open. Click a car to open its page. On a computer only. Prices show only for Owners and Billing.",
+         "Cars > Inventory", "/inventory"),
         ("CR tracker", "Which cars on each run have a good CR, which need one, and which need a new one because it's old, needs "
          "fixing, or the car ran and didn't sell. Tap any number to see those cars.", "Office > CR tracker", "/crs"),
+        ("Carfax & CRs", "Every hour Jimmy reads new Carfax and condition report PDFs from Google Drive, matches each to its car "
+         "by VIN, and fills in the damage list, grade, light, Carfax notes and last service. Every car missing a "
+         "Carfax or condition report is on the list of whoever has the Carfax & CRs role, new cars first, with one text for new "
+         "cars, and drops off when the report comes in. It also flags the reports a person should look at.", "Office > Carfax & CRs", "/carreports"),
         ("Where the days go", "Splits each car's days by what it waited on (approval, estimate, parts, driver, vendor, "
          "detail, final check, the sale) to find the bottleneck.", "Reports > Where the days go", "/days"),
+        ("Change the run order", "Drag a car or type its new Run # on the run list or the auction sheet. The cars between shift, "
+         "Kintone gets the new numbers, and Undo takes it back. Owners and managers.", "Office > Auction list", "/auction"),
+        ("Move a car to another sale", "Tap Change date on the run list, pick the sale and say why. The car moves to that run and its "
+         "unfinished steps get new due dates. Owners and managers.", "Office > Auction list", "/auction"),
+        ("Move the cars that didn't sell", "After a sale, one page lists its cars that still say In stock. Untick any that sold or "
+         "shouldn't run again, and move the rest to the next sale in one step, with Undo. Owners and managers.",
+         "Office > Auction list", "/auction"),
         ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",
          "Reports > Auction sheet", "/auction-sheet"),
         ("Ask Jimmy", "Ask questions about the cars and numbers in plain English and get tables back. Save any answer as a "

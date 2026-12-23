@@ -250,12 +250,27 @@ def add(j: "Jimmy", car: Car | None, by: str, fields: dict[str, str], receipt: t
 
 def twin(j: "Jimmy", lid: int) -> dict | None:
     """Another live line with the same car, amount, date and paid to."""
+    from . import speed
+    if speed.active():  # drawing a page: sort every line once, not two reads per line shown
+        by_id, alike = speed.memo("cost_twins", lambda: _twins(lines(j)))
+        x = by_id.get(lid)
+        return next((dict(y) for y in alike.get(_same(x), ()) if y["id"] != lid), None) if x else None
     x = get(j, lid)
     if x is None or x["status"] != "active" or not x["car_id"]:
         return None
-    key = (x["amount"], x["paid_on"], (x["paid_to"] or "").strip().lower())
-    return next((y for y in lines(j, x["car_id"], live=True)
-                 if y["id"] != lid and (y["amount"], y["paid_on"], (y["paid_to"] or "").strip().lower()) == key), None)
+    return next((y for y in lines(j, x["car_id"], live=True) if y["id"] != lid and _same(y) == _same(x)), None)
+
+
+def _same(x: dict) -> tuple:
+    return x["car_id"], x["amount"], x["paid_on"], (x["paid_to"] or "").strip().lower()
+
+
+def _twins(every: list[dict]) -> tuple[dict, dict]:
+    by_id = {x["id"]: x for x in every if x["status"] == "active" and x["car_id"]}
+    alike: dict[tuple, list[dict]] = {}
+    for x in by_id.values():
+        alike.setdefault(_same(x), []).append(x)
+    return by_id, alike
 
 
 def void(j: "Jimmy", lid: int, by: str, why: str) -> str:
@@ -588,7 +603,9 @@ def car_section(j: "Jimmy", car: Car, base: str, viewer: Any, me: str, flash: st
     if viewer is not None and getattr(viewer, "kind", "") == "vendor":
         return ""
     from . import kintonecosts  # this car's Kintone boxes, brought over now if the hourly run hasn't yet
-    kintonecosts.auto(j, j.k.snapshot(), car)
+    from . import soldcar
+    if not soldcar.is_sold(car):  # a sold car's page only shows what's there
+        kintonecosts.auto(j, j.k.snapshot(), car)
     ls = lines(j, car.id)
     adder = can_edit_costs(j, viewer)
     if not ls and not adder:

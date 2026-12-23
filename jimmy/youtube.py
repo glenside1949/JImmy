@@ -74,7 +74,7 @@ COST = {"insert": 1, "captions": 400, "thumb": 50, "update": 50, "delete": 50, "
         "playlist_new": 50}
 PER_VIDEO = COST["captions"] + COST["thumb"] + COST["update"] + COST["list"]  # units besides the upload itself
 # Upload order when there's more to do than one day's quota: the videos most people watch first
-ORDER = ("team", "vendors", "process", "billing", "costs", "mylist", "carpage", "board", "fixloc", "maildesk")
+ORDER = ("team", "drivers", "vendors", "process", "billing", "costs", "mylist", "carpage", "board", "fixloc", "maildesk")
 # Other names a hand upload may carry (the project's file names for the first videos)
 ALIASES = {"team": ("Jimmy for the Glenside team",), "vendors": ("Jimmy for vendors",),
            "costs": ("Billing - costs now that Kintone's are in Jimmy",), "maildesk": ("Mail Desk", "Inbox")}

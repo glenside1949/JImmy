@@ -11,11 +11,11 @@ name in Cloudflare, the title of the buyer page and the "Video name" column of t
 
 1. On the final inspection, the inspector taps **Record or pick walkaround video**.
    On a phone this opens the camera or the photo library.
-2. The phone sends the video straight to Cloudflare Stream in 8 MB pieces
-   (the tus protocol). If the signal drops it asks Cloudflare how much arrived and
-   carries on. Jimmy's server never handles the video file.
-3. When it says **Uploaded**, the inspector saves the inspection. Jimmy attaches the video
-   to the car and writes the car's public link,
+2. The phone copies the video into the browser's own storage (seconds), then sends it straight to
+   Cloudflare Stream in 5 MB pieces (the tus protocol). Jimmy's server never handles the video file.
+3. When it says **Kept on this phone**, the inspector saves the inspection and goes to the next car.
+   Every Jimmy page carries on sending (see below). The car passes once Cloudflare has the whole video
+   and can play it. Jimmy then writes the car's public link,
    `https://jimmy.glensideauto.com/v/<stock>`, to the car page, Kintone's
    `walkaround_video` field and the auction list.
 4. `/v/<stock>` is public with no sign-in: Glenside header, the car, stock and VIN, and the
@@ -28,6 +28,28 @@ name in Cloudflare, the title of the buyer page and the "Video name" column of t
 A YouTube link still works as a backup ("Or paste a YouTube link instead"), and it's the
 only option until Cloudflare is set up. The car still gets the same `/v/<stock>` link,
 which then plays the YouTube video.
+
+## Sending in the background (Dec 22)
+
+Marc's inspector had to sit on a car's page for minutes, and leaving it lost the video. Now:
+
+- **`static/videoqueue.js`** is on every `/dashboard`, `/t/` and `/car/` page. It keeps videos in IndexedDB,
+  sends them one at a time, and asks Cloudflare how much arrived before carrying on. One tab sends at a time.
+- **The bar at the bottom** shows what's sending and what wasn't sent. Tap it for one line per car.
+- **What phones allow.** iPhone (Safari) stops a page's work when the phone is locked or another app or tab is
+  in front, and has no background upload for web pages (no Background Fetch or Background Sync). Android can
+  pause it too. So Jimmy has to stay open with the screen on; the page asks the phone not to dim (iOS 16.4+,
+  Android). After an interruption it carries on when any Jimmy page is opened in the same browser. A separate
+  upload tab would be paused the same way as soon as the inspector looked at another tab.
+- **A saved check whose video isn't in yet** has the outcome `sending`: not a pass. The car stays on the final
+  check list, the auction list says the video is still sending, and the buyer page shows only finished videos.
+  `walkaround.arrived()` turns it into a pass; the phone asks for it, and so does the hourly run.
+  A failed check saves at once, with or without its clip.
+- **More than 2 hours without the video:** the car page and lists say so in plain words. **Film it again** on the
+  car page sends another video without filling in the form again.
+- **No room on the phone, or private browsing:** the page says to stay until it's uploaded, as before.
+- **History log:** `walkaround_upload_started` has the size, picture size and length; `walkaround_arrived` has the
+  minutes it took. Look there first when uploads are slow.
 
 ## Quality (Marc, Dec 16: good quality, not full resolution)
 

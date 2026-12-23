@@ -174,6 +174,25 @@ def page():  # noqa: ANN201
         _page.reset(tok)
 
 
+_db_time: ContextVar[list | None] = ContextVar("jimmy_page_db_time", default=None)
+
+
+def watch_db(engine: Any) -> None:
+    """Add up each page's database time, for the Server-Timing header (browser tools > Network > Timing)."""
+    from sqlalchemy import event
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _start(conn, *a):  # noqa: ANN001, ANN002, ANN202
+        conn.info["jimmy_t"] = time.perf_counter()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def _end(conn, *a):  # noqa: ANN001, ANN002, ANN202
+        t = _db_time.get()
+        if t is not None:
+            t[0] += time.perf_counter() - conn.info.get("jimmy_t", time.perf_counter())
+            t[1] += 1
+
+
 def active() -> bool:
     """A GET page is being drawn (memo() keeps reads)."""
     return _page.get() is not None
@@ -200,7 +219,9 @@ def rows(key: Any, load: Callable[[], list]) -> list:
     import copy
     if not active():
         return load()
-    return copy.deepcopy(memo(key, load))
+    deep = copy.deepcopy  # text, numbers and dates can't change, so only lists and dicts inside a row need copying
+    return [{k: deep(v) if isinstance(v, (dict, list, set)) else v for k, v in x.items()} if type(x) is dict
+            else deep(x) for x in memo(key, load)]
 
 
 def install(app: Any) -> None:
@@ -213,8 +234,13 @@ def install(app: Any) -> None:
     async def one_read_per_page(req, call_next):  # noqa: ANN001, ANN202
         if req.method not in ("GET", "HEAD"):
             return await call_next(req)
-        tok = _page.set({})
+        tok, spent, t = _page.set({}), [0.0, 0], time.perf_counter()
+        tok2 = _db_time.set(spent)
         try:
-            return await call_next(req)
+            res = await call_next(req)
+            res.headers["Server-Timing"] = (f'total;dur={(time.perf_counter() - t) * 1000:.0f}, '
+                                            f'db;dur={spent[0] * 1000:.0f};desc="{spent[1]} trips"')
+            return res
         finally:
+            _db_time.reset(tok2)
             _page.reset(tok)

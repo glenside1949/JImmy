@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import templates as T
 from .models import AT_VENDOR, DONE, LOC_VENDOR, NOT_SCHEDULED, SCHEDULED, Car, Person, Snapshot, Step
+from .util import fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -48,7 +49,8 @@ def can_manage(j: "Jimmy", p: Person | None, s: Step | None = None) -> bool:
 
 # ---- suggestions --------------------------------------------------------------------
 def does(v: Person, step_type: str) -> bool:
-    return step_type in v.turnaround_days or step_type in v.standard_price
+    return (step_type in v.turnaround_days or step_type in v.standard_price
+            or step_type.lower() in [t.lower() for t in v.step_types])
 
 
 def record(j: "Jimmy", snap: Snapshot, v: Person, today: date) -> dict[str, Any]:
@@ -174,7 +176,8 @@ def _tell_vendor(j: "Jimmy", v: Person, car: Car, s: Step) -> None:
            "approval." if A.needs_estimate(j, s) else "")
     from .transport import off_site
     bring = "Our driver will bring it to you." if off_site(j.k.snapshot(), v.name) and car.current_location != v.name else ""
-    j._send(v, f"{T.SIGN}: {car.label} ({s.type}) is assigned to you. {bring} {ask} {T.STOP}".replace("  ", " "),
+    by = f"Please have it done by {fmt_date(s.due)}." if s.due else ""
+    j._send(v, " ".join(f"{T.SIGN}: {car.label} ({s.type}) is assigned to you. {by} {bring} {ask} {T.STOP}".split()),
             kind="vendor_assigned", cars=[car], steps=[s])
 
 

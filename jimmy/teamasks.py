@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
 GROUP = "Someone needs you"
 MAX_LEN = 2000
+SHOW_NOTES = 3  # newest notes shown on the car page; older ones open with a tap
 
 comments = Table(
     "comments",
@@ -352,8 +353,17 @@ def thread_html(j: "Jimmy", snap: Snapshot, car: Car, viewer: Person | None, me:
          f"{f', {n_open} open ask' + ('s' if n_open != 1 else '') if n_open else ''})</h2><div class=card>"]
     top = [r for r in rows if not r["reply_to"]]
     if top:
+        # the notes sit at the top of the car page (Dec 22), so older ones fold away; an open ask never does
+        shut = {r["id"] for r in top[:-SHOW_NOTES]
+                if not any(a["status"] == "open" for a in asks_by_comment.get(r["id"], []))}
+        if shut:
+            top = [r for r in top if r["id"] in shut] + [r for r in top if r["id"] not in shut]
+            h.append(f"<details><summary style='cursor:pointer;font-size:14px'>{len(shut)} older note{'s' if len(shut) != 1 else ''}"
+                     "</summary>")
         h.append("<ul class=thread>")
-        for r in top:
+        for i, r in enumerate(top):
+            if shut and i == len(shut):
+                h.append("</ul></details><ul class=thread>")
             vend = (w := snap.person(r["author"])) is not None and w.kind == "vendor"
             h.append(f"<li><span class=who>{escape(r['author'])}</span>"
                      + (" <span style='font-size:11px;background:#fff3e0;color:#8a4b00;border-radius:8px;padding:1px 6px'>"

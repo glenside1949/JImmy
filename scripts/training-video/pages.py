@@ -135,7 +135,10 @@ def money_sample():
     head = ["VIN", "Year", "Make", "Model", "Trim", "Sale Date", "Lane", "Run", "Channel", "Title Status", "PSI Status",
             "Arbitration Status", "Buyer Dealership", "Buyer Contact Name", "Sale Price", "Sell Fee",
             "Sale Invoice Balance", "Other Charges", "Other Charges Balance", "Total Vehicle Balance",
-            "Sale Invoice Status", "Sale Invoice Paid Date"]
+            "Sale Invoice Status", "Sale Invoice Paid Date", "Exterior Color", "Interior Color", "Odometer", "Odometer Unit",
+            "Facilitating Location", "Seller Name", "Pickup Location Address1", "Pickup Location City",
+            "Pickup Location State", "Pickup Location Zip Code"]
+    more = ["Gray", "Black", "52000", "mi", "Sample Auction", "Glenside Auto Sales", "100 Sample Road", "Manheim", "PA", "17545"]
     import csv
     b = io.StringIO()
     w_ = csv.writer(b)
@@ -145,7 +148,11 @@ def money_sample():
     for st, y, mk, md, tr, price, buyer, inv, paid in sold:
         bal = "0" if inv == "Paid" else price
         w_.writerow([cars[st].vin, y, mk, md, tr, "2026/12/11 11:20:00 AM", "4", "112", "In-Lane", "Received",
-                     "", "", buyer, "(sample)", price, "245", bal, "0", "0", bal, inv, paid])
+                     "", "", buyer, "(sample)", price, "245", bal, "0", "0", bal, inv, paid, *more])
+    # sold the week before, but the buyer gave it back: two sales on the car's Manheim sales report (Marc, Dec 22)
+    w_.writerow([cars["254912"].vin, "2019", "Mazda", "CX-5", "Touring", "2026/12/04 10:05:00 AM", "4", "98", "In-Lane",
+                 "Received", "", "Buyer withdrew", "Lakeside Motors", "(sample)", "18900", "245", "0", "0", "0", "0", "Paid", "",
+                 *more])
     print(statements.upload(j, snap(), "Ben Catanese", "Sales.csv", b.getvalue().encode()))
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -229,7 +236,8 @@ def carpage_():
     path = carp(car, joey)
     teamasks_ask = {"action": "comment", "me": joey, "text": "@Dan please take it to Keystone Collision tomorrow morning",
                     "due": "2026-12-15"}
-    save("cp_top", get(path), top=True, off=0, hl=[".card:first-of-type"])
+    save("cp_status", get("/dashboard" + carp(car), MARC), desk=True, at="#status", off=70, hl=["#status + .card"])
+    save("cp_top", get(path), at="#h-details", hl=["#h-details + .card"])
     save("cp_days", get(path), at="#h-where-the-days-went", hl=["#h-where-the-days-went ~ .card"])
     save("cp_where", get(path), at="#h-where-it-is", hl=["#h-where-it-is + .card"])
     save("cp_notes", get(path), at="[id^=h-team-notes]", type={"textarea[placeholder^='Add a note']": teamasks_ask["text"]},
@@ -240,6 +248,56 @@ def carpage_():
     save("cp_desk", get(d, MARC), desk=True, top=True, hl=[".card:first-of-type", "details:has(> summary)"])
     save("cp_costs", get(d, MARC), desk=True, at="#costs", hl=["#costs + *"])
     save("cp_find", get("/dashboard/search?q=white+camry", MARC), desk=True, top=True, hl=["form.srch", "main a[href*='/car/']"])
+
+
+def pendingsold_():
+    """Status on the car page, then Office > Pending & sold with made-up sales (jimmy/carstatus.py, Dec 22)."""
+    from datetime import date, timedelta
+
+    from jimmy import carstatus as CS, dealjacket
+    CS.followers = lambda j_, s: [s.person("Joey")]  # a made-up person on film, whoever has the role
+    today = j.today()
+    ago = lambda n: today - timedelta(days=n)  # noqa: E731
+    marc = next(p for p in snap().team if p.email == MARC)
+    stock = [x for x in j.k.cars if x.status == "IN STOCK" and x.stock]
+    a, pend, retail, sold, fell = stock[:5]
+    d = "/dashboard" + carp(a.stock)
+
+    def mark(car, new, n=0, **f):
+        x = snap().car(car.id)
+        print(car.stock, CS.car_act(j, x, marc, {"status": new, "sold_date": ago(n).isoformat(), "sold_price": "9200", **f}))
+        with j.db.engine.begin() as cn:  # marked n days ago
+            cn.execute(CS.log.update().where(CS.log.c.car_id == car.id).values(ts=j.now() - timedelta(days=n)))
+    save("ps_status", get(d, MARC), desk=True, at="#status", off=70, hl=["#status + .card .seg"])
+    save("ps_sold", get(d, MARC), desk=True, at="#status", off=70, js="document.getElementById('stsold').click()",
+         type={"#status + .card input[name=sold_date]": today.isoformat(), "#status + .card input[name=sold_price]": "12,500"},
+         select={"#status + .card select[name=how]": "Retail"}, hl=[".soldf"])
+    save("ps_needs", get(d, MARC), desk=True, at="#status", off=70,
+         js="document.getElementById('stsold').click();document.querySelector('.soldf .marksold').click()", hl=["#soldno"])
+    mark(pend, "PENDING", 8)
+    mark(retail, "SOLD", 9, how="Retail", note="Sold to a local buyer")
+    mark(sold, "SOLD", 11, how="Auction")
+    mark(fell, "SOLD", 3, how="Auction")
+    csv = "Stock Number,VIN,Sold Price,Sold Date,Owed\n" + "".join(
+        f"{x.stock},{x.vin},{p},{ago(n):%m/%d/%Y},{o}\n" for x, p, n, o in ((sold, 9200, 11, 8940), (fell, 14100, 3, 13795)))
+    dealjacket.import_kintone(j, snap(), "Bea Billing", "owed.csv", csv.encode())
+    P = "/dashboard/pendingsold"
+
+    def pick(car):
+        return f".pc:has(input[value='{car.vin}'])"
+    r = c.get(P + "?show=sold&msg=" + f"Stock {retail.stock} is now Sold. Kintone is updated. It left the board and stays on the "
+              "Pending %26 sold list until it's paid and the title is in.")
+    save("ps_kin", clean(r.text), desk=True, top=True, hl=[".ps .flash", pick(retail)])
+    save("ps_top", get(P + "?show=all", MARC), desk=True, top=True, hl=[".ps .bk"])
+    save("ps_card", get(P + "?show=all", MARC), desk=True, at=pick(retail), off=200, hl=[pick(retail)])
+    save("ps_todo", get(f"/t/{code('Joey')}"), at="a[href='/dashboard/pendingsold']", off=330, hl=["a[href='/dashboard/pendingsold']"])
+    save("ps_bulk", get(P, MARC), desk=True, at=pick(pend), off=200, tick=[f"input[value='{pend.vin}'][name=vins]"],
+         type={"#bulk input[name=note]": "Buyer's bank is sending the check Friday"}, hl=[pick(pend), "#bulk"])
+    fin = f"{pick(retail)} details:has(button[value=close])"
+    save("ps_done", get(P, MARC), desk=True, at=pick(retail), off=200, open=[fin],
+         type={f"{fin} input[name=note]": "Paid by check, bill of sale in the deal jacket"}, hl=[fin])
+    back = f"{pick(fell)} details:has(input[value='IN STOCK'])"
+    save("ps_back", get(P + "?show=sold", MARC), desk=True, at=pick(fell), off=200, open=[back], hl=[back])
 
 
 def board_():
@@ -317,6 +375,43 @@ def notthere_():
     save("nt_phone", get(f"/t/{code('Dan Driver')}"), at="a[href*='/auction/missing']", off=300, hl=["a[href*='/auction/missing']"])
 
 
+def inventory_():
+    """Every sample car with made-up buyers, sellers and prices; three saved views; a manager."""
+    from jimmy import inventory as IV
+    money_sample()
+    I_ = "/dashboard/inventory"
+    who, where = ["Ben Darrah", "Rob Sample", "Kim Buyer"], ["JL Freed", "Manheim PA", "Trade-in", "Harrisburg Auto Auction"]
+    for i, x in enumerate(j.k.cars):
+        x.buyer, x.source = who[i % 3], where[i % 4]
+        x.purchase_price = x.purchase_price or 9900.0 + 850 * (i % 9)
+        x.miles = x.miles or 41000 + 7300 * (i % 8)
+        if (x.current_location or "Unknown") == "Unknown":
+            x.current_location = ["Manheim lot", "Wyandotte Road lot", "Sample Body Shop"][i % 3]
+        x.details = {**(x.details or {}), "Trim": ["SE", "Touring", "LT"][i % 3], "Keys": str(1 + i % 2), "Drivetrain": ["AWD", "FWD"][i % 2],
+                     "Light": ["Green", "Red", "Green"][i % 3], "Last_Service_Date": f"2026-0{1 + i % 9}-14", "Carfax_Notes": "One owner"}
+    for x in [x for x in j.k.cars if x.status == "IN STOCK"][3:12:4]:
+        x.status = "PENDING"
+
+    def make(who_, name, cols, sort, hide=0):
+        with j.db.engine.begin() as c:
+            return c.execute(IV.insert(IV.views_t).values(ts=j.now(), name=name, cols=json.dumps(cols), sort=sort, dir="desc",
+                             hide_pending=hide, by=who_, status="active")).inserted_primary_key[0]
+    make("Ben Catanese", "Buyers", ["buyer", "source", "year", "make", "model", "price", "days"], "buyer")
+    save("in_top", get(I_, MARC), desk=True, top=True, hl=[".iv .tw"])
+    save("in_sort", get(I_ + "?sort=price&dir=desc", MARC), desk=True, top=True, hl=["th[data-k=price]"])
+    save("in_hide", get(I_, MARC), desk=True, top=True, tick=["#ivh"], hl=["label:has(#ivh)"])
+    save("in_pick", get(I_, MARC), desk=True, at="#fields", off=70, open=["#fields"], hl=["#ivq", ".pick fieldset:nth-of-type(2)"])
+    cols = ["year", "make", "model", "miles", "location", "step", "days", "price"]
+    q = "?" + "&".join("c=" + k for k in cols)
+    save("in_save", get(I_ + q, MARC), desk=True, at=".do", off=560, open=["#fields"], type={".do input[name=name]": "Miles and step"},
+         hl=[".do"])
+    mid = make("Marc Rubino", "Miles and step", cols, "miles", 1)
+    save("in_view", get(f"{I_}?view={mid}", MARC), desk=True, top=True, hl=[".views"])
+    mgr = next(p for p in snap().team if (p.role or "").lower() == "manager")
+    save("in_mgr", get(f"{I_}?view={mid}", mgr.email), desk=True, top=True, hl=[".iv > p.muted"])
+    save("in_car", get(I_, MARC), desk=True, top=True, hl=["#ivt tbody tr:nth-of-type(3)"])
+
+
 def people_():
     P = "/dashboard/people"
 
@@ -365,6 +460,8 @@ def home_():
 def map_():
     M = "/dashboard/map"
     save("mp_top", get(M, MARC), desk=True, top=True, wait=4000, hl=["#map"])
+    save("mp_all", get(M, MARC), desk=True, top=True, wait=4000, js="document.getElementById('allv').click()",
+         hl=["#allv", "#map"])
     save("mp_bar", get(M, MARC), desk=True, top=True, wait=4000, hl=[".bar label:nth-of-type(1)", ".bar .legend"])
     save("mp_pin", get(M, MARC), desk=True, top=True, wait=4000,
          js="document.querySelectorAll('.leaflet-marker-icon')[0].click()", hl=[".leaflet-popup"])
@@ -439,6 +536,25 @@ def crtracker_():
     save("ct_car", get("/dashboard" + carp(cars[0].stock), MARC), desk=True, at="#crdrop", off=80, hl=["#crdrop + .card"])
 
 
+def carreports_():
+    from jimmy import carreports_mock
+    cars = carreports_mock.build(j)
+    from jimmy import carreports, roles, teamedits
+    who = next(p for p in snap().team if p.name == "Marc Rubino")
+    teamedits.add_tag(j.db, who, {**roles.tags(j, who), carreports.ROLE: [roles.ALL]})
+    C, NAV = "/dashboard/carreports", "main .crp "
+    save("rp_top", get(C, MARC), desk=True, top=True, hl=[NAV + ".top", NAV + ".tiles"])
+    car = cars[2]  # the one with a warning light on
+    save("rp_car", get("/dashboard" + carp(car.stock), MARC), desk=True, at="#purchase", off=80, hl=["#purchase + .card"])
+    save("rp_form", get(carp(car.stock, code("Marc Rubino")) + "&insp=checkin#inspect"), open=["details:has(details.pi)"], at="details.pi", off=90,
+         hl=["details.pi"])
+    save("rp_look", get(C, MARC), desk=True, at="#look", off=80, hl=["#look .why", "#look td:last-child"])
+    save("rp_wait", get(C, MARC), desk=True, at="#waiting", off=80, hl=["#waiting input[name=stock]", "#waiting button.sec"])
+    save("rp_list", re.sub(r"(<div class=['\"]?card[^>]*)>(?=(?:(?!<div class=['\"]?card).)*?new cars? needs? a Carfax)", r"\1 id=rpnew>",
+                           get(f"/t/{code(who.name)}"), count=1, flags=re.S), at="#rpnew", off=140, hl=["#rpnew"])
+    save("rp_miss", get(C, MARC), desk=True, at="#missing", off=80, hl=["#missing tr:nth-child(2), #missing tr:nth-child(3)", "#missing td .act"])
+
+
 def statements_():
     money_sample()
     S_ = "/dashboard/statements"
@@ -447,6 +563,8 @@ def statements_():
     save("st_files", get(S_, MARC), desk=True, top=True, hl=["main .stm:nth-of-type(2) table"])
     save("st_car", get("/dashboard" + carp("254912"), MARC), desk=True, at="#auctionmoney", off=80,
          hl=["#auctionmoney ~ .card"])
+    save("st_report", get("/dashboard" + carp("254912"), MARC), desk=True, at="#salesreport", off=80,
+         open=["#salesreport"], hl=["#salesreport .scroll", "#salesreport .scroll:last-of-type tr:nth-child(-n+9)"])
 
 
 def report_sample():
@@ -496,8 +614,30 @@ def locations_():
     save("lo_period", get(L, MARC), desk=True, top=True, hl=[".chips"])
 
 
+def usage_sample(kind, never=1, stale=1, cant=0):
+    """Reports > scorecards, "Not using Jimmy" (Marc, Dec 22): most people used it today; the first with work waiting didn't."""
+    from datetime import timedelta
+
+    from jimmy import notusing
+    people = snap().team if kind == "team" else snap().vendors
+    busy = [p for p in people if any(t.to_do and t.group != "Updates" for t in todo.tasks_for(j, snap(), p))]
+    skip = busy[:never + stale + cant]
+    now = j.now()
+    used = {p.name: now - timedelta(minutes=20 + 7 * i) for i, p in enumerate(people) if p not in skip}
+    used.update({p.name: now - timedelta(days=6 + i) for i, p in enumerate(skip[never:never + stale])})
+    sent = {p.name: now - timedelta(hours=5) for p in skip[:never + stale]}
+    # the sample's own setup steps are logged under people's names and the log can't be changed, so answer from here
+    notusing._latest = lambda j_, names: (used, {}, sent)
+    gone = {p.name for p in skip[never + stale:]}
+    for p in j.k.team + j.k.vendors:
+        if p.name in gone:
+            p.email, p.opted_in = "", False
+
+
 def vendors_():
     V = "/dashboard/vendors"
+    usage_sample("vendors", cant=1)
+    save("v_unused", get(V, MARC), desk=True, at="#notusing", off=80, hl=["#notusing"])
     save("v_top", get(V, MARC), desk=True, top=True, hl=[".per", ".k"])
     save("v_type", get(V, MARC), desk=True, top=True, hl=["#h-mechanical", "#h-mechanical + table tr:nth-child(2)"])
     save("v_score", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(2)",
@@ -751,6 +891,80 @@ def titles_():
     save("tt_kin", get(B + "?b=sold_no", TINA), desk=True, at="#list", off=80, hl=[row("254933") + " td[data-f=title_status]"])
 
 
+def teamscore_():
+    """Reports > Team scorecard (Marc, Dec 22): two sample weeks of details, checks, driver moves and answers."""
+    import random
+    from datetime import datetime, time, timedelta, timezone
+
+    from sqlalchemy import insert
+
+    from jimmy import teamasks
+    from jimmy.approvalwait import WAIT_EVENT
+    from jimmy.db import transport_jobs
+    from jimmy.inspections import inspections
+    from jimmy.mirror import steps_current
+    from jimmy.models import Person
+    keep["at"](17, 14, 30)  # Thursday afternoon
+    j.k.team += [Person(id="t30", name="Pete Porter", kind="team", role="Driver", tags={"Driver": ["All"]}),
+                 Person(id="t31", name="Nina Checks", kind="team", tags={"Check In / Final Check": ["All"]})]
+    rnd, today = random.Random(4), j.today()
+    cars = [x for x in snap().cars if x.stock]
+    at = lambda d, h, m=0: datetime.combine(d, time(h, m), tzinfo=j.cfg.tz).astimezone(timezone.utc)  # noqa: E731
+    n = 0
+    with j.db.engine.begin() as cx:
+        for tbl in (inspections, transport_jobs, teamasks.team_asks):
+            cx.execute(tbl.delete())
+    for back in range(10, -1, -1):
+        d = today - timedelta(days=back)
+        if d.weekday() > 4:
+            continue
+        for i in range(rnd.randint(2, 4)):  # details
+            n += 1
+            x, sid, when = cars[n % len(cars)], f"ts{n}", at(d, 10 + i, 20)
+            with j.db.engine.begin() as cx:
+                cx.execute(insert(steps_current).values(step_id=sid, car_id=x.id, type="Detail", vendor="", owner="Dee Detail",
+                                                        status="Done", completed=d, first_seen=when - timedelta(hours=2)))
+            j.db.log("step_added", car_id=x.id, step_id=sid, ts=when - timedelta(hours=rnd.randint(1, 3)))
+            j.db.log("step_event", car_id=x.id, step_id=sid, event="done", by="Dee Detail", ts=when)
+        for who, kind, k in (("Nina Checks", "checkin", 4), ("Joey", "checkin", 2), ("Nina Checks", "final", 3), ("Ben Catanese", "final", 2)):
+            for i in range(rnd.randint(0, k)):
+                n += 1
+                with j.db.engine.begin() as cx:
+                    cx.execute(insert(inspections).values(ts=at(d, 9 + i, 40), car_id=cars[n % len(cars)].id, kind=kind, inspector=who,
+                                                          outcome="fail" if n % 6 == 0 else "pass", results="{}"))
+        for who, k in (("Dan Driver", 4), ("Pete Porter", 3)):
+            for i in range(rnd.randint(1, k)):
+                n += 1
+                x, a = cars[n % len(cars)], at(d, 8, 15)
+                p, z = at(d, 9 + i, rnd.randint(0, 50)), at(d, 10 + i, 55)
+                if z > j.now():
+                    continue
+                with j.db.engine.begin() as cx:
+                    cx.execute(insert(transport_jobs).values(ts=a, car_id=x.id, kind="to_vendor", from_loc="Manheim lot", to_loc="Keystone Collision",
+                                                             due=d.isoformat(), status="delivered", driver=who, picked_up_ts=p, delivered_ts=z))
+                j.db.log("transport_picked_up", car_id=x.id, driver=who, from_loc="Manheim lot", ts=p)
+                j.db.log("transport_delivered", car_id=x.id, driver=who, to_loc="Keystone Collision", ts=z)
+            y = cars[(n + 3) % len(cars)]
+            j.db.log("location_change", car_id=y.id, actor=who, new="Salem lot", source=f"set by {who} by text", ts=at(d, 13, 5))
+        for who, hrs in (("Joey", 2), ("Dee Detail", 1), ("Ben Catanese", 4)):
+            with j.db.engine.begin() as cx:
+                cx.execute(insert(teamasks.team_asks).values(ts=at(d, 9), done_ts=at(d, 9 + rnd.randint(1, hrs), 10), from_person="Rob Florig",
+                                                             to_person=who, text="Is the key with the car?", status="done"))
+    with j.db.engine.begin() as cx:
+        cx.execute(insert(teamasks.team_asks).values(ts=at(today, 9, 30), from_person="Rob Florig", to_person="Joey",
+                                                     text="Did the bumper come in?", status="open"))
+    V = "/dashboard/team-scorecard"
+    usage_sample("team", never=2, stale=2)
+    save("ts_unused", get(V, MARC), desk=True, at="#notusing", off=80, hl=["#notusing"])
+    save("ts_top", get(V, MARC), desk=True, top=True, hl=[".tiles", ".wkbar"])
+    save("ts_details", get(V, MARC), desk=True, at="#details", off=80, hl=["#details", "#checkins"])
+    save("ts_finals", get(V, MARC), desk=True, at="#finals", off=80, open=["#finals details"], hl=["#finals > .tw", "#finals details"])
+    save("ts_drivers", get(V, MARC), desk=True, at="#drivers", off=80, hl=["#drivers > .tw", "#drivers > .tw:nth-of-type(2)"])
+    save("ts_resp", get(V, MARC), desk=True, at="#response", off=80, hl=["#response > .tw"])
+    save("ts_clock", get(V, MARC), desk=True, at="#response details", off=300, open=["#response details"], hl=["#response details"])
+    save("ts_phone", get(V, MARC), top=True, hl=[".tiles"])
+
+
 def costreview_():
     """Office > Cost review (Marc, Dec 21): Bea Billing checks Friday's cars on Thursday afternoon."""
     from datetime import date
@@ -822,9 +1036,43 @@ def costreview_():
     save("cv_sheet", get("/dashboard/auction-sheet", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) p:first-child", "table.rt"])
 
 
-print(WHICH, {"titles": titles_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+def drivers_():
+    """For the drivers: find any car (blue Jeep), tap where it is, several at once, by text, and their moves."""
+    from urllib.parse import quote
+
+    from jimmy import fixloc as F
+    from jimmy.ask_mock import phone_html
+    dan, jeep = code("Dan Driver"), next(x for x in j.k.cars if x.stock == "254906")
+    jeep.color, jeep.current_location, jeep.location_type, jeep.location_source = "Blue", "Salem lot", "Lot", "Kintone import"
+    for car, loc in zip([x for x in j.k.cars if x is not jeep][:6], ["Glenside", "MAA", "VW storage", "Glenside lot", "MAA Lane 12", "MAA"]):
+        car.current_location, car.location_source = loc, "Kintone import"
+    base = f"/t/{dan}"
+    found = f"{base}/search?q=blue+jeep"
+    save("dr_list", get(base), top=True, off=0, hl=["header", "form.srch"])
+    save("dr_type", get(base), top=True, off=0, type={"form.srch input": "blue jeep"}, hl=["form.srch"])
+    save("dr_found", get(found), top=True, off=0, hl=[".card .kv"])
+    save("dr_tap", get(found), top=True, off=0, hl=[".mvhere .mvbtns"])
+    r = post(carpage.path(j.cfg, jeep) + "/act", {"me": dan, "action": "move_car", "where": "lot:Manheim", "q": "blue jeep"})
+    assert "Moved stock 254906 to Manheim lot" in r.text, r.text[:400]
+    save("dr_moved", clean(r.text), top=True, off=0, hl=[".flash", ".card .kv"])
+    save("dr_else", get(found), top=True, off=0, open=[".mvhere details"], type={".mvhere input[name=other]": "Keystone Collision"},
+         hl=[".mvhere details"])
+    save("dr_link", get(base), at="a[href$='/locations']", off=300, hl=["p:has(> a[href$='/locations'])"])
+    ids = [x.id for x in F.cars(snap(), "check")][:3]
+    save("dr_bulk", get(base + "/locations"), at=f"#r{ids[0]}", off=230, tick=[f"input[value='{x}']" for x in ids],
+         hl=[f"#r{ids[0]} input[type=checkbox]", "#flbulk"])
+    jeep.current_location = "Salem lot"
+    s0 = snap()
+    ask = "Move stock 254906 to Manheim lot"
+    got = F.text_move(j, s0, s0.person("Dan Driver"), ask)
+    save("dr_text", phone_html(j, [("me", ask), ("them", f"Jimmy at Glenside Auto Sales: {got}")], "Text message"), top=True)
+    mv = ".card:has(button[value=picked_up])"
+    save("dr_moves", get(base), at=mv, off=260, hl=[f"{mv} button[value=picked_up]", f"{mv} button[value=delivered]"])
+
+
+print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
-                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "statements": statements_,
-                "auction": auction_, "notthere": notthere_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "board": board_, "mylist": mylist_}[WHICH]())
+                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
+                "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

@@ -211,6 +211,32 @@ def test_gps_on_tap_and_map(make, clock):
     d = carmap.data(j, j.k.snapshot())
     assert any(x["stock"] == c.stock for x in d["gps"])  # on the road: placed by phone GPS
     empty = next(p for p in d["places"] if p["name"] == "Empty Glass Shop")
-    assert empty["vendor"] and empty["cars"] == []  # vendors show even with no cars
+    assert empty["vendor"] and empty["cars"] == [] and empty["active"]  # only drawn with "Show all vendors"
+    assert "Sample Mechanic" not in d["no_pin"] and d["no_pin"]  # vendors we have no address for are named
     page = carmap.render(j, j.k.snapshot())
-    assert "Inventory map" in page and "Empty Glass Shop" in page
+    assert "Inventory map" in page and "Show all vendors" in page
+
+
+def test_map_places_our_lots_and_the_auction(make, clock):
+    """Marc, Dec 22: "our Salem location isnt showing on the map"."""
+    from jimmy import carmap
+    j = make()
+    auction = j.cfg.auction_location
+    locs = j.k.locations = [
+        {"name": "Glenside lot", "type": "Lot", "lat": 40.16, "lng": -76.38},
+        {"name": "Wyandotte Storage", "type": "Lot", "lat": 40.15, "lng": -75.12},
+        {"name": "Wyandotte Tires", "type": "Vendor", "vendor": "Wyandotte Tires", "lat": 40.15, "lng": -75.12},
+        {"name": auction, "type": "Auction", "lat": 40.14, "lng": -76.38},
+    ]
+    def at(name):
+        return (carmap.place_for(j, locs, name) or {}).get("name")
+    assert at("Manheim lot") == "Glenside lot" and at("Wyandotte Road lot") == "Wyandotte Storage"
+    assert at("MAA - At Sale to Run") == auction and at("Salem lot") is None
+    assert carmap.data(j, j.k.snapshot())["no_lot"] == ["Salem"]
+    shops = ["Southampton Collision", "O'Neil Nissan", "O'Neil Buick GMC", "Kelly Nissan", "Maaco Hatboro", "Jimmy Shine"]
+    assert carmap.close_name("South Hampton Collision", shops) == "Southampton Collision"
+    assert carmap.close_name("ONiel Nissan", shops) == "O'Neil Nissan"
+    assert carmap.close_name("ONiel Buick GMC", shops) == "O'Neil Buick GMC"
+    assert not carmap.close_name("Maaco Philly", shops) and not carmap.close_name("Jimmy Dent", shops)
+    locs.append({"name": "Salem", "type": "Lot", "lat": 40.0, "lng": -76.0})
+    assert at("Salem lot") == "Salem" and carmap.data(j, j.k.snapshot())["no_lot"] == []

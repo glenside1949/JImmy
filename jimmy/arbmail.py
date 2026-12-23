@@ -383,7 +383,7 @@ def undo(j: "Jimmy", p: Person, r: dict) -> str:
 
 
 # ---- the Inbox hook ------------------------------------------------------------------------------
-def handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
+def handle(j: "Jimmy", snap: Snapshot, eid: int, only_read: bool = False) -> bool:
     """An email just filed in the Inbox: if it's an arbitration Jimmy is sure about, put it on the right page
     and list the email under Jimmy handled. True when done. Otherwise the person checking sees why, with buttons."""
     from . import inbox
@@ -395,6 +395,8 @@ def handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     if d is None:
         return False
     side, why = decide(j, snap, d)
+    if only_read:  # an old email brought in later (inboximport.py): it may be handled already, so a person decides
+        side, why = "", "it's an older email that was brought in later, so check it isn't on there already"
     reading = dict(r["reading"] or {})
     reading["arb"] = d
     if not side:

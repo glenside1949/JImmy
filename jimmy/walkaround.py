@@ -13,6 +13,11 @@ at the sale get one public link per car with a player and no sign-in:
 walkaround_video field and on the auction list, and the auction list has a
 "Video links (CSV)" download for the whole sale.
 
+Dec 22 (Marc's inspector): the phone keeps the video and sends it in the background
+(static/videoqueue.js), so the check can be saved and the next car started right away. The check
+is stored as "sending" and only turns into a pass, and the video only reaches the buyer page,
+once Cloudflare says the whole video arrived and plays (arrived() below).
+
 A YouTube link still works when Cloudflare isn't set up or as a backup; the
 /v/<stock> page then shows the YouTube player.
 
@@ -26,11 +31,15 @@ from __future__ import annotations
 
 import base64
 import csv
+import hashlib
 import io
 import json
 import re
-from datetime import timedelta
+import threading
+import time
+from datetime import timedelta, timezone
 from html import escape
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Column, DateTime, Integer, String, Table, select
@@ -43,6 +52,7 @@ if TYPE_CHECKING:
 
 API = "https://api.cloudflare.com/client/v4/accounts/{acct}/stream"
 MAX_SECONDS = 600  # 10 minutes is plenty for a walkaround
+LINK_HOURS = 24  # how long the phone may keep sending on one link (it asks for a new one after that)
 MAX_BYTES = 4 * 1024 ** 3  # 4 GB (a long 4K phone video); Cloudflare's own limit is 30 GB
 
 videos = Table(
@@ -57,11 +67,13 @@ videos = Table(
     Column("name", String(300)),  # "Glenside Auto Sales - VIN - Year - Make - Model" (Marc, Dec 16)
     Column("source", String(16)),  # cloudflare / youtube
     Column("ref", String(64)),  # Cloudflare video uid or YouTube id
-    Column("state", String(16)),  # uploading / uploaded (in a form not saved yet) / attached / deleted
+    Column("state", String(16)),  # uploading / uploaded (in a form not saved yet) / sending (check saved, video on its way)
+    # / attached / failclip / broken (Cloudflare can't play it) / replaced / deleted
     Column("by", String(200)),
     Column("inspection_id", Integer),
     Column("thumb", String(400)),
     Column("host", String(200)),  # https://customer-xxxx.cloudflarestream.com
+    Column("replaces", String(64)),  # the upload this one took over from (link expired, or filmed again)
 )
 
 
@@ -192,10 +204,15 @@ class Cloudflare:
         """Start a resumable (tus) upload the phone sends straight to Cloudflare.
         Returns (one-time upload URL, video uid)."""
         import httpx
+        from .util import utcnow
         b64 = lambda s: base64.b64encode(str(s).encode()).decode()  # noqa: E731
-        r = httpx.post(API.format(acct=self.cfg.cf_account_id) + "?direct_user=true", timeout=20, headers={
-            **self._h(), "Tus-Resumable": "1.0.0", "Upload-Length": str(size),
-            "Upload-Metadata": f"maxDurationSeconds {b64(MAX_SECONDS)},name {b64(name[:200])}"})
+        meta = f"maxDurationSeconds {b64(MAX_SECONDS)},name {b64(name[:200])}"
+        until = (utcnow() + timedelta(hours=LINK_HOURS)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for m in (f"{meta},expiry {b64(until)}", meta):  # a phone may finish hours later; if Cloudflare
+            r = httpx.post(API.format(acct=self.cfg.cf_account_id) + "?direct_user=true", timeout=20, headers={
+                **self._h(), "Tus-Resumable": "1.0.0", "Upload-Length": str(size), "Upload-Metadata": m})
+            if r.status_code != 400:  # won't take that expiry, use its default
+                break
         if r.status_code >= 300 or not r.headers.get("location"):
             raise RuntimeError(f"Cloudflare said {r.status_code}: {r.text[:300]}")
         url = r.headers["location"]
@@ -204,7 +221,7 @@ class Cloudflare:
 
     def details(self, uid: str) -> dict:
         import httpx
-        r = httpx.get(API.format(acct=self.cfg.cf_account_id) + f"/{uid}", headers=self._h(), timeout=20)
+        r = httpx.get(API.format(acct=self.cfg.cf_account_id) + f"/{uid}", headers=self._h(), timeout=8)
         r.raise_for_status()
         return r.json().get("result") or {}
 
@@ -250,8 +267,11 @@ def current(j: "Jimmy", stock: str = "", car_id: str = "") -> dict | None:
 
 
 # ---- the upload ------------------------------------------------------------------------
-def start(j: "Jimmy", car: Car, by: str, size: int, name: str) -> dict:
-    """The phone asks to send a video of `size` bytes. Returns {url, uid} or {error}."""
+def start(j: "Jimmy", car: Car, by: str, size: int, name: str, replaces: str = "", about: Any = None) -> dict:
+    """The phone asks to send a video of `size` bytes. Returns {url, uid} or {error}.
+    replaces = an earlier upload for this car that this one takes over from: its link expired, or the
+    inspector filmed again. A saved check waiting for the old one then waits for this one.
+    about = what the phone knows of the video {w, h, secs}, logged so slow uploads can be explained."""
     if not enabled(j.cfg):
         return {"error": "Video upload isn't set up yet. Paste a YouTube link instead."}
     if size <= 0 or size > MAX_BYTES:
@@ -261,10 +281,136 @@ def start(j: "Jimmy", car: Car, by: str, size: int, name: str) -> dict:
     except Exception as e:  # noqa: BLE001
         j.db.log("walkaround_upload_failed", car_id=car.id, person=by, error=repr(e)[:500])
         return {"error": "Cloudflare didn't take the video just now. Try again, or paste a YouTube link."}
+    old = by_uid(j, replaces, car.id) if replaces else None
+    if old is not None and old["state"] not in REPLACEABLE:
+        old = None  # never touch a video buyers can see
+    iid = old["inspection_id"] if old is not None else None
     _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, name=name_for(car), source="cloudflare", ref=uid,
-            state="uploading", by=by)
-    j.db.log("walkaround_upload_started", car_id=car.id, person=by, actor=by, uid=uid, bytes=size)
+            state=SENDING if iid else "uploading", by=by, inspection_id=iid, replaces=old["ref"] if old else None)
+    if old is not None:
+        _update(j, old["id"], inspection_id=None, state=old["state"] if old["state"] == "deleted" else REPLACED)
+    num = {k: int(v) for k, v in (about if isinstance(about, dict) else {}).items()
+           if k in ("w", "h", "secs") and isinstance(v, (int, float)) and 0 <= v < 1e6}
+    j.db.log("walkaround_upload_started", car_id=car.id, person=by, actor=by, uid=uid, bytes=size, **num,
+             **({"replaces": old["ref"]} if old else {}))
     return {"url": url, "uid": uid}
+
+
+def by_uid(j: "Jimmy", uid: str, car_id: str = "") -> dict | None:
+    """The upload row for a Cloudflare uid, following replacements to the newest one."""
+    for _ in range(20):
+        got = rows(j, ref=uid, source="cloudflare", **({"car_id": car_id} if car_id else {})) if uid else []
+        if not got:
+            return None
+        nxt = rows(j, replaces=uid, source="cloudflare")
+        if not nxt:
+            return got[-1]
+        uid = nxt[-1]["ref"]
+    return None
+
+
+def probe(j: "Jimmy", uid: str) -> tuple[str, dict]:
+    """Where Cloudflare has the video: ready (all of it arrived and it plays), processing, waiting
+    (the phone is still sending), error (it can't be played), or unknown (Cloudflare didn't answer)."""
+    try:
+        d = _client(j).details(uid)
+    except Exception as e:  # noqa: BLE001
+        j.db.log("walkaround_details_failed", uid=uid, error=repr(e)[:300])
+        return "unknown", {}
+    st = d.get("status")
+    st = (st.get("state") if isinstance(st, dict) else st) or ""
+    if st == "error":
+        return "error", d
+    if d.get("readyToStream"):
+        return "ready", d
+    if st in ("queued", "inprogress", "ready", "downloading"):
+        return "processing", d
+    return ("waiting" if st == "pendingupload" else "unknown"), d
+
+
+def look(d: dict) -> dict[str, str]:
+    """Thumbnail and player address from Cloudflare's details."""
+    m = re.match(r"^(https://[^/]+)/", d.get("preview") or "")
+    return {"thumb": d.get("thumbnail") or "", "host": m.group(1) if m else ""}
+
+
+def arrived(j: "Jimmy", uid: str) -> str:
+    """Check one upload and finish what was waiting for it. The phone asks this after its last piece,
+    and the hourly run asks for every video still on its way. Returns done / processing / waiting /
+    error / unknown / gone. Safe to call any number of times."""
+    got = rows(j, ref=uid, source="cloudflare") if uid else []
+    if not got or got[-1]["state"] in (REPLACED, "deleted"):
+        return "gone"
+    row = got[-1]
+    if row["state"] in ("attached", FAIL_CLIP, "uploaded"):
+        return "done"
+    if row["state"] == BROKEN:
+        return "error"
+    st, d = probe(j, uid)
+    if st == "error":
+        why = d.get("status") if isinstance(d.get("status"), dict) else {}
+        _update(j, row["id"], state=BROKEN)
+        j.db.log("walkaround_broken", car_id=row["car_id"], person=row["by"], uid=uid,
+                 error=str(why.get("errorReasonText") or why.get("errorReasonCode") or "")[:300])
+        return "error"
+    if st != "ready":
+        return st
+    if row["state"] == SENDING:
+        from . import inspections
+        if not inspections.video_arrived(j, row, look(d)):
+            return "processing"  # couldn't be written just now: tried again next time
+    else:
+        with j.db.engine.begin() as c:
+            c.execute(videos.update().where(videos.c.id == row["id"]).where(videos.c.state == "uploading")
+                      .values(state="uploaded"))
+    ts = row["ts"] if row["ts"].tzinfo else row["ts"].replace(tzinfo=j.now().tzinfo)
+    j.db.log("walkaround_arrived", car_id=row["car_id"], person=row["by"], uid=uid,
+             minutes=round((j.now() - ts).total_seconds() / 60, 1))
+    return "done"
+
+
+def status(j: "Jimmy", uids: list) -> dict[str, dict]:
+    """For the phone's list of videos: {uid: {state, saved (a final check uses it)}}."""
+    out = {}
+    for uid in [str(u) for u in uids[:30]]:
+        if not re.fullmatch(r"[0-9a-f]{32}", uid):
+            continue
+        st = arrived(j, uid)
+        r = (rows(j, ref=uid, source="cloudflare") or [{}])[-1]
+        out[uid] = {"state": st, "saved": bool(r.get("inspection_id"))}
+        if st == "processing":
+            watch(j, uid)
+    return out
+
+
+def sweep(j: "Jimmy") -> int:
+    """Every hour: finish checks whose video arrived after the phone was put away."""
+    if not enabled(j.cfg):
+        return 0
+    return sum(1 for r in rows(j, source="cloudflare", state=SENDING) if arrived(j, r["ref"]) == "done")
+
+
+_watching: set[str] = set()
+
+
+def watch(j: "Jimmy", uid: str) -> None:
+    """The whole video is at Cloudflare, which needs a minute or so to make it playable: keep asking for
+    10 minutes, so the car passes even if the inspector closes Jimmy right now."""
+    if getattr(j, "stream", None) is not None or uid in _watching:  # (tests have a stand-in Cloudflare)
+        return
+    _watching.add(uid)
+
+    def work() -> None:
+        try:
+            for _ in range(40):
+                time.sleep(15)
+                if arrived(j, uid) in ("done", "error", "gone"):
+                    return
+        except Exception as e:  # noqa: BLE001  (the hourly run tries again)
+            j.db.log("walkaround_watch_failed", uid=uid, error=repr(e)[:300])
+        finally:
+            _watching.discard(uid)
+    threading.Thread(target=work, daemon=True).start()
 
 
 def video_name(vin: str, year: Any, make: str, model: str) -> str:
@@ -285,27 +431,27 @@ def ok_uid(j: "Jimmy", car: Car, uid: str) -> bool:
     return bool(uid) and any(r["ref"] == uid for r in rows(j, car_id=car.id, source="cloudflare"))
 
 
+SENDING = "sending"  # also the outcome of a final check that passed everything but whose video isn't in yet
+BROKEN = "broken"
+REPLACED = "replaced"
+REPLACEABLE = ("uploading", "uploaded", SENDING, BROKEN, "deleted")
 FAIL_CLIP = "failclip"  # filmed on a FAILED final check: kept as a record, never the car's walkaround (Marc, Dec 21)
 
 
 def attach(j: "Jimmy", car: Car, by: str, inspection_id: int, uid: str = "", youtube: str = "",
-           failed: bool = False) -> str:
+           failed: bool = False, details: dict | None = None) -> str:
     """Final inspection saved: this is now the car's walkaround. Returns the public link.
+    details = what Cloudflare said about a video that is ready to play; None = it's still on its way, so
+    it waits as "sending" (never on the buyer page) until arrived() sees all of it.
     failed=True: the check failed, so the clip is only kept with that inspection (state failclip): the
     buyer page, auction list, CSV and Kintone keep the last full walkaround from a passing check."""
     state = FAIL_CLIP if failed else "attached"
     if uid:
-        row = next(r for r in rows(j, car_id=car.id, source="cloudflare") if r["ref"] == uid)
-        thumb, host = "", ""
-        try:
-            d = _client(j).details(uid)
-            thumb = d.get("thumbnail") or ""
-            m = re.match(r"^(https://[^/]+)/", d.get("preview") or "")
-            host = m.group(1) if m else ""
-        except Exception as e:  # noqa: BLE001  (still processing, or a blip: the player works without these)
-            j.db.log("walkaround_details_failed", car_id=car.id, uid=uid, error=repr(e)[:300])
-        _update(j, row["id"], state=state, inspection_id=inspection_id, thumb=thumb, host=host,
-                title=_title(car), name=name_for(car), stock=car.stock, by=by)
+        row = by_uid(j, uid, car.id)
+        _update(j, row["id"], state=SENDING if details is None else state, inspection_id=inspection_id,
+                **look(details or {}), title=_title(car), name=name_for(car), stock=car.stock, by=by)
+        if details is None:
+            return ""
     else:
         _insert(j, car_id=car.id, stock=car.stock, title=_title(car), vin=car.vin, name=name_for(car), source="youtube", ref=youtube,
                 state=state, by=by, inspection_id=inspection_id,
@@ -315,7 +461,8 @@ def attach(j: "Jimmy", car: Car, by: str, inspection_id: int, uid: str = "", you
 
 def cleanup(j: "Jimmy") -> int:
     """Nightly: delete Cloudflare videos older than CF_STREAM_KEEP_DAYS, and uploads
-    that were never attached to a final inspection after 2 days. Returns how many."""
+    that were never attached to a final inspection after 2 days (7 days when a saved check is still
+    waiting for its video). Returns how many."""
     if not enabled(j.cfg):
         return 0
     keep = keep_days(j)
@@ -324,7 +471,8 @@ def cleanup(j: "Jimmy") -> int:
     for r in rows(j, source="cloudflare"):
         ts = r["ts"] if r["ts"].tzinfo else r["ts"].replace(tzinfo=now.tzinfo)
         old = (r["state"] in ("attached", FAIL_CLIP) and keep > 0 and ts < now - timedelta(days=keep)) or \
-              (r["state"] in ("uploading", "uploaded") and ts < now - timedelta(days=2))
+              (r["state"] in ("uploading", "uploaded", BROKEN, REPLACED) and ts < now - timedelta(days=2)) or \
+              (r["state"] == SENDING and ts < now - timedelta(days=7))
         if not old:
             continue
         try:
@@ -444,17 +592,61 @@ def waiting_upload(j: "Jimmy", car: Car) -> dict | None:
     return None
 
 
-def mark_uploaded(j: "Jimmy", uid: str) -> None:
-    """The phone sent this video with a final check that was turned back: keep it for the next try."""
-    with j.db.engine.begin() as c:
-        c.execute(videos.update().where(videos.c.ref == uid).where(videos.c.state == "uploading").values(state="uploaded"))
+def keep_for_form(j: "Jimmy", uid: str) -> None:
+    """A final check was turned back: if Cloudflare has the whole video, the form offers it again. (If the
+    phone is still sending it, the phone's own list puts it back on the form.)"""
+    if arrived(j, uid) == "processing":
+        with j.db.engine.begin() as c:
+            c.execute(videos.update().where(videos.c.ref == uid).where(videos.c.state == "uploading").values(state="uploaded"))
 
 
 def detach(j: "Jimmy", inspection_id: int) -> None:
     """A final check save was undone: its video goes back to waiting for a save."""
-    with j.db.engine.begin() as c:
-        c.execute(videos.update().where(videos.c.inspection_id == inspection_id)
-                  .values(state="uploaded", inspection_id=None))
+    for r in rows(j, inspection_id=inspection_id):
+        _update(j, r["id"], state="uploading" if r["state"] == SENDING else "uploaded", inspection_id=None)
+
+
+# ---- a saved check whose video isn't in yet ---------------------------------------------
+def waiting_note(j: "Jimmy", inspection: dict) -> tuple[str, bool]:
+    """(what to tell people, does it need someone?) for a final check with outcome "sending"."""
+    from .util import local
+    got = rows(j, inspection_id=inspection["id"])
+    r = got[-1] if got else None
+    if r is not None and r["state"] == BROKEN:
+        return "The walkaround video can't be played. Film it again.", True
+    if r is None or r["state"] == "deleted":
+        return "The walkaround video never arrived. Film it again.", True
+    ts = r["ts"] if r["ts"].tzinfo else r["ts"].replace(tzinfo=j.now().tzinfo)
+    at = local(j.cfg, ts)
+    when = f"{at:%-I:%M %p}" if at.date() == j.today() else f"{at:%-m/%-d %-I:%M %p}"
+    if j.now() - ts > timedelta(hours=2):
+        return (f"The walkaround video has been on its way since {when} and isn't in yet. Open Jimmy on the phone "
+                "that filmed it and leave it open, or film it again."), True
+    return f"The walkaround video is still sending (since {when}).", False
+
+
+def _picker(j: "Jimmy", start_url: str, car: Car | None, label: str, extra: str = "") -> str:
+    """The opening of a video box: the attributes and button static/videoqueue.js works with."""
+    from html import escape as e
+    return (f"<div class=wv data-start='{e(start_url, quote=True)}' data-q={quality(j)} data-max={MAX_SECONDS} "
+            f"data-stock='{e(car.stock if car else '', quote=True)}' data-car='{e(_title(car) if car else '', quote=True)}'{extra}>"
+            f"<label class='go wvb'><span class=wvl>{label}</span>"
+            "<input type=file accept='video/*' class=wvf style='display:none'></label>")
+
+
+_PROGRESS = ("<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div>"
+             "<div class='note wvq' style='display:none;color:#a15c00;font-weight:600'></div></div>")
+
+
+def refilm_html(j: "Jimmy", start_url: str, car: Car, me: str, inspection_id: int) -> str:
+    """Send a different video for a check that is already saved, without filling in the form again."""
+    if not enabled(j.cfg):
+        return ""
+    got = rows(j, inspection_id=inspection_id)
+    if not got:
+        return ""
+    return (_picker(j, start_url, car, "🎥 Film or pick the video again",
+                    f" data-replace='{escape(got[-1]['ref'])}' data-me='{escape(me, quote=True)}'") + _PROGRESS)
 
 
 def form_html(j: "Jimmy", start_url: str, car: Car | None = None) -> str:
@@ -463,69 +655,38 @@ def form_html(j: "Jimmy", start_url: str, car: Car | None = None) -> str:
         return ""
     keep = waiting_upload(j, car) if car is not None else None
     if keep:
-        top = (f"<div class='wv done'><label class='go wvb'>✓ Video already uploaded (tap to replace) "
-               "<input type=file accept='video/*' class=wvf style='display:none'></label>"
-               f"<input type=hidden name=video_uid class=wvu value='{escape(keep['ref'])}'>"
+        top = (_picker(j, start_url, car, "✓ Video already uploaded (tap to replace)").replace("class=wv ", "class='wv done' ", 1)
+               + f"<input type=hidden name=video_uid class=wvu value='{escape(keep['ref'])}'>"
                "<div class=note style='color:#2e7d32;font-weight:600'>Your walkaround from before is kept. "
                "No need to film it again.</div>")
     else:
-        top = ("<div class=wv><label class='go wvb'>🎥 Record or pick walkaround video"
-               "<input type=file accept='video/*' class=wvf style='display:none'></label>"
-               "<input type=hidden name=video_uid class=wvu>")
-    return ("<label class=lb>Walkaround video (required to pass; skip it if the car fails)</label>" + top +
-            "<div class=wvp style='display:none'><div class=wvbar><span></span></div><div class='note wvt'></div></div>"
-            "<div class='note wvq' style='display:none;color:#a15c00;font-weight:600'></div></div>"
-            "<div class=note>Film the walk around the car, then tap the button and pick the video. It uploads "
-            "on its own (keep this page open) and buyers get a public link to watch it at the sale. "
+        top = (_picker(j, start_url, car, "🎥 Record or pick walkaround video")
+               + "<input type=hidden name=video_uid class=wvu>")
+    return ("<label class=lb>Walkaround video (required to pass; skip it if the car fails)</label>" + top + _PROGRESS +
+            "<div class=note>Film the walk around the car, then tap the button and pick the video. In a few seconds "
+            "it says <b>Kept on this phone</b>: then you can save the check and go to the next car while it sends. "
+            "<b>Keep Jimmy open with the screen on</b> until the bar at the bottom says it's sent. "
+            "Buyers get a public link to watch it at the sale. "
             f"Camera setting: <b>{QUALITIES[quality(j)][0]}</b> (iPhone: Settings &gt; Camera &gt; Record Video). "
             "Bigger than that only makes the upload slower.</div>"
             "<details class=wvy><summary class=note>Or paste a YouTube link instead</summary>"
-            "<input type=url name=video inputmode=url placeholder='https://youtu.be/...'></details>"
-            f"<script>window.JIMMY_VIDEO_START={_js_str(start_url)};window.JIMMY_VIDEO_Q={quality(j)}</script>")
-
-
-def _js_str(s: str) -> str:
-    import json
-    return json.dumps(s).replace("</", "<\\/")
+            "<input type=url name=video inputmode=url placeholder='https://youtu.be/...'></details>")
 
 
 CSS = """.wvb{display:block;text-align:center;font-size:17px;padding:12px;border-radius:8px;cursor:pointer;margin:4px 0}
 .wvbar{height:10px;background:#e5e7eb;border-radius:5px;overflow:hidden;margin:8px 0 4px}.wvbar span{display:block;height:100%;
 width:0;background:#2e7d32;transition:width .3s}.wv.done .wvb{background:#2e7d32;border-color:#2e7d32}.wvy summary{cursor:pointer;margin-top:6px}"""
 
-# A small tus client: 8 MB pieces straight to Cloudflare; if a piece fails it asks
-# Cloudflare how much arrived and carries on from there (retries for ~10 minutes).
-JS = """<script>(function(){var f=document.querySelector('form.insp .wvf');if(!f)return;var form=f.closest('form'),
-box=form.querySelector('.wv'),bar=box.querySelector('.wvbar span'),txt=box.querySelector('.wvt'),uid=box.querySelector('.wvu'),
-btn=box.querySelector('.wvb'),save=form.querySelector('button.save'),CH=8*1024*1024;
-function say(t){box.querySelector('.wvp').style.display='block';txt.textContent=t}
-function mb(n){return (n/1048576).toFixed(0)+' MB'}
-var q=box.querySelector('.wvq');
-function check(file){q.style.display='none';try{var v=document.createElement('video'),u=URL.createObjectURL(file);v.preload='metadata';
-v.onloadedmetadata=function(){var s=Math.min(v.videoWidth,v.videoHeight),bps=v.duration?file.size/v.duration:0;URL.revokeObjectURL(u);
-var Q=window.JIMMY_VIDEO_Q||720;if(s>Q||bps>(Q>720?4e6:2.5e6)){q.textContent='This video is '+(s>1080?'4K':s>Q?s+'p':'very high quality')+
-', bigger than the '+Q+'p we use. It will still upload, just slower. Next time set the camera to '+Q+'p HD at 30 fps '+
-'(iPhone: Settings > Camera > Record Video).';q.style.display='block'}};
-v.onerror=function(){URL.revokeObjectURL(u)};v.src=u}catch(e){}}
-f.addEventListener('change',function(){var file=f.files[0];if(!file)return;uid.value='';box.classList.remove('done');check(file);
-save.disabled=true;say('Starting upload...');bar.style.width='0';
-var me=(form.querySelector('input[name=me]')||{}).value||'';
-fetch(window.JIMMY_VIDEO_START,{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({me:me,size:file.size,name:file.name})}).then(function(r){return r.json()}).then(function(s){
-if(s.error){say(s.error);save.disabled=false;return}send(file,s.url,s.uid,0,0)}).catch(function(){
-say('Could not start the upload. Check the signal and pick the video again.');save.disabled=false})});
-function send(file,url,id,off,tries){if(off>=file.size){uid.value=id;box.classList.add('done');
-btn.firstChild.textContent='✓ Video uploaded (tap to replace) ';bar.style.width='100%';
-say('Uploaded '+mb(file.size)+'. Cloudflare is getting it ready to play. You can save the inspection now.');save.disabled=false;return}
-var end=Math.min(off+CH,file.size);var x=new XMLHttpRequest();x.open('PATCH',url);
-x.setRequestHeader('Tus-Resumable','1.0.0');x.setRequestHeader('Upload-Offset',String(off));
-x.setRequestHeader('Content-Type','application/offset+octet-stream');
-x.upload.onprogress=function(e){var d=off+e.loaded;bar.style.width=(100*d/file.size).toFixed(1)+'%';
-say('Uploading '+mb(d)+' of '+mb(file.size)+'... keep this page open')};
-x.onload=function(){if(x.status>=200&&x.status<300){var n=parseInt(x.getResponseHeader('Upload-Offset')||end,10);send(file,url,id,n,0)}
-else retry()};x.onerror=retry;x.send(file.slice(off,end));
-function retry(){if(tries>40){say('The upload stopped. Pick the video again to restart it.');save.disabled=false;return}
-say('Signal dropped. Trying again...');setTimeout(function(){var h=new XMLHttpRequest();h.open('HEAD',url);
-h.setRequestHeader('Tus-Resumable','1.0.0');h.onload=function(){var n=parseInt(h.getResponseHeader('Upload-Offset'),10);
-send(file,url,id,isNaN(n)?off:n,tries+1)};h.onerror=function(){send(file,url,id,off,tries+1)};h.send()},
-Math.min(15000,1000*(tries+1)))}}})();</script>"""
+# Keeping the video on the phone, sending it, and the bar at the bottom of every page: static/videoqueue.js
+_JS_FILE = Path(__file__).with_name("static") / "videoqueue.js"
+JS = _JS_FILE.read_text(encoding="utf-8")
+JS_PATH = "/videoqueue.js"
+JS_TAG = f"<script src='{JS_PATH}?v={hashlib.sha256(JS.encode()).hexdigest()[:10]}' defer></script>"
+
+
+def add_queue(html: str) -> str:
+    """Every staff page carries on sending the videos this phone still holds (app.py)."""
+    if JS_PATH in html:
+        return html
+    i = html.lower().rfind("</body>")
+    return html[:i] + JS_TAG + html[i:] if i >= 0 else html + JS_TAG
