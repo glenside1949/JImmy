@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 GROUP = "Someone needs you"
+WITHDRAWN = "withdrawn"
 MAX_LEN = 2000
 SHOW_NOTES = 3  # newest notes shown on the car page; older ones open with a tap
 
@@ -65,7 +66,7 @@ team_asks = Table(
     Column("to_person", String(200), index=True),
     Column("text", Text),
     Column("due", String(10)),  # YYYY-MM-DD
-    Column("status", String(16), index=True),  # open / done
+    Column("status", String(16), index=True),  # open / done / withdrawn (the email it came from was resolved)
     Column("answer", Text),
     Column("done_ts", DateTime(timezone=True)),
     Column("overdue_texted_ts", DateTime(timezone=True)),
@@ -254,7 +255,7 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, ask_id: int, text: str = "", d
     if a is None or a["to_person"] != p.name:
         return "That ask isn't on your list."
     if a["status"] != "open":
-        return "Already answered."
+        return "Already answered." if a["status"] == "done" else "That one is no longer needed."
     text = (text or "").strip()[:MAX_LEN]
     if not text and not done:
         return "Type your answer, or tap Done."
@@ -273,6 +274,18 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, ask_id: int, text: str = "", d
         j._send(asker, f"{T.SIGN}: {p.name} {what}\n(You asked: \"{_short(a['text'], 80)}\")",
                 kind="team_ask_answered", cars=[car] if car else [])
     return f"Sent to {first(a['from_person'])}" + (" and posted on the car." if car else ".")
+
+
+def withdraw(j: "Jimmy", ids: list[int], by: str) -> list[dict]:
+    """Take asks nobody has answered off people's lists, without texting anyone. Returns the ones taken off. done_ts
+    stays empty: it wasn't answered, so it doesn't count in anyone's response time."""
+    off = [a for a in asks(j, ids=[int(x) for x in ids]) if a["status"] == "open"] if ids else []
+    for a in off:
+        with j.db.engine.begin() as c:
+            c.execute(update(team_asks).where(team_asks.c.id == a["id"]).where(team_asks.c.status == "open")
+                      .values(status=WITHDRAWN))
+        j.db.log("team_ask_withdrawn", car_id=a["car_id"], person=a["to_person"], actor=by, ask_id=a["id"], text=a["text"])
+    return off
 
 
 def overdue_texts(j: "Jimmy", snap: Snapshot) -> None:
@@ -331,6 +344,8 @@ def chip(j: "Jimmy", a: dict) -> str:
     who = escape(first(a["to_person"]))
     if a["status"] == "done":
         return f"<span class='chip done'>{who}: answered</span>"
+    if a["status"] == WITHDRAWN:
+        return f"<span class=chip>{who}: no longer needed</span>"
     late = a["due_date"] and a["due_date"] < j.today()
     return (f"<span class='chip {'late' if late else 'open'}'>Asked {who} · due {fmt_date(a['due_date'])}"
             f"{' · overdue' if late else ''}</span>")

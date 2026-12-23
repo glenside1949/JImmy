@@ -340,9 +340,14 @@ Rules:
 - unmatched: cars the email mentions that you could not match to exactly one car on our list (as written).
 - urgent: true only when something is time-critical today (a car must be moved or picked up today, cars missing for a
   sale, a deadline today or tomorrow). urgent_why: a few words, or "".
-- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Each is an ask that goes to the
-  top of people's to-do lists with one text: to_people = names from the team list, and/or to_roles = role names from
-  the team list (e.g. "Driver" for moving or picking up cars). text = what they should do, written to them, naming the
+- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Two kinds:
+  kind "status": Jimmy changes the car's own status himself, in Jimmy and Kintone. Use it, never an ask, when the
+  message says a car was sold, sold and waiting on payment, or should come out of inventory: status = "SOLD" (sold,
+  also sold retail), "PENDING" (sold, not paid yet) or "VOIDED" (Glenside's purchase was undone: arbitrated back or
+  returned to the seller). Leave to_people and to_roles empty. label like "Mark 020702 Sold (retail)".
+  kind "ask": status = "". It goes to the top of ONE person's to-do list with one text: to_people = one name from the
+  team list when you know who does it, otherwise to_roles = one role name from the team list (e.g. "Driver" for moving
+  or picking up cars); Jimmy picks one person with that role. text = what they should do, written to them, naming the
   cars by stock number. due = "today", "tomorrow" or YYYY-MM-DD. label = the step in under 12 words. Leave it empty if
   nothing needs doing (a newsletter, an ad, a plain FYI).
 - If you are shown how the team handled earlier emails from this sender, learn from it: when this email is the same
@@ -365,10 +370,12 @@ EMAIL_SCHEMA = {
         "urgent": {"type": "boolean"},
         "urgent_why": {"type": "string"},
         "suggestions": {"type": "array", "items": {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["ask", "status"]},
+            "status": {"type": "string", "enum": ["SOLD", "PENDING", "VOIDED", ""]},
             "label": {"type": "string"}, "to_people": {"type": "array", "items": {"type": "string"}},
             "to_roles": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"},
             "due": {"type": "string"}, "stocks": {"type": "array", "items": {"type": "string"}}},
-            "required": ["label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+            "required": ["kind", "status", "label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
     },
     "required": ["summary", "original_from", "about_our_cars", "cars", "unmatched", "urgent", "urgent_why",
                  "suggestions"],
@@ -429,9 +436,14 @@ ARB_SCHEMA = {
     "additionalProperties": False,
 }
 PLAN_SYSTEM = """A Glenside Auto Sales staff member checked an incoming email about some cars and typed what Jimmy should
-do about it. Turn their words into actions Jimmy can take. Jimmy can only do three things:
+do about it. Turn their words into actions Jimmy can take. Jimmy can only do four things:
+- kind "status": change the cars' own status himself, in Jimmy and Kintone ("mark it sold", "remove it from inventory,
+  it sold retail", "it's pending", "void it"). status = "SOLD", "PENDING" or "VOIDED" (our purchase was undone).
+  Never an ask for this. text = what changes, in a few words.
 - kind "ask": put a to-do at the TOP of people's lists, with one text to each. to_people = names from the team list
-  (first names are fine), to_roles = role names from the team list ("the drivers" = Driver). "Move it up on our to-do
+  (first names are fine), to_roles = role names from the team list ("the drivers" = Driver).
+  everyone = true only when they want the whole group ("the drivers", "everyone in Billing"); false = Jimmy picks one
+  person with that role ("ask billing", "have a driver get it"). "Move it up on our to-do
   list", "put it on my list" or "make it a priority" = an ask to the person typing (their own name) unless they name
   others. text = what the person should do, written to them, naming the cars by stock number. due = "today" unless
   they give a day.
@@ -446,12 +458,14 @@ PLAN_SCHEMA = {
     "type": "object",
     "properties": {
         "actions": {"type": "array", "items": {"type": "object", "properties": {
-            "kind": {"type": "string", "enum": ["ask", "note", "assign"]},
+            "kind": {"type": "string", "enum": ["status", "ask", "note", "assign"]},
+            "status": {"type": "string", "enum": ["SOLD", "PENDING", "VOIDED", ""]},
+            "everyone": {"type": "boolean"},
             "to_people": {"type": "array", "items": {"type": "string"}},
             "to_roles": {"type": "array", "items": {"type": "string"}},
             "text": {"type": "string"}, "due": {"type": "string"},
             "stocks": {"type": "array", "items": {"type": "string"}}},
-            "required": ["kind", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+            "required": ["kind", "status", "everyone", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
         "question": {"type": "string"},
     },
     "required": ["actions", "question"],
@@ -664,6 +678,9 @@ class FakeBrain:
             sugg.append({"label": f"Billing: add the ${bill.group(1)} charge", "to_people": [], "to_roles": ["Billing"],
                          "text": f"Add a ${bill.group(1)} charge{' for ' + bill.group(2).strip() if bill.group(2) else ''}.",
                          "due": "today", "stocks": stocks})
+        if re.search(r"\bis sold\b", low) and stocks:
+            sugg.append({"kind": "status", "status": "SOLD", "label": f"Mark {', '.join(stocks)} Sold", "to_people": [],
+                         "to_roles": [], "text": t.strip()[:200], "due": "today", "stocks": stocks})
         if re.search(r"out of\s+inventory", low):
             sugg.append({"label": "Take the car out of inventory in Kintone", "to_people": [], "to_roles": ["Manager"],
                          "text": "Take the car out of inventory in Kintone.", "due": "today", "stocks": stocks})
@@ -713,8 +730,12 @@ class FakeBrain:
         acts = []
         names = [p["name"] for p in team if p["name"].split()[0].lower() in re.findall(r"[a-z]+", low)]
         roles = ["Driver"] if "driver" in low else []
+        if re.search(r"\bmark\b.*\bsold\b", low):
+            acts.append({"kind": "status", "status": "SOLD", "to_people": [], "to_roles": [], "text": instruction,
+                         "due": "", "stocks": []})
         if names or roles:
-            acts.append({"kind": "ask", "to_people": names, "to_roles": roles, "text": instruction, "due": "today",
+            acts.append({"kind": "ask", "to_people": names, "to_roles": roles, "everyone": "drivers" in low,
+                         "text": instruction, "due": "today",
                          "stocks": []})
         if re.search(r"to-?do|our list|my list|priority|move it up", low):
             acts.append({"kind": "ask", "to_people": [by], "to_roles": [], "text": instruction, "due": "today",

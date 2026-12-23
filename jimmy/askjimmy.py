@@ -150,7 +150,7 @@ NOTES = {
     "estimates": "every estimate a vendor sent: amount, kind (original, supplement, second_quote), status "
                  "(pending, approved, declined...), approver, decided_by, decided_ts",
     "transport_jobs": "driver moves: kind, from_loc, to_loc, due, status, driver, picked_up_ts, delivered_ts",
-    "team_asks": "@asks between team members: from_person, to_person, text, due, status open/done",
+    "team_asks": "@asks between team members: from_person, to_person, text, due, status open/done/withdrawn",
     "events": "the full history log: kind (e.g. field_change, date_change, missed_run, off_track, estimate_*, "
               "message_sent), car_id, step_id, person, actor, data (JSON)",
     "events_team": "the history log without dashboard sign-ins",
