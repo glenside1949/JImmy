@@ -16,7 +16,7 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
   `### Notes for the build` doesn't.
 - `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
 
-Updated: December 22, 2026
+Updated: December 24, 2026
 
 ## After-sale review
 
@@ -97,6 +97,58 @@ Open for the build:
 
 An unreleased, partly tested draft is in the project files: `jimmy-code/patches/automatic-cr-step.patch`.
 
+## NextGear payoff list
+
+- Status: Partly built
+- When: Next up, no date yet
+- Asked by: Marc, Dec 24
+- In short: When the NextGear and Manheim files are uploaded, Jimmy checks every floored car against what sold and what didn't, and puts the cars to pay off at NextGear on Marc's list.
+- Who uses it: Marc gets the task. Owners and Billing can see the list.
+- See it: Office > Auction & NextGear = /statements
+
+### How it works
+
+1. After the sale, the Manheim Sales file and the NextGear inventory are uploaded, the same as today.
+2. Jimmy matches every car on the NextGear report to the sale by VIN and puts it in one group.
+3. Pay off now: the car sold, Manheim shows it paid, and NextGear still has it floored.
+4. Waiting on Manheim: the car sold, but Manheim hasn't shown it paid yet. It moves to Pay off now when Manheim does.
+5. Didn't sell, payment coming due: we still own the car, and its NextGear due date is close or past.
+6. Check this one: the car isn't in Kintone, or our purchase was voided. A person decides.
+7. A sale the buyer backed out of counts as not sold, so that car isn't paid off by mistake.
+8. Marc gets one card on My List with the number of cars and the total. Each car inside has the NextGear balance, the due date and its own check-off.
+9. Checking off a car records who paid it and when. The next NextGear report proves it: if the car is gone, it closes. If it's still there, it comes back marked "still on NextGear."
+10. A car that leaves NextGear's report closes by itself, even if nobody checked it off.
+11. Jimmy never sends a payment. A person pays in NextGear.
+
+### Built so far
+
+- A "Pay off NextGear" table on Auction & NextGear: cars on the newest NextGear report that Kintone says are sold, or that aren't in Kintone, with Manheim-paid cars first.
+
+### Still to decide
+
+- When Manheim has paid but NextGear still has the car, do we send NextGear the money, or call to find out where Manheim's payment is?
+- How many days after a sale should a car still at NextGear go on the list?
+- For cars that didn't sell, do you want them listed when a payment is due, or only when the full balance is due?
+- Who gets the card when Marc is out?
+- Is the weekly NextGear audit sheet still needed once this is running?
+
+### Notes for the build
+
+- Marc (Dec 24): "when we upload all of the next gear and Manheim statements and compare it to the cars that were sold or not
+  sold at the sale. I need to create a list of cars that need to be paid off at Nextgear", then "Each one should also assign
+  myself a task or show up on my list."
+- Start from `statements.payoff_list`. What it lacks: it goes by Kintone's SOLD only, so a car Manheim sold but Kintone still
+  shows in stock or pending is missed, and an undone sale Kintone still shows as sold is listed. No task, check-off or total.
+- Manheim normally pays NextGear itself for floored cars (`paymatch.through_floor_plan`, `settle_floored`), so Pay off now is the
+  exceptions. Only compare a sale with a NextGear report run after the sale day, and use the car's latest sale.
+- Tested on real files, the 12/18 sale against the NextGear report run 12/21: 5 sold cars were still floored, 4 of them paid by
+  Manheim. One more was an undone sale from 12/4.
+- NextGear's Due Date moves about 30 days after each payment, so on an unsold car it looks like a partial payment, not the
+  payoff. The report doesn't say how much is due. 15 unsold cars on the 12/21 report were due by 12/28.
+- One card, not one per car (Marc's rule: nobody's list is a pile of per-car cards). Who gets it is a setting, Marc by default.
+  Balances show to Owners and Billing only.
+- Needs a training video on its page, like every page.
+
 ## Money and title
 
 - Status: Partly built
@@ -112,7 +164,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 1. The Title Clerk follows up on missing titles and gets each one to the sale or to NextGear.
 2. When a car sells, it stays on Deal Jacket Closing until what we're owed is $0.
 3. Next: a car bought with cash and not paid for yet gets a pay-the-seller-by date and a person. It goes on that person's list, and Jimmy flags it when the date is close or missed.
-4. Next: Jimmy reads the weekly NextGear audit sheet and flags sold cars that were never paid off.
+4. Next: sold cars that NextGear still has floored go on the NextGear payoff list, which has its own item above.
 
 ### Built so far
 
