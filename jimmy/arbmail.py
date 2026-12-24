@@ -240,6 +240,9 @@ def _sale(j: "Jimmy", snap: Snapshot, d: dict, by: str, eid: int | None) -> tupl
             extra = f" The {d.get('paid_by')} pays the {_m(d['amount'])}, so it isn't counted as our cost."
         if extra:
             S.add_note(j, sid, by, extra.strip())
+    from . import arbintel
+    if outcome == S.PENDING:
+        arbintel.kick(j, sid)  # what we knew and whether it holds up, ready when someone opens the claim
     r = S.get(j, sid) or {}
     money = f", adjustment {_m(r.get('adjustment'))}" if r.get("adjustment") is not None else ""
     return (f"Sales ARB {did}: {_label(d, car)}, {r.get('outcome') or outcome}"

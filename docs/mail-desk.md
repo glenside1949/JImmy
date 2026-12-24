@@ -91,6 +91,7 @@ checked yet" on its page:
   Kintone). Otherwise the email stays in the Inbox with why, a car box, and **Put it on Sales ARB** / **Put it on
   Purchase ARB** buttons (owners, managers and the ARB roles).
 - A teammate who forwarded it gets "got it. Sales ARB new claim: ... It's in the Inbox for someone to check off."
+- A new Pending sale claim gets a Jimmy ARB Intel check right away (docs/arb-intel.md).
 Code: `jimmy/arbmail.py`, tests `tests/test_arbmail.py`. Nothing is texted or written to Kintone; works in read-only.
 
 ## Team texts (Dec 21)

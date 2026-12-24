@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import os
 import re
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -40,6 +41,7 @@ jimmy = build()
 jimmy.db.keep_settings()  # owner settings: one read every few seconds, not 60 per click (db.py)
 
 speed.turn_on()  # pages reuse a Kintone / sheet read from the last few seconds (speed.py)
+jimmy.arbintel_background = os.environ.get("JIMMY_FAKE") != "1"  # a new sale arbitration is checked right away (arbintel.py)
 speed.install(app)  # and ask the database each kind of question once per page
 speed.watch_db(jimmy.db.engine)  # how long each page waited on the database (Server-Timing header)
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
