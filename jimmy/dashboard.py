@@ -707,6 +707,8 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = onboarding.strip(html)
     tour = "" if u.arb_only else onboarding.html(j, "dashboard", u.name, "/dashboard/tour")  # ARB-only: one page, no tour
     html = html.replace("</body>", tour + "</body>", 1) if "</body>" in html else html + tour
+    from . import listout  # Export CSV and Print on every list (Marc, Dec 23)
+    html = listout.add(html, u.name)
     bar = nav(u, active)
     if j.cfg.read_only:
         from .readonly import NOTICE
@@ -1666,6 +1668,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     fixloc.register(app, j, need, edited)
     from . import inventory  # Cars > Inventory: every car, any field as a column, saved views (Dec 22)
     inventory.register(app, j, need, go, edited)
+    from . import listout  # Export CSV and Print on every list: the History log line (Dec 23)
+    listout.register(app, j, current)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
