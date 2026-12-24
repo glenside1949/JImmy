@@ -40,10 +40,15 @@ class Raw:
         return LABELS
 
 
+def kintone(j):
+    """The Kintone store under Jimmy's lean wrapper (production always wraps it; JIMMY_TEST_LEAN=1 does too)."""
+    return getattr(j.k, "inner", j.k)
+
+
 def setup(j):
-    j.k.cars = []
+    kintone(j).cars = []
     for i, (days, run, model, stock, paid, recon, est, sold, floor, _p, paar) in enumerate(ROWS):
-        j.k.cars.append(Car(id=f"s{i}", stock=stock, vin=f"VIN{stock:0>14}", model=model, status=SOLD, sold_date=SALE, target_sale=SALE, details={
+        kintone(j).cars.append(Car(id=f"s{i}", stock=stock, vin=f"VIN{stock:0>14}", model=model, status=SOLD, sold_date=SALE, target_sale=SALE, details={
             "days_in_stock": str(days), "run": run, "PURCHASEPRICE": str(paid), "Recon": str(recon), "Estimates": str(est), "Floor": str(floor),
             "SoldPrice": str(sold), "Drop_down_0": "Manheim", "Text_6": "SOME DEALER", "PAAR": str(paar), "mmr": "5000", "run_date": "2026-12-22"}))
     j.kintone_raw = Raw()
@@ -53,7 +58,7 @@ def stay(j, cid, **over):
     c = Car(id=cid, stock=cid.upper(), vin=f"V{cid}", model="ACCORD", status=IN_STOCK, target_sale=SALE, details={"PURCHASEPRICE": "9000"})
     for k, v in over.items():
         setattr(c, k, v)
-    j.k.cars.append(c)
+    kintone(j).cars.append(c)
     return c
 
 
@@ -168,7 +173,7 @@ def test_cost_only_in_jimmy_lowers_the_profit_and_is_named(make, clock):
     clock.set(2026, 12, 22, 16)
     j = make()
     setup(j)
-    for c in j.k.cars:  # Kintone's cost boxes are what Total Recon adds up
+    for c in kintone(j).cars:  # Kintone's cost boxes are what Total Recon adds up
         c.details["S"] = c.details["Recon"]
     old = dict(LABELS)
     LABELS["S"] = "SERVICE"
@@ -195,7 +200,7 @@ def test_starts_with_the_1229_sale_and_goes_to_every_owner(make, clock):
                 Person(id="3", name="Dee", kind="team", role="Billing", email="dee@example.com"),
                 Person(id="4", name="Old", kind="team", role="Owner", email="old@example.com", contact_status="Inactive")]
     assert ar.is_on(j) and ar.tick(j) == 0 and not mails(j)  # 12/22 is never emailed
-    for c in j.k.cars:
+    for c in kintone(j).cars:
         c.sold_date = c.target_sale = date(2026, 12, 29)
         c.details["run_date"] = "2026-12-29"
     clock.set(2026, 12, 29, 16)
