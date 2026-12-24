@@ -136,10 +136,8 @@ def move(j: "Jimmy", snap: "Snapshot", form: dict[str, str], by: str) -> dict[st
         j.db.put(f"{KEY}{car.id}", json.dumps({"from": sale.isoformat(), "to": new.isoformat(), "note": note, "by": by}))
         j.db.log("run_date_moved", car_id=car.id, person=by, actor=by, old=sale.isoformat(), new=new.isoformat(), note=note)
         if sale == pulled.current_sale(j) and j.today() >= pulled._week_start(j, sale):
-            r, _ = pulled.pull(j, snap, car, sale, form.get("reason") or pulled.AUTO_MOVED, note, by, "moved on the run list",
-                               manheim=pulled.TOLD_YES if form.get("told") == "1" else "", new_run=new, tell=False)
-            if pulled.needs_manheim(r):
-                lines.append(f"Tell {j.cfg.auction_location} to pull it, then tap Manheim told on the recon board.")
+            pulled.pull(j, snap, car, sale, form.get("reason") or pulled.AUTO_MOVED, note, by, "moved on the run list",
+                               manheim=pulled.TOLD_YES if form.get("told") == "1" else "", new_run=new)
         back = pulled.get(j, new, car.id)  # it was pulled from (or flagged on) the run it now goes back to
         if back and not back.get("undone"):
             (pulled.keep if pulled.is_flag(back) else pulled.undo)(j, new, car.id, by)

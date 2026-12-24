@@ -274,6 +274,8 @@ def pendingsold_():
          select={"#status + .card select[name=how]": "Retail"}, hl=[".soldf"])
     save("ps_needs", get(d, MARC), desk=True, at="#status", off=70,
          js="document.getElementById('stsold').click();document.querySelector('.soldf .marksold').click()", hl=["#soldno"])
+    save("ps_void", get(d, MARC), desk=True, at="#status", off=70, js="document.getElementById('stvoid').click()",
+         type={".voidf input[name=note]": "Arbitrated back to the seller, void on NextGear"}, hl=[".voidf"])
     mark(pend, "PENDING", 8)
     mark(retail, "SOLD", 9, how="Retail", note="Sold to a local buyer")
     mark(sold, "SOLD", 11, how="Auction")
@@ -376,7 +378,7 @@ def notthere_():
 
 
 def inventory_():
-    """Every sample car with made-up buyers, sellers and prices; three saved views; a manager."""
+    """Every sample car with made-up buyers, sellers and prices; three saved views; a manager and a phone."""
     from jimmy import inventory as IV
     money_sample()
     I_ = "/dashboard/inventory"
@@ -410,6 +412,7 @@ def inventory_():
     mgr = next(p for p in snap().team if (p.role or "").lower() == "manager")
     save("in_mgr", get(f"{I_}?view={mid}", mgr.email), desk=True, top=True, hl=[".iv > p.muted"])
     save("in_car", get(I_, MARC), desk=True, top=True, hl=["#ivt tbody tr:nth-of-type(3)"])
+    save("in_phone", get(I_, MARC), at=".iv .bar", off=130, hl=[".iv .bar"])
 
 
 def people_():
@@ -697,6 +700,23 @@ def settings_():
     save("se_groups", get(S_, MARC), desk=True, at="div.sgrid", off=80, hl=["#g-people", "#g-vendors", "#g-connections"])
     save("se_search", get(S_, MARC), desk=True, top=True, type={"label.ssearch input": "consent"}, hl=["label.ssearch"])
     save("se_adv", get(S_, MARC), desk=True, at="p.sadv", off=500, hl=["#g-security", "p.sadv"])
+
+
+def roadmap_():
+    """Settings > Roadmap: the items in docs/roadmap.md. The video opens without a sign-in, so only the items with a
+    Public line are filmed (never the company financials), and real staff names are swapped for sample ones."""
+    from jimmy import roadmap
+    day, items = roadmap.load()
+    roadmap.load = lambda: (day, [e for e in items if (e.fields.get("Public line") or e.status == roadmap.BUILT)
+                                  and "Connor" not in e.title])
+    html = get("/dashboard/settings/roadmap", MARC).replace("Kevin", "Kim")
+    A = "#after-sale-review"
+    save("rm_top", html, desk=True, top=True, hl=[".rm h3.rg"])
+    save("rm_status", html, desk=True, at=A, off=120, hl=[f"{A} .st", "#money-and-title .st"])
+    save("rm_open", html, desk=True, at=A, off=120, open=[A], hl=[f"{A} summary", f"{A} .in ol"])
+    save("rm_decide", html, desk=True, at=f"{A} .dec", off=300, open=[A], hl=[f"{A} .dec"])
+    save("rm_built", html, desk=True, at="#cost-review-and-estimates", off=120, open=["#cost-review-and-estimates"],
+         hl=["#cost-review-and-estimates"])
 
 
 def consent_():
@@ -1070,7 +1090,7 @@ def drivers_():
     save("dr_moves", get(base), at=mv, off=260, hl=[f"{mv} button[value=picked_up]", f"{mv} button[value=delivered]"])
 
 
-print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "consent": consent_, "agreement": agreement_,
+print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
                 "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())

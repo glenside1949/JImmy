@@ -137,7 +137,7 @@ For cars that aren't what we thought we were buying.
 ### Target Run Date and off-track cars
 - A person enters each car's **Target Run Date** (the Friday sale it's aimed at) at check-in.
 - The car must be done by **6 PM the night before**. Jimmy plans every step backward from that.
-- A car is flagged **off track** if a step runs late, the projected ready date misses the cutoff, or no run date was entered. Its manager gets one text.
+- A car is flagged **off track** if a step runs late, the projected ready date misses the cutoff, or no run date was entered. Its manager gets one text. A car whose work is done isn't off track on sale day. If its sale is over and it isn't marked sold, it joins the one "Enter Target Run Dates" item.
 - Jimmy never sets or moves the date himself. If a car misses its sale, he counts a "Friday Slip" and suggests the next sale it can make.
 - **Recon board:** one page listing every off-track car.
 
@@ -168,11 +168,13 @@ For cars that aren't what we thought we were buying.
 - **"Since 1949!" footer** on every page.
 - **Last stop is always Manheim Auto Auction.** Each car page shows its auction drive date.
 - **Thursday auction list:** a printable page, plus texts with the link to drivers, managers and owners at noon (preview) and 5 PM (final).
+- **Export CSV and Print on every list (Dec 23).** The two buttons sit above each list on the dashboard and on the team's own list pages. You get the list as you see it: same columns, order, search and filters, so nobody can export money their role doesn't see. The CSV opens in Excel or Google Sheets; Print is a clean page with the list's name, the date and page numbers. Each one is saved in the History log.
 - **Find a car search** on the recon board and team pages. Search by stock number, last 6 of the VIN, year, make, model, vendor or location.
   - **Managers and owners** can edit the Target Run Date, where the car is, and each step's due date and notes. Every edit is logged with their name.
   - **Other staff** see any car, assigned to them or not (where it is and what step it's on, no prices), and tap where it is now if Jimmy has it wrong (Dec 22).
   - **Vendors** don't get search and see only their own cars.
   - **Inspectors** (and managers and owners) can start a check-in or final check right from a result.
+- **Short lists (Dec 22).** More than 3 of the same kind of work (check-ins, final checks, moves to one place, cars to schedule, updates) show as one card with the count; Show all opens every car with its own buttons, and typing in the Find box opens it for you. Updates have a "Got it, clear all" button. News clears itself after 3 days (History keeps it); vendor problems and vendors waiting on us stay until someone taps Got it. The morning text counts each pile as one item.
 - **Find on your own list.** The box at the top of My list filters the list as you type: stock, any part of the VIN, make, color, truck or SUV, location. The count buttons (Check-in inspection: 14) show one kind of work. It all happens on the phone, so it adds nothing to the page's load. Vendors get the same box over their own jobs only.
 - **Run list, one tap away.** The auction list for the next sale opens from a Run list button that stays at the top of My list, car pages, every page opened from a list, and the dashboard's top bar. It has its own search, and each stock number opens the car. Team only.
 - **Automatic Prioritization.** Every person's page is sorted by what it costs Glenside if each item waits ($27 a day per car; a missed Friday sale is a week, about $189). Each item shows a short "why" and the page opens with "Do this next." People and roles page lets managers set each role's watch-fors.
@@ -186,23 +188,14 @@ For cars that aren't what we thought we were buying.
 
 ## Part 2: What we're working on next
 
-### In progress now
-1. **V2: Money and title (target Jan 15).** A mockup is ready. It tracks each car's title, sends it to NextGear if the car is floored, collects payment once it's sold, and confirms NextGear is paid off. Marc's answers so far: the Title Clerk follows up on titles and gets them to the sale or NextGear; a weekly NextGear audit (Grok bot) catches cars not paid off from the sale; cash cars get no default payment due date.
-   - **New for V2: paying for cash cars.** If a car was bought with cash (not floored) and wasn't paid for at purchase, Jimmy tracks when the payment is due and gives the payment task to a person. It shows on that person's to-do page, and Jimmy flags it if the due date gets close or is missed.
+What's planned, and how each item will work, is in `docs/roadmap.md`. The dashboard shows it on Settings > Roadmap (Owners).
 
 ### Setup to go live
-2. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
-3. **Walkaround videos:** Cloudflare Stream is set up in Render (Dec 16); record a test video on a final inspection.
-4. **Kintone fields:** add Jimmy's fields to the Inventory app.
-5. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
-6. **Pilot:** tick the pilot people in Settings, press Go live, then turn test mode off.
-
-### Later builds
-7. **Bill.com matching.** Jimmy reads vendor bills in Bill.com, matches each one to the car and approved estimate, flags anything over the estimate, missing photos or duplicates, and marks bills clear to pay. People still approve and pay in Bill.com.
-8. **Estimated costs until the invoice arrives (Marc, Dec 16, planned).** The office adds estimate lines to a car's cost (what for, vendor, amount) for work not yet invoiced. Car cost = purchase price + invoices + open estimates, with the estimated part shown separately. When the real invoice is filed, Jimmy swaps it in and shows the difference; estimates with no invoice after a set number of days go on the office's list.
-9. **Pre-approval at price-book rates** (needs owner sign-off).
-10. **Goals and the Monday partner scorecard.**
-11. **V2: purchase and sale verification** (target Jan 15).
+1. **Jimmy Lists sheet:** fill in the remaining mobiles, emails and other blanks, then connect it.
+2. **Walkaround videos:** Cloudflare Stream is set up in Render (Dec 16); record a test video on a final inspection.
+3. **Kintone fields:** add Jimmy's fields to the Inventory app.
+4. **Twilio:** point incoming texts at Jimmy, and collect signed consent forms from pilot vendors and staff.
+5. **Pilot:** tick the pilot people in Settings, press Go live, then turn test mode off.
 
 ### Timeline
 - **Now to Dec 18:** finish the build with all texts going only to Marc.

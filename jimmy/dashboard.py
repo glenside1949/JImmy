@@ -77,7 +77,6 @@ BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything 
 # A new page = one line in the section it belongs to. Each page: (path under /dashboard, label, owners only).
 # The bar shows only the section names; the open section's pages sit on a second row, and every
 # section drops down on hover. A section with one page is a plain link. Empty sections are hidden.
-PC_ONLY = ("/inventory",)  # not in a phone's menus (Marc, Dec 22: the inventory list is for computers only)
 MENU = [
     ("Home", [("/home", "Owner home", True)]),
     # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office. Dec 22: Inventory too.
@@ -96,7 +95,9 @@ MENU = [
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
                 ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
-    ("Reports", [("/auction-sheet", "Auction sheet", True), ("/days", "Where the days go", False),
+    ("Reports", [("/auction-sheet", "Auction sheet", True),
+                 ("/auction-results", "Auction results", True),  # what sold, Floor and profit (auctionresults.py, Dec 22)
+                 ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
                  ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
@@ -106,6 +107,7 @@ MENU = [
     ("Team", [("/my", "My list", False), ("/asks", "Team asks", False), ("/cover", "Covering", False)]),
     ("Settings", [("/settings", "Settings home", False), ("/people", "People", False), ("/consent", "Text consent", False),
                   ("/agreement", "Vendor agreement", False),
+                  ("/settings/roadmap", "Roadmap", True),  # drawn from docs/roadmap.md (roadmap.py, Dec 22)
                   ("/activity", "History log", True)]),  # Settings home: grouped cards (settingshome.py)
     ("Help", [("/help", "Help", False), ("/about", "What Jimmy does", False)]),  # "how do I ...?" for everyone (jimmy/help.py)
 ]
@@ -458,7 +460,6 @@ header.has-ds:has(.drun){padding-right:300px !important}
  padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.35);color:#fff !important;font-size:14px;font-weight:600;
  text-decoration:none;white-space:nowrap}
 .drun:hover{background:rgba(255,255,255,.14)}
-@media screen and (max-width:760px){.dsub a.pc{display:none !important}}
 @media print{.drun{display:none}}
 @media print{.dsearch{display:none}}
 @media print{.dnav,.dtabs,.dsub,.skel{display:none !important}body{padding:0 !important}}
@@ -617,8 +618,8 @@ def nav(u: User, active: str) -> str:
     from . import shell
 
     def link(path: str, label: str, own: bool) -> str:
-        on = (" on" if path == active else "") + (" pc" if path in PC_ONLY else "")
-        cur = " aria-current=page" if path == active else ""
+        on = " on" if path == active else ""
+        cur = " aria-current=page" if on else ""
         return f"<a class='{('own' if own else '') + on}' href='/dashboard{path}'{cur}>{escape(label)}</a>"
 
     secs = visible(u)
@@ -653,7 +654,7 @@ def nav(u: User, active: str) -> str:
                     f"{' aria-current=page' if path == active else ''}>{shell.icon(ic_name)}<span>{short}</span></a>")
     more_on = active not in picks
     tabs.append(f"<a class='{'on' if more_on else ''}' href='#more'>{shell.icon('menu')}<span>More</span></a>")
-    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items if it[0] not in PC_ONLY)}</div>"
+    sheet = "".join(f"<h4>{escape(name)}</h4><div class=row>{''.join(link(*it) for it in items)}</div>"
                     for name, items, _one in secs)
     more = (f"<div id=more class=dmore role=dialog aria-label='All pages'><a class=shade href='#' aria-label='Close'></a>"
             f"<div class=sheet><div class=grab></div><div class=hd><b>All pages</b><a href='#' class=x>Close</a></div>"
@@ -679,7 +680,8 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore"}
+               "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore",
+               "/settings/roadmap": "roadmap"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -705,6 +707,8 @@ def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
     html = onboarding.strip(html)
     tour = "" if u.arb_only else onboarding.html(j, "dashboard", u.name, "/dashboard/tour")  # ARB-only: one page, no tour
     html = html.replace("</body>", tour + "</body>", 1) if "</body>" in html else html + tour
+    from . import listout  # Export CSV and Print on every list (Marc, Dec 23)
+    html = listout.add(html, u.name)
     bar = nav(u, active)
     if j.cfg.read_only:
         from .readonly import NOTICE
@@ -829,7 +833,7 @@ def asks_page(j: "Jimmy", snap: Snapshot) -> str:
     for a in sorted(teamasks.asks(j, status="open"), key=lambda a: (a["due_date"] or date.max, a["id"])):
         car = snap.car(a["car_id"]) if a["car_id"] else None
         where = (f"<a href='{escape(carpage.path(j.cfg, car))}'><b>{escape(car.stock)}</b></a><br><small>"
-                 f"{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else "<small>not on a car</small>"
+                 f"{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else teamasks.gone_cell(j, a["car_id"])
         late = a["due_date"] and a["due_date"] < today
         due = (f"<span class='tag{' late' if late else ''}'>{fmt_date(a['due_date'])}"
                f"{' · ' + str((today - a['due_date']).days) + ' days over' if late else ''}</span>") if a["due_date"] else ""
@@ -1309,7 +1313,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         car_ = any_car(snap, c, vin)
         form = await form_of(req)
         if soldcar.is_sold(car_) and form.get("action", "") not in soldcar.ACTIONS:
-            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
+            return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(soldcar.view_note(car_))}", status_code=303)
         if u.billing and form.get("action", "") not in BILLING_CAR_ACTIONS:
             return RedirectResponse(f"/dashboard/car/{c}/{vin}?msg={quote(BILLING_NO)}", status_code=303)
         edited(u, "car", form, req, car_.id)
@@ -1664,6 +1668,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     fixloc.register(app, j, need, edited)
     from . import inventory  # Cars > Inventory: every car, any field as a column, saved views (Dec 22)
     inventory.register(app, j, need, go, edited)
+    from . import listout  # Export CSV and Print on every list: the History log line (Dec 23)
+    listout.register(app, j, current)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)
@@ -1682,6 +1688,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     titles.register(app, j, need, go, edited)
     from . import carstatus  # Office > Pending & sold: every one followed up weekly (Dec 22)
     carstatus.register(app, j, need, go, edited)
+    from . import auctionresults  # Reports > Auction results: what sold, Floor and profit, emailed after the sale (Dec 22)
+    auctionresults.register(app, j, need, go, edited)
     from . import costreview  # Office > Cost review: every car on the next sale, its costs, estimates and Floor (Dec 21)
     costreview.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)
@@ -1840,7 +1848,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         if key not in settingshome.BY_KEY:
             raise HTTPException(404)
         snap, u = need(req, owner=True)
-        return adapt(j, settingshome.group_page(j, snap, key, here_of(req), msg), u, "/settings")
+        return adapt(j, settingshome.group_page(j, snap, key, here_of(req), msg), u,
+                     "/settings/roadmap" if key == "roadmap" else "/settings")
 
     @app.middleware("http")
     async def back_to_settings_group(req: Request, call_next):  # noqa: ANN001, ANN202

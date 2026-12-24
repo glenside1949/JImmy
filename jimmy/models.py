@@ -33,6 +33,12 @@ EST_PHOTOS = "Waiting on before photos"  # estimate in, held until the vendor se
 IN_STOCK = "IN STOCK"
 PENDING = "PENDING"
 SOLD = "SOLD"
+VOIDED = "VOIDED"  # our purchase was undone: not ours any more, never a sale (Marc, Dec 22)
+
+
+def is_void(status: str) -> bool:
+    """Kintone's choice may be typed Void, Voided or VOIDED."""
+    return (status or "").strip().upper() in ("VOID", VOIDED)
 
 # Location types (car location design, proposed)
 LOC_LOT = "Lot"

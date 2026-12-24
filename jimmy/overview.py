@@ -94,7 +94,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
          "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
          "Office > Titles", "/titles"),
-        ("Pending and sold cars", "Owners and managers mark a car In stock, Pending or Sold at the top of its page, and Kintone "
+        ("Pending and sold cars", "Owners and managers mark a car In stock, Pending, Sold or Voided (our purchase was undone) at the top of its page, and Kintone "
          "changes too. Every pending car, and every sold car still waiting on money or a title, is followed up on once a week "
          "until it's finished.", "The car's page; Office > Pending & sold", "/pendingsold"),
         ("Target Run Date", "A person sets the Friday sale each car is aimed at. The car must be done by 6 PM the night "
@@ -202,8 +202,10 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Underwater", "Each car's cost so far (purchase, recon and holding cost) against its MMR at purchase. MMR comes "
          "from Kintone or is typed in, never guessed.", "Office > Underwater", "/underwater"),
         ("Inventory", "Every car in stock or pending in one list. Sort by any column, hide pending cars, add any field from Jimmy or "
-         "Kintone, and save it as a named view everyone can open. Click a car to open its page. On a computer only. Prices show only for Owners and Billing.",
+         "Kintone, and save it as a named view everyone can open. Click a car to open its page. Prices show only for Owners and Billing.",
          "Cars > Inventory", "/inventory"),
+        ("Export CSV and Print", "Every list has both buttons. You get the list as you see it: your columns, sort and filters. The CSV opens in "
+         "Excel or Google Sheets, and Print is a clean page with the list's name and the date.", "Above any list", ""),
         ("CR tracker", "Which cars on each run have a good CR, which need one, and which need a new one because it's old, needs "
          "fixing, or the car ran and didn't sell. Tap any number to see those cars.", "Office > CR tracker", "/crs"),
         ("Carfax & CRs", "Every hour Jimmy reads new Carfax and condition report PDFs from Google Drive, matches each to its car "
@@ -221,6 +223,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "Office > Auction list", "/auction"),
         ("Auction sheet", "At 8 PM the night before each sale the owners get the auction sheet by email, with a PDF. Same cars as the auction list.",
          "Reports > Auction sheet", "/auction-sheet"),
+        ("Auction results", "After each sale, once every car has a result, the cars that sold go out by email with an Excel file: Floor, "
+         "Estimated Profit and PAAR, with averages and totals. It goes to the owners.",
+         "Reports > Auction results", "/auction-results"),
         ("Ask Jimmy", "Ask questions about the cars and numbers in plain English and get tables back. Save any answer as a "
          "scheduled report, or ask by text or email starting with Ask.", "Reports > Ask Jimmy", "/ask"),
         ("Report builder", "Describe a report in plain words and get it emailed as a PDF or spreadsheet, once or on a "
@@ -268,18 +273,6 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "every hour, and backed up offsite every night. If a run is missed or something breaks, Marc gets a text.",
          "Settings > History log", "/activity"),
     ]),
-]
-
-COMING: list[tuple[str, str]] = [
-    ("Money and title (target Jan 15)", "Each car's title to the sale or NextGear with the Title Clerk, payment collected "
-     "once it's sold, NextGear payoff confirmed, and a pay-the-seller-by date for cash cars."),
-    ("Purchase and sale verification (target Jan 15)", "Checking each purchase and sale against what was agreed."),
-    ("Estimated costs until the invoice arrives", "The office adds expected costs to a car before the bill comes in; the "
-     "real invoice replaces it and shows the difference."),
-    ("Bill.com matching", "Jimmy reads vendor bills in Bill.com, matches each to its car and approved estimate, and flags "
-     "anything over the estimate, missing photos or duplicates. People still approve and pay."),
-    ("Pre-approval at price-book rates", "Needs owner sign-off first."),
-    ("Goals and the Monday partner scorecard", ""),
 ]
 
 # The vendor version: only what a vendor does with Jimmy. No dollars, no pay pitch, no other vendors.
@@ -388,6 +381,7 @@ def videos_bar(kind: str, dash: bool = False) -> str:
 
 def body(kind: str = "team", dash: bool = False) -> str:
     """The page body. kind: team (everyone at Glenside) or vendors. dash: links into the dashboard."""
+    from . import roadmap
     vendors = kind == "vendors"
     sections = VENDOR_SECTIONS if vendors else SECTIONS
     lead = "".join(f"<p>{escape(p)}</p>" for p in (VENDOR_INTRO if vendors else INTRO))
@@ -407,7 +401,7 @@ def body(kind: str = "team", dash: bool = False) -> str:
     if not vendors:
         h.append("<section id=coming><h2>Coming next</h2><p class=si>Planned, not built yet.</p><dl>"
                  + "".join(f"<div class=f><dt>{escape(t)}</dt>" + (f"<dd>{escape(d)}</dd>" if d else "") + "</div>"
-                           for t, d in COMING) + "</dl></section>")
+                           for t, d in roadmap.coming()) + "</dl></section>")
     vid = "/training/vendors" if vendors else "/training"
     ask = ("Questions? Ask your Glenside contact." if vendors else
            "Questions? Use the Need help box on your list, or text Jimmy the word Help and your question.")

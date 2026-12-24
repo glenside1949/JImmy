@@ -206,6 +206,8 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.why = "The buyer can arbitrate any day now, and the sale is lost"
         elif t.id == "pendingsold:due":  # weekly, until paid and titled (carstatus.py, Marc Dec 22)
             sc.why = "Sold cars still waiting on money or a title"
+        elif t.id == "auctionresults:waiting":  # auctionresults.py, Marc Dec 22
+            sc.why = "The auction results email is waiting on these"
         elif t.id == "titles:due":
             sc.why = "You set these dates on Titles"
         elif t.id.startswith("crd:"):  # CR drops rank by what the lower grade costs (Marc, Dec 18)
@@ -375,6 +377,8 @@ def _car_words(title: str) -> str:
 
 def action_line(t: "Task") -> str:
     """One plain sentence telling the person what to do, in their job's words."""
+    if t.id.startswith("all:"):  # a pile of the same work (bundles.py)
+        return t.title
     car = _car_words(t.title)
     g, title = t.group, t.title
     if g == "Approve":
@@ -420,7 +424,8 @@ def next_html(j: "Jimmy", p: Any, tasks: list["Task"]) -> str:
     todo_ = [t for t in tasks if t.actions]
     if not todo_:
         return ""
-    top, then = todo_[0], todo_[1:3]
+    top = todo_[0]
+    then = [t for t in tasks if t.to_do and t is not top][:2]
     why = top.why if p.kind == "team" else (top.when or "")
     out = [f"<div class=next><div class=r>{escape(ROLE_LINE.get(role_of(j, p, top), ROLE_LINE['staff']))}</div>"
            f"<div class=a>{escape(action_line(top))}</div>"]

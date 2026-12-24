@@ -62,7 +62,7 @@ def test_not_on_a_run_needs_no_cr(make):
     j = make()
     assert _row(j, _car(j, "81", target=None)).status == T.OFF
     c = _car(j, "82")
-    pulled.pull(j, j.k.snapshot(), c, SALE, "Mechanical problem", "", "Boss", "by hand", tell=False)
+    pulled.pull(j, j.k.snapshot(), c, SALE, "Mechanical problem", "", "Boss", "by hand")
     r = _row(j, c)
     assert r.status == T.OFF and r.why == "Pulled from its run"
 
@@ -73,7 +73,7 @@ def test_ran_and_did_not_sell_asks_a_person(make, clock):
     p = _car(j, "82", cr="4.6", on="2026-12-10")
     newer = _car(j, "83", cr="4.6", on="2026-12-19")
     j.db.put("runlist:2026-12-18", json.dumps([c.id, p.id, newer.id]))
-    pulled.pull(j, j.k.snapshot(), p, SALE, "Mechanical problem", "", "Boss", "by hand", tell=False)
+    pulled.pull(j, j.k.snapshot(), p, SALE, "Mechanical problem", "", "Boss", "by hand")
     clock.set(2026, 12, 21, 10)
     # still on last sale's date: not on a run, and it says to check the CR
     r = _row(j, c)

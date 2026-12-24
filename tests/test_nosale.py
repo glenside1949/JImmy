@@ -135,7 +135,7 @@ def test_what_starts_unticked_and_when_it_shows(jim, clock):
     a, b, c, *_ = left(jim)
     snap = jim.k.snapshot()
     statements.upload(jim, snap, "Marc Rubino", "s.csv", _csv(_row(snap.car(a).vin, when="2026/12/18 02:00:00 PM")))
-    pulled.pull(jim, snap, snap.car(b), SALE, "Title or paperwork", "", "Sam Manager", "by hand", tell=False)
+    pulled.pull(jim, snap, snap.car(b), SALE, "Title or paperwork", "", "Sam Manager", "by hand")
     html = page(jim)
     assert "says it sold for $10,000" in html and "Pulled from that run" in html
     assert f"value='{a}' aria" in html and f"value='{b}' aria" in html and f"value='{c}' checked" in html

@@ -88,7 +88,7 @@ SKIP_FIELDS = {"vendor", "current_location", "location_type", "last_contact", "j
                "estimate_approved_at", "date_changes", "total_recon_cost", "unbilled_recon",
                "invoice_expected", "bill_status", "checkin_inspection", "final_inspection", "walkaround_video"}
 MONEY_FIELDS = {"estimate", "approved_estimate", "invoice_amount"}
-SKIP_EVENTS = {"bill_received", "bill_read", "bill_line_action", "mmr_entered", "inspection_rejected", "history_search", "comment_posted", "team_ask_created", "team_ask_answered", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
+SKIP_EVENTS = {"bill_received", "bill_read", "bill_line_action", "mmr_entered", "inspection_rejected", "history_search", "comment_posted", "team_ask_created", "team_ask_answered", "team_ask_withdrawn", "estimate_file", "page_action", "page_opened", "link_opened", "car_page_opened", "kintone_read", "run_start", "run_end", "mirror_sync"}
 
 
 def _fmt_val(v: Any) -> str:
@@ -354,7 +354,7 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     h.append(teamasks.thread_html(j, snap, car, viewer, me, base, lambda ts: _when(j, ts)))
 
     if sold:
-        h.append(f"<p class=note style='font-size:13px;color:#555;margin:6px 4px'>{soldcar.VIEW_ONLY}</p>")
+        h.append(f"<p class=note style='font-size:13px;color:#555;margin:6px 4px'>{soldcar.view_note(car)}</p>")
     top = len(h)  # from here down a sold car's page has no forms
     # ---- the car's details and whether it's on track
     h.append(f"<h2>Details</h2><div class=card>{badge}<div class=kv style='margin-top:10px'>"

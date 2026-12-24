@@ -54,7 +54,8 @@ border:1px solid #14365d;color:#14365d !important;font-weight:600;text-decoratio
 button.lfx{padding:4px 10px;font-size:13px;border-radius:14px;margin:0 0 0 6px;border:1px solid #b8c2cf;background:#fff;color:#333}
 .counts button{background:#fff;border:1px solid #d5d9e0;border-radius:16px;padding:7px 12px;margin:0;font-size:13px;white-space:nowrap;color:#1d1d1f}
 .counts button.u{background:#fdecea;color:#c62828;border-color:#f5c6c2}.counts button.on{background:#14365d;border-color:#14365d;color:#fff}
-.lflist.on>:not([data-k]):not(details.more):not(table),.lflist.on details.more>:not([data-k]),.lflist [data-k][hidden]{display:none !important}
+.lflist.on>:not([data-k]):not(details.more):not(table):not(.bundle),.lflist.on details.more>:not([data-k]):not(.bundle),
+.lflist [data-k][hidden],.lflist .bundle[hidden],.lflist.on .bundle>:not(details),.lflist.on .bundle>details>summary{display:none !important}
 @media screen and (max-width:760px){.dsub~main .lfbar{top:52px}}
 @media print{.lfbar{display:none}}"""
 
@@ -62,7 +63,8 @@ button.lfx{padding:4px 10px;font-size:13px;border-radius:14px;margin:0 0 0 6px;b
 # Words match from their start ("red" isn't in "altered"); anything with a digit matches anywhere (part of a VIN).
 JS = """<script>(function(){var L=document.querySelector('.lflist'),q=document.getElementById('lfq');if(!L||!q)return;
 var N=document.querySelector('.lfn'),was=N?N.innerHTML:'',more=L.querySelector('details.more'),wasOpen=more&&more.open,g='',
-items=[].slice.call(L.querySelectorAll('[data-k]')),chips=[].slice.call(document.querySelectorAll('.counts button')),
+items=[].slice.call(L.querySelectorAll('[data-k]')),
+piles=[].slice.call(L.querySelectorAll('.bundle')),chips=[].slice.call(document.querySelectorAll('.counts button')),
 KEY='lf:'+location.pathname,all=q.dataset.all||'',what=q.dataset.what||'on your list',
 drop=/^(stock|number|no|vin|the|a|an|car|find|show|me|at|in|is|where|that|on|with|of|our|my|and|for|need|vehicle)$/;
 function words(s){var out=[],run='';s.toLowerCase().replace(/[-.\\/]/g,'').replace(/[^a-z0-9]+/g,' ').split(' ').forEach(function(w){
@@ -70,7 +72,9 @@ if(!w)return;if(/^[0-9]$/.test(w)){run+=w;return}if(run){out.push(run);run=''}if
 function hit(k,w){return /[0-9]/.test(w)?k.indexOf(w)>=0:(' '+k).indexOf(' '+w)>=0}
 function run(){var ws=words(q.value),on=ws.length>0||!!g,n=0;items.forEach(function(el){
 var ok=(!g||(g=='!'?el.classList.contains('urgent'):el.dataset.g==g))&&ws.every(function(w){return hit(el.dataset.k,w)});
-el.hidden=on&&!ok;if(ok)n++});L.classList.toggle('on',on);
+el.hidden=on&&!ok;if(ok)n++});
+piles.forEach(function(b){var d=b.querySelector('details');b.hidden=on&&!b.querySelector('[data-k]:not([hidden])');
+if(on){if(L.dataset.was!='on')b.dataset.o=d.open?1:'';d.open=true}else if(L.dataset.was=='on')d.open=!!b.dataset.o});L.classList.toggle('on',on);
 if(more){if(on)more.open=true;else if(L.dataset.was=='on')more.open=wasOpen}L.dataset.was=on?'on':'';
 chips.forEach(function(b){b.classList.toggle('on',b.dataset.g==g);b.setAttribute('aria-pressed',b.dataset.g==g)});
 if(N){if(!on)N.innerHTML=was;else{N.textContent='';var b=document.createElement('b');b.textContent=n+' '+what;N.appendChild(b);
@@ -110,10 +114,10 @@ def bar(j: "Jimmy", snap: "Snapshot", p: Any, base: str, n: int) -> str:
             f"<a class=lfrun href='{escape(base)}/auction'>{escape(run_label(j, snap))}</a></div></div>")
 
 
-def chips(tasks: list[Any]) -> str:
-    """The counts at the top of the list, as buttons: tap one to see only that kind of work."""
+def chips(tasks: list[Any], nu: int) -> str:
+    """The counts at the top of the list, as buttons: tap one to see only that kind of work.
+    nu: how many need attention, with a pile of the same work counted once (bundles.py)."""
     from collections import Counter
-    nu = sum(1 for t in tasks if t.urgent)
     return ("<div class=counts>" + (f"<button type=button class=u data-g='!'>{nu} need attention</button>" if nu else "")
             + "".join(f"<button type=button data-g='{escape(g, quote=True)}'>{escape(g)}: {n}</button>"
                       for g, n in Counter(t.group for t in tasks).items()) + "</div>")

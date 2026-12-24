@@ -249,6 +249,11 @@ class Jimmy:
                             read_only=True, seconds=(self.now() - started).total_seconds())
                 return res
             self.bookkeeping(snap)
+            try:  # cars whose purchase was undone, voided in Kintone: nothing more goes out about them (carstatus.py)
+                from . import carstatus
+                carstatus.sweep(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("voided_sweep_failed", error=repr(e)[:500])
             if self.open_hours():
                 self.flush_queue(snap)
                 self.chase(snap)
@@ -262,13 +267,14 @@ class Jimmy:
                 self.no_response(snap)
                 from . import teamasks
                 teamasks.overdue_texts(self, snap)
-                from . import cover
+                from . import bundles, cover
                 cover.tick(self, snap)
                 try:  # vendors waiting on Glenside: remind the manager at 2 working hours, owner at 4
                     from . import jobstatus
                     jobstatus.tick(self, snap)
                 except Exception as e:  # noqa: BLE001
                     self.db.log("job_status_tick_failed", error=repr(e)[:500])
+                bundles.tidy(self, snap)  # old notices don't pile up on anyone's list (Marc, Dec 22)
                 TT.flush(self, snap)
             elif TT.early_now(self):  # before texting hours: only a team member's picked morning text (Ben, 7 AM)
                 TT.flush(self, snap, early=True)
@@ -469,6 +475,14 @@ class Jimmy:
                 self.db.mark_sent(k)
                 self.db.log("off_track", car_id=car.id, target=target, reasons=[why])
             return
+        from . import todo
+        if todo.sale_passed(self, car):  # finished, but its sale is over and nobody marked it sold: no text, it's
+            # part of the one "Enter Target Run Dates" item
+            why = f"its {fmt_date(target)} sale is over and it isn't marked sold; enter a new date"
+            ch.update({"off_track": "Yes", "off_track_reason": f"{why} (earliest it can make: {fmt_date(suggest)})",
+                       "days_behind": (today - target).days if today > target else 0})
+            self._write_car(car, ch, "jimmy", "target run date")
+            return
         plan = self.plan_steps(car, snap, target)
         for s in car.open_steps():
             if plan.get(s.id) and s.planned_due != plan[s.id]:
@@ -497,7 +511,9 @@ class Jimmy:
         failed = inspections.final_fail(self, car)
         if failed:
             reasons.insert(0, failed)
-        if ready > cutoff:
+        # no open steps = the work is done; a finished car isn't late just because the cutoff went by (Marc, Dec 22:
+        # on sale day every finished car showed as off track)
+        if ready > cutoff and car.open_steps():
             worst = max(worst, (ready - cutoff).days)
             reasons.insert(0, f"projected ready {fmt_date(ready)}, cutoff {fmt_date(cutoff)} 6 PM")
             cause_step = cause_step or cause

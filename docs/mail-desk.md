@@ -45,6 +45,15 @@ On the dashboard (Owners, Managers, Billing) or from the person's own list (`/t/
 - Tick a suggestion and press Do it, or type an instruction. Jimmy shows a plan ("Ask Dan Driver, due today ...",
   "Send this email to Rob ...") and runs it only after Do it. Asks go to the top of people's lists with one text;
   asks can go to people or to everyone with a role (e.g. Driver). Every ticked car gets a note.
+- **Jimmy does what he can himself** (Marc, Dec 22: "I just want it removed as I OK'd it"; `jimmy/inboxdo.py`). Each
+  suggestion says "Jimmy will do this himself" or "Jimmy will ask Eleanor". A car's status (Sold, Pending, and Voided
+  once `carstatus.py` has it) is changed by Jimmy, in Kintone too, when an owner or manager presses Do it. Sold needs the
+  sold date, amount and how it was sold, asked for right there, or pick Pending; with anything missing, or if Kintone
+  refuses, nothing else runs. For anyone else it's an ask to one owner or manager. Never done by "Let Jimmy handle these".
+- **An ask goes to one person**: the one named, else whoever holds the role with the fewest open asks (owners last). Pick
+  someone else, or all of them, before Do it. Typing "ask the drivers" still asks every driver; the plan names them.
+- **Nobody is asked twice**: a suggestion runs once per email, and an ask still open isn't sent to that person again.
+- **Resolved also takes the email's open asks off people's lists.** No text is sent. The asks show as cancelled.
 - Send it to someone (pick a name, say what you need) or comment with @name: it's on their list until they
   answer with a comment, and the sender hears the answer by text.
 - Resolved closes it. Until then it stays: To check, then In progress while anyone it was sent to or asked hasn't

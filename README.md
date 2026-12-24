@@ -164,7 +164,7 @@ Every run copies Kintone's current state into `cars_current`, `steps_current` an
 
 ## Not built yet
 
-See `docs/roadmap.md` (Bill.com bill matching is the next planned addition).
+See `docs/roadmap.md`, the one list of what's planned. The dashboard shows it on Settings > Roadmap (Owners).
 
 
 Pre-approval at book price (needs owner sign-off), estimates are kept in Jimmy's database, parts order tracking fields, vendor digest and one-tap car pages, check-in and final check, dashboards, goals and the Monday scorecard, Version 2 purchase and sale verification.

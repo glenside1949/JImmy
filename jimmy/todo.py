@@ -28,7 +28,7 @@ from . import approvals as A
 from . import photos as P
 from . import jobstatus as JS
 from . import shell, transport
-from .models import AT_VENDOR, BILL_RECEIVED, DONE, EST_APPROVED, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
+from .models import AT_VENDOR, BILL_RECEIVED, DONE, EST_APPROVED, IN_STOCK, NOT_SCHEDULED, SCHEDULED, SOLD, Person, Snapshot
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
@@ -196,11 +196,17 @@ def _run(car: Any, s: Any = None) -> str:
     return out + "."
 
 
+def sale_passed(j: "Jimmy", car: Any) -> bool:
+    """Its sale day is over and it's still in stock (not Sold or Pending): it needs its next run date."""
+    from . import salecal
+    return bool(car.target_sale) and car.status == IN_STOCK and j.today() > salecal.effective(car.target_sale, j)
+
+
 def needs_run_date(j: "Jimmy", car: Any) -> bool:
     """No Target Run Date, or its sale's cutoff passed with work still open: a person enters one in Kintone."""
     if car.target_sale is None:
         return True
-    return j.today() > j.cutoff_for(car.target_sale) and bool(car.open_steps())
+    return (j.today() > j.cutoff_for(car.target_sale) and bool(car.open_steps())) or sale_passed(j, car)
 
 
 def run_dates_task(cars: list[Any], show: int = 40) -> Task:
@@ -210,12 +216,13 @@ def run_dates_task(cars: list[Any], show: int = 40) -> Task:
     lines = []
     for c in sorted(cars, key=lambda c: (c.target_sale is not None, c.stock or "")):
         m = re.search(r"earliest it can make: ([^)]+)\)", c.off_track_reason or "")
-        old = f"missed {fmt_date(c.target_sale)}" if c.target_sale else "no date"
+        old = (("missed " if c.open_steps() else "didn't sell ") + fmt_date(c.target_sale)) if c.target_sale else "no date"
         lines.append(f"{c.label} ({old}{', earliest ' + m.group(1) if m else ''})")
     more = f"\n...and {len(lines) - show} more" if len(lines) > show else ""
     n = len(cars)
     return Task("rundates", "Off track", f"Enter Target Run Dates in Kintone: {n} car{'s' if n != 1 else ''}",
-                "These cars have no Target Run Date, or missed theirs with work still open. "
+                "These cars have no Target Run Date, missed theirs with work still open, or were on a sale that's over "
+                "and aren't marked sold. "
                 "Each drops off this list once its date is in Kintone.\n" + "\n".join(lines[:show]) + more,
                 [("seen", "Later")], urgent=True)
 
@@ -249,7 +256,7 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
         when = (f"Due {fmt_date(due)}" + (f" ({(today - due).days}d overdue)" if due < today else
                                           " (today)" if due == today else "")) if due else ""
         out.append(Task(f"ask:{a['id']}", teamasks.GROUP, f"{a['from_person']} needs you",
-                        "\n".join(filter(None, [a["text"], (car.label if car else ""), when])),
+                        "\n".join(filter(None, [a["text"], (car.label if car else teamasks.gone_label(j, a["car_id"])), when])),
                         [("answer", "Send answer"), ("done", "Done")], form="answer",
                         urgent=bool(due and due <= today)))
     # estimates to approve
@@ -398,6 +405,9 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     # pending and sold cars due for their weekly follow-up, one item (jimmy/carstatus.py, Dec 22)
     from . import carstatus
     out.extend(carstatus.tasks(j, snap, p))
+    # cars from the last sale with no result yet: they hold up the results email (jimmy/auctionresults.py, Dec 22)
+    from . import auctionresults
+    out.extend(auctionresults.tasks(j, snap, p))
     # cars graded lower for the sale than when we bought them: fight the CR (jimmy/crdrop.py, Dec 18)
     from . import crdrop
     out.extend(crdrop.tasks(j, snap, p))
@@ -424,10 +434,11 @@ def team_tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list[Task]:
     out.extend(costreview.tasks(j, snap, p))
     # notices Jimmy held instead of texting
     from . import speed
+    from . import bundles  # old notices, and ones the live list already covers, don't pile up (Marc, Dec 22)
     for m in speed.rows("held", j.db.held):
-        if m["person"] == p.name and m["provider_id"] not in COVERED_KINDS:
+        if m["person"] == p.name and m["provider_id"] not in COVERED_KINDS and bundles.note_live(j, snap, m):
             out.append(Task(f"note:{m['id']}", "Updates", _first_line(m["body"]), _rest(m["body"]),
-                            [("seen", "Got it")]))
+                            [("seen", "Got it")], urgent=bool(set((m["provider_id"] or "").split("+")) & bundles.MUST_SEE)))
     return out
 
 
@@ -596,6 +607,9 @@ def _act(j: "Jimmy", snap: Snapshot, p: Person, tid: str, action: str, form: dic
     if kind == "stmt" and p.kind == "team":
         from . import statements
         return statements.todo_act(j, p, ref, action)
+    if kind == "all" and action == "seenall" and p.kind == "team":  # "Got it, clear all" on a pile (bundles.py)
+        from . import bundles
+        return bundles.clear_all(j, snap, p, form.get("ids", ""), lambda t, f: _act(j, snap, p, t, "seen", f, {}))
     if action == "seen":
         if kind == "note":
             j.db.release([int(ref)])
@@ -871,7 +885,7 @@ def _card(j: "Jimmy", snap: Snapshot, p: Person, base: str, t: Task, n_tasks: in
     if p.kind != "team":
         car = None  # (vendors: only for the words above, never a link to the car page)
     html.append(f"<div class='card{' urgent' if t.urgent else ' waits' if blocking.tag(t, p) else ''}'{find}><div class=tag>"
-                f"{'<b>#' + str(t.rank) + '</b> · ' if t.to_do else ''}{escape(t.group)}"
+                f"{'<b>#' + str(t.rank) + '</b> · ' if t.to_do and t.rank else ''}{escape(t.group)}"
                 f"{' · ' + minutes_text(t.minutes) if t.minutes and t.actions else ''}</div>"
                 f"<div class=t>{escape(t.title)}</div>")
     if t.status:
@@ -1011,8 +1025,10 @@ def _job_form(j: "Jimmy", snap: Snapshot, t: Task) -> list[str]:
 def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", preview: bool = False) -> str:
     """base is the page's own path, /t/<code>. preview: an owner or manager looking at it through
     "View as vendor" (vendorview.py): nothing is written (no page_opened, the tour isn't marked seen)."""
-    from . import blocking, priority
-    tasks = priority.rank(j, snap, tasks_for(j, snap, p), p)  # most money first (automatic prioritization)
+    from . import blocking, bundles, priority
+    every = priority.rank(j, snap, tasks_for(j, snap, p), p)  # most money first (automatic prioritization)
+    nxt = [t for t in every if t.actions][:1]
+    tasks = bundles.wrap(every, p)  # a pile of the same work is one card (Marc, Dec 22)
     html = [f"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes>"
             f"<meta name=apple-mobile-web-app-title content='Jimmy'><title>Jimmy: {escape(p.name)}</title><style>{CSS}{TEAMASK_CSS}</style></head><body>"
@@ -1034,18 +1050,20 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
         html.append(agreement.todo_card(j, p, base))
         # where final invoices go is on each Final invoice card (Marc, Dec 17: no wall of text on top)
     if tasks and p.kind == "team":  # vendors: "Start here" already says it (Marc, Dec 17)
-        html.append(listfind.chips(tasks))
+        html.append(listfind.chips(every, sum(1 for t in tasks if t.urgent)))
     if not tasks:
         from . import training as _tr
         html.append(shell.empty("check", "All done", "Nothing on your list right now. Jimmy "
                                 + ("emails" if _tr.email_only(p, j) else "texts") + " you if something new needs you.", good=True))
-    html.append(f"<style>{priority.NEXT_CSS}</style><div class=lflist>" + priority.next_html(j, p, tasks))
+    html.append(f"<style>{priority.NEXT_CSS}{bundles.CSS}</style><div class=lflist>" +
+                priority.next_html(j, p, nxt + [t for t in tasks if t.to_do and t is not nxt[0]
+                                                and nxt[0] not in getattr(t, 'items', ())] if nxt else []))
     if p.kind == "team":  # their role profile (People page)
         from . import people
         ft = people.focus_text(j, p)
         html.append(f"<p class=how>Your role: <b>{escape(people.profile(j, p)['title'])}</b>"
                     + (f". You watch for {escape(ft)}, so those move up your list." if ft else ".") + "</p>")  # "Do this next" for their role
-    if any(t.id.startswith("job:") for t in tasks):
+    if any(t.id.startswith("job:") for t in every):
         html.append("<p class=flash style='background:#fff4e5'>Tap <b>Picked up</b> or <b>Delivered</b> only when "
                     "you're at the car. Your phone's location is checked against the pickup or drop-off spot.</p>")
     # one list in Jimmy's order: what costs the most if it waits, per minute of your time, comes first
@@ -1082,7 +1100,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
             if g == "Do these in order, top first" and t.rank == top_n + 1:
                 more_open = True
                 html.append(_more_summary(hidden, len(groups["For your info"]), p))
-            html.extend(_card(j, snap, p, base, t, len(tasks)))
+            html.extend(bundles.card(j, snap, p, base, t, len(tasks)) if isinstance(t, bundles.Bundle)
+                        else _card(j, snap, p, base, t, len(tasks)))
     if more_open:
         html.append("</details>")
     html.append("</div>")  # .lflist
@@ -1120,7 +1139,7 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     html.append("<p style='font-size:12px;color:#777;text-align:center;margin:24px 0'>This link is just for you. "
                 "This page always has the same address: bookmark it or add it to your home screen. "
                 + ("Replying to Jimmy's emails works too." if training.email_only(p, j) else "Texting Jimmy still works too.")
-                + "</p></main>" + FOOTER + GPS_JS + SPEECH_JS + listfind.JS + shell.staff_extras()
+                + "</p></main>" + FOOTER + GPS_JS + SPEECH_JS + bundles.JS + listfind.JS + shell.staff_extras()
                 + onboarding.html(j, onboarding.kind_for(p), p.name, f"{base}/tour", mark=not preview,
                                   email=training.email_only(p, j)) + "</body></html>")
     if not preview:
@@ -1171,5 +1190,5 @@ def _more_summary(hidden: int, info: int, p: Person) -> str:
 
 
 def summary(j: "Jimmy", snap: Snapshot, p: Person) -> tuple[int, int]:
-    ts = tasks_for(j, snap, p)
-    return len(ts), sum(1 for t in ts if t.urgent)
+    from . import bundles
+    return bundles.summary(j, snap, p)

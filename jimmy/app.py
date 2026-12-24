@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import imagefix
 from . import photos as P
-from . import board, carmap, carpage, shell, todo
+from . import board, carmap, carpage, listout, shell, todo
 
 from .channels import twilio_signature_ok
 from .util import in_business_hours, utcnow
@@ -136,6 +136,13 @@ async def back_to_my_list(req: Request, call_next):  # noqa: ANN001, ANN201
         pass
     out = shell.add_back_bar(html, f"/t/{m.group(1)}", label,
                              run=_TEAM_CODES.get(m.group(1), False) and not req.url.path.endswith("/auction"))
+    if m.group(1) not in _TEAM_CODES:  # the first page since a restart: Fix locations looks people up by itself
+        try:
+            await run_in_threadpool(_who, m.group(1))
+        except Exception:  # noqa: BLE001  (the page itself already decided who may see it)
+            pass
+    if _TEAM_CODES.get(m.group(1), False):
+        out = listout.add(out)  # Export CSV and Print on every list (Marc, Dec 23); vendors don't get them
     data = out.encode("utf-8") if out is not html else body
     fixed = Response(data, status_code=resp.status_code, background=resp.background)
     fixed.raw_headers = [(k, v) for k, v in resp.raw_headers if k.lower() != b"content-length"] + [
@@ -418,7 +425,7 @@ async def car_action(c: str, vin: str, req: Request) -> Response:
     if p is None:
         raise HTTPException(403)
     if soldcar.is_sold(car) and form.get("action", "") not in soldcar.ACTIONS:
-        return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(soldcar.VIEW_ONLY)}", status_code=303)
+        return RedirectResponse(f"/car/{c}/{vin}?me={quote(me)}&msg={quote(soldcar.view_note(car))}", status_code=303)
     msg, anchor = carpage.act(jimmy, snap, car, p, form)
     if form.get("action") == "move_car" and form.get("q"):  # tapped on a Find a car result: back to that search
         return RedirectResponse(f"/t/{quote(me, safe='')}/search?q={quote(form['q'][:200])}&msg={quote(msg[:300])}", status_code=303)
@@ -683,6 +690,15 @@ def _me(c: str):
 from . import onboarding  # noqa: E402  POST /t/<code>/tour: first-time walkthrough finished or skipped
 
 onboarding.register(app, jimmy, lambda c: _me(c)[1])
+
+
+@app.get("/t/{c}/exported")
+def list_exported(c: str, how: str = "", name: str = "", rows: int = 0) -> Response:
+    """A team member exported or printed a list on one of their pages: one line in the History log (listout.py)."""
+    _snap, who = _who(c)
+    if _TEAM_CODES.get(c) and name:
+        listout.note(jimmy, who, how, name, rows)
+    return Response(status_code=204)
 
 
 @app.get("/t/{c}", response_class=HTMLResponse)

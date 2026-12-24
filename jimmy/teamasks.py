@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from .engine import Jimmy
 
 GROUP = "Someone needs you"
+WITHDRAWN = "withdrawn"
 MAX_LEN = 2000
 SHOW_NOTES = 3  # newest notes shown on the car page; older ones open with a tap
 
@@ -65,7 +66,7 @@ team_asks = Table(
     Column("to_person", String(200), index=True),
     Column("text", Text),
     Column("due", String(10)),  # YYYY-MM-DD
-    Column("status", String(16), index=True),  # open / done
+    Column("status", String(16), index=True),  # open / done / withdrawn (the email it came from was resolved)
     Column("answer", Text),
     Column("done_ts", DateTime(timezone=True)),
     Column("overdue_texted_ts", DateTime(timezone=True)),
@@ -254,7 +255,7 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, ask_id: int, text: str = "", d
     if a is None or a["to_person"] != p.name:
         return "That ask isn't on your list."
     if a["status"] != "open":
-        return "Already answered."
+        return "Already answered." if a["status"] == "done" else "That one is no longer needed."
     text = (text or "").strip()[:MAX_LEN]
     if not text and not done:
         return "Type your answer, or tap Done."
@@ -275,6 +276,18 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, ask_id: int, text: str = "", d
     return f"Sent to {first(a['from_person'])}" + (" and posted on the car." if car else ".")
 
 
+def withdraw(j: "Jimmy", ids: list[int], by: str) -> list[dict]:
+    """Take asks nobody has answered off people's lists, without texting anyone. Returns the ones taken off. done_ts
+    stays empty: it wasn't answered, so it doesn't count in anyone's response time."""
+    off = [a for a in asks(j, ids=[int(x) for x in ids]) if a["status"] == "open"] if ids else []
+    for a in off:
+        with j.db.engine.begin() as c:
+            c.execute(update(team_asks).where(team_asks.c.id == a["id"]).where(team_asks.c.status == "open")
+                      .values(status=WITHDRAWN))
+        j.db.log("team_ask_withdrawn", car_id=a["car_id"], person=a["to_person"], actor=by, ask_id=a["id"], text=a["text"])
+    return off
+
+
 def overdue_texts(j: "Jimmy", snap: Snapshot) -> None:
     """One text per ask, the first run in texting hours after its due date.
     Counts toward the person's daily limit (teamtexts.gate)."""
@@ -287,7 +300,7 @@ def overdue_texts(j: "Jimmy", snap: Snapshot) -> None:
         if p is None or p.kind != "team":
             continue
         car = snap.car(a["car_id"]) if a["car_id"] else None
-        about = f" about {car.label}" if car else ""
+        about = f" about {car.label}" if car else f" about {gone}" if (gone := gone_label(j, a["car_id"])) else ""
         j.db.log("team_ask_overdue_text", car_id=a["car_id"], person=p.name, ask_id=a["id"],
                  due=a["due"], asked_by=a["from_person"])
         j._send(p, f"{T.SIGN}: {a['from_person']} is still waiting on you{about} (was due "
@@ -331,6 +344,8 @@ def chip(j: "Jimmy", a: dict) -> str:
     who = escape(first(a["to_person"]))
     if a["status"] == "done":
         return f"<span class='chip done'>{who}: answered</span>"
+    if a["status"] == WITHDRAWN:
+        return f"<span class=chip>{who}: no longer needed</span>"
     late = a["due_date"] and a["due_date"] < j.today()
     return (f"<span class='chip {'late' if late else 'open'}'>Asked {who} · due {fmt_date(a['due_date'])}"
             f"{' · overdue' if late else ''}</span>")
@@ -433,6 +448,22 @@ def waiting_html(j: "Jimmy", snap: Snapshot, p: Person) -> str:
     return "".join(h)
 
 
+def gone_label(j: "Jimmy", car_id: str) -> str:
+    """'C163919 2018 FORD ECOSPORT S' for a car that has left the stock list (sold, voided or deleted in Kintone), from
+    Jimmy's own copy, so an ask about it still says which car. '' when it was never about a car."""
+    if not car_id:
+        return ""
+    from .mirror import cars_current as t
+    with j.db.engine.connect() as c:
+        r = c.execute(select(t.c.stock, t.c.year, t.c.make, t.c.model).where(t.c.car_id == car_id)).first()
+    return " ".join(str(x) for x in r if x) if r else ""
+
+
+def gone_cell(j: "Jimmy", car_id: str) -> str:
+    label = gone_label(j, car_id)
+    return f"{escape(label)}<br><small>not in stock any more</small>" if label else "<small>not on a car</small>"
+
+
 def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
     """Manager dashboard: every ask past its due date."""
     from . import carpage
@@ -444,7 +475,7 @@ def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
     for a in late:
         car = snap.car(a["car_id"]) if a["car_id"] else None
         where = (f"<a href='{escape(carpage.path(j.cfg, car))}{q}'><b>{escape(car.stock)}</b></a>"
-                 f"<br><small>{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else "<small>not on a car</small>"
+                 f"<br><small>{escape(f'{car.year} {car.make} {car.model}')}</small>") if car else gone_cell(j, a["car_id"])
         rows.append(f"<tr><td>{escape(a['to_person'])}</td><td>{escape(a['from_person'])}</td><td>{where}</td>"
                     f"<td>{escape(_short(a['text'], 160))}</td><td>{fmt_date(a['due_date'])}</td>"
                     f"<td>{(today - a['due_date']).days}</td></tr>")

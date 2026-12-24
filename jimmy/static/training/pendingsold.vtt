@@ -6,92 +6,110 @@ Here's how to mark a car pending or sold, and how we follow up on each one, ever
 00:00:07.433 --> 00:00:09.203
 It takes about two minutes.
 
-00:00:10.303 --> 00:00:11.203
+00:00:10.303 --> 00:00:11.214
 Open the car.
 
-00:00:11.203 --> 00:00:15.011
-Status is right at the top: in stock, pending, or sold.
+00:00:11.214 --> 00:00:15.628
+Status is right at the top: in stock, pending, sold, or voided.
 
-00:00:15.011 --> 00:00:19.026
+00:00:15.628 --> 00:00:19.691
 Pending means it's sold, and we're waiting on the payment.
 
-00:00:19.026 --> 00:00:20.479
+00:00:19.691 --> 00:00:21.162
 Tap the one you want.
 
-00:00:21.579 --> 00:00:23.371
+00:00:22.262 --> 00:00:24.054
 For a sold car, tap Sold.
 
-00:00:23.371 --> 00:00:27.743
+00:00:24.054 --> 00:00:28.426
 Enter the sold date, and the sold amount before auction fees.
 
-00:00:27.743 --> 00:00:31.542
+00:00:28.426 --> 00:00:32.225
 Pick auction, retail, or other, and tap Mark it sold.
 
-00:00:32.642 --> 00:00:35.396
+00:00:33.325 --> 00:00:36.078
 Nobody can mark a car sold without both.
 
-00:00:35.396 --> 00:00:40.421
+00:00:36.078 --> 00:00:41.104
 If one is missing, Jimmy tells you to put it as pending until you get it.
 
-00:00:40.421 --> 00:00:42.349
+00:00:41.104 --> 00:00:43.031
 Tap Mark it pending instead.
 
-00:00:43.449 --> 00:00:47.975
+00:00:44.131 --> 00:00:48.658
 Jimmy changes the status in Kintone too, so you only do it once.
 
-00:00:47.975 --> 00:00:52.644
+00:00:48.658 --> 00:00:53.326
 A sold car leaves the board, the run list, and the vendors' lists.
 
-00:00:52.644 --> 00:00:55.261
+00:00:53.326 --> 00:00:55.943
 Please don't type sold as a location.
 
-00:00:55.261 --> 00:00:56.675
+00:00:55.943 --> 00:00:57.358
 Jimmy won't take it.
 
-00:00:57.775 --> 00:01:00.584
+00:00:58.458 --> 00:01:01.267
 Now open Office, then Pending and sold.
 
-00:01:00.584 --> 00:01:06.778
+00:01:01.267 --> 00:01:07.461
 It has every pending car, and every sold car that's still waiting on money or a title.
 
-00:01:07.878 --> 00:01:14.292
+00:01:08.561 --> 00:01:14.974
 Each car shows what it's waiting on: a payment, money owed, proof that it's paid, or a title.
 
-00:01:14.292 --> 00:01:21.809
+00:01:14.974 --> 00:01:22.491
 The money comes from Deal Jacket Closing, and the titles come from the Titles page, so nobody types it twice.
 
-00:01:22.909 --> 00:01:28.736
+00:01:23.591 --> 00:01:29.418
 Whoever does the follow up gets one item on their Jimmy list, with the cars that are due.
 
-00:01:28.736 --> 00:01:32.402
+00:01:29.418 --> 00:01:33.085
 Each car comes back seven days after its last follow up.
 
-00:01:33.502 --> 00:01:35.556
+00:01:34.185 --> 00:01:36.239
 Find out where each one stands.
 
-00:01:35.556 --> 00:01:40.790
+00:01:36.239 --> 00:01:41.473
 Then tick one car, or several, type what you found out, and tap Save follow up.
 
-00:01:40.790 --> 00:01:42.910
+00:01:41.473 --> 00:01:43.593
 It goes in each car's notes too.
 
-00:01:44.010 --> 00:01:49.163
+00:01:44.693 --> 00:01:49.845
 A sold car comes off by itself, once nothing is owed and the title is in.
 
-00:01:49.163 --> 00:01:55.445
+00:01:49.845 --> 00:01:56.127
 If it's finished another way, like a retail sale paid by check, say why, and take it off.
 
-00:01:56.545 --> 00:02:03.368
+00:01:57.227 --> 00:02:04.050
 And if a sale falls through, owners and managers can put the car back in stock, right from this list.
 
-00:02:03.368 --> 00:02:05.057
+00:02:04.050 --> 00:02:05.739
 Kintone changes back too.
 
-00:02:06.157 --> 00:02:06.792
+00:02:06.839 --> 00:02:10.384
+If our own purchase was undone, mark the car voided.
+
+00:02:10.384 --> 00:02:14.066
+Tap Voided, say what happened, and tap Mark it voided.
+
+00:02:14.066 --> 00:02:17.474
+It leaves every list, and it never counts as sold.
+
+00:02:17.474 --> 00:02:20.201
+Its page stays, and you can put it back.
+
+00:02:20.201 --> 00:02:22.860
+Please don't delete the car in Kintone.
+
+00:02:22.860 --> 00:02:25.314
+A deleted car can't be brought back.
+
+00:02:26.414 --> 00:02:27.050
 That's it.
 
-00:02:06.792 --> 00:02:12.069
+00:02:27.050 --> 00:02:32.326
 Mark it on the car page, follow up once a week, and nothing we sold gets forgotten.
 
-00:02:12.069 --> 00:02:12.514
+00:02:32.326 --> 00:02:32.771
 Thanks!

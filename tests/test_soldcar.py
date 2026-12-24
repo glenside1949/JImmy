@@ -200,6 +200,25 @@ def test_real_kintone_reads_that_one_record_only(make):
     assert "Stock 229396" in html and "Open car page" in html
 
 
+def test_a_vin_with_an_empty_copy_opens_the_real_sale(make):
+    """Dec 23: A98079 has a second, newer Kintone record (A98079A) dated 1900. Its page opened instead of the car's."""
+    j = make()
+    vin = "1FMCU0GDXJUA98079"
+    from jimmy.kintone import CAR_OVERRIDES
+    recs = []
+
+    def handler(req):
+        return httpx.Response(200, json={"properties": {}} if req.url.path.endswith("fields.json") else {"records": recs})
+    k = RealKintone(j.cfg, httpx.Client(base_url="https://x", transport=httpx.MockTransport(handler)))
+    cf = {**k.fm["car"], **CAR_OVERRIDES}
+    for i, stock, sold in (("80", "A98079", "2026-12-22"), ("91", "A98079A", "1900-01-01"), ("92", "A98079B", None)):
+        recs.append({"$id": {"type": "__ID__", "value": i}, "$revision": {"type": "__REVISION__", "value": "1"},
+                     **{cf[n]: {"type": "SINGLE_LINE_TEXT", "value": v} for n, v in
+                        (("stock", stock), ("vin", vin), ("status", "SOLD"), ("sold_date", sold))}})
+    car = k.one_car(vin=vin)
+    assert (car.id, car.stock, car.sold_date) == ("80", "A98079", date(2026, 12, 22))
+
+
 def test_view_only_drops_forms_and_empty_foldouts():
     html = ("<div>keep<details><summary>Add</summary><div class=card><form class=a method=post action='x'><input></form></div>"
             "</details><details><summary>Costs</summary><p>$5</p><form method='post'>x</form></details>"

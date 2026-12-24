@@ -61,8 +61,8 @@ sale (`?sale=YYYY-MM-DD`). A tile goes away once the sale is fully paid. Undone 
 instead of "sold" means only Kintone's Owed cars are in Jimmy for that day, not the whole sale.
 
 1. After the auction and each weekday: upload the Manheim Sales export, Manheim Payment History, NextGear Exportable
-   Inventory, and NextGear Disbursement Detail when they sent money. Either upload box takes all of them. The daily to-do
-   asks for the first three and says which date to export from. Overlap is fine.
+   Inventory, and NextGear Disbursement Detail (even an empty one). Either upload box takes all of them. The daily to-do
+   asks for all four and says which date to export from. Overlap is fine.
 2. Each payment lands on its car's sale, old sales too, and shows on the car page. A sale stays open until it's $0.
 3. A sale's list shows due = paid to us + paid to NextGear + still due, and why each car waits
    (title absent, still on NextGear, payment report not uploaded ...).

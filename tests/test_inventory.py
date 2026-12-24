@@ -162,15 +162,36 @@ def test_reads_do_not_grow_with_the_cars(cars):
     assert reads() <= few + 2, few
 
 
-def test_computers_only(cars):
-    """Marc, Dec 22: not in a phone's menus, and a phone that opens the link gets a note instead of the table."""
-    j, c, _, _cars = cars
+def test_on_phones_too(cars):
+    """Marc, Dec 23: "we need that on phones too": in the phone's menus, each car a card with its name on top."""
+    j, c, _, (a, *_rest) = cars
     sign_in(j, c, "boss@example.com")
-    t = c.get("/dashboard/map").text
-    link = f"href='{P}'"
-    side, rest = t.split("<div class=dsub>")
-    sub, more = rest.split("<nav class=dtabs")
-    assert link in side and link not in more and "/dashboard/locations/fix'" in more
-    assert re.search(rf"<a class='[^']*\bpc\b[^']*' {link}", sub) and ".dsub a.pc{display:none" in t
-    t = c.get(P).text
-    assert "Open this on a computer" in t and "{.iv>*{display:none!important}.iv>.pc{display:block!important}}" in t
+    sub, more = c.get("/dashboard/map").text.split("<div class=dsub>")[1].split("<nav class=dtabs")
+    assert f"href='{P}'" in sub and f"href='{P}'" in more
+    row = next(r for r in c.get(P).text.split("<tr") if f"<b>{a.stock}</b>" in r)
+    assert [m for m in re.findall(r"data-label='([^']+)'[^>]*class='[^']*\bh\b", row)] == ["Stock", "Year", "Make", "Model"]
+    assert "data-label='Buyer'" in row
+
+
+def test_target_run_date_is_a_starting_column_and_sorts(cars):
+    """Marc, Dec 22: "It should have run dates on that list as well"."""
+    from datetime import date
+    j, c, _, (a, b, p, _s) = cars
+    for x in j.k.cars:
+        x.target_sale = None
+    a.target_sale, b.target_sale, p.target_sale = date(2027, 1, 15), date(2026, 12, 29), date(2027, 1, 8)
+    sign_in(j, c, "boss@example.com")
+    r = c.get(P + "?sort=run&dir=asc").text
+    assert "run" in heads(r) and stocks(r)[:3] == [b.stock, p.stock, a.stock]
+
+
+def test_kintones_own_money_names_are_money(cars):
+    """Column names from Glenside's Kintone exports (Dec 2026)."""
+    j, _c, _, _cars = cars
+    money = ("Owed", "Unbilled_Recon", "Net_Sold_For", "ETF_or_Check", "Floorplan_Payoff", "Unapplied_Funds", "Sold_Price",
+             "Net_Profit_Calculated", "Requested_Adjustment", "Arbitration_Deduction", "Date_We_Paid", "Date_Floored")
+    plain = ("Allowed_Miles", "Followed_Up", "Check_In_Notes", "Title_Status", "CR_Notes", "Days_Behind")
+    for x in j.k.cars:
+        x.details = {k: "1" for k in (*money, *plain)}
+    manager = inventory.fields(j, j.k.snapshot(), False)
+    assert not {f"k:{k}" for k in money} & set(manager) and {f"k:{k}" for k in plain} <= set(manager)

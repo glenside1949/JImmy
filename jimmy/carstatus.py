@@ -14,7 +14,17 @@ The status box (top of the car page)
   filled in for the person. Status, Sold Date and Sold Price (the price before auction fees; Net Sold For is worked out
   by Kintone) go to Kintone in one write. The Titles page finds sold cars by the date. It also asks how it was sold. A sold car leaves Kintone's open list, so it also leaves the board, the run list
   and vendors' lists; its open driver moves are cancelled. It stays on the Pending & sold list, which can put it back.
-* "Sold" or "pending" typed as a location is refused and points here (fixloc.py).
+* "Sold", "pending" or "voided" typed as a location is refused and points here (fixloc.py).
+
+Voided (Marc, Dec 22: "This means ... our purchase was undone")
+* The fourth status. The car leaves the same places a sold one does, but it is never a sale: it isn't in the sold
+  numbers, on Titles, or due on the weekly list. Its page stays, view only, and says Voided (soldcar.py). Search finds
+  it, and the Pending & sold page has a Voided view.
+* It is a Kintone Status choice too, so nothing is deleted there. Deleting the record loses it for good.
+* stop_work() drops what was still waiting about the car: driver moves, held notices, texts waiting for the morning and
+  unanswered step questions. Nothing is sent. Teammates' own asks stay open, since they are often about the undone
+  purchase itself. A car voided in Kintone gets the same on the next hourly run (sweep).
+* A floor plan still on the NextGear report stays on its pay-off list, marked voided, until NextGear drops it.
 
 The Pending & sold list (Office > Pending & sold)
 * On it: every PENDING car, and every sold car that still has money owed or no title. The cars, money and titles come
@@ -41,7 +51,7 @@ from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select
 
 from .db import _row, metadata
-from .models import IN_STOCK, LOC_AUCTION, PENDING, SOLD, Car
+from .models import IN_STOCK, LOC_AUCTION, PENDING, SOLD, VOIDED, Car, is_void
 from .util import fmt_date, local
 
 if TYPE_CHECKING:
@@ -55,7 +65,7 @@ EVERY_DAYS = 7
 RULE_FROM = date(2026, 12, 22)  # Marc's rule: Sold needs a date and an amount. Older sales aren't chased for them.
 MAX_NOTE = 1000
 MAX_BULK = 300
-LABELS = {IN_STOCK: "In stock", PENDING: "Pending", SOLD: "Sold"}
+LABELS = {IN_STOCK: "In stock", PENDING: "Pending", SOLD: "Sold", VOIDED: "Voided"}
 HOW = ("Auction", "Retail", "Other")
 
 log = Table(
@@ -116,10 +126,10 @@ def _store(j: "Jimmy") -> Any:
 
 def looks_like_status(text: str) -> bool:
     """'SOLD ReTail', 'pending' ... typed where a place belongs."""
-    return re.search(r"\b(sold|pending|sale pending)\b", text or "", re.I) is not None
+    return re.search(r"\b(sold|pending|sale pending|void|voided)\b", text or "", re.I) is not None
 
 
-NOT_A_PLACE = ("That's a status, not a place, so the location wasn't changed. To mark the car Pending or Sold, use "
+NOT_A_PLACE = ("That's a status, not a place, so the location wasn't changed. To mark the car Pending, Sold or Voided, use "
                "Status at the top of the car page (owners and managers).")
 
 
@@ -141,7 +151,7 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
     if not can_set(j, p):
         return False, "Only owners and managers can change a car's status."
     if new not in LABELS:
-        return False, "Pick In stock, Pending or Sold."
+        return False, "Pick In stock, Pending, Sold or Voided."
     if new == old:
         return False, f"Stock {stock} is already {LABELS[new]}."
     if j.cfg.read_only:
@@ -179,14 +189,72 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
          sold_date=when.isoformat() if when else "", sold_price=price, note=note)
     if note:
         _team_note(j, car_id, p.name, f"{LABELS[new]}: {note}")
-    for x in j.db.jobs(car_id=car_id) if new != IN_STOCK else []:
+    if new == VOIDED:
+        stop_work(j, car_id)
+    for x in j.db.jobs(car_id=car_id) if new in (PENDING, SOLD) else []:
         if new == SOLD or x["kind"] == "auction_run":
             j.db.update_job(x["id"], status="cancelled")
             j.db.log("transport_job_cancelled", car_id=car_id, job_id=x["id"], reason=f"car {LABELS[new].lower()}")
     said = {IN_STOCK: "It's back in stock, in Jimmy and Kintone.",
             PENDING: "Kintone is updated. It's on the Pending & sold list for the weekly follow-up.",
-            SOLD: "Kintone is updated. It left the board and stays on the Pending & sold list until it's paid and the title is in."}
+            SOLD: "Kintone is updated. It left the board and stays on the Pending & sold list until it's paid and the title is in.",
+            VOIDED: "Kintone is updated. It left the board, the run list and everyone's lists, and it doesn't count as sold. "
+                    "If it was floored, check that NextGear voided it too."}
     return True, f"Stock {stock} is now {LABELS[new]}. {said[new]}"
+
+
+def stop_work(j: "Jimmy", car_id: str) -> int:
+    """Drop what Jimmy still had waiting about a voided car, without telling anyone. A message about other cars too
+    is left alone. Returns how many things were dropped."""
+    n = 0
+    for x in j.db.jobs(car_id=car_id):
+        j.db.update_job(x["id"], status="cancelled")
+        j.db.log("transport_job_cancelled", car_id=car_id, job_id=x["id"], reason="car voided")
+        n += 1
+    held = [m["id"] for m in j.db.held() if (m["car_ids"] or []) == [car_id]]
+    j.db.release(held)
+    queued = [m["id"] for m in j.db.queued() if (m["car_ids"] or []) == [car_id]]
+    j.db.release(queued)
+    n += len(held) + len(queued)
+    for a in j.db.open_asks():
+        if a["car_id"] == car_id and a["step_id"]:
+            j.db.close_asks(a["person"], a["step_id"], status="car voided")
+            n += 1
+    if n:
+        j.db.log("car_voided_work_stopped", car_id=car_id, dropped=n)
+    return n
+
+
+def voided(j: "Jimmy") -> dict[str, dict]:
+    """VIN -> every car whose purchase was undone: Kintone's list, and the ones voided here when it can't be read."""
+    from .speed import memo
+    from .titles import _vin
+    raw = getattr(j, "kintone_raw", None)
+
+    def read() -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        try:
+            for r in raw.voided_records() if hasattr(raw, "voided_records") else []:
+                out[_vin(r["vin"]) or r["car_id"]] = {**r, "ymm": " ".join(x for x in (r["year"], r["make"], r["model"]) if x)}
+        except Exception as e:  # noqa: BLE001  (the pages still work from Jimmy's own log)
+            j.db.log("voided_read_failed", error=f"{e.__class__.__name__}: {e}"[:300])
+        for vin, evs in history(j).items():
+            last = next((e for e in reversed(evs) if e["kind"] == "status"), None)
+            if last is not None and last["status"] == VOIDED:
+                out.setdefault(vin, {"vin": vin, "car_id": last["car_id"], "stock": last["stock"], "ymm": last["ymm"]})
+                out[vin]["marked"] = last
+        return out
+    return memo("voided_cars", read)
+
+
+def sweep(j: "Jimmy", snap: "Snapshot") -> None:
+    """Hourly: cars voided in Kintone itself stop too (engine.run, before anything is sent)."""
+    void = {r["car_id"] for r in voided(j).values()} - {c.id for c in snap.cars}
+    if void:
+        waiting = {x["car_id"] for x in j.db.jobs()} | {a["car_id"] for a in j.db.open_asks()}
+        waiting |= {i for m in j.db.held() + j.db.queued() for i in m["car_ids"] or []}
+        for car_id in sorted(void & waiting):
+            stop_work(j, car_id)
 
 
 def _team_note(j: "Jimmy", car_id: str, by: str, text: str) -> None:
@@ -204,7 +272,7 @@ def car_act(j: "Jimmy", car: Car, p: "Person", form: dict[str, str]) -> str:
                          sold_date=form.get("sold_date", ""), sold_price=form.get("sold_price", ""), how=form.get("how", ""), note=form.get("note", ""))
     if ok:
         n = len(car.open_steps())
-        if new == SOLD and n:
+        if new in (SOLD, VOIDED) and n:
             msg += f" It still had {n} open recon step{'s' if n != 1 else ''}: tell the vendor if one has the car."
         car.status = new
     return msg
@@ -218,11 +286,13 @@ border:1.5px solid #c9cdd3;background:#fff;color:#33373d;cursor:pointer}.stbox .
 .stbox .on-in{background:#2e7d32!important;border-color:#2e7d32!important;color:#fff!important}
 .stbox .on-pe{background:#a15c00!important;border-color:#a15c00!important;color:#fff!important}
 .stbox .on-so{background:#33373d!important;border-color:#33373d!important;color:#fff!important}
-.stbox #stsold{position:absolute;opacity:0;pointer-events:none}.stbox .soldf{display:none;margin-top:12px;border-top:1px solid #e3e6ea;padding-top:10px}
-.stbox #stsold:checked~.soldf{display:block}.stbox #stsold:checked~.seg label{outline:3px solid #33373d}
-.stbox #stsold:focus-visible~.seg label{outline:3px solid #1a73e8}
+.stbox .on-vo{background:#6b7280!important;border-color:#6b7280!important;color:#fff!important}
+.stbox #stsold,.stbox #stvoid{position:absolute;opacity:0;pointer-events:none}.stbox .soldf,.stbox .voidf{display:none;margin-top:12px;border-top:1px solid #e3e6ea;padding-top:10px}
+.stbox #stsold:checked~.soldf,.stbox:has(#stvoid:checked) .voidf{display:block}
+.stbox #stsold:checked~.seg label[for=stsold],.stbox #stvoid:checked~.seg label[for=stvoid]{outline:3px solid #33373d}
+.stbox #stsold:focus-visible~.seg label[for=stsold],.stbox #stvoid:focus-visible~.seg label[for=stvoid]{outline:3px solid #1a73e8}
 .stbox .hint{font-size:13px;color:#555;margin:8px 0 0}"""
-_ON = {IN_STOCK: "on-in", PENDING: "on-pe", SOLD: "on-so"}
+_ON = {IN_STOCK: "on-in", PENDING: "on-pe", SOLD: "on-so", VOIDED: "on-vo"}
 
 
 POPUP = """<dialog id=soldno aria-labelledby=soldnot style="max-width:340px;border:0;border-radius:14px;padding:18px;box-shadow:0 8px 40px rgba(0,0,0,.35)">
@@ -256,16 +326,18 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
     """Status, first thing on the car page. Vendors never see it."""
     if viewer is not None and getattr(viewer, "kind", "") == "vendor":
         return ""
-    cur = (car.status or IN_STOCK).upper()
+    cur = VOIDED if is_void(car.status) else (car.status or IN_STOCK).upper()
     edit = can_set(j, viewer) and bool(me)
     seg = []
-    for s in (IN_STOCK, PENDING, SOLD):
+    for s in (IN_STOCK, PENDING, SOLD, VOIDED):
         if s == cur:
             seg.append(f"<span class={_ON[s]} aria-current=true>{LABELS[s]}</span>")
         elif not edit:
             seg.append(f"<span class=off>{LABELS[s]}</span>")
         elif s == SOLD:
             seg.append(f"<label for=stsold>{LABELS[s]}</label>")
+        elif s == VOIDED:
+            seg.append(f"<label for=stvoid>{LABELS[s]}</label>")
         else:
             seg.append(f"<button name=status value='{s}' formnovalidate>{LABELS[s]}</button>")
     hint = ("Tap to change it. Kintone changes too." if edit else
@@ -273,12 +345,23 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             "Owners and managers: open this car from your Jimmy list to change it.")
     if cur == PENDING:
         hint = f"Pending = sold, waiting on payment. {hint}"
+    if cur == VOIDED:
+        hint = f"Voided = our purchase was undone, so it isn't ours and isn't a sale. {hint}"
     sold = ("<div class=soldf>" + _sold_fields(j) + f"<button class='go marksold' name=status value='{SOLD}'>Mark it sold</button>"
             "<p class=hint>No sold date or amount yet? Mark it Pending. A sold car leaves the board, the run list and vendors' lists. It stays on Pending &amp; sold "
             "until it's paid and the title is in.</p></div>") if edit and cur != SOLD else ""
+    # its own form, so Enter in the note never runs the Sold check
+    void = (f"<form method=post action='{base}/act' class=voidf><input type=hidden name=me value='{escape(me)}'>"
+            f"<input type=hidden name=action value=car_status><input type=hidden name=status value='{VOIDED}'>"
+            "<label>What happened? (optional)</label><input name=note maxlength=500 placeholder='Arbitrated back to the seller, void on NextGear'>"
+            "<button class=go>Mark it voided</button><p class=hint>Voided means our purchase was undone. The car leaves the board, "
+            "the run list and everyone's lists, and doesn't count as sold. Its page and history stay, and you can put it back.</p></form>"
+            ) if edit and cur != VOIDED else ""
+    one = "onchange=\"var o=document.getElementById('{}');if(this.checked&&o)o.checked=false\""
     form = (f"<form method=post action='{base}/act'><input type=hidden name=me value='{escape(me)}'>"
             f"<input type=hidden name=action value=car_status>{ENTER if sold else ''}"
-            f"{'<input type=checkbox id=stsold aria-label=Sold>' if sold else ''}<div class=seg>{''.join(seg)}</div>{sold}</form>"
+            f"{f"<input type=checkbox id=stsold aria-label=Sold {one.format('stvoid')}>" if sold else ''}"
+            f"{f"<input type=checkbox id=stvoid aria-label=Voided {one.format('stsold')}>" if void else ''}<div class=seg>{''.join(seg)}</div>{sold}</form>{void}"
             if edit else f"<div class=seg>{''.join(seg)}</div>")
     return f"<style>{CSS}</style><h2 id=status>Status</h2><div class='card stbox'>{form}<p class=hint>{hint}</p></div>{POPUP if sold else ''}"
 
@@ -439,12 +522,22 @@ PAGE_CSS = """.ps .bk{display:grid;grid-template-columns:repeat(auto-fit,minmax(
 .ps details input,.ps details select{font-size:16px;padding:8px;width:100%;box-sizing:border-box}
 .ps .bulk{position:sticky;bottom:0;background:#fff;border:1px solid #c9cdd3;border-radius:10px;padding:10px 12px;margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ps .bulk input[name=note]{flex:1 1 220px;font-size:16px;padding:9px}"""
-VIEWS = (("due", "Due now"), ("all", "All not finished"), ("pending", "Pending"), ("sold", "Sold"), ("closed", "Closed by hand"))
+VIEWS = (("due", "Due now"), ("all", "All not finished"), ("pending", "Pending"), ("sold", "Sold"), ("closed", "Closed by hand"),
+         ("voided", "Voided"))
 
 
 def _in(r: dict, show: str) -> bool:
     return {"due": r["due"], "all": r["open"], "pending": r["open"] and r["status"] == PENDING,
             "sold": r["open"] and r["status"] == SOLD, "closed": r["closed"] is not None}[show]
+
+
+def _void_card(j: "Jimmy", r: dict) -> str:
+    from . import soldcar
+    m = r.get("marked")
+    said = (f"Marked by {escape(m['by'])} {fmt_date(local(j.cfg, m['ts']).date())}" + (f": {escape(m['note'])}" if m["note"] else "")
+            if m else "Marked in Kintone")
+    return (f"<div class=pc><a href='/dashboard{escape(soldcar.path(j.cfg, r['vin'], r['stock']), quote=True)}'><b>{escape(r['stock'] or r['vin'][-6:])}</b> "
+            f"{escape(r['ymm'])}</a><div style='margin-top:4px'><span class=tag>Voided</span></div><div class=m>{said}</div></div>")
 
 
 def _card(j: "Jimmy", r: dict, show: str, money: bool, edit: bool) -> str:
@@ -514,11 +607,14 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any, flash: str = "", show: str
     from .dashboard import page
     show = show if show in dict(VIEWS) else "due"
     rs, problem = rows(j, snap)
+    here = {c.id for c in snap.cars}
+    gone = sorted((r for r in voided(j).values() if r["car_id"] not in here), key=lambda r: -int(r["car_id"]) if r["car_id"].isdigit() else 0)
     tiles = "".join(f"<a href='{PATH}?show={k}' class='{'on' if k == show else ''}{' r' if k == 'due' else ''}'>"
-                    f"<b>{sum(1 for r in rs if _in(r, k))}</b>{name}</a>" for k, name in VIEWS)
-    pick = [r for r in rs if _in(r, show)]
+                    f"<b>{len(gone) if k == 'voided' else sum(1 for r in rs if _in(r, k))}</b>{name}</a>" for k, name in VIEWS)
+    pick = [r for r in rs if show != "voided" and _in(r, show)]
     money, edit = dealjacket.can_see(j, viewer) or handles(j, viewer), can_set(j, viewer)
-    cards = "".join(_card(j, r, show, money, edit) for r in pick) or (
+    cards = "".join(_void_card(j, r) for r in gone[:MAX_BULK]) if show == "voided" else "".join(_card(j, r, show, money, edit) for r in pick)
+    cards = cards or (
         "<div class=pc>Nothing is due. Every pending and sold car was followed up on in the last week.</div>" if show == "due"
         else "<div class=pc>No cars here.</div>")
     bulk = (f"<form id=bulk class=bulk method=post action='{PATH}'><input type=hidden name=show value={show}>"
@@ -532,7 +628,7 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any, flash: str = "", show: str
     body = (f"<style>{PAGE_CSS}</style><div class=ps>{fl}{video}{warn}<div class=bk>{tiles}</div>"
             f"<p style='margin:4px 0;color:#555;font-size:14px'>Every pending car, and every sold car still waiting on money or a "
             f"title. <b>{escape(who)}</b> follows up on each one every week. A sold car comes off by itself when it's owed $0 "
-            "and the title is in.</p>"
+            "and the title is in. Voided cars (our purchase was undone) are kept under Voided, with nothing to follow up.</p>"
             f"{cards}{bulk}</div>{POPUP if 'class=marksold' in cards else ''}")
     return page(TITLE, "Glenside Auto Sales · followed up every week until paid and titled", body)
 

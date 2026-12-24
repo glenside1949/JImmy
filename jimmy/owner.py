@@ -73,6 +73,8 @@ class Gone:
 
 def gone_cars(j: "Jimmy", snap: Snapshot) -> list[Gone]:
     live = {c.id for c in snap.cars if c.status in (IN_STOCK, PENDING)}
+    from . import carstatus
+    void = {r["car_id"] for r in carstatus.voided(j).values()}  # our purchase was undone: never a sale
     out: dict[str, Gone] = {}
     try:
         from sqlalchemy import select
@@ -84,7 +86,7 @@ def gone_cars(j: "Jimmy", snap: Snapshot) -> list[Gone]:
         rows = []
     for r in rows:
         cid = r.get("car_id")
-        if not cid or cid in live:
+        if not cid or cid in live or cid in void:
             continue
         if r.get("in_open_list") and str(r.get("status", "")).upper() != "SOLD":
             continue
@@ -188,12 +190,12 @@ def team_load(j: "Jimmy", snap: Snapshot) -> list[dict]:
     out = []
     for p in sorted((x for x in snap.team if x.contact_status != "Inactive"), key=lambda x: x.name.lower()):
         try:
-            tasks = todo.tasks_for(j, snap, p)
+            n, urgent = todo.summary(j, snap, p)  # piles count once, like on their list
         except Exception:  # noqa: BLE001  a bad row never breaks the page
-            tasks = []
+            n = urgent = 0
         open_asks = teamasks.asks(j, to=p.name, status="open")
         late_asks = [a for a in open_asks if a["due_date"] and a["due_date"] < today]
-        out.append({"name": p.name, "role": p.role, "tasks": len(tasks), "urgent": sum(1 for t in tasks if t.urgent),
+        out.append({"name": p.name, "role": p.role, "tasks": n, "urgent": urgent,
                     "asks": len(open_asks), "late_asks": len(late_asks)})
     return out
 
@@ -585,7 +587,7 @@ def render(j: "Jimmy", snap: Snapshot, quiet: bool = False) -> str:
 # ---- activity and audit log -----------------------------------------------------------
 EDIT_KINDS = {"page_action", "field_change", "profile_edit", "cover_set", "cover_ended", "cover_page_action",
               "estimate_decision", "vendor_assigned", "steps_reordered", "date_change", "move_override",
-              "team_ask_created", "team_ask_answered", "comment_posted", "link_rotated", "dash_edit",
+              "team_ask_created", "team_ask_answered", "team_ask_withdrawn", "comment_posted", "link_rotated", "dash_edit",
               "dash_link_rotated", "person_update", "contact_update", "opt_out", "opt_in",
               "role_change", "team_contact_edit", "person_deleted", "person_restored", "askjimmy_permission",
               "consent_request_sent", "consent_signed", "consent_withdrawn", "consent_required_changed",

@@ -110,14 +110,17 @@ FAQ = [
      "a video** button. Add as many photos as you need, any time (open the car, then **Add photos, video or a note**). "
      "Photos stay sharp for the auction, and **Download all photos (.zip)** and **Video link for the auction** are "
      "right on the car page to send to Manheim."),
-    ("sold pending in stock status mark retail sale fell through", "How do I mark a car pending or sold?",
-     "Open the car. **Status** is at the top of the page: **In stock**, **Pending** (sold, waiting on payment) or **Sold**. "
+    ("sold pending voided void undone in stock status mark retail sale fell through", "How do I mark a car pending, sold or voided?",
+     "Open the car. **Status** is at the top of the page: **In stock**, **Pending** (sold, waiting on payment), **Sold** or **Voided** (our purchase was undone). "
      "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
      "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
      "The car then goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
      "title is in. If the sale falls through, put it back in stock from that list.\n\n"
      "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
-     "stock number or VIN. The page is view only, but you can still add a note."),
+     "stock number or VIN. The page is view only, but you can still add a note.\n\n"
+     "**Voided** means we don't own the car any more because the purchase was undone. It leaves the board, the run list and "
+     "everyone's lists, and doesn't count as sold. Its page and history stay, and **Pending & sold** has a **Voided** view. "
+     "Don't delete the car in Kintone: a deleted record can't be brought back. If it was floored, check that NextGear voided it."),
     ("title titles bobbi diane follow up critical", "Where do I see which cars are missing a title?",
      "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
      "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"
@@ -192,7 +195,7 @@ FAQ = [
     ("change auction date move car next sale different run postpone", "How do I move a car to another auction date?",
      "Owners and managers: open the **Run list** and tap **Change date** under the car's stock number. Pick the new sale and say "
      "why it's moving. The car goes to that run list, its unfinished steps get new due dates planned back from the new sale, "
-     "and its old Run # is cleared. If Manheim already has the car on its run, Jimmy reminds you to tell them."),
+     "and its old Run # is cleared."),
     ("no sale no-sale didn't sell unsold next week target run date move all", "What do I do with the cars that didn't sell?",
      "Owners and managers: first mark the sold cars **Sold** or **Pending** on their car pages. Then open the **Run list** and tap "
      "**Move the ones that didn't sell to the next sale** at the top (from noon on sale day). Check the list, untick any car that "

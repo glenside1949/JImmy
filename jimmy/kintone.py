@@ -17,6 +17,7 @@ import copy
 import json
 import os
 import re
+import time
 from datetime import date, datetime
 from typing import Any, Protocol
 
@@ -24,7 +25,7 @@ import httpx
 
 from .config import Config
 from . import purchase
-from .models import Car, Person, Snapshot, Step
+from .models import Car, Person, Snapshot, Step, is_void
 
 GROK_FIELDS = {"purchase_price", "floored_date", "date_we_paid"}
 
@@ -192,13 +193,16 @@ class FakeKintone:
 
     def snapshot(self) -> Snapshot:
         return Snapshot(
-            cars=copy.deepcopy(self.cars), vendors=copy.deepcopy(self.vendors), team=copy.deepcopy(self.team)
+            cars=copy.deepcopy([c for c in self.cars if not is_void(c.status)]), vendors=copy.deepcopy(self.vendors), team=copy.deepcopy(self.team)
         )
+
+    def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
+        return copy.deepcopy([c for c in self.cars if c.target_sale in days or c.sold_date == sold_on or c.id in ids])
 
     def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
         got = [c for c in self.cars if (car_id and c.id == car_id) or (vin and c.vin.upper() == vin.upper())
                or (stock and c.stock.upper() == stock.upper())]
-        return copy.deepcopy(got[-1]) if got else None
+        return copy.deepcopy(max(got, key=lambda c: c.sold_date or date.min)) if got else None
 
     def _step(self, step_id: str) -> Step:
         for c in self.cars:
@@ -325,6 +329,10 @@ def _int(v: Any) -> int | None:
         return None
 
 
+NO_VOID = ("Kintone's Status field has no VOIDED choice yet. In Kintone, open the Inventory app's settings, then the Status "
+           "field, add the choice VOIDED, save, and press Update App")
+
+
 class KintoneError(RuntimeError):
     pass
 
@@ -376,6 +384,8 @@ class RealKintone:
         self.form_error = ""  # why the form's field list couldn't be read, shown on Owner settings
         self.probe_error = ""  # why the one-record field probe failed (probe_fields)
         self.form_types: dict[str, str] = {}  # field code -> Kintone field type, from the form
+        self.form_options: dict[str, list[str]] = {}  # drop-down field code -> its choices, from the form
+        self._void_asked = 0.0  # when the form was last read again for a Voided choice (void_choice)
         self._codes_for: tuple[tuple, dict[str, str]] | None = None  # the fields purchase_codes was last worked out from
         self.purchase_codes: dict[str, str] = {}  # purchase item -> field code used on the last read (purchase.py)
         self.file_codes: list[str] = []  # FILE fields on the Inventory app (pickable for purchase files)
@@ -422,6 +432,7 @@ class RealKintone:
                     props = r.json().get("properties", {})
                     self._labels = {c: str(f.get("label", "")) for c, f in props.items()}
                     self.form_types = {c: str(f.get("type", "")) for c, f in props.items()}
+                    self.form_options = {c: list(f["options"]) for c, f in props.items() if isinstance(f.get("options"), dict)}
                     self.form_codes = sorted(c for c, f in props.items() if f.get("type") not in self.SKIP_TYPES)
             except Exception as e:  # noqa: BLE001
                 self.form_error = f"{e.__class__.__name__}: {e}"[:200]
@@ -651,7 +662,7 @@ class RealKintone:
 
     def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
         """One car whatever its status, read by itself: snapshot() only has the cars in stock and pending, so a
-        sold car's page asks for its record here (soldcar.py). The newest record when a car was bought twice. Read only."""
+        sold car's page asks for its record here (soldcar.py). The record with the latest sale when a VIN has more than one. Read only."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
         if car_id:
             if not str(car_id).isdigit():
@@ -667,10 +678,13 @@ class RealKintone:
         recs = self.recent.get(self._kept_key(app, "one:" + query), lambda: self._read_all(app, query))
         if not recs:
             return None
-        rec = max(recs, key=lambda r: int(r["$id"]["value"]))
+        sold = self._items().get("sold_on") or cf["sold_date"]  # found by its name, as the Titles page does
+
+        def when(r: dict) -> date:
+            return _d(self._v(r, cf["sold_date"], None)) or _d(self._v(r, sold, None)) or date.min
+        rec = max(recs, key=lambda r: (when(r), int(r["$id"]["value"])))  # A98079 has an empty copy dated 1900 (Dec 23)
         car = self._car(rec)
-        if car.sold_date is None:  # Kintone's Sold Date found by its name, as the Titles page does
-            car.sold_date = _d(self._v(rec, self._items().get("sold_on") or cf["sold_date"], None))
+        car.sold_date = car.sold_date or _d(self._v(rec, sold, None))
         if self.cfg.kintone_steps_app:
             q = f'{self.fm["step"]["car_ref"]} in ("{car.id}")'
             for i, r in enumerate(self.recent.get(self._kept_key(self.cfg.kintone_steps_app, q),
@@ -704,6 +718,40 @@ class RealKintone:
         names = self.labels()
         return purchase.find_codes(self.form_types, names, getattr(self.cfg, "purchase_picks", {}))
 
+    VOID_AGAIN = 600  # seconds before the form is read again to see whether the choice was added
+
+    def void_choice(self, now: bool = False) -> str:
+        """The Status choice for an undone purchase, spelled the way Kintone has it; "" when it has none. Kintone
+        refuses a whole search that names a choice it doesn't have, so nothing asks for Voided before this says so."""
+        code = {**self.fm["car"], **CAR_OVERRIDES}["status"]
+
+        def look() -> str:
+            self.labels()
+            return next((o for o in self.form_options.get(code, []) if is_void(o)), "")
+        found = look()
+        if not found and (now or time.monotonic() - self._void_asked > self.VOID_AGAIN):
+            self._void_asked, self._labels = time.monotonic(), None
+            found = look()
+        return found
+
+    def _left(self) -> str:
+        """The statuses that aren't a sale, for a search: in stock, pending, and Voided once Kintone has it."""
+        void = self.void_choice()
+        return 'not in ("IN STOCK", "PENDING"' + (f', "{void}"' if void else "") + ")"
+
+    def voided_records(self) -> list[dict]:
+        """Every car whose purchase was undone (carstatus.py). Read only."""
+        void = self.void_choice()
+        if not void:
+            return []
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
+                 for k in ("stock", "vin", "year", "make", "model")}
+        query, fields = f'{cf["status"]} in ("{void}")', sorted({"$id", *ident.values()})
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query, tuple(fields)),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query, fields))
+        return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()}} for r in recs]
+
     def sold_undated(self, since: date) -> list[dict]:
         """Cars someone set to SOLD in Kintone with no Sold Date, changed since a date. sold_records can't find these.
         Kintone's own Updated datetime keeps years of old records out; an app without that field gives none."""
@@ -723,6 +771,29 @@ class RealKintone:
         return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()}} for r in recs
                 if str(self._v(r, cf["status"])).strip().upper() == "SOLD"]
 
+    def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
+        """The cars of one auction, whatever their status now, for the results email (auctionresults.py): on the run
+        (Target Run Date or RUN DATE on one of these days), sold that day, or one of these records. Read only; steps
+        kept in their own app aren't read."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        run = {cf["target_sale"]} | {c for c, label in self.labels().items() if label.strip().upper() == "RUN DATE"}
+        known = self.form_types  # empty when the form can't be read: then only the mapped fields are asked for
+        parts = [f'{c} = "{d.isoformat()}"' for c in sorted(run) if not known or c in known for d in days]
+        sold = self._items().get("sold_on") or cf["sold_date"]
+        parts.append(f'{sold} = "{sold_on.isoformat()}"')
+        nums = [f'"{int(i)}"' for i in ids if str(i).isdigit()]
+        if nums:
+            parts.append(f"$id in ({', '.join(nums)})")
+        query = " or ".join(parts)
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query))
+        out = []
+        for r in recs:
+            car = self._car(r)
+            car.sold_date = car.sold_date or _d(self._v(r, sold, None))
+            out.append(car)
+        return out
+
     def sold_records(self, since: date) -> list[dict]:
         """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never
         has them. Read only. Only the few fields Titles shows are asked for."""
@@ -735,7 +806,7 @@ class RealKintone:
             ident["color"] = self.used["color"]
         keep = {k: c for k, c in items.items() if k in purchase.TITLE_KEYS}
         fields = sorted({"$id", sold, *ident.values(), *keep.values()})
-        query = f'{sold} >= "{since.isoformat()}" and status not in ("IN STOCK", "PENDING")'
+        query = f'{sold} >= "{since.isoformat()}" and status {self._left()}'
         recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query, tuple(fields)),
                                lambda: self._read_all(self.cfg.kintone_car_app, query, fields))
         return [{"car_id": r["$id"]["value"], **{k: str(self._v(r, c)) for k, c in ident.items()},
@@ -838,6 +909,10 @@ class RealKintone:
         """The car's own Status, Sold Date and Sold Price, in one write: all of them or none (carstatus.py). The Sold
         Date goes to the field sold_records reads, so a car marked sold in Jimmy is found there."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
+        if is_void(status):
+            status = self.void_choice() or self.void_choice(now=True)
+            if not status:
+                raise KintoneError(NO_VOID)
         rec: dict[str, Any] = {cf["status"]: {"value": status}}
         if sold_date or sold_price or clear_sale:
             items = self._items()

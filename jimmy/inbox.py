@@ -58,6 +58,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import Request
 from sqlalchemy import JSON, Column, DateTime, Integer, String, Table, Text, insert, select, update
 
+from . import carstatus, inboxdo
 from . import templates as T
 from .db import _row, metadata
 from .models import Car, Person, Snapshot
@@ -365,6 +366,8 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     if who is None:
         return False
     cars = [c for c in (snap.car(i) for i in r["car_ids"]) if c is not None]
+    if inboxdo.status_of(rd["suggestions"][0]):  # a car's status is always a person's call
+        return False
     acts = clean_actions(j, snap, rd["suggestions"][:1], cars)
     if not acts:
         return False
@@ -602,6 +605,11 @@ def _due(j: "Jimmy", s: Any) -> date:
         return j.today()
 
 
+def _due_words(j: "Jimmy", s: Any) -> str:
+    d = _due(j, s)
+    return "today" if d == j.today() else fmt_date(d)
+
+
 def people_for(j: "Jimmy", snap: Snapshot, names: list[str], role_names: list[str]) -> list[Person]:
     """Team members by name (first name works) and everyone with each role."""
     from . import roles
@@ -622,9 +630,10 @@ def people_for(j: "Jimmy", snap: Snapshot, names: list[str], role_names: list[st
     return out
 
 
-def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car]) -> list[dict]:
+def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car], by: Person | None = None) -> list[dict]:
     """Only what Jimmy can do, with real people and our cars: [{"kind": "ask", "to": [names], "text", "due",
-    "stocks"}] or [{"kind": "note", "text", "stocks"}]."""
+    "stocks"}] or [{"kind": "note", "text", "stocks"}] or [{"kind": "status", "status", "text", "stocks"}]. An ask to
+    a role goes to one person who has it, unless it says "everyone" (a person typed "ask the drivers")."""
     out = []
     ours = {c.stock.upper(): c for c in snap.cars if c.stock}
     for a in acts or []:
@@ -638,7 +647,27 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car])
         if kind == "note":
             out.append({"kind": "note", "text": text, "stocks": stocks})
             continue
-        ps = people_for(j, snap, a.get("to_people") or a.get("to") or [], a.get("to_roles") or [])
+        want = inboxdo.status_of(a) if kind == "status" else ""
+        if want and by is not None and carstatus.can_set(j, by):  # Jimmy does it himself
+            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars}]  # only cars the person ticked
+            if stocks:
+                out.append({"kind": "status", "status": want, "stocks": stocks,
+                            "text": f"Mark {', '.join(stocks)} {carstatus.LABELS[want]}"})
+            continue
+        if kind == "status":
+            kind, a = "ask", {**a, "to_people": [], "to_roles": []}
+            ps = inboxdo.ranked(j, inboxdo.setters(j, snap), "Manager", by.name if by else "")[:1]
+            text += " Use Status at the top of the car's page."
+        else:
+            me = by.name if by is not None else ""
+            ps = people_for(j, snap, a.get("to_people") or a.get("to") or [], [])
+            if a.get("everyone"):
+                ps += [x for x in people_for(j, snap, [], a.get("to_roles") or []) if x not in ps]
+            elif by is None:  # Jimmy on his own (auto_handle): one person
+                ps = inboxdo.choices(j, snap, a)[:1]
+            else:
+                for rn in a.get("to_roles") or []:
+                    ps += [x for x in inboxdo.ranked(j, people_for(j, snap, [], [rn]), str(rn), me)[:1] if x not in ps]
         if not ps:
             continue
         if kind == "assign":  # hand the email itself to them: approve, decide, give feedback
@@ -654,6 +683,8 @@ def describe(j: "Jimmy", a: dict) -> str:
     cars = f" ({', '.join(a['stocks'])})" if a.get("stocks") else ""
     if a["kind"] == "note":
         return f"Note on the car{'s' if len(a.get('stocks') or []) != 1 else ''}{cars}: \"{a['text']}\""
+    if a["kind"] == "status":
+        return f"Jimmy does this himself: {a['text'][:1].lower() + a['text'][1:]}, in Jimmy and Kintone"
     if a["kind"] == "assign":
         return f"Send this email to {', '.join(a['to'])}: \"{a['text']}\" (on their list until they answer)"
     due = date.fromisoformat(a["due"])
@@ -674,7 +705,7 @@ def plan(j: "Jimmy", snap: Snapshot, p: Person, r: dict, prompt: str, cars: list
     except Exception as e:  # noqa: BLE001
         j.db.log("inbox_plan_failed", email_id=r["id"], error=repr(e)[:300])
         return [], "Jimmy couldn't read that just now. Try again, or tick a suggestion."
-    acts = clean_actions(j, snap, got.get("actions") or [], cars)
+    acts = clean_actions(j, snap, got.get("actions") or [], cars, by=p)
     return acts, str(got.get("question") or "")
 
 
@@ -685,11 +716,15 @@ def _note(j: "Jimmy", author: Person, car: Car, text: str) -> None:
              mentions=[], source="inbox")
 
 
+def _ask_text(cars: list[Car], text: str) -> str:
+    return text + (f" Cars: {', '.join(c.stock for c in cars)}." if len(cars) > 1 else "")
+
+
 def _ask(j: "Jimmy", snap: Snapshot, author: Person, to: Person, cars: list[Car], text: str, due: date) -> int:
     """A team ask (teamasks.py): top of their list under "Someone needs you", one text."""
     from . import teamasks
     car = cars[0] if len(cars) == 1 else None
-    body = text + (f" Cars: {', '.join(c.stock for c in cars)}." if len(cars) > 1 else "")
+    body = _ask_text(cars, text)
     cid = teamasks._ins(j, teamasks.comments, car_id=car.id if car else None, author=author.name, body=body)
     aid = teamasks._ins(j, teamasks.team_asks, comment_id=cid, car_id=car.id if car else None,
                         from_person=author.name, to_person=to.name, text=body, due=due.isoformat(), status="open")
@@ -716,6 +751,9 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
     ours = {c.stock.upper(): c for c in snap.cars if c.stock}
     for a in acts:
         acars = [ours[s] for s in a.get("stocks") or [] if s in ours]
+        if a["kind"] == "status":  # done already, before anything else ran (do_status)
+            done.append(a["done"])
+            continue
         if a["kind"] == "assign":
             ps = [x for x in (snap.person(n) for n in a["to"]) if x is not None]
             send_to(j, snap, p, get(j, r["id"]), ps, a["text"])
@@ -728,9 +766,11 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
             continue
         due = date.fromisoformat(a["due"])
         sent = []
+        waiting_for = {x["to_person"] for x in open_asks(j, {"asks": ask_ids}) if x["status"] == "open"
+                       and x["text"] in (a["text"], _ask_text(acars, a["text"]))}
         for n in a["to"]:
             to = snap.person(n)
-            if to is None:
+            if to is None or to.name in waiting_for:  # never asked the same thing twice
                 continue
             if to.name == p.name:  # "put it on our list": on your own list too
                 from . import teamasks
@@ -743,6 +783,8 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
             sent.append(to.name.split()[0])
         if sent:
             done.append(f"asked {', '.join(sent)}")
+        elif waiting_for:
+            done.append(f"already asked {', '.join(sorted(n.split()[0] for n in waiting_for))}")
     words = (f"Filed to {', '.join(c.stock for c in cars)}" if cars else "Checked (no car)") + \
         (". " + "; ".join(done)[:1].upper() + "; ".join(done)[1:] if done else "") + "."
     now = get(j, r["id"])
@@ -756,14 +798,28 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
     return words + (" It stays open until everyone answers and someone marks it resolved." if waiting else "")
 
 
+def do(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: list[dict]) -> str:
+    """What a person confirmed: car statuses first (inboxdo.py). If one can't be saved nothing else runs, so pressing
+    Do it again is safe."""
+    for a in acts:
+        if a["kind"] == "status":
+            ok, a["done"] = inboxdo.apply(j, snap, p, a)
+            if not ok:
+                return a["done"][:1].upper() + a["done"][1:]
+            a.pop("cars")  # what was typed (the amount) is on the car now, not on the email
+    return run(j, snap, p, r, cars, acts)
+
+
 def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
     eid = int(form["id"]) if str(form.get("id", "")).isdigit() else 0
     r = get(j, eid)
     if r is None or p is None or not (can_check(j, p) or is_assigned(r, p.name)):
         return f"Only owners, managers, Billing, whoever has the {NAME} role and people it was sent to can work on emails."
+    from . import teamasks
     what = form.get("action", "")
     if what == "reopen":
-        _upd(j, eid, status=NEW, plan=None)
+        _upd(j, eid, status=NEW, plan=None,  # its suggestions can be used again
+             done_acts=[{k: v for k, v in a.items() if k != "s"} for a in r["done_acts"] or []])
         j.db.log("inbox_reopened", email_id=eid, person=p.name, actor=p.name)
         return "Back on the list."
     if what in ("trust", "untrust"):
@@ -786,7 +842,6 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         return comment(j, snap, p, r, form.get("comment", ""))
     if what == "send":
         who = snap.person(form.get("to", "")) if form.get("to") else None
-        from . import teamasks
         tagged, problems = teamasks.mentions(snap, form.get("note", ""))
         if problems:
             return "Not sent: " + "; ".join(problems) + "."
@@ -799,8 +854,10 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         _upd(j, eid, status=DONE, handled_by=p.name, handled_ts=j.now(),
              result=((r["result"] or "") + " " if r["result"] and r["status"] == WAITING else "") + "Resolved."
              + (f" {note}" if note else ""), plan=None)
-        j.db.log("inbox_resolved", email_id=eid, person=p.name, actor=p.name, note=note[:500])
-        return "Marked resolved."
+        off = teamasks.withdraw(j, r.get("asks") or [], p.name)
+        j.db.log("inbox_resolved", email_id=eid, person=p.name, actor=p.name, note=note[:500], withdrawn=len(off))
+        who = list(dict.fromkeys(teamasks.first(a["to_person"]) for a in off))
+        return "Marked resolved." + (f" Taken off {', '.join(who)}'s list{'s' if len(who) > 1 else ''}, no text sent." if off else "")
     if what == "dismiss":
         _upd(j, eid, status=DISMISSED, handled_by=p.name, handled_ts=j.now(), result="Not about our cars.", plan=None)
         j.db.log("inbox_dismissed", email_id=eid, person=p.name, actor=p.name)
@@ -814,25 +871,45 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         _upd(j, eid, plan=None)
         return "Plan cleared."
     if what == "confirm":
-        acts = [a for i, a in enumerate(r["plan"] or []) if form.get(f"p{i}")]
-        return run(j, snap, p, r, cars, acts)
+        if not r["plan"]:
+            return "Already done."  # pressed twice
+        acts = []
+        for i, a in enumerate(r["plan"]):
+            if not form.get(f"p{i}"):
+                continue
+            if a["kind"] == "status":
+                mine = inboxdo.cars_of(snap, a, cars)
+                if not mine or not carstatus.can_set(j, p):
+                    return "Nothing done yet. " + ("Only owners and managers can change a car's status." if mine else
+                                                   "Tick the car to change.")
+                a = {**inboxdo.from_form(form, f"p{i}", a["status"], mine), **({"s": a["s"]} if "s" in a else {})}
+                why = inboxdo.missing(a)
+                if why:
+                    return why
+            acts.append(a)
+        return do(j, snap, p, r, cars, acts)
     if what == "file":
         return run(j, snap, p, r, cars, [])
     if what == "do":
         prompt = (form.get("prompt") or "").strip()[:2000]
-        picked = [s for i, s in enumerate((r["reading"] or {}).get("suggestions") or []) if form.get(f"s{i}")]
+        ticked, why, again = inboxdo.picked(j, snap, p, r, form, cars)
+        if why:
+            return why
         if prompt:
             acts, question = plan(j, snap, p, r, prompt, cars)
-            acts = clean_actions(j, snap, picked, cars) + acts
+            if ticked:  # they go in the plan too, where a status is filled in again
+                acts = ticked + acts
             _upd(j, eid, plan=acts, prompt=prompt, car_ids=[c.id for c in cars] or r["car_ids"])
             j.db.log("inbox_planned", email_id=eid, person=p.name, actor=p.name, prompt=prompt, actions=acts,
                      question=question or None)
             if not acts:
                 return question or "Jimmy didn't find anything to do in that. Say who to ask, like \"ask the drivers\"."
             return "Check what Jimmy will do, then press Do it." + (f" {question}" if question else "")
-        if not picked:
+        if again:
+            return "Already done: " + (r["result"] or "that suggestion ran before.")
+        if not ticked:
             return "Tick a suggestion or type what Jimmy should do (or press Just file it)."
-        return run(j, snap, p, r, cars, clean_actions(j, snap, picked, cars))
+        return do(j, snap, p, r, cars, ticked)
     return "Nothing changed."
 
 
@@ -942,6 +1019,7 @@ def _file_links(r: dict, file_url: Any) -> str:
 
 
 def _thread_html(j: "Jimmy", r: dict) -> str:
+    from . import teamasks
     items = []
     for t in r.get("thread") or []:
         try:
@@ -951,7 +1029,8 @@ def _thread_html(j: "Jimmy", r: dict) -> str:
             on = ""
         items.append(f"<li><span class=muted>{escape(on)} <b>{escape(t.get('by', ''))}</b>:</span> {escape(t.get('text', ''))}</li>")
     for a in open_asks(j, r):
-        st = (f"<span class='tag ok'>answered</span> \"{escape(_short(a['answer'] or 'Done.', 200))}\"" if a["status"] != "open"
+        st = (f"<span class='tag ok'>answered</span> \"{escape(_short(a['answer'] or 'Done.', 200))}\"" if a["status"] == "done"
+              else "<span class=tag>cancelled</span>" if a["status"] == teamasks.WITHDRAWN
               else f"<span class='tag warn'>waiting</span> due {escape(fmt_date(a['due_date']) if a.get('due_date') else '')}")
         items.append(f"<li><b>{escape(a['to_person'])}</b> was asked: \"{escape(_short(a['text'], 160))}\" {st}</li>")
     return f"<ul class=th>{''.join(items)}</ul>" if items else ""
@@ -1031,16 +1110,15 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     sugs = rd.get("suggestions") or [] if r["status"] == NEW else []
     sug_html = ""
     if sugs:
-        items = []
-        for i, sg in enumerate(sugs):
-            ppl = [str(x) for x in (sg.get("to_people") or [])] + [f"everyone with {x}" for x in (sg.get("to_roles") or [])]
-            items.append(f"<label><input type=checkbox name=s{i} value=1> {escape(sg.get('label') or sg.get('text') or '')}"
-                         + (f" <small class=muted>({escape(', '.join(ppl))}, due {escape(str(sg.get('due') or 'today'))})</small>"
-                            if ppl else "") + "</label>")
+        items = [inboxdo.suggestion_html(j, snap, i, sg, cars, viewer, _due_words(j, sg.get("due")))
+                 for i, sg in enumerate(sugs)]
         sug_html = f"<div class=sug><b>Jimmy suggests</b> (tick to do it):{''.join(items)}</div>"
+    asked = list(dict.fromkeys(a["to_person"].split()[0] for a in open_asks(j, r) if a["status"] == "open"))
     if r["plan"]:
-        lis = "".join(f"<label style='display:block;margin:4px 0'><input type=checkbox name=p{i} value=1 checked> "
-                      f"{escape(describe(j, a))}</label>" for i, a in enumerate(r["plan"]))
+        lis = "".join(f"<div class=sg><label><input type=checkbox name=p{i} value=1 checked> {escape(describe(j, a))}</label>"
+                      + (inboxdo.status_html(j, f"p{i}", a["status"], inboxdo.cars_of(snap, a, cars),
+                                             f"{r['prompt'] or ''} {r['subject'] or ''} {r['body'] or ''}", a.get("cars"))
+                         if a["kind"] == "status" and carstatus.can_set(j, viewer) else "") + "</div>" for i, a in enumerate(r["plan"]))
         main = (f"<div class=plan><b>Jimmy will:</b> <small class=muted>(you typed: \"{escape(r['prompt'] or '')}\")</small>"
                 f"{lis}<p class=muted style='margin:4px 0 0;font-size:13px'>Plus a note on each ticked car.</p>"
                 "<div class=btns><button name=action value=confirm>Do it</button>"
@@ -1053,7 +1131,9 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                 + ("<button class=sec name=action value=file>Just file it to the cars</button>"
                    "<button class=sec name=action value=dismiss>Not about our cars</button>" if r["status"] == NEW else "")
                 + ("<button class=sec name=action value=bill>It's a bill: put it on Invoices</button>" if _papers(r) else "")
-                + "<button class='sec ok' name=action value=resolve>Resolved</button></div>")
+                + "<button class='sec ok' name=action value=resolve>Resolved</button></div>"
+                + (f"<p class=muted style='margin:6px 0 0;font-size:13px'>Resolved also takes it off {escape(', '.join(asked))}'s "
+                   f"list{'s' if len(asked) > 1 else ''}. No text is sent.</p>" if asked else ""))
     arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN else ""
     hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
             "or send it to someone who knows. It stays here until someone presses Resolved.</p>")
@@ -1143,7 +1223,7 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Inbox? <a href='/training/inbox' target=_blank "
            "rel=noopener>&#9654; Watch the 3-minute how-to</a> (step-by-step guide under the video).</p>")
-    return f"<style>{CSS}</style><div class=ib>{fl}{top}{sec}{sec_prog}{sec_auto}{sec_closed}</div>"
+    return (f"<style>{CSS}{inboxdo.CSS}</style><div class=ib>{fl}{top}{sec}{sec_prog}{sec_auto}{sec_closed}</div>{inboxdo.JS}")
 
 
 def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:

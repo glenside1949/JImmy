@@ -66,7 +66,7 @@ def test_every_car_is_in_the_right_bucket(make, clock):
     assert T.counts(list(by_vin(j).values()))["critical"] == 1
     _fake(j).cars[3].target_sale = sale
     snap = j.k.snapshot()
-    pulled.pull(j, snap, snap.cars[3], sale, "Title or paperwork", "", "Ben Catanese", "by hand", tell=False)
+    pulled.pull(j, snap, snap.cars[3], sale, "Title or paperwork", "", "Ben Catanese", "by hand")
     assert by_vin(j)[vin(4)]["bucket"] == "stock_no"
 
 

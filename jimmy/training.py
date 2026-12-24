@@ -104,12 +104,12 @@ VIDEOS: dict[str, dict[str, str]] = {
     "carpage": {"label": "The car page", "for": "For the Glenside team", "title": "The car page",
                 "short": "The car page", "length": "2 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "Status (In stock, Pending, Sold), team notes and @asks, on track, run date, where the days went, where it is, "
+                "covers": "Status (In stock, Pending, Sold, Voided), team notes and @asks, on track, run date, where the days went, where it is, "
                           "recon steps, history, costs, and finding any car."},
     "pendingsold": {"label": "Pending & sold", "for": "For owners, managers and the Pending & Sold role", "title": "Pending and sold cars",
-                    "short": "Pending & sold", "length": "2 min", "who": "Glenside's owners and managers",
+                    "short": "Pending & sold", "length": "2½ min", "who": "Glenside's owners and managers",
                     "ask": "Questions? Text Jimmy HELP and your question.",
-                    "covers": "Marking a car Pending or Sold on the car page, what changes in Kintone, and the weekly follow-up "
+                    "covers": "Marking a car Pending, Sold or Voided on the car page, what changes in Kintone, and the weekly follow-up "
                               "until it's paid and the title is in."},
     "board": {"label": "Recon board", "for": "For owners and managers", "title": "The recon board",
               "short": "Recon board", "length": "1½ min", "who": "Glenside's owners and managers",
@@ -255,6 +255,10 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'Settings', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
            "covers": 'Searching settings, the launch checklist, the grouped cards and their status, and the History log.'},
+    'roadmap': {"label": 'Roadmap', "for": 'For owners', "title": 'The Roadmap',
+           "short": 'Roadmap', "length": '1 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "What's coming next, how each thing will work, what's still to decide, and what's been built."},
     'consentpage': {"label": 'Text consent', "for": 'For owners and managers', "title": 'Text consent',
            "short": 'Text consent', "length": '1 min', "who": "Glenside's owners and managers",
            "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
@@ -290,7 +294,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
-         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings",
+         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "roadmap",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
@@ -509,7 +513,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Everything else, at the bottom', 'Fix car locations, the auction list, the training videos and What Jimmy does.'),
     ],
     'carpage': [
-        ('Status, then the notes', "Open a car from your list, the board or Find a car. In stock, Pending or Sold is at the top, with the team's notes below. Owners and managers change it, and Kintone changes too."),
+        ('Status, then the notes', "Open a car from your list, the board or Find a car. In stock, Pending, Sold or Voided is at the top, with the team's notes below. Owners and managers change it, and Kintone changes too."),
         ('Team notes and @asks', 'Write a note for the team. Type @name to ask someone: it goes to the top of their list, with the due date, until they answer.'),
         ('The car at a glance', "Details says if it's on track, its Target Run Date, stock, VIN, and where we bought it."),
         ('Where the days went', "How many days it's been in stock, and where the days went. Tap Day by day for each one."),
@@ -521,7 +525,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Find any car', 'Type a stock number, the last 6 of the VIN, or words like white Camry, and tap the car.'),
     ],
     'pendingsold': [
-        ('Set it on the car page', "Open the car. Status is at the top: In stock, Pending or Sold. Pending means it's sold and waiting on payment."),
+        ('Set it on the car page', "Open the car. Status is at the top: In stock, Pending, Sold or Voided. Pending means it's sold and waiting on payment."),
         ('Marking it Sold', 'Tap Sold. Enter the sold date and the sold amount, pick Auction, Retail or Other, and tap Mark it sold.'),
         ('No date or amount yet?', "Nobody can mark a car Sold without both. Put it as Pending until you get them: tap Mark it Pending instead."),
         ('Kintone changes too', "Jimmy changes the Status in Kintone. A sold car leaves the board, the run list and vendors' lists. Don't type Sold as a location."),
@@ -531,6 +535,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Save what you found out', "Tick one car or several, type what you found out, and tap Save follow-up. It goes in each car's notes too."),
         ('When a car comes off', "A sold car comes off by itself when it's owed $0 and the title is in. Finished another way? Say why and take it off."),
         ('The sale fell through?', 'Owners and managers can put it back in stock from here. Kintone changes back too.'),
+        ('Our purchase was undone?', "Tap Voided, say what happened, and tap Mark it voided. It leaves every list and never counts as sold. Its page stays. Don't delete it in Kintone."),
     ],
     'board': [
         ('The numbers at the top', 'Cars in recon, on track, off track, with no run date, and waiting for check-in or the final check. Find a car by stock, VIN or words.'),
@@ -592,7 +597,8 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Save it as a view', 'Give it a name and tap Save as a new view. It keeps the fields, the sort and Hide pending.'),
         ('Open a view any time', 'Saved views are at the top, for everyone who signs in. Only the person who made one, or an owner, can change it.'),
         ('Prices are for Owners and Billing', 'Everyone else sees the same views without the money fields.'),
-        ('Click a car to open it', 'Click anywhere on its row. Back brings you to the same list. This page is for computers only.'),
+        ('Click a car to open it', 'Click anywhere on its row. Back brings you to the same list.'),
+        ('On your phone', 'Each car is a card. Pick what to sort by at the top, and tap a car to open it.'),
     ],
     'notthere': [
         ('Office, then Not at auction yet', "The big number is how many cars due for the next sale aren't at Manheim Auto Auction."),
@@ -760,6 +766,13 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Grouped cards', 'People, vendors, Kintone, texting, approvals, reports, videos, the TV board and security. Each card shows its status.'),
         ('Type a word, see just that', 'The cards narrow to the settings that match.'),
         ('History and all settings', 'Security & history has the History log and sign-ins. All owner settings on one page is at the bottom.'),
+    ],
+    'roadmap': [
+        ('Settings, then Roadmap', 'Owners only. Coming up is at the top, in order.'),
+        ('Planned, or partly built', "Planned hasn't been started. Partly built means some of it already works."),
+        ('Tap one to see how it works', 'Who uses it, and the steps, one at a time.'),
+        ('Still to decide', "The yellow box lists the questions an owner needs to answer before it's built."),
+        ('Built from this roadmap', 'Finished items move to the bottom, with a link to the page.'),
     ],
     'consentpage': [
         ('Settings, then Text consent', 'How many signed. Each link opens a private page to sign; the signed copy is kept on their record.'),
@@ -937,7 +950,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds += ["board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet", "settings", "history", "videostats", "teamscore"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "roadmap", "history", "videostats", "teamscore"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]
