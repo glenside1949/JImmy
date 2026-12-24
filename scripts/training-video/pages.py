@@ -1056,6 +1056,68 @@ def costreview_():
     save("cv_sheet", get("/dashboard/auction-sheet", MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1) p:first-child", "table.rt"])
 
 
+def auctionresults_():
+    """Reports > Auction results (Marc, Dec 22): Friday 12/18's sale, six cars sold and five with no result yet."""
+    from datetime import date
+
+    from jimmy import auctionresults as AR, carstatus, kintonecosts
+    from jimmy.models import SOLD
+    sale = AR.FIRST_SALE = date(2026, 12, 18)  # the sample's sale
+    keep["at"](18, 15, 20)
+    F = ("Days", "PURCHASE_TYPE", "Date_We_Paid", "Run", "PURCHASE_PRICE", "TRANSPORT", "SERVICE", "BODY", "DETAIL", "Estimates",
+         "Principal", "Sold_Price", "Sold_To", "MMR", "PAAR")
+    ROWS = [("21", "FLOORED", "11/27/2026", "4", "14200", "150", "402", "", "230", "355", "14200", "16900", "Manheim", "16100", "1318"),
+            ("16", "FLOORED", "12/02/2026", "7", "9800", "150", "", "", "230", "355", "9800", "12100", "Manheim", "11250", "918"),
+            ("34", "CASH", "11/14/2026", "11", "15300", "85", "1240", "650", "300", "0", "", "17200", "Manheim", "16800", "518"),
+            ("12", "FLOORED", "12/06/2026", "15", "11900", "250", "", "", "230", "355", "11900", "14500", "OVE", "13400", "1218"),
+            ("19", "FLOORED", "11/29/2026", "18", "16900", "225", "880", "", "275", "355", "16900", "19800", "Manheim", "19100", "1518"),
+            ("27", "FLOORED", "11/21/2026", "22", "7400", "150", "310", "", "230", "0", "7400", "9600", "Manheim", "8700", "818")]
+    cars = [x for x in j.k.cars if x.status == "IN STOCK" and x.stock][:len(ROWS) + 5]
+    for x in j.k.cars:
+        x.target_sale = sale if x in cars else (None if x.target_sale == sale else x.target_sale)
+        x.details = {}
+        for s in x.steps:
+            if x in cars and s.is_open:
+                s.status = "Done"
+    for x, r in zip(cars, ROWS):
+        floor = sum(float(v or 0) for k, v in zip(F, r) if k in ("PURCHASE_PRICE", "TRANSPORT", "SERVICE", "BODY", "DETAIL", "Estimates"))
+        x.details = {**dict(zip(F, r)), "RUN_DATE": sale.isoformat(), "Floor": f"{floor:g}", "N_S": "12/11/2026" if r[0] == "34" else ""}
+        x.buyer = x.buyer or "Ben"
+        x.source = x.source or "MANHEIM"
+        x.miles = x.miles or 61200
+    for x in cars[len(ROWS):]:
+        x.details = {"PURCHASE_PRICE": "8800"}
+    kintonecosts.run(j, snap(), "Ben Catanese")
+    first = cars[0]
+    for x in cars[:len(ROWS)]:
+        x.status, x.sold_date = SOLD, sale
+    left = cars[len(ROWS):]
+    AR.keep_run(j, snap(), sale)
+    P = f"{AR.PATH}?sale={sale.isoformat()}"
+    who = carstatus.followers(j, snap())[0].name
+    miss, tbl = ".card:has(button[value=nosale])", ".tw:has(table[style])"
+    print(who, AR.summary(AR.build(j, snap(), sale)), AR.build(j, snap(), sale).not_found, first.stock)
+    save("ar_todo", get(f"/t/{code(who)}"), at=f"a[href*='{AR.PATH}']", off=330, hl=[f".card:has(a[href*='{AR.PATH}'])"])
+    save("ar_miss", get(P, MARC), desk=True, at=miss, off=90, hl=[miss])
+    save("ar_nosale", get(P, MARC), desk=True, at=miss, off=90, hl=[f"{miss} button[value=nosale_rest]", f"{miss} td:last-child button"])
+    print(post(AR.PATH, {"sale": sale.isoformat(), "action": "nosale_rest"}, MARC).status_code)
+    res = AR.build(j, snap(), sale)
+    print(AR.summary(res), res.complete)
+    save("ar_top", get(P, MARC), desk=True, top=True, hl=["main > .card:has(button[value=send_me])"])
+    save("ar_left", get(P, MARC), desk=True, at=tbl, off=90, hl=[tbl])
+    save("ar_right", get(P, MARC), desk=True, at=tbl, off=90, js=f"document.querySelector(\"{tbl}\").scrollLeft = 9999",
+         hl=[f"{tbl} tr:nth-child(1) td:nth-last-child(2)", f"{tbl} tr:nth-child(1) td:nth-last-child(1)"])
+    # the email scrolled to its right-hand side, big enough to read; the words around the table stay in view
+    save("ar_email", clean("<style>body>div{width:max-content}p,ul{position:sticky;left:18px;width:max-content}</style>"
+                           f"<body style='margin:0;padding:18px;background:#fff;zoom:1.25'>{AR.email(j, res)[2]}"), desk=True, top=True,
+         js="window.scrollTo(9999, 0)", hl=["tr:nth-child(1) td:nth-last-child(2)", "tr:nth-child(1) td:nth-last-child(1)"])
+    from jimmy import costs as C
+    print(C.add(j, first, "Bea Billing", {"kind": "Service", "paid_by": "Vendor bill", "amount": "340", "paid_to": "Ace Wheels", "note": "Wheels"}))
+    save("ar_diff", get(P, MARC), desk=True, at="ul:last-of-type", off=420, hl=["p:has(+ ul:last-of-type)", "ul:last-of-type"])
+    save("ar_get", get(P, MARC), desk=True, top=True, hl=["a.btn", "button[value=send_me]"])
+    save("ar_set", get("/dashboard/settings/reports", MARC), desk=True, at="#results", off=90, hl=["#results"])
+
+
 def drivers_():
     """For the drivers: find any car (blue Jeep), tap where it is, several at once, by text, and their moves."""
     from urllib.parse import quote
@@ -1090,7 +1152,7 @@ def drivers_():
     save("dr_moves", get(base), at=mv, off=260, hl=[f"{mv} button[value=picked_up]", f"{mv} button[value=delivered]"])
 
 
-print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "consent": consent_, "agreement": agreement_,
+print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "auctionresults": auctionresults_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
                 "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())

@@ -284,6 +284,12 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'Training video views', "length": '1½ min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": "Who watched which training video and how much, who hasn't watched theirs yet, and how Jimmy knows who watched."},
+    # Marc, Dec 22: what sold and what we made, after each sale (auctionresults.py)
+    "auctionresults": {"label": "Auction results", "for": "For owners", "title": "Auction results after each sale",
+                       "short": "Auction results", "length": "2½ min", "who": "Glenside's owners",
+                       "ask": "Questions? Text Jimmy HELP and your question.",
+                       "covers": "The email after each sale, giving every car a result, No-sale, Floor, Estimated Profit and PAAR, "
+                                 "costs that don't match Kintone, the Excel file, and who gets it."},
     # Marc, Dec 22: our own team's work by day and week (teamscore.py)
     'teamscore': {"label": 'Team scorecard', "for": 'For owners', "title": 'The team scorecard',
            "short": 'Team scorecard', "length": '2 min', "who": "Glenside's owners",
@@ -295,7 +301,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "roadmap",
-         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
+         "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "auctionresults", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
 GUIDE: dict[str, list[tuple[str, str]]] = {
@@ -696,6 +702,18 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Filed on each car', "Owners see each car's NextGear numbers and its Manheim sale on the car page."),
         ('The whole report on the car', 'At the bottom of the car page, tap Manheim sales report. Every sale has its own line, an undone sale too, then every field on the report.'),
     ],
+    'auctionresults': [
+        ('An email after every sale', 'Every owner gets it: each car that sold, with its Floor, sold price, Estimated Profit and PAAR. The same table is attached in Excel.'),
+        ('It waits for every car', 'It goes out once every car on the run has a result, from noon on sale day. Cars still missing one are an item on the list of the owner who follows up.'),
+        ('Reports, then Auction results', "The cars with no result are at the top, with what's missing. Sold or pending? Set the Status on the car's page or in Kintone."),
+        ("Didn't sell? Tap No-sale", "One car at a time, or all the rest at once. That mark stays in Jimmy and doesn't change Kintone. There's an Undo."),
+        ('The sale at a glance', 'How many sold, total Estimated Profit, total PAAR and average days. If cars are still missing, the email goes at 10 AM the next day anyway and names them.'),
+        ('One row per car that sold', 'In Run # order: days, purchase, Total Recon, Estimates and Floor. The averages are on top. Scroll right for the rest.'),
+        ('Estimated Profit and PAAR', 'Estimated Profit = Sold Price less Floor. PAAR comes straight from Kintone. The totals are on top, and a loss is in red.'),
+        ("When the costs don't match", "If Jimmy's Floor isn't the same as Kintone's, the car is named with both numbers. Usually a bill was entered in Jimmy only. Check it wasn't entered in both places."),
+        ('Get a copy any time', 'Download the Excel file, or email it to yourself. Sale before opens an older sale.'),
+        ('Who gets it', "It shows profit, so it's for owners. Change who gets it, or turn it off, in Settings, under Auction sheet & Ask Jimmy."),
+    ],
     'costreview': [
         ("It's on your list the day before", 'Billing gets a Cost review item on their Jimmy list the day before each sale. It clears when every car is reviewed.'),
         ('Office, then Cost review', 'Every car running the next sale, the same cars as the auction list. The top shows how many are reviewed and the totals.'),
@@ -950,7 +968,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds += ["board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet", "settings", "roadmap", "history", "videostats", "teamscore"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "roadmap", "history", "videostats", "auctionresults", "teamscore"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]

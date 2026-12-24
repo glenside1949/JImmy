@@ -29,7 +29,7 @@ const fs = require('fs');
     for (const [sel, v] of Object.entries(how.type || {})) await p.fill(sel, v);
     for (const [sel, f] of Object.entries(how.files || {})) await p.setInputFiles(sel, f);
     if (how.at) await p.evaluate(([sel, off]) => { const e = document.querySelector(sel); if (e) window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - off); }, [how.at, how.off || 90]);
-    if (how.top) await p.evaluate(() => window.scrollTo(0, 0));
+    if (how.top) await p.evaluate(() => window.scrollTo(window.scrollX, 0));
     await p.waitForTimeout(150);
     const boxes = await p.evaluate(([sels, full]) => sels.map(sel => {
       const e = document.querySelector(sel); if (!e) return [0, 0, 0, 0];

@@ -1621,6 +1621,46 @@ COSTREVIEW = dict(
       vo="That's the cost review. Every car checked, before the sale. Thanks!"),
 ])
 
+# Reports > Auction results (Marc, Dec 22): pages.py auctionresults
+AUCTIONRESULTS = dict(
+ title="Auction results", tag="Auction results",
+ scenes=[
+ dict(card=True, t="Auction results", s="What sold, and what we made, after every sale",
+      vo="Here's Auction results. After every sale, Jimmy emails the owners what sold, and what we made on each car. It takes about two minutes."),
+ dict(shot="ar_email", hl=[0, 1], t="An email after every sale",
+      c="Every owner gets it: each car that sold, with its Floor, sold price, Estimated Profit and PAAR. The same table is attached in Excel.",
+      vo="Every owner gets this email: each car that sold, with its floor, sold price, estimated profit, and PAAR. The same table is attached in Excel."),
+ dict(shot="ar_todo", hl=[0], t="It waits for every car",
+      c="It goes out once every car on the run has a result, from noon on sale day. Cars still missing one are an item on the list of the owner who follows up.",
+      vo="Jimmy waits until every car on the run has a result, starting at noon on sale day. From three PM, the cars still missing one are an item on the list of the owner who follows up on them."),
+ dict(shot="ar_miss", hl=[0], t="Reports, then Auction results",
+      c="The cars with no result are at the top, with what's missing. Sold or pending? Set the Status on the car's page or in Kintone.",
+      vo="You can also open Reports, then Auction results. The cars with no result are at the top, with what's missing. If one sold, or it's pending, set its status on the car's page, or in Kintone."),
+ dict(shot="ar_nosale", hl=[0, 1], t="Didn't sell? Tap No-sale",
+      c="One car at a time, or all the rest at once. That mark stays in Jimmy and doesn't change Kintone. There's an Undo.",
+      vo="If a car didn't sell, tap No-sale. Or mark all the rest at once. That mark stays in Jimmy. It doesn't change Kintone, and you can undo it."),
+ dict(shot="ar_top", hl=[0], t="The sale at a glance",
+      c="How many sold, total Estimated Profit, total PAAR and average days. If cars are still missing, the email goes at 10 AM the next day anyway and names them.",
+      vo="The top line shows how many sold, the total profit, the total PAAR, and the average days. If cars are still missing at ten the next morning, the email goes out anyway, and names them. One complete copy follows when they're in."),
+ dict(shot="ar_left", hl=[0], t="One row per car that sold",
+      c="In Run # order: days, purchase, Total Recon, Estimates and Floor. The averages are on top. Scroll right for the rest.",
+      vo="Each car that sold has one row, in run number order, with its days, purchase price, total recon, estimates, and floor. The averages are on top. Scroll right for the rest."),
+ dict(shot="ar_right", hl=[0, 1], t="Estimated Profit and PAAR",
+      c="Estimated Profit = Sold Price less Floor. PAAR comes straight from Kintone. The totals are on top, and a loss is in red.",
+      vo="Estimated profit is the sold price, less the floor. PAAR comes straight from Kintone. The totals are on top, and a loss is in red."),
+ dict(shot="ar_diff", hl=[0, 1], t="When the costs don't match",
+      c="If Jimmy's Floor isn't the same as Kintone's, the car is named with both numbers. Usually a bill was entered in Jimmy only. Check it wasn't entered in both places.",
+      vo="If Jimmy's floor isn't the same as Kintone's, the car is named, with both numbers. Usually, a bill was entered in Jimmy only. But check that it wasn't entered in both places, because then it's counted twice."),
+ dict(shot="ar_get", hl=[0, 1], t="Get a copy any time",
+      c="Download the Excel file, or email it to yourself. Sale before opens an older sale.",
+      vo="Want a copy now? Download the Excel file, or email it to yourself. Tap Sale before to see an older one."),
+ dict(shot="ar_set", hl=[0], t="Who gets it",
+      c="It shows profit, so it's for owners. Change who gets it, or turn it off, in Settings, under Auction sheet & Ask Jimmy.",
+      vo="It shows profit, so it goes to the owners. You can change who gets it, or turn it off, in Settings, under Auction sheet and Ask Jimmy."),
+ dict(card=True, t="Every car gets a result", s="Reports > Auction results",
+      vo="That's Auction results. Give every car a result on sale day, and the email goes out the same day. Thanks!"),
+])
+
 TEAMSCORE = dict(
  title="Team scorecard", tag="Team scorecard",
  scenes=[
