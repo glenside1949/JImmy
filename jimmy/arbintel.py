@@ -21,7 +21,7 @@ How it works
   a line on the claim's item on the Sale ARB person's list. No dollar amounts of ours: the whole team sees the car page.
 * Settings > Auction sheet & Ask Jimmy > Arbitration policy: see the policy, upload a newer edition, edit the auction's
   own rules (they win where they differ), and the monthly limit. Jimmy comes with the edition Marc sent (August 5, 2024)
-  and Manheim's rules as published on its site, which include the June 1, 2026 changes.
+  and a summary of Manheim's rules, and reads Manheim's own policy pages every day (arbpages.py); the pages win.
 
 Jimmy's own database (table arb_intel, one row per check, newest counts). Works in read-only mode.
 """
@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, func, insert, or_, select
 
+from . import arbpages
 from .db import _row, metadata
 from .util import fmt_date, local
 
@@ -463,7 +464,7 @@ def records_text(j: "Jimmy", claim: dict, facts: dict) -> str:
 
 # ---- the check ------------------------------------------------------------------------------------
 def _print(j: "Jimmy", text: str) -> str:
-    return hashlib.sha256("|".join((text, policy(j)["key"], auction_rules(j))).encode()).hexdigest()
+    return hashlib.sha256("|".join((text, policy(j)["key"], auction_rules(j), arbpages.for_check(j))).encode()).hexdigest()
 
 
 def _add(j: "Jimmy", claim: dict, by: str, **vals: Any) -> dict:
@@ -498,7 +499,7 @@ def check(j: "Jimmy", snap: "Snapshot", sid: int, by: str = "Jimmy", force: bool
         model = getattr(j.cfg, "anthropic_model", "")
         try:
             one: dict = {}
-            got = j.brain.check_arbitration(records=text, auction_rules=auction_rules(j), policy=policy_pdf(j),
+            got = j.brain.check_arbitration(records=text, auction_rules=auction_rules(j), pages=arbpages.for_check(j), policy=policy_pdf(j),
                                             policy_name=policy(j)["name"], today=j.today(), usage=one)
             err = None
         except Exception as e:  # noqa: BLE001  (Claude or the file store is down: the records still show)
@@ -525,6 +526,7 @@ def due(j: "Jimmy") -> list[dict]:
 
 
 def hourly(j: "Jimmy") -> str:
+    pages = arbpages.refresh(j)
     snap = j.k.snapshot()
     n = failed = 0
     rs = due(j)
@@ -539,7 +541,7 @@ def hourly(j: "Jimmy") -> str:
         except Exception as e:  # noqa: BLE001  (one car must not stop the others)
             failed += 1
             j.db.log("arbintel_failed", sale_arbitration=r["id"], error=repr(e)[:300])
-    return f"arb intel open={len(rs)} checked={n} failed={failed}"
+    return f"arb intel open={len(rs)} checked={n} failed={failed}; {pages}"
 
 
 def kick(j: "Jimmy", sid: int, by: str = "Jimmy", force: bool = False) -> str:
@@ -659,8 +661,9 @@ def settings_card(j: "Jimmy") -> str:
             "<input type=file name=file accept='.pdf,application/pdf' required></label></p><p><label>What to call it<br>"
             "<input name=name maxlength=150 style='width:100%;box-sizing:border-box' placeholder='NAAA Arbitration Guidelines, effective June 1, 2026' required>"
             f"</label></p><p><button name=action value=upload>Upload</button></p></form>{back}"
-            "<form method=post action='/dashboard/salearb/policy'><p><label>The auction's own rules (they win where they differ; clear "
-            f"the box to go back to what Jimmy came with)<br><textarea name=rules rows=12 style='width:100%;box-sizing:border-box'>{escape(auction_rules(j))}"
+            f"{arbpages.card(j)}"
+            "<form method=post action='/dashboard/salearb/policy'><p><label>Short summary of Manheim's rules, and anything you want to add "
+            f"(Manheim's pages above win where they differ; clear the box to go back to what Jimmy came with)<br><textarea name=rules rows=12 style='width:100%;box-sizing:border-box'>{escape(auction_rules(j))}"
             "</textarea></label></p><p><label>Stop checking after this many dollars in a month<br><input name=cap inputmode=decimal "
             f"value='{cap(j):g}' style='width:90px'></label> <small>${spent(j):,.2f} so far this month</small></p>"
             "<p><button name=action value=rules>Save</button></p></form></div>")
@@ -672,6 +675,11 @@ def save_policy(j: "Jimmy", by: str, form: dict[str, str], blob: bytes = b"") ->
         j.db.put(KEY_POLICY, "")
         j.db.log("arbintel_policy", person=by, actor=by, name=BUILT_IN_NAME)
         return f"Using the {BUILT_IN_NAME} again."
+    if what == "pages":
+        arbpages.refresh(j, force=True)
+        bad = [n for k, (n, _u) in arbpages.PAGES.items() if arbpages.kept(j, k).get("error")]
+        return ("Jimmy read all of Manheim's pages." if not bad else
+                f"Jimmy couldn't read {len(bad)} of Manheim's {len(arbpages.PAGES)} pages: {', '.join(bad)}. He tries again tomorrow.")
     if what == "rules":
         try:
             c = float(form.get("cap", "").replace("$", "").replace(",", ""))
