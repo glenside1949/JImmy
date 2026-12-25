@@ -49,6 +49,11 @@ def main(argv: list[str]) -> int:
             print(reports_hourly(j))
         except Exception as e:  # noqa: BLE001
             j.db.log("car_reports_failed", error=repr(e)[:400])
+        try:  # open sale arbitrations against the car's records and the policy (jimmy/arbintel.py)
+            from .arbintel import hourly as intel_hourly
+            print(intel_hourly(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("arbintel_hourly_failed", error=repr(e)[:300])
         try:  # final checks whose walkaround video arrived after the phone was put away
             from .walkaround import sweep
             print(f"walkaround videos arrived={sweep(j)}")
