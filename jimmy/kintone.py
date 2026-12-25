@@ -199,6 +199,9 @@ class FakeKintone:
     def sale_cars(self, days: list[date], sold_on: date, ids: list[str]) -> list[Car]:
         return copy.deepcopy([c for c in self.cars if c.target_sale in days or c.sold_date == sold_on or c.id in ids])
 
+    def sold_since(self, since: date) -> list[Car]:
+        return copy.deepcopy([c for c in self.cars if (c.status or "").upper() == "SOLD" and c.sold_date and c.sold_date >= since])
+
     def one_car(self, vin: str = "", stock: str = "", car_id: str = "") -> Car | None:
         got = [c for c in self.cars if (car_id and c.id == car_id) or (vin and c.vin.upper() == vin.upper())
                or (stock and c.stock.upper() == stock.upper())]
@@ -785,6 +788,21 @@ class RealKintone:
         if nums:
             parts.append(f"$id in ({', '.join(nums)})")
         query = " or ".join(parts)
+        recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query),
+                               lambda: self._read_all(self.cfg.kintone_car_app, query))
+        out = []
+        for r in recs:
+            car = self._car(r)
+            car.sold_date = car.sold_date or _d(self._v(r, sold, None))
+            out.append(car)
+        return out
+
+    def sold_since(self, since: date) -> list[Car]:
+        """Every car sold since a date with all its fields, for the profit recommendations (profitplan.py). Read only;
+        steps kept in their own app aren't read."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        sold = self._items().get("sold_on") or cf["sold_date"]
+        query = f'{sold} >= "{since.isoformat()}" and {cf["status"]} {self._left()}'
         recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query),
                                lambda: self._read_all(self.cfg.kintone_car_app, query))
         out = []

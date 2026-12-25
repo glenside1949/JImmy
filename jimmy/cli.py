@@ -31,6 +31,11 @@ def _reports(j) -> int:  # noqa: ANN001
         n += auctionresults.tick(j)  # the results email, once every car from the sale has a result
     except Exception as e:  # noqa: BLE001
         j.db.log("auction_results_failed", error=repr(e)[:500])
+    try:
+        from . import profitplan
+        n += profitplan.tick(j)  # Monday 7 AM profit recommendations, once an owner turns them on
+    except Exception as e:  # noqa: BLE001
+        j.db.log("profitplan_failed", error=repr(e)[:500])
     return n
 
 
@@ -54,6 +59,11 @@ def main(argv: list[str]) -> int:
             print(intel_hourly(j))
         except Exception as e:  # noqa: BLE001
             j.db.log("arbintel_hourly_failed", error=repr(e)[:300])
+        try:  # once a day: how much time each car has before its sale, and whether it made it (jimmy/learn.py)
+            from . import learn
+            print(f"sale timing noted={learn.watch(j)}")
+        except Exception as e:  # noqa: BLE001
+            j.db.log("learn_watch_failed", error=repr(e)[:300])
         try:  # final checks whose walkaround video arrived after the phone was put away
             from .walkaround import sweep
             print(f"walkaround videos arrived={sweep(j)}")

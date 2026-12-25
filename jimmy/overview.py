@@ -229,6 +229,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Auction results", "After each sale, once every car has a result, the cars that sold go out by email with an Excel file: Floor, "
          "Estimated Profit and PAAR, with averages and totals. It goes to the owners.",
          "Reports > Auction results", "/auction-results"),
+        ("Profit recommendations", "Each week, up to five things that would make more profit or save time, with the numbers behind them. "
+         "Say which ones you're doing and Jimmy checks whether they worked. For the owners.",
+         "Reports > Profit recommendations", "/profit"),
         ("Ask Jimmy", "Ask questions about the cars and numbers in plain English and get tables back. Save any answer as a "
          "scheduled report, or ask by text or email starting with Ask.", "Reports > Ask Jimmy", "/ask"),
         ("Report builder", "Describe a report in plain words and get it emailed as a PDF or spreadsheet, once or on a "
