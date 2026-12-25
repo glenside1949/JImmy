@@ -206,7 +206,11 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind
         fid = c.execute(insert(D.dj_files).values(
             ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=XLSX, reference="",
             source="manheim" if kind == "history" else "nextgear", lines=len(lines), by=by)).inserted_primary_key[0]
+    from . import mhmail  # what Manheim's daily email put on a car by amount gives way to the report
+    numbers = {ln["number"] for ln in lines} if kind == "history" else set()
+    mhmail.replace(j, numbers, by)
     n = (_file_history if kind == "history" else _file_disbursement)(j, snap, by, fid, lines)
+    mhmail.after_report(j, numbers)
     j.db.put(KEY_IN + f"{kind}:{j.today().isoformat()}", by)
     with j.db.engine.begin() as c:
         c.execute(update(D.dj_files).where(D.dj_files.c.id == fid).values(matched=n["matched"]))

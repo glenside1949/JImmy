@@ -429,6 +429,7 @@ def car_section(j: "Jimmy", car: "Car", base: str, viewer: Any, me: str, flash: 
     """The car page card. Empty for anyone who can't see it."""
     if not can_see(j, viewer):
         return ""
+    from . import automail
     edit = can_edit(j, viewer)
     vals = values(j, car)
     cash = vals["purchase_type"][0] == CASH
@@ -471,7 +472,7 @@ def car_section(j: "Jimmy", car: "Car", base: str, viewer: Any, me: str, flash: 
     return (f"<h2 id=money>Purchase and floor plan</h2><div class='card mny'><style>{CSS}</style>{fl}"
             "<p class=muted style='margin:0 0 6px'>Owners and Billing only. <a href='/training/carmoney' target=_blank "
             "rel=noopener style='color:#c62828;font-weight:600'>&#9654; Watch how this card works</a> (1½ min video)</p>"
-            f"<div class=kv>{''.join(rows)}</div>{form}<h3>Paperwork</h3><div class=docs>{docs_html}</div></div>")
+            f"<div class=kv>{''.join(rows)}</div>{automail.car_rows(j, car.vin or "")}{form}<h3>Paperwork</h3><div class=docs>{docs_html}</div></div>")
 
 
 # ---- routes ------------------------------------------------------------------------------------------------

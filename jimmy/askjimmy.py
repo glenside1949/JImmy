@@ -110,7 +110,7 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations", "car_reports"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "ng_payments", "ng_refloors", "ng_titles", "mh_activity", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
 NOTES = {
     # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
     "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
@@ -172,6 +172,15 @@ NOTES = {
                 "(report_run). current = on the newest report (filter current for today's floor). vin, stock, car_id, "
                 "principal, interest, fee, total, due_date, flooring_date, days_on_floor, last_paid, vehicle_status, "
                 "title_status. A current row whose car is SOLD or not in Kintone = needs payoff",
+    "ng_payments": "money we paid NextGear, from its emailed receipts (jimmy/automail.py): receipt, paid_date, vin (join "
+                   "cars_current on vin), description, amount (principal, interest and fees together)",
+    "ng_refloors": "cars we sold that were arbitrated and are going back on our NextGear floor plan: vin, notice_date, due_date "
+                   "(any balance NextGear doesn't floor is due by then), claim_id (sale_arbitrations.id)",
+    "ng_titles": "titles NextGear sent back to us to correct: vin, stock, reason, notice_date, due_date (NextGear takes the payoff "
+                 "after it). Fixed once the car's title_status in title_edits is no longer PROBLEM",
+    "mh_activity": "Manheim's daily payment activity emails, one row per line: day, description, kind (deposit = paid to us, floor = "
+                   "NextGear paid Manheim for a car we bought, arb = sale money taken back, check = we paid Manheim), number, amount "
+                   "(negative = to us), vin ('' = no car found), how (amount / report). For sale money use dj_payments, not this",
     "car_money": "purchase and floor plan values TYPED in Jimmy on the car page (jimmy/carmoney.py), one row per change: "
                  "car_id, field (purchase_price, purchase_type Cash/Floorplan, date_paid, date_floored, principal, "
                  "int_fees), value ('' = cleared), by, ts. The newest row per car+field wins. Cars without a row use "

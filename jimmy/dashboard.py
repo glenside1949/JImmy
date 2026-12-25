@@ -1345,6 +1345,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     from . import carmoney  # purchase and floor plan card: price, dates, principal, buyer's order, title (Dec 21)
     carmoney.register(app, j, need, car_of, edited, any_car)
+    from . import automail  # the copy of a NextGear or Manheim email on its car
+    automail.register(app, j, need, any_car)
 
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:

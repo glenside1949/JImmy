@@ -421,7 +421,8 @@ def sync_principal(j: "Jimmy", snap: Snapshot) -> tuple[int, str]:
 # ---- Pay off NextGear --------------------------------------------------------------------------
 def payoff_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
     """Cars on the current NextGear report that aren't in our inventory: sold in Kintone, or not in Kintone."""
-    from . import carstatus
+    from . import carstatus, automail
+    pays = automail.payments(j)
     cars = {c.id: c for c in snap.cars}
     void = {k for v, r in carstatus.voided(j).items() for k in (v, r["car_id"]) if k}
     out = []
@@ -433,7 +434,7 @@ def payoff_list(j: "Jimmy", snap: Snapshot) -> list[dict]:
         why = (f"sold {_d(car.sold_date)}" if car.sold_date else "sold") if car else "not in Kintone"
         if car is None and (u["car_id"] in void or _vin(u["vin"]) in void):
             why = "purchase voided: ask NextGear to void it too"
-        out.append({**u, "car": car, "why": why, "sale": last})
+        out.append({**u, "car": car, "why": why, "sale": last, "paid": automail.covered(pays, u)})
     return sorted(out, key=lambda x: (x["sale"] is None or x["sale"]["invoice_status"] != "PAID", x["due_date"] or ""))
 
 
@@ -541,7 +542,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
           "Exportable Inventory (Excel). Payments: Manheim's Payment History and NextGear's Disbursement Detail (Excel) go to "
           "<a href='/dashboard/dealjacket'>Deal Jacket Closing</a>, each on its car. Several at once is fine; Jimmy tells them apart. The same file twice is refused, "
           "and a sale already in Jimmy is updated, never added twice.</p></form></div>")
-    pay = payoff_list(j, snap)
+    every_pay = payoff_list(j, snap)
+    pay, sent = [x for x in every_pay if not x["paid"]], [x for x in every_pay if x["paid"]]
     sec_pay = ""
     if pay:
         def sale_cell(s: dict | None) -> str:
@@ -558,6 +560,14 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
                    "Still floored on the latest NextGear report but not in our inventory. Manheim PAID cars first.</p>"
                    f"<table><tr><th>Car</th><th>Why</th><th>NextGear status</th><th>Manheim sale</th>"
                    f"<th class=num>Principal</th></tr>{rows}</table></div>")
+    if sent:  # our payment is on a receipt from NextGear (automail.py): the next report proves it
+        rows = "".join(f"<tr><td>{_carcell(carlink, x['car'], x['vin'], x['description'])}</td>"
+                       f"<td class=num>{_m(x['principal'])}</td></tr>" for x in sent)
+        sec_pay += (f"<h2>Paid, waiting to drop off NextGear ({len(sent)})</h2><div class='card stm'><p class=muted "
+                    "style='margin-top:0'>NextGear's receipts since its last report cover these. Don't pay them again: the next "
+                    f"report should no longer list them.</p><table><tr><th>Car</th><th class=num>Principal on the last report</th></tr>{rows}</table></div>")
+    from . import automail
+    sec_pay += automail.page_sections(j, snap, carlink)
     every = sales(j)
     unpaid = [s for s in every if s["invoice_status"] == "UNPAID"][:60]
     sec_unpaid = ""
