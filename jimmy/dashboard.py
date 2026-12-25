@@ -682,7 +682,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
                "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore",
-               "/settings/roadmap": "roadmap"}
+               "/settings/roadmap": "roadmap", "/profit": "profit"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:

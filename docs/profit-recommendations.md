@@ -55,4 +55,5 @@ texting hours, Kintone.
 
 - A number moving doesn't prove the advice did it. The report says so.
 - Checking many sources and buyers at once means a chance gap can still slip through now and then.
+- Training video: `/training/profit`, shown on the page (`scripts/training-video`, PROFIT).
 - The live Kintone read of sold cars (`RealKintone.sold_since`) is only tested against a stand-in.
