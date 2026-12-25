@@ -30,7 +30,8 @@ Financial impact, per claim (the car's total is the sum):
 
 Page: Office > Sales ARB (Marc, Dec 21: "labelled Purchase ARB & Sales ARB") (/dashboard/salearb), owners and managers (Billing can look). Owners, managers
 and the Sale ARB role (People) edit; Sale ARB people can sign in to this page only. Car page: a "Sales ARB" card for the team, never vendors. A Pending claim
-sits on the assignee's list (Sale ARB role, else the escalation owner) ("Sale arbitration"); nobody gets a text. Everything is in Jimmy's own database
+sits on the assignee's list (Sale ARB role, else the escalation owner) ("Sale arbitration"); nobody gets a text.
+Each claim shows Jimmy ARB Intel: the car's records and whether the claim holds up under the policy (arbintel.py). Everything is in Jimmy's own database
 (table sale_arbitrations, events sarb_*), so it works in read-only mode and is in the nightly backup. Nothing is
 written to Kintone.
 """
@@ -750,6 +751,8 @@ def log_claim(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str]) -> str:
              vin=_vin(car.vin), sale_on=sale_on)
     rest = {k: v for k, v in form.items() if k in EDITABLE and k != "sale_on" and v.strip()}
     msg = update(j, sid, p.name, {**rest, "outcome": form.get("outcome") or PENDING, "note": form.get("note", "")})
+    from . import arbintel
+    arbintel.kick(j, sid)
     return f"{car.stock} is on the list." + ("" if msg in ("Saved.", "Nothing changed.") else f" {msg}")
 
 
@@ -767,19 +770,18 @@ def act(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str]) -> str:
 # ---- the list on a person's page ---------------------------------------------------------------------
 def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
     """A Pending claim sits on the assignee's list until it has an outcome."""
-    from . import todo
+    from . import arbintel, todo
     out = []
-    for r in rows(j):
-        if r["outcome"] != PENDING:
-            continue
-        who = assignee(j, snap, r)
-        if who is None or who.name != p.name:
-            continue
+    mine = [r for r in rows(j) if r["outcome"] == PENDING and (who := assignee(j, snap, r)) is not None and who.name == p.name]
+    intel = arbintel.latest(j, [r["id"] for r in mine])
+    for r in mine:
         label = f"{r['stock'] or r['vin'][-6:]} {r['car_label'] or ''}".strip()
         detail = (f"A buyer arbitrated it{' from the ' + _date_txt(r['sale_on']) + ' sale' if r['sale_on'] else ''}"
                   f"{' (' + r['reason_type'] + ')' if r['reason_type'] else ''}"
                   f"{': ' + (r['reason'] or '')[:140] if r['reason'] else ''}. Answer the claim, then set the outcome "
                   "on Sales ARB.")
+        if says := arbintel.line(intel.get(r["id"])):
+            detail = f"{says} {detail}"
         out.append(todo.Task(f"sarb:{r['id']}", "Sale arbitration", label, detail,
                              [("open", "Open Sales ARB")], href=f"/dashboard/salearb#s{r['id']}", urgent=True))
     return out
@@ -859,13 +861,14 @@ def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "", me: str = "")
         f"<td>{escape(r['reason_type'] or '')}</td><td class=num><b>{_m(im['total'])}</b><br><small>"
         f"{escape(_impact_line(im))}</small></td></tr>" for r, im in ims)
     total = sum(im["total"] for _, im in ims)
+    from . import arbintel
     link = ("<p style='margin:8px 0 0'><a href='/dashboard/salearb#v" + escape(_vin(car.vin)) + "'>Open Sales ARB</a></p>"
             if viewer is not None and getattr(viewer, "kind", "") == "team" and ((viewer.role or "").lower() in
             ("owner", "manager", "billing") or handles(j, viewer)) else "")
     return (f"<h2 id=salearb>Sales ARB</h2><div class='card sarb' style='border-left:4px solid #c62828'>"
             f"<style>{CSS}</style><p style='margin-top:0'>Arbitrated <b>{len(rs)}</b> time{'s' if len(rs) != 1 else ''} "
             f"after we sold it. Cost so far: <b>{_m(total)}</b>.</p><div class=scroll><table><tr><th>Sale</th>"
-            f"<th>Outcome</th><th>Why</th><th class=num>Cost</th></tr>{trs}</table></div>{link}</div>")
+            f"<th>Outcome</th><th>Why</th><th class=num>Cost</th></tr>{trs}</table></div>{arbintel.car_card(j, rs)}{link}</div>")
 
 
 def _month_key(s: str) -> str:
@@ -880,6 +883,8 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str
     except Exception as e:  # noqa: BLE001  (a Kintone oddity must never take the page down)
         j.db.log("sarb_sync_error", error=str(e)[:300])
     claims, _cars = _claims(j, snap)
+    from . import arbintel
+    intel = arbintel.latest(j, [r["id"] for r, _c, _im in claims])
     today = j.today()
     edit = p is None or can_edit(j, p)
     year_ago = (today - timedelta(days=365)).isoformat()
@@ -1006,6 +1011,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str
             extra += f"<p class=muted style='margin:4px 0'>Buyer {escape(r['buyer'] or '?')} · claim {escape(r['claim_no'] or '?')}</p>"
         if r["reason"]:
             extra += f"<p class=pre style='margin:4px 0'>{escape(r['reason'][:600])}</p>"
+        extra += arbintel.box(j, r, intel.get(r["id"]), edit, car_link=True)
         return (f"<details class=claim id=s{r['id']}{' open' if r['outcome'] == PENDING else ''}>{head}{extra}{form}"
                 f"{_notes_html(r)}</details>")
 
@@ -1081,7 +1087,7 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str
               f"{escape(str(last.get('on', ''))[:10])}: {last.get('cars', 0)} cars, {last.get('added', 0)} new claims, "
               f"{last.get('changed', 0)} updated.</p>" if last else "") + "</div>") if p is None or can_import(p) else ""
     from . import training
-    body = (f"<style>{CSS}</style><div class=sarb>{fl}{training.page_link('salesarb')}{top}{month_card}{breakdown}{cars_sec}{add}{imp}{dl}</div>")
+    body = (f"<style>{CSS}{arbintel.CSS}</style><div class=sarb>{fl}{training.page_link('salesarb')}{top}{month_card}{breakdown}{cars_sec}{add}{imp}{dl}</div>")
     return page("Sales ARB", "Glenside Auto Sales · cars a buyer arbitrated after we sold them, and what they cost", body)
 
 

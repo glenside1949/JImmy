@@ -119,7 +119,7 @@ NAV = [item for _, items in MENU for item in items]  # flat list, same shape as 
 # Purchase ARB / Sale ARB people (no Owner, Manager or Billing role) may open only these (Marc, Dec 21)
 ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
 ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
-             "/salearb": r"/dashboard/salearb",
+             "/salearb": r"/dashboard/salearb(/intel)?",
              "/titles": r"/dashboard/titles(/cell|/import)?",
              "/carreports": r"/dashboard/carreports", "/pendingsold": r"/dashboard/pendingsold"}
 
@@ -1660,6 +1660,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
     salearb.register(app, j, need, go, edited)
+    from . import arbintel  # Jimmy ARB Intel on each claim, and the arbitration policy (Dec 23)
+    arbintel.register(app, j, need, edited)
     from . import inbox  # Office > Inbox: emails about our cars that aren't invoices (Dec 19)
     inbox.register(app, j, need, go, edited)
     from . import costs  # Office > Costs: small recon costs and receipts (Dec 17)
