@@ -310,16 +310,23 @@ SMS_NOTE = ("This question came by text: answer in at most 3 short sentences of 
 _docs_cache: dict[bool, str] = {}
 
 
+def forget_docs() -> None:
+    """The roadmap changed without a release: read the docs again."""
+    _docs_cache.clear()
+
+
 def docs_text(owner: bool) -> str:
     """Jimmy's docs folder, read once per process. Non-owners don't get the setup docs."""
     if owner in _docs_cache:
         return _docs_cache[owner]
+    from . import roadmap
     parts = []
     for f in sorted(DOCS_DIR.glob("*.md")):
         if not owner and f.name in OWNER_ONLY_DOCS:
             continue
         try:
-            parts.append(f"<doc name=\"{f.stem}\">\n{f.read_text(encoding='utf-8')}\n</doc>")
+            body = roadmap.text() if f.name == "roadmap.md" else f.read_text(encoding="utf-8")
+            parts.append(f"<doc name=\"{f.stem}\">\n{body}\n</doc>")
         except OSError:
             continue
     faq = "\n".join(f"Q: {q}\nA: {a}" for _k, q, a in FAQ)

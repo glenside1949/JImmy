@@ -1,8 +1,8 @@
 # Jimmy roadmap
 
 **This file is the one place the roadmap lives.** Settings > Roadmap (`/dashboard/settings/roadmap`, Owners only) is drawn from
-it, and so is "Coming next" on What Jimmy does (`/about`). Change it here and both pages change with the next nightly
-update. Don't keep a second list anywhere else.
+it, and so is "Coming next" on What Jimmy does (`/about`). Change it here and both pages change a few minutes after the
+pull request is merged, with no release of Jimmy (`.github/workflows/roadmap.yml`). Don't keep a second list anywhere else.
 
 How to keep it current (`tests/test_roadmap.py` checks the layout):
 
@@ -20,11 +20,12 @@ Updated: December 25, 2026
 
 ## After-sale review
 
-- Status: Planned
+- Status: Partly built
 - When: Not scheduled yet
 - Asked by: Marc, Dec 22
 - In short: After each auction, one page lists every car that didn't sell. Someone picks what each one needs next, and Jimmy hands out the tasks and chases them. It replaces the after-sale email list.
 - Who uses it: Kevin fills it in. The people Kevin picks get the tasks. Owners and managers can see it.
+- See it: Cars > Auction list = /auction; Office > Auction results = /auction-results
 - Public line: After each auction, one page lists the cars that didn't sell, what each one needs next, and who is doing it.
 
 ### How it works
@@ -36,6 +37,11 @@ Updated: December 25, 2026
 5. Jimmy reminds people about late tasks, and the answers stay on the car's page.
 6. The car isn't ready for its next sale until its tasks are done.
 7. If someone still emails a list, it can be forwarded to Jimmy and checked in the Inbox.
+
+### Built so far
+
+- After a sale, the run list shows the cars that didn't sell and moves them all to the next sale in one step, with Undo.
+- Auction results: an email after each sale with what sold, what didn't, the Floor and the profit. It's off until an owner turns it on.
 
 ### Still to decide
 
@@ -113,12 +119,13 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 3. Payoff missed: the car sold and Manheim shows it paid, so NextGear should have been paid from the sale proceeds, but NextGear still has it floored.
 4. Waiting on Manheim: the car sold, but Manheim hasn't shown it paid yet. If Manheim then shows it paid and NextGear still has it, it moves to Payoff missed.
 5. Didn't sell, payment coming due: we still own the car, and its NextGear due date is close or past.
-6. Check this one: the car isn't in Kintone, or our purchase was voided. A person decides.
-7. A sale the buyer backed out of counts as not sold, so that car isn't paid off by mistake.
-8. Marc gets one card on My List with the number of cars and the total. Each car inside has the NextGear balance, the due date and its own check-off.
-9. Marc finds out what happened to the payoff and checks off the car, with a note. The next NextGear report proves it: if the car is gone, it closes. If it's still there, it comes back marked "still on NextGear."
-10. A car that leaves NextGear's report closes by itself, even if nobody checked it off.
-11. Jimmy never sends a payment. If one is needed, a person makes it.
+6. Refloored after an arbitration: NextGear put the car back on our line because the buyer arbitrated it. It's marked that way, not as missed.
+7. Check this one: the car isn't in Kintone, or our purchase was voided. A person decides.
+8. A sale the buyer backed out of counts as not sold, so that car isn't paid off by mistake.
+9. Marc gets one card on My List with the number of cars and the total. Each car inside has the NextGear balance, the due date and its own check-off.
+10. Marc finds out what happened to the payoff and checks off the car, with a note. The next NextGear report proves it: if the car is gone, it closes. If it's still there, it comes back marked "still on NextGear."
+11. A car that leaves NextGear's report closes by itself, even if nobody checked it off.
+12. Jimmy never sends a payment. If one is needed, a person makes it.
 
 ### Built so far
 
@@ -146,7 +153,39 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
   payoff. The report doesn't say how much is due. 15 unsold cars on the 12/21 report were due by 12/28.
 - One card, not one per car (Marc's rule: nobody's list is a pile of per-car cards). Who gets it is a setting, Marc by default.
   Balances show to Owners and Billing only.
+- NextGear's email of Dec 24 shows a refloor after a Manheim arbitration: the sale proceeds go back to Manheim and the car is on
+  the line again. The email item below reads those, so use it to tell a refloor from a missed payoff.
 - Needs a training video on its page, like every page.
+
+## NextGear and Manheim emails, filed by themselves
+
+- Status: Planned
+- When: Being built now
+- Asked by: Marc, Dec 25
+- In short: Payment, arbitration and title emails from NextGear and Manheim go onto the right car as they come in, with nobody checking each one first.
+- Who uses it: Billing, the Title Clerk, whoever has Sales ARB, and Owners.
+
+### How it works
+
+1. The emails are forwarded to Jimmy automatically, and he knows each kind by its sender and layout.
+2. NextGear payment receipts: he finds the car by VIN and records the amount, date and receipt number.
+3. NextGear arbitration notices: he updates the car's Sales ARB claim and tracks the date any balance is due.
+4. NextGear title alerts: he updates the car's title status and puts the correction on the title person's list.
+5. Manheim's daily payment activity: the email has amounts but no VINs, so he matches each one to a sale by its amount.
+6. A payment that also comes in on an uploaded report counts once.
+7. A copy of the email stays on the car. Copies with money on them show to Owners and Billing only.
+8. Anything he can't match to one car goes to the Inbox for a person.
+
+### Still to decide
+
+- When two cars have the same amount, who picks the right one?
+
+### Notes for the build
+
+- Marc (Dec 25): "please process without a human", "same with these titles ones", "I would copy the email file to the car for
+  reference", and for Manheim "ideally the payment are matched."
+- NextGear's title alert gives 7 days to fix the title or pay it off before it debits us or locks the line, so the task needs that date.
+- Being built in the thread "Process NextGear and arbitration emails automatically". That pull request should update this item.
 
 ## Money and title
 
@@ -328,11 +367,39 @@ Open questions for that build: which Bill.com plan and API access Glenside has, 
 2. They go in an archive, apart from the live lists, so nobody's to-do page or board changes.
 3. Ask Jimmy, the vendor scorecard and the days-per-step numbers can look back at them.
 4. Past arbitrations help estimate what a new one is worth.
+5. Once it's in, Jimmy can start predicting days, recon cost and profit for each new car.
 
 ### Still to decide
 
 - How many years back is useful?
 - Which questions do you want it to answer first?
+
+## A prediction for every car
+
+- Status: Planned
+- When: After the Kintone history is loaded
+- Asked by: Talked over with Marc, Dec 25
+- In short: When we buy a car, Jimmy predicts its days to sale, recon cost and profit, then checks himself against what really happened.
+- Who uses it: Owners and buyers.
+
+### How it works
+
+1. When a car comes in, Jimmy looks at past cars like it: make, model, year, miles, condition and where we bought it.
+2. He predicts the days until it sells, what recon will cost, and the profit, each as a range.
+3. The car's page shows the prediction and how many past cars it's based on. With too few, he says so and doesn't guess.
+4. After the sale, he puts the real days, cost and profit beside the prediction.
+5. He keeps score of how close he was, and corrects the next predictions with it.
+6. A prediction changes nothing by itself. It doesn't set a price, a run date or an approval.
+
+### Still to decide
+
+- Who should see the profit prediction: Owners only, or the buyers too?
+- Should it also be shown before we buy, to help decide on a car?
+
+### Notes for the build
+
+- Needs the Kintone history archive first: Jimmy's own finished cars are too few to learn from.
+- Test it on past cars it hasn't seen before anyone relies on it. Save each prediction on the day it's made and never rewrite it.
 
 ## Pre-approval at price-book rates
 
