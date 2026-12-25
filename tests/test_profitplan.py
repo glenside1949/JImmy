@@ -51,6 +51,7 @@ def test_a_source_needs_enough_cars_and_a_clear_gap():
     assert not [r for r in recs if r.key.startswith("source:")] and any("too few to judge" in n for n in notes)
     bad = by_key(facts(sold=sold(10, -900, source="ACV") + sold(20, 400)))["source:ACV"]
     assert bad.title.startswith("Bid lower at ACV") and bad.lower
+    assert "To match your other cars, pay about " + pp.about(bad.per_unit) in bad.do  # the same number as in "worth"
 
 
 def test_buyers_with_normal_ups_and_downs_are_not_called_out():

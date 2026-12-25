@@ -1398,6 +1398,36 @@ ROADMAP = dict(
       vo="To add something, or answer a question, ask Claude in the Jimmy project. The page changes with the next nightly update. Thanks!"),
 ])
 
+PROFIT = dict(
+ title="Profit recommendations", tag="Profit",
+ scenes=[
+ dict(card=True, t="Profit recommendations", s="The most profit in the least amount of time",
+      vo="Here's Profit recommendations. Every week, Jimmy looks for ways to make more profit in less time. This takes about two minutes."),
+ dict(shot="pf_top", hl=[0, 1], t="Reports, then Profit recommendations",
+      c="Owners only. The last 30 days at the top, with the 30 days before under each number.",
+      vo="Open Reports, then Profit recommendations. Only owners see it. At the top are the last thirty days: cars sold, profit, days to sell, and cars sold at a loss."),
+ dict(shot="pf_rec", hl=[0], t="What to do next",
+      c="Up to five recommendations, with what each could be worth a month and the numbers behind it.",
+      vo="What to do next lists up to five recommendations. Each one says what to do, what it could be worth a month, and the numbers behind it. The amounts overlap, so don't add them together."),
+ dict(shot="pf_answer", hl=[0], t="Tell Jimmy yes or no",
+      c="We're doing it, or Not now. Not now hides it for 60 days.",
+      vo="Tell Jimmy your answer. Tap We're doing it, and he starts to measure it. Tap Not now, and it stays away for sixty days."),
+ dict(shot="pf_follow", hl=[0], t="Is it working?",
+      c="He measures the ones you're doing every week: better, worse or about the same.",
+      vo="Every week, he measures the ones you're doing and says better, worse, or about the same. He sees that a number moved, but he can't prove why it moved."),
+ dict(shot="pf_learn", hl=[0], t="His own rules",
+      c="Small changes to how he plans and reminds. While this is off, he only says what he would change.",
+      vo="Jimmy can also adjust a few of his own working rules, like how many days to plan for a kind of work. While that's switched off, he only says what he would change. When it's on, every change has an Undo button."),
+ dict(shot="pf_missing", hl=[0, 1], t="What he can't tell yet",
+      c="When there aren't enough cars or dates on record, he says so instead of guessing.",
+      vo="When there aren't enough cars or dates on record, he says so instead of guessing. Filling in run dates and recon steps makes the next report better."),
+ dict(shot="pf_set", hl=[0, 1], t="Who gets the Monday email",
+      c="Settings > Auction sheet & Ask Jimmy. Put a comma between email addresses, then Save.",
+      vo="The report is emailed every Monday at seven in the morning. To change who gets it, open Settings, then Auction sheet and Ask Jimmy. Put a comma between the email addresses, then tap Save."),
+ dict(card=True, t="Jimmy recommends, you decide", s="Reports > Profit recommendations",
+      vo="Prices, vendors and approvals are always your decision. Give each recommendation a yes or a no, and Jimmy learns from it. Thanks!"),
+])
+
 CONSENTPAGE = dict(
  title="Text consent", tag="Text consent",
  scenes=[

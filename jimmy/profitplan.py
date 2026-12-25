@@ -357,7 +357,8 @@ def _sources(f: Facts, notes: list[str]) -> list[Rec]:
                            why, gap * MONTH / 7, f"{money(gap)} more a car x one extra car a week", f"cars bought from {who} a month",
                            rate, "", False, gap))
         elif mean(a) < 0:
-            out.append(Rec(f"source:{src}", f"Bid lower at {who}, or skip it", f"Until it turns around, pay about {about(-mean(a))} less a car there.",
+            out.append(Rec(f"source:{src}", f"Bid lower at {who}, or skip it", f"To match your other cars, pay about {about(-gap)} less a car there. "
+                           f"{about(-mean(a))[:1].upper()}{about(-mean(a))[1:]} less only breaks even.",
                            why, -gap * len(a) * MONTH / LOOK_BACK, f"{money(-gap)} less a car x {len(a) * MONTH / LOOK_BACK:.0f} cars a month",
                            f"cars bought from {who} a month", rate, "", True, -gap))
     if close:

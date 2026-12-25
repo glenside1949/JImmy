@@ -767,6 +767,56 @@ def roadmap_():
          hl=["#cost-review-and-estimates"])
 
 
+def profit_():
+    """Reports > Profit recommendations (profitplan.py): made-up sales, one recommendation the owners said yes to five weeks ago."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from jimmy import learn, profitplan as pp
+    today, names = j.today(), ("2018 Honda Civic EX", "2016 Ford Edge SEL", "2019 Kia Soul", "2017 Jeep Cherokee", "2015 Toyota Camry")
+
+    def sold(n, source, profit, days, first, last):
+        out = []
+        for i in range(n):
+            on = today - timedelta(days=first + i * (last - first) // n)
+            out.append(pp.SoldCar(f"S{source}{i}", names[i % 5], "Ben", source, on - timedelta(days=days), on, days, 900 + i % 4 * 60,
+                                  profit + (i % 5 - 2) * 90))
+        return out
+
+    def facts(day, claims):
+        return pp.Facts(day, 27, sold=sold(24, "Hilltop Honda", 1450, 9, 2, 80) + sold(26, "Valley Auto", -150, 15, 3, 85) + sold(9, "Valley Auto", -1300, 62, 4, 60),
+                        stock=[pp.StockCar(f"25{4300 + i * 37}", names[i % 5], "Valley Auto", day - timedelta(days=88 - i * 4), 88 - i * 4, i % 3 == 0, None if i % 4 else False)
+                               for i in range(10)], claims=claims)
+    was = today - timedelta(days=35)
+    pp.gather = lambda *_a: facts(was, [pp.Claim(was - timedelta(days=5 * i), "Mechanical", 420) for i in range(14)])
+    pp.make(j)
+    row = next(r for r in pp.saved_recs(j) if r["key"].startswith("claims"))
+    with j.db.engine.begin() as con:
+        con.execute(update(pp.profit_recs).where(pp.profit_recs.c.id == row["id"]).values(
+            status=pp.DOING, decided_on=was.isoformat(), decided_by="Marc Rubino"))
+    pp.gather = lambda *_a: facts(today, [pp.Claim(today - timedelta(days=9 * i + 4), "Mechanical", 420) for i in range(6)])
+    learn.study = lambda *_a: {"on": False, "changes": [], "would": [
+        {"label": "Days Jimmy plans for Mechanical work", "old": 5, "new": 4, "unit": "days", "reason": "7 out of 10 Mechanical jobs are done in 4 days"}]}
+    pp.make(j)
+    html = get("/dashboard/profit", MARC)
+    n = iter(range(1, 99))
+    html = re.sub(re.escape(f"<div style='{pp.BOX}'>"), lambda m: f"<div class=pbox id=pb{next(n)} style='{pp.BOX}'>", html)
+    html = html.replace("<form method=post action='/dashboard/profit' style=", "<form class=pans method=post action='/dashboard/profit' style=")
+    html = re.sub(r"(<h[23] id=h-(?:checked|what-jimmy-can)[^>]*>.*?</h[23]>)<ul", r"\1<ul class=plist", html)
+    follow = "#h-is-it-working"
+    rec = "#h-what-to-do-next ~ .pbox"
+    save("pf_top", html, desk=True, at="#h-the-last-days", off=260, hl=[".dnav a[href='/dashboard/profit']", "#h-the-last-days + table, #h-the-last-days ~ .tw"])
+    save("pf_rec", html, desk=True, at="#h-what-to-do-next", off=100, hl=[rec])
+    save("pf_answer", html, desk=True, at=f"{rec} .pans", off=500, hl=[f"{rec} .pans"])
+    save("pf_follow", html, desk=True, at=follow, off=150, hl=[f"{follow} + .pbox"])
+    save("pf_learn", html, desk=True, at="#h-what-jimmy-would-change-in-his-own-rules", off=250, hl=["#h-what-jimmy-would-change-in-his-own-rules + .pbox"])
+    save("pf_missing", html, desk=True, at="#h-checked-but-nothing-to-act-on-yet", off=150, hl=["#h-checked-but-nothing-to-act-on-yet + ul", "[id^=h-what-jimmy-can] + ul"])
+    st = get("/dashboard/settings/reports", MARC)
+    st = re.sub(r"value='[^']*@[^']*'", "value='marc@example.com, ben@example.com'", st)
+    save("pf_set", st, desk=True, at="#profit", off=120, hl=["#profit input[name=to]", "#profit button[value=settings]"])
+
+
 def consent_():
     C = "/dashboard/consent"
     save("tc_top", get(C, MARC), desk=True, top=True, hl=["main > .card:nth-of-type(1)"])
@@ -1138,7 +1188,7 @@ def drivers_():
     save("dr_moves", get(base), at=mv, off=260, hl=[f"{mv} button[value=picked_up]", f"{mv} button[value=delivered]"])
 
 
-print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "consent": consent_, "agreement": agreement_,
+print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "profit": profit_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
                 "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
