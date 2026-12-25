@@ -239,6 +239,8 @@ def test_reads_manheims_pages_daily_and_rechecks_when_one_changes(make, monkeypa
         calls.append(url)
         if "ready-plus-two" in url:
             raise RuntimeError("403")
+        if "/naaa-arbitration" in url:
+            return A.BUILT_IN.read_bytes()
         return _page(say["t"], say["menu"])
     j.manheim_get = get
     assert "read=8 changed=0 failed=1" in A.hourly(j)
@@ -270,3 +272,21 @@ def test_works_when_manheim_never_answers(make, monkeypatch, claude):
     j.manheim_get = down
     assert "checked=1" in A.hourly(j) and claude.sent[0]["pages"] == "" and "POST-SALE INSPECTION" in claude.sent[0]["auction_rules"]
     assert "couldn't read 9 of" in A.save_policy(j, "Boss", {"action": "pages"})
+    assert A.policy(j)["name"] == A.BUILT_IN_NAME
+
+
+def test_manheims_copy_of_the_policy_is_used_unless_an_owner_uploads_one(make, monkeypatch, claude):
+    j = make()
+    _sold(j, monkeypatch, claude)
+    j.manheim_get = lambda url: A.BUILT_IN.read_bytes() if "/naaa-arbitration" in url else _page("x")
+    A.hourly(j)
+    p = A.policy(j)
+    assert p["auto"] and p["key"].startswith("arb-policy/manheim-") and "from Manheim's site" in p["name"] and "August 5, 2024" in p["name"]
+    assert claude.sent[0]["policy"] == A.BUILT_IN.read_bytes()
+    assert "keeps this up to date by himself" in A.settings_card(j) and "Download it" not in A.settings_card(j)
+    A.save_policy(j, "Boss", {"action": "upload", "name": "Mine"}, _pdf())
+    assert A.policy(j)["name"] == "Mine" and "Manheim&#x27;s current copy" in A.settings_card(j).replace("'", "&#x27;")
+    j.manheim_get = lambda url: _page("not a pdf")
+    P.refresh(j, force=True)
+    A.save_policy(j, "Boss", {"action": "builtin"})
+    assert A.policy(j)["key"] == p["key"]  # a page in its place never replaces the PDF

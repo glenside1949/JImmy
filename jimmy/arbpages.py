@@ -4,12 +4,15 @@ Marc, Dec 25: "what about having manheims policies online at: https://site.manhe
 the policies it links to are public. Once a day the hourly run reads each one and keeps its words. A page that can't be read, or
 comes back without its policy, never replaces the last good copy; before the first good read Jimmy uses the summary he came with
 (jimmy/policy/auction-rules.md). Every claim check gets the kept pages, and a changed page makes open claims get checked again.
-Manheim's copy of the NAAA policy is only watched for changes: the check already reads the policy PDF in Settings.
+Manheim's copy of the NAAA policy is a PDF: the check reads it as the policy, unless an owner uploaded one in Settings, and then
+it's watched for changes.
 
 Nothing about Glenside or a car is sent to Manheim: these are plain page reads. Kept in Jimmy's own database (kv).
 """
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
 import re
@@ -46,17 +49,39 @@ def words(html: str) -> str:
     h = re.sub(r"(?is)<!--.*?-->|<(head|script|style|noscript|nav|header|footer|form|svg|iframe)\b.*?</\1\s*>", " ", html or "")
     m = re.search(r"(?is)<main\b[^>]*>(.*)</main\s*>", h)
     h = re.sub(r"(?i)</(h[1-6]|td|th|dt|dd|section)\s*>", "\n", m[1] if m else h)
-    lines = (re.sub(r"\s+", " ", x).strip() for x in html_to_text(h).splitlines())
-    return "\n".join(x for x in lines if x)
+    lines = [x for x in (re.sub(r"\s+", " ", x).strip() for x in html_to_text(h).splitlines()) if x]
+    if "Ideas in Action" in lines:  # the site's own links, at the bottom of every page
+        lines = lines[:lines.index("Ideas in Action")]
+    return "\n".join(x for x in lines if x not in ("Skip to content", "Print", "CLOSE"))
 
 
-def _get(url: str) -> str:
+def _pdf(j: "Jimmy", blob: Any, old: dict) -> dict:
+    """The NAAA policy PDF: kept in the file store under its fingerprint, named by its own effective date."""
+    from pypdf import PdfReader
+
+    from .arbintel import MAX_PAGES, MAX_PDF
+    if not isinstance(blob, bytes) or not blob.startswith(b"%PDF") or len(blob) > MAX_PDF:
+        raise ValueError("not a PDF Jimmy can use")
+    pages = PdfReader(io.BytesIO(blob)).pages
+    text = re.sub(r"\s+", " ", " ".join(p.extract_text() or "" for p in pages)) if len(pages) <= MAX_PAGES else ""
+    if len(text) < MIN_CHARS or "arbitrat" not in text.lower():
+        raise ValueError("the PDF came back without the policy")
+    mark = hashlib.sha256(text.encode()).hexdigest()[:32]
+    if old.get("text") == mark:  # saved again with the same words
+        return {"text": mark, "key": old["key"], "name": old["name"]}
+    key = f"arb-policy/manheim-{mark}.pdf"
+    j.photo_store.put(key, blob, "application/pdf")
+    on = re.search(r"effective date:?\s*([A-Z][a-z]+ \d{1,2}, 20\d\d)", text, re.I)
+    return {"text": mark, "key": key, "name": f"NAAA Arbitration Guidelines{', effective ' + on[1] if on else ''}, from Manheim's site"}
+
+
+def _get(url: str) -> str | bytes:
     import httpx
-    r = httpx.get(url, timeout=10, follow_redirects=True, headers={"Accept": "text/html"})
+    r = httpx.get(url, timeout=10, follow_redirects=True, headers={"Accept": "text/html, application/pdf"})
     r.raise_for_status()
     if r.url.host != "site.manheim.com":
         raise ValueError(f"sent to {r.url.host}")
-    return r.text
+    return r.content if r.content.startswith(b"%PDF") else r.text
 
 
 def kept(j: "Jimmy", key: str) -> dict:
@@ -80,11 +105,15 @@ def refresh(j: "Jimmy", force: bool = False) -> str:
     for key, (name, url) in PAGES.items():
         old = kept(j, key)
         try:
-            text = words(get(url))
-            if len(text) < MIN_CHARS or "arbitrat" not in text.lower():
-                raise ValueError("the page came back without its policy")
-            new = {"text": text, "read": j.now().isoformat(), "changed": old.get("changed", ""), "error": ""}
-            if old.get("text") and old["text"] != text:
+            got = get(url)
+            if key == NAAA:
+                more = _pdf(j, got, old)
+            else:
+                more = {"text": words(got if isinstance(got, str) else "")}
+                if len(more["text"]) < MIN_CHARS or "arbitrat" not in more["text"].lower():
+                    raise ValueError("the page came back without its policy")
+            new = {**more, "read": j.now().isoformat(), "changed": old.get("changed", ""), "error": ""}
+            if old.get("text") and old["text"] != more["text"]:
                 new["changed"] = j.now().isoformat()
                 changed.append(name)
         except Exception as e:  # noqa: BLE001  (Manheim is down or said no: the last good copy stays)
@@ -106,9 +135,15 @@ def for_check(j: "Jimmy") -> str:
     return "\n".join(out)
 
 
+def naaa(j: "Jimmy") -> dict:
+    """Manheim's copy of the NAAA policy, as arbintel.policy() says it, or {}."""
+    k = kept(j, NAAA)
+    return {"key": k["key"], "name": k["name"], "by": "", "at": "", "auto": True} if k.get("key") else {}
+
+
 def card(j: "Jimmy") -> str:
     """The list on Settings > Arbitration policy."""
-    from .arbintel import _day
+    from .arbintel import _day, policy
     from .carreports import _utc
     from .util import local
 
@@ -122,10 +157,10 @@ def card(j: "Jimmy") -> str:
         say = f"read {day(k['read'])}" if k.get("read") else "not read yet"
         if k.get("changed"):
             say += f", <b>changed {day(k['changed'])}</b>"
-            if key == NAAA:
-                say += ". Check whether there's a newer PDF to upload above"
+            if key == NAAA and not policy(j).get("auto"):
+                say += ". Yours, above, may be out of date"
         if k.get("error"):
-            say += ". Jimmy couldn't read it on the last try" + (", so he's using his last copy" if k.get("text") and key != NAAA else "")
+            say += ". Jimmy couldn't read it on the last try" + (", so he's using his last copy" if k.get("text") else "")
         rows += f"<li><a href='{escape(url, quote=True)}' target=_blank rel=noopener>{escape(name)}</a>: {say}.</li>"
     return ("<h4 style='margin-bottom:4px'>Manheim's policies online</h4><p style='margin-top:0'>Jimmy reads these pages on Manheim's site "
             f"every day and uses what they say now. When one changes, he checks the open claims again.</p><ul>{rows}</ul>"

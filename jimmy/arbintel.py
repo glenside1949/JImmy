@@ -124,12 +124,13 @@ def cap(j: "Jimmy") -> float:
 
 # ---- the policy ---------------------------------------------------------------------------------
 def policy(j: "Jimmy") -> dict:
-    """{"name", "by", "at", "key"}; key "" = the edition Jimmy comes with."""
+    """{"name", "by", "at", "key"}: the one an owner uploaded, else Manheim's current copy ("auto"), else (key "") the
+    edition Jimmy comes with."""
     try:
         got = json.loads(j.db.get(KEY_POLICY) or "{}")
     except ValueError:
         got = {}
-    return got if got.get("key") else {"key": "", "name": BUILT_IN_NAME, "by": "", "at": ""}
+    return got if got.get("key") else arbpages.naaa(j) or {"key": "", "name": BUILT_IN_NAME, "by": "", "at": ""}
 
 
 def policy_pdf(j: "Jimmy") -> bytes:
@@ -647,17 +648,18 @@ def line(r: dict | None) -> str:
 # ---- Settings > Auction sheet & Ask Jimmy > Arbitration policy --------------------------------------
 def settings_card(j: "Jimmy") -> str:
     p = policy(j)
-    who = f" Uploaded by {escape(p['by'])} on {_day(p['at'])}." if p["key"] else ""
+    mine = p["key"] and not p.get("auto")
+    who = " Jimmy keeps this up to date by himself." if p.get("auto") else f" Uploaded by {escape(p['by'])} on {_day(p['at'])}." if mine else ""
     old = "" if p["key"] else (
         "<p style='background:#fff4e5;border-radius:8px;padding:8px 12px'>The NAAA put out a newer edition, effective June 1, 2026. "
         f"<a href='{NEWER}' target=_blank rel=noopener>Download it from the NAAA</a>, then upload it here. Until then Jimmy uses the "
         "2024 edition plus the 2026 changes in the auction's rules below.</p>")
     back = ("<form method=post action='/dashboard/salearb/policy' style='margin:0 0 10px'><button class=sec name=action value=builtin>"
-            "Go back to the edition Jimmy came with</button></form>") if p["key"] else ""
+            "Use Manheim's current copy instead</button> <small>Jimmy then keeps it up to date by himself.</small></form>") if mine else ""
     return (f"<div class=card id=arbpolicy><h3 style='margin-top:0'>Arbitration policy</h3><p>{NAME} checks every claim on "
             "<a href='/dashboard/salearb'>Sales ARB</a> against this policy and the auction's own rules.</p>"
             f"<p><b>{escape(p['name'])}</b>.{who} <a href='/dashboard/salearb/policy' target=_blank>Read it</a></p>{old}"
-            "<form method=post action='/dashboard/salearb/policy' enctype='multipart/form-data'><p><label>Newer policy (PDF)<br>"
+            "<form method=post action='/dashboard/salearb/policy' enctype='multipart/form-data'><p><label>Use a different policy (PDF)<br>"
             "<input type=file name=file accept='.pdf,application/pdf' required></label></p><p><label>What to call it<br>"
             "<input name=name maxlength=150 style='width:100%;box-sizing:border-box' placeholder='NAAA Arbitration Guidelines, effective June 1, 2026' required>"
             f"</label></p><p><button name=action value=upload>Upload</button></p></form>{back}"
@@ -673,8 +675,8 @@ def save_policy(j: "Jimmy", by: str, form: dict[str, str], blob: bytes = b"") ->
     what = form.get("action", "")
     if what == "builtin":
         j.db.put(KEY_POLICY, "")
-        j.db.log("arbintel_policy", person=by, actor=by, name=BUILT_IN_NAME)
-        return f"Using the {BUILT_IN_NAME} again."
+        j.db.log("arbintel_policy", person=by, actor=by, name=policy(j)["name"])
+        return f"Jimmy now uses {policy(j)['name']}."
     if what == "pages":
         arbpages.refresh(j, force=True)
         bad = [n for k, (n, _u) in arbpages.PAGES.items() if arbpages.kept(j, k).get("error")]

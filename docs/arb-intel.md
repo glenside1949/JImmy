@@ -27,7 +27,8 @@ August 5, 2024 (`jimmy/policy/`, not public) and Manheim's own rules with the Ju
 that page, the policies it links to and the related ones (timelines, limited rights, timed sales, post-sale inspection, Ready+2,
 electric and hybrid, seller guide) and gives their current words to every check. They win over the summary. A changed page is
 marked on the Settings card with the date and open claims are checked again. A page that can't be read never replaces the last good
-copy. Manheim's copy of the NAAA policy is watched for changes only: a change means look for a newer PDF. **Read them now** is on the card.
+copy. The NAAA policy on Manheim's site is a PDF (June 1, 2026 edition when checked Dec 25): Jimmy uses it as the policy, so nobody has to
+upload one. An owner's upload wins until they press **Use Manheim's current copy instead**. **Read them now** is on the card.
 
 Code: `jimmy/arbintel.py`, `check_arbitration` in `jimmy/brain.py`, table `arb_intel`, tests `tests/test_arbintel.py`. Nothing goes to
 Kintone; works in read-only.
