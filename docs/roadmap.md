@@ -190,11 +190,12 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 
 ## NextGear and Manheim emails, filed by themselves
 
-- Status: Planned
-- When: Being built now
+- Status: Built
+- When: Live with the first night update after PR 241 is merged
 - Asked by: Marc, Dec 25
 - In short: Payment, arbitration and title emails from NextGear and Manheim go onto the right car as they come in, with nobody checking each one first.
 - Who uses it: Billing, the Title Clerk, whoever has Sales ARB, and Owners.
+- See it: Office > Inbox = /emails; Office > Auction & NextGear = /statements
 
 ### How it works
 
@@ -205,11 +206,19 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 5. Manheim's daily payment activity: the email has amounts but no VINs, so he matches a deposit only when exactly one sold car is owed exactly that amount. Otherwise it waits for the uploaded Payment History report.
 6. A payment that also comes in on an uploaded report counts once.
 7. A copy of the email stays on the car. Copies with money on them show to Owners and Billing only.
-8. Manheim lines he can't match stay listed under NextGear and Manheim emails, so nothing is lost.
+8. Anything that doesn't add up, like a total that's off or a car he can't find, goes to the Inbox for a person, with the reason.
+9. Manheim lines he can't match stay listed under NextGear and Manheim emails, so nothing is lost.
+
+### Built so far
+
+- All four kinds of email, read and filed with no check-off.
+- Cars paid in full come off Pay off NextGear and wait for the next NextGear report to confirm it.
+- One card for titles NextGear sent back, due in 7 days.
+- Emails already sitting in the Inbox are picked up too.
 
 ### Notes for the build
 
-- Built in PR 241 (`jimmy/automail.py`), not live yet.
+- Built in PR 241 (`jimmy/automail.py`, `jimmy/mhmail.py`; docs/mail-desk.md). Only PDF printouts were tested, so check the first real emails.
 - Marc (Dec 25): "please process without a human", "same with these titles ones", "I would copy the email file to the car for
   reference", and for Manheim "ideally the payment are matched."
 - NextGear's title alert gives 7 days to fix the title or pay it off before it debits us or locks the line, so the task needs that date.

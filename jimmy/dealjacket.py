@@ -621,7 +621,9 @@ def load_lines(j: "Jimmy", by: str, filename: str, blob: bytes, ctype: str, ext:
         fid = c.execute(insert(dj_files).values(
             ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=ctype, source=source,
             reference=reference[:120], lines=len(lines), by=by, note=note[:500])).inserted_primary_key[0]
-    from . import paymatch
+    from . import mhmail, paymatch
+    numbers = {m.group(1) for ln in lines if (m := re.match(r"Manheim payment (\S+) / ", str(ln.get("reference") or "")))}
+    mhmail.replace(j, numbers, by)
     matched = waiting = dup = closed = arbs = 0
     for ln in lines:
         amt, vin, stock = ln["amount"], _vin(ln.get("vin")), str(ln.get("stock") or "").strip()
@@ -655,6 +657,7 @@ def load_lines(j: "Jimmy", by: str, filename: str, blob: bytes, ctype: str, ext:
             paymatch.small_charge(j, s["id"])
         if _refresh(j, s["id"], by) == "closed":
             closed += 1
+    mhmail.after_report(j, numbers)
     with j.db.engine.begin() as c:
         c.execute(update(dj_files).where(dj_files.c.id == fid).values(matched=matched))
     j.db.log("deal_jacket_receipt", person=by, actor=by, file_id=fid, filename=filename, source=source,

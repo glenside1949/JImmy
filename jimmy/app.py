@@ -650,6 +650,8 @@ from . import costs as _costs  # noqa: E402
 _costs.register_staff(app, jimmy)
 from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card (Owners and Billing)
 _carmoney.register_staff(app, jimmy, _car, _viewer, _any_car)
+from . import automail as _automail  # noqa: E402  the copy of a NextGear or Manheim email on its car
+_automail.register_staff(app, jimmy, _viewer, _any_car)
 from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
 _fixloc.register_staff(app, lambda: jimmy)
 from . import runorder as _runorder  # noqa: E402  /t/<code>/auction/order: drag or number the run list

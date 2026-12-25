@@ -16,6 +16,28 @@ to someone to approve, decide or give feedback (tagging), and it doesn't go away
 - Invoices, estimates and statements still go to Office > Invoices as before. Texts never go here.
 - A Postmark retry of the same Message-ID is not filed twice.
 
+## NextGear and Manheim emails, no person needed (Dec 25)
+Marc: "payments receipts that are going to come in daily from nextgear and arbitration adjustments ... please process
+without a human", the same for title alerts, "copy the email file to the car for reference", and match Manheim's daily
+payment activity. These four are fixed forms, read by the code and not by Claude (`jimmy/automail.py`,
+`jimmy/mhmail.py`). They show under "NextGear and Manheim emails" for Owners and Billing, with no check-off.
+
+| Email | What Jimmy does |
+|---|---|
+| NextGear payment receipt (ACH) | Records each car's payment. A receipt number counts once; the lines must add up to the email's subtotal. Paid at least what the last NextGear report says is owed: off "Pay off NextGear", listed as "Paid, waiting to drop off NextGear" until a newer report proves it |
+| Arbitration adjustment (Manheim to NextGear) | Updates the car's Sales ARB claim to Buyer withdrew, or opens one, and keeps the new due date. If Sales ARB says the sale stands, a person looks |
+| Title alert (NextGear sent a title back) | Title Status becomes PROBLEM with a dated note, and the car joins one "Fix N titles NextGear sent back" card. Someone still has to fix the title |
+| Daily Manheim payment activity | See docs/deal-jacket.md: a deposit is matched by its amount |
+
+- **Only from the real senders**: Cox Automotive, NextGear Capital or Manheim addresses, or a teammate's forward of one.
+- **Anything that doesn't add up goes to a person**: it lands in To check with "Needs a person: <why>".
+- **The email is kept on the car** (car page, "NextGear and Manheim emails"), as it arrived, with scripts and outside
+  links to images turned off. Copies with purchase or floor plan money open for Owners and Billing only.
+- Emails already in the Inbox when this went live are picked up within the hour.
+- A person emailing from Manheim or NextGear about a car (an arbitration rep, say) is not one of these forms and still
+  gets a person's check.
+- Account numbers, only if they change: `JIMMY_NEXTGEAR_DEALER`, `JIMMY_MANHEIM_ACCOUNT`.
+
 ## Getting email to Jimmy (Dec 22)
 jimmy@glensideauto.com is a Google mailbox. Jimmy only sees an email if that mailbox **forwards** to Postmark's inbound
 address (Gmail > Settings > Forwarding and POP/IMAP) and Postmark's inbound webhook points at

@@ -484,8 +484,8 @@ def import_csv(j: "Jimmy", by: str, filename: str, blob: bytes) -> str:
 
 # ---- the list on a person's page ----------------------------------------------------------------------------
 def tasks(j: "Jimmy", snap: "Snapshot", p: "Person") -> list:
-    """Two items at most: sold cars gone critical, and Title Follow Up dates that are here. On the Titles people's
-    lists; with nobody in that role, only the critical one goes to the escalation owner."""
+    """Three items at most: sold cars gone critical, titles NextGear sent back, and Title Follow Up dates that are here. On the Titles people's
+    lists; with nobody in that role, the first two go to the escalation owner."""
     hs = handlers(j, snap)
     mine = p.name in {x.name for x in hs}
     if not mine and (hs or p.name != j.cfg.escalation_owner):
@@ -503,6 +503,16 @@ def tasks(j: "Jimmy", snap: "Snapshot", p: "Person") -> list:
                              f"{CRITICAL_DAYS}+ days since the sale: the buyer can arbitrate and we lose the sale. "
                              + few([f"{r['stock']} ({r['days']} days)" for r in crit]) + ".",
                              [("open", "Open Titles")], href="/dashboard/titles?b=critical", urgent=True))
+    from . import automail
+    fix = automail.titles_to_fix(j, rs)  # NextGear sent them back (Marc, Dec 25)
+    if fix:
+        n = len(fix)
+        out.append(todo.Task("titles:nextgear", "Titles", f"Fix {n} title{'s' if n != 1 else ''} NextGear sent back",
+                             "NextGear takes the full payoff if it isn't fixed in time. "
+                             + few([f"{x['stock']} by {carmoney._day(x['due_date']):%-m/%-d}: {x['reason'][:140]}" for x in fix])
+                             + " When it's fixed, change its Title Status.",
+                             [("open", "Open Titles")], href="/dashboard/titles?q=" + fix[0]["stock"] if n == 1 else "/dashboard/titles",
+                             urgent=fix[0]["due_date"] <= (j.today() + timedelta(days=3)).isoformat()))
     due = [r for r in rs if r["due"]] if mine else []
     if due:
         n = len(due)
