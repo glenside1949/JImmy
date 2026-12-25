@@ -102,10 +102,14 @@ def bdays(a: date, b: date) -> int:
     return sign * n
 
 
-def miss_chance(slack: int | None) -> float:
+def miss_chance(slack: int | None, j: "Jimmy | None" = None) -> float:
     if slack is None:
         return MISS_NO_DATE
-    return MISS_CHANCE.get(max(slack, 0), MISS_FAR)
+    left = max(slack, 0)
+    if j is not None and left in MISS_CHANCE:
+        from . import learn  # what really happened to cars with this much time left (off until an owner turns it on)
+        return learn.value(j, f"miss:{left}", MISS_CHANCE[left])
+    return MISS_CHANCE.get(left, MISS_FAR)
 
 
 def _m(x: float) -> str:
@@ -241,7 +245,7 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             slack = min(slack, 0)
     else:
         slack = None
-    p = miss_chance(slack)
+    p = miss_chance(slack, j)
     sc.miss, sc.no_date = p, cutoff is None
     sc.dollars = round(per_day + p * lost)
     sc.need_by = need if cutoff else None

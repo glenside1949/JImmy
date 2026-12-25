@@ -110,7 +110,7 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations", "car_reports"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews", "profit_recs", "rule_changes"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
 NOTES = {
     # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
     "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
@@ -128,6 +128,10 @@ NOTES = {
                       "status other than active = that Kintone or vendor estimate no longer counts",
     "cost_reviews": "Cost review ticks: car_id, sale (date), reviewed 1/0, floor when ticked, by, ts. Newest row per car and "
                     "sale wins. Floor = purchase price - ARB credit + costs + estimates",
+    "profit_recs": "Jimmy's weekly profit recommendations (jimmy/profitplan.py): title, first_week, last_week, status (new, doing, not now, "
+                   "stopped, finished), worth = dollars a month expected, outcome (Better, Worse, About the same), actual = dollars a month measured",
+    "rule_changes": "changes Jimmy made to his own working rules (jimmy/learn.py): label, old, new, reason, status (watching, kept, "
+                    "put back, undone), before and after = the result he compares",
     "dj_files": "uploaded Manheim payment receipts, NextGear statements and Kintone lists for Deal Jacket Closing",
     # Titles (jimmy/titles.py, Dec 21): Owners only, it has sale money on it
     "title_edits": "values TYPED on Office > Titles, one row per change: vin, field (title_status, turned_in, follow_up, "

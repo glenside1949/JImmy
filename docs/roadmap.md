@@ -18,6 +18,37 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
 
 Updated: December 25, 2026
 
+## Jimmy learns from his results
+
+- Status: Partly built
+- When: The report goes live with the Dec 25 night update; rule changes stay off for now
+- Asked by: Marc, Dec 25
+- In short: Every Monday Jimmy recommends what would make more profit in less time, checks whether earlier advice worked, and adjusts a few of his own working rules.
+- Who uses it: Marc gets the email. He adds Ben and Rob in Settings later. Owners can open the page.
+- See it: Reports > Profit recommendations = /profit
+
+### How it works
+
+1. Every Monday Jimmy goes over the last 90 days: sales, costs, days in each step, vendors, and cars that came back.
+2. He sends up to five recommendations with the dollars behind each one. When the records are too thin, he says so.
+3. An owner taps "We're doing it" or "Not now." He measures the ones you're doing every week and says better, worse or about the same.
+4. He compares what each one brought in with what he expected, and corrects his next estimates.
+5. He changes a few of his own working rules in small steps, inside set limits. If things get worse he puts the rule back. Every change has an Undo.
+6. Prices, approvals, vendor terms and who gets work stay with you. He only recommends those.
+
+### Built so far
+
+- The weekly report, the follow-up, the track record and the rules with their limits. The Monday email is on. Changing his own rules is off until an owner turns it on in Settings.
+
+### Still to decide
+
+- When to let him change the rules himself, and whether their limits are right.
+
+### Notes for the build
+
+- Details: `docs/profit-recommendations.md`. Code: `jimmy/profitplan.py` and `jimmy/learn.py`.
+- Next, once there are results to learn from: use the Kintone history archive for more past sales, and learn which kinds of cars pay best.
+
 ## After-sale review
 
 - Status: Partly built

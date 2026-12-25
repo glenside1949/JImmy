@@ -433,8 +433,8 @@ def _approvals(j: "Jimmy", snap: Snapshot, here: str) -> str:
 def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from . import askpage, auctionsheet
     from . import arbintel, crdrop, crtrack, statements
-    from . import auctionresults
-    return (auctionsheet.settings_card(j, snap) + auctionresults.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
+    from . import auctionresults, profitplan
+    return (auctionsheet.settings_card(j, snap) + auctionresults.settings_card(j, snap) + profitplan.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
             + statements.settings_card(j, snap) + crtrack.settings_card(j, snap) + crdrop.settings_card(j)
             + arbintel.settings_card(j))
 
