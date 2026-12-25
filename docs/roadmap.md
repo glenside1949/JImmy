@@ -223,6 +223,42 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
   reference", and for Manheim "ideally the payment are matched."
 - NextGear's title alert gives 7 days to fix the title or pay it off before it debits us or locks the line, so the task needs that date.
 
+## Daily Manheim remittance, with amounts and charges
+
+- Status: Partly built
+- When: Waiting on Marc's sample
+- Asked by: Marc, Dec 25
+- In short: Each day's Manheim remittance is read car by car: what they paid us and every charge they took out, both recorded on the right car.
+- Who uses it: Billing and Owners.
+- See it: Office > Deal Jacket Closing = /dealjacket
+
+### How it works
+
+1. The daily remittance comes in to Jimmy, by itself if Manheim can email it, or uploaded if not.
+2. He finds each car on it by VIN and sale date.
+3. He records what Manheim paid for the car, with the payment number and date. It comes off what we're owed.
+4. He records each charge on its own line on the car, with what it's for and the amount, so the profit is right.
+5. Charges that aren't for one car are listed on their own for Billing.
+6. He adds it up: payments minus charges has to match the remittance total. If it doesn't, Billing is told what's off.
+7. A payment or charge that already came in from Manheim's daily email or another report counts once.
+
+### Built so far
+
+- Manheim's Seller Payment Remittance Detail file can be uploaded on Deal Jacket Closing. Each car's payment is recorded, and money Manheim kept back is noted on it. The charges aren't recorded one by one.
+- Manheim's daily payment email is read by itself, but it has no VINs, so most deposits can't be tied to a car from it alone.
+
+### Still to decide
+
+- Which charges should count as a cost on the car, and which are company expenses?
+- Can Manheim email this report every day, or does someone have to download it?
+
+### Notes for the build
+
+- Marc (Dec 25): "Add daily Manheim payment remittance with the numbers and charges. to the roadmap, and I will give you a sample."
+  Roadmap only so far. Check the steps against the sample first; they were written before seeing it.
+- Extend `dealjacket.py`'s remittance reader (Sub-Total and AR Deduct today) rather than adding a second one. It should also settle
+  the deposits `mhmail.py` left unmatched, and mustn't double the fees already in the sale's expected amount or in Costs.
+
 ## Money and title
 
 - Status: Partly built
