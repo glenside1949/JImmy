@@ -16,7 +16,7 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
   `### Notes for the build` doesn't.
 - `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
 
-Updated: December 24, 2026
+Updated: December 25, 2026
 
 ## After-sale review
 
@@ -102,7 +102,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 - Status: Partly built
 - When: Next up, no date yet
 - Asked by: Marc, Dec 24
-- In short: When the NextGear and Manheim files are uploaded, Jimmy checks every floored car against what sold and what didn't, and puts the cars to pay off at NextGear on Marc's list.
+- In short: Manheim pays NextGear out of the sale proceeds, but now and then one is missed. When the files are uploaded, Jimmy checks every floored car against what sold and puts the missed ones on Marc's list.
 - Who uses it: Marc gets the task. Owners and Billing can see the list.
 - See it: Office > Auction & NextGear = /statements
 
@@ -110,15 +110,15 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 
 1. After the sale, the Manheim Sales file and the NextGear inventory are uploaded, the same as today.
 2. Jimmy matches every car on the NextGear report to the sale by VIN and puts it in one group.
-3. Pay off now: the car sold, Manheim shows it paid, and NextGear still has it floored.
-4. Waiting on Manheim: the car sold, but Manheim hasn't shown it paid yet. It moves to Pay off now when Manheim does.
+3. Payoff missed: the car sold and Manheim shows it paid, so NextGear should have been paid from the sale proceeds, but NextGear still has it floored.
+4. Waiting on Manheim: the car sold, but Manheim hasn't shown it paid yet. If Manheim then shows it paid and NextGear still has it, it moves to Payoff missed.
 5. Didn't sell, payment coming due: we still own the car, and its NextGear due date is close or past.
 6. Check this one: the car isn't in Kintone, or our purchase was voided. A person decides.
 7. A sale the buyer backed out of counts as not sold, so that car isn't paid off by mistake.
 8. Marc gets one card on My List with the number of cars and the total. Each car inside has the NextGear balance, the due date and its own check-off.
-9. Checking off a car records who paid it and when. The next NextGear report proves it: if the car is gone, it closes. If it's still there, it comes back marked "still on NextGear."
+9. Marc finds out what happened to the payoff and checks off the car, with a note. The next NextGear report proves it: if the car is gone, it closes. If it's still there, it comes back marked "still on NextGear."
 10. A car that leaves NextGear's report closes by itself, even if nobody checked it off.
-11. Jimmy never sends a payment. A person pays in NextGear.
+11. Jimmy never sends a payment. If one is needed, a person makes it.
 
 ### Built so far
 
@@ -126,8 +126,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 
 ### Still to decide
 
-- When Manheim has paid but NextGear still has the car, do we send NextGear the money, or call to find out where Manheim's payment is?
-- How many days after a sale should a car still at NextGear go on the list?
+- How many days after a sale should NextGear have the payoff before a car counts as missed?
 - For cars that didn't sell, do you want them listed when a payment is due, or only when the full balance is due?
 - Who gets the card when Marc is out?
 - Is the weekly NextGear audit sheet still needed once this is running?
@@ -139,8 +138,8 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
   myself a task or show up on my list."
 - Start from `statements.payoff_list`. What it lacks: it goes by Kintone's SOLD only, so a car Manheim sold but Kintone still
   shows in stock or pending is missed, and an undone sale Kintone still shows as sold is listed. No task, check-off or total.
-- Manheim normally pays NextGear itself for floored cars (`paymatch.through_floor_plan`, `settle_floored`), so Pay off now is the
-  exceptions. Only compare a sale with a NextGear report run after the sale day, and use the car's latest sale.
+- Marc (Dec 25): Manheim pays NextGear "out of sale proceeds, but every now and then something is missed, and we need to check it
+  to make sure." So Payoff missed is the exceptions (see `paymatch.through_floor_plan`, `settle_floored`). Only compare a sale with a NextGear report run after the sale day, and use the car's latest sale.
 - Tested on real files, the 12/18 sale against the NextGear report run 12/21: 5 sold cars were still floored, 4 of them paid by
   Manheim. One more was an undone sale from 12/4.
 - NextGear's Due Date moves about 30 days after each payment, so on an unsold car it looks like a partial payment, not the
