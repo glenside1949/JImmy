@@ -177,3 +177,11 @@ def test_routes(tmp_path, monkeypatch):
                follow_redirects=False)
     assert r.status_code == 303 and "now%20on%20Glass" in r.headers["location"]
     assert j.k.snapshot().car("c1").open_steps()[0].type == "Glass"
+
+
+def test_board_uses_the_whole_screen_on_a_computer():
+    """Marc, Dec 25: the recon board should be wider to show more columns. Phones keep one column per swipe."""
+    from jimmy import boardcols
+    desk, phone = boardcols.CSS.split("@media screen and (min-width:761px){")[1].split("@media screen and (max-width:760px){")
+    assert "main:has(.cols){max-width:none" in desk and ".col{flex:1 0 230px" in desk
+    assert ".col{flex-basis:84vw}" in phone
