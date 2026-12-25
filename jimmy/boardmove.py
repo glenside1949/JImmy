@@ -298,7 +298,7 @@ CSS = """
  .cols[data-move] a.ccard{cursor:grab}
 }
 .col.empty{display:none}
-@media (hover:hover) and (pointer:fine) and (min-width:761px){.col.empty{display:block;flex-basis:150px}}
+@media (hover:hover) and (pointer:fine) and (min-width:761px){.col.empty{display:block;flex:0 0 130px}.col.empty .col-h b{font-size:14px}}
 .cols.drag .col{outline:2px dashed #cfd4db;outline-offset:3px;border-radius:12px}
 .cols.drag .col.nodrop{outline:0;opacity:.45}
 .cols.drag .col.over{outline:2px solid #2e7d32;background:#eef7f0}
