@@ -154,7 +154,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 - One card, not one per car (Marc's rule: nobody's list is a pile of per-car cards). Who gets it is a setting, Marc by default.
   Balances show to Owners and Billing only.
 - NextGear's email of Dec 24 shows a refloor after a Manheim arbitration: the sale proceeds go back to Manheim and the car is on
-  the line again. The email item below reads those, so use it to tell a refloor from a missed payoff.
+  the line again. PR 241 saves those in `ng_refloors` (vin, notice_date, due_date, claim_id): skip them as missed payoffs.
 - Needs a training video on its page, like every page.
 
 ## NextGear and Manheim emails, filed by themselves
@@ -171,21 +171,17 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 2. NextGear payment receipts: he finds the car by VIN and records the amount, date and receipt number.
 3. NextGear arbitration notices: he updates the car's Sales ARB claim and tracks the date any balance is due.
 4. NextGear title alerts: he updates the car's title status and puts the correction on the title person's list.
-5. Manheim's daily payment activity: the email has amounts but no VINs, so he matches each one to a sale by its amount.
+5. Manheim's daily payment activity: the email has amounts but no VINs, so he matches a deposit only when exactly one sold car is owed exactly that amount. Otherwise it waits for the uploaded Payment History report.
 6. A payment that also comes in on an uploaded report counts once.
 7. A copy of the email stays on the car. Copies with money on them show to Owners and Billing only.
-8. Anything he can't match to one car goes to the Inbox for a person.
-
-### Still to decide
-
-- When two cars have the same amount, who picks the right one?
+8. Manheim lines he can't match stay listed under NextGear and Manheim emails, so nothing is lost.
 
 ### Notes for the build
 
+- Built in PR 241 (`jimmy/automail.py`), not live yet.
 - Marc (Dec 25): "please process without a human", "same with these titles ones", "I would copy the email file to the car for
   reference", and for Manheim "ideally the payment are matched."
 - NextGear's title alert gives 7 days to fix the title or pay it off before it debits us or locks the line, so the task needs that date.
-- Being built in the thread "Process NextGear and arbitration emails automatically". That pull request should update this item.
 
 ## Money and title
 
