@@ -81,6 +81,11 @@ a.ccard.risk{border-left:4px solid #e0a000;padding-left:11px}
 .ccard .tg.grn{background:#e7f5ec;border-color:#bfe3cb;color:#1e6b3a}
 .col .none{border:1px dashed #d5d9e0;border-radius:12px;padding:18px 12px;text-align:center;color:#6b7280;font-size:14px}
 .cols-dots{display:none}
+/* computers: the board uses the whole screen, and narrower columns fit more steps on it (Marc, Dec 25) */
+@media screen and (min-width:761px){
+ main:has(.cols){max-width:none;padding-left:20px;padding-right:20px}
+ .col{flex:1 0 230px;max-width:340px}
+}
 @media screen and (max-width:760px){
  .col{flex-basis:84vw}
  .cols{gap:10px;scroll-padding-left:2px}
