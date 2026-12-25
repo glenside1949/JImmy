@@ -22,8 +22,8 @@ number did afterwards (table profit_recs). Once TRACK of one kind have been meas
 how the earlier ones turned out, and a kind the owners keep turning down goes to the bottom. The report shows the record.
 Changes Jimmy may make to his own working rules are in learn.py and are a part of the same report.
 
-Page: Reports > Profit recommendations, owners only (it shows profit). The Monday 7 AM email goes to Marc, Ben Catanese and Rob
-Florig (Marc, Dec 25) and is OFF until an owner turns it on in Settings > Auction sheet & Ask Jimmy. Nothing is written to Kintone and nobody is texted.
+Page: Reports > Profit recommendations, owners only (it shows profit). The Monday 7 AM email is on and goes to Marc alone
+(Marc, Dec 25: he adds Ben and Rob later) in Settings > Auction sheet & Ask Jimmy. Nothing is written to Kintone and nobody is texted.
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ MONTH = 30.0
 RECON_GOAL = 1220.0
 FOLLOW_DAYS = 56  # how long a "doing it" is followed before the answer is final
 TRACK = 3  # measured recommendations of a kind before they change that kind's estimates
-SEND_TO = ("Marc Rubino", "Ben Catanese", "Rob Florig")  # Marc, Dec 25: "I want this to go to Ben, Rob, and I"
+SEND_TO = ("Marc Rubino",)  # Marc, Dec 25: "Turn on the report for me only now. I will add them later" (Ben Catanese and Rob Florig)
 
 NEW, DOING, NOT_NOW, STOPPED, FINISHED = "new", "doing", "not now", "stopped", "finished"
 
@@ -832,11 +832,11 @@ def email(j: "Jimmy", data: dict) -> tuple[str, str, str]:
 
 # ---- sending ---------------------------------------------------------------------------------------------
 def is_on(j: "Jimmy") -> bool:
-    return j.db.get(KEY_ON) == "1"
+    return j.db.get(KEY_ON) != "0"  # on unless an owner turned it off
 
 
 def _default_to(j: "Jimmy", snap: Snapshot | None = None) -> tuple[list[str], list[str]]:
-    """(emails of Marc, Ben Catanese and Rob Florig, the names with no email on People). Never every Owner: others hold that role."""
+    """(emails of the SEND_TO people, the names with no email on People). Never every Owner: others hold that role."""
     team = [p for p in (snap or j.k.snapshot()).team if p.contact_status != "Inactive"]
     emails, none = [], []
     for name in SEND_TO:
@@ -911,7 +911,7 @@ def settings_card(j: "Jimmy", snap: Snapshot) -> str:
             f"<p class=muted>Every Monday at 7 AM: up to {MOST} things that would make more profit or save time, with the numbers, and whether "
             f"the ones you said yes to are working. It shows profit. <a href='{PATH}'>See the latest</a>.</p>"
             f"<form method=post action='{PATH}'><label><input type=checkbox name=on value=1{' checked' if is_on(j) else ''}> "
-            "Send it every Monday</label><p><b>Send to</b> "
+            "Send it every Monday</label><p><b>Send to</b> (to add someone, put a comma and their email address) "
             f"<input name=to style='width:100%' value='{escape(', '.join(recipients(j, snap)), quote=True)}'></p>"
             + (f"<p class=late>No email address on People for {escape(', '.join(none))}.</p>" if none else "") + learn.settings_html(j, snap) +
             "<button name=action value=settings>Save</button></form></div>")

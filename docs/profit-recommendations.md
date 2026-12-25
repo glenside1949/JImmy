@@ -1,12 +1,12 @@
 # Profit recommendations, and Jimmy learning from results
 
 Marc, Dec 25: Jimmy should keep making recommendations toward "the most profit in the least amount of time", study his own results
-without being asked, and change his own rules based on what worked. The email goes "to Ben, Rob, and I".
+without being asked, and change his own rules based on what worked. The email goes to Marc alone for now ("Turn on the report for me only now. I will add them later", meaning Ben and Rob).
 
 Page: **Reports > Profit recommendations** (`/dashboard/profit`, owners only). Settings: **Auction sheet & Ask Jimmy**.
 Code: `jimmy/profitplan.py` (the report) and `jimmy/learn.py` (his own rules). Tests: `tests/test_profitplan.py`.
 
-**Both parts are off until an owner turns them on:** the Monday 7 AM email, and Jimmy adjusting his rules. While the second is off,
+**The Monday 7 AM email is on. Jimmy adjusting his own rules is off** until an owner turns it on. While that is off,
 the report says what he would have changed.
 
 ## The loop

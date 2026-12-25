@@ -152,21 +152,26 @@ def test_make_keeps_it_and_answers_are_followed(make, clock):
     assert row["value"] == 3 and row["measured"] == 1
 
 
-def test_monday_email_goes_to_marc_ben_and_rob_once(make, clock):
+def test_monday_email_goes_to_marc_alone_until_others_are_added(make, clock):
     j = make()
     cars(j)
     team(j)
-    assert pp.recipients(j) == ["marc@example.com", "ben@example.com", "rob@example.com"]  # not every Owner
-    assert pp.tick(j) == 0  # off until an owner turns it on
-    pp.act(j, {"action": "settings", "on": "1", "to": ", ".join(pp.recipients(j))}, "Marc Rubino", "marc@example.com")
-    assert j.db.get(pp.KEY_TO) is None and not learn.is_on(j)
+    assert pp.is_on(j) and not learn.is_on(j)  # the report is on, changing his own rules isn't
+    assert pp.recipients(j) == ["marc@example.com"]  # not every Owner
     clock.set(2026, 12, 14, 6)
     assert pp.tick(j) == 0
     clock.set(2026, 12, 14, 7, 5)
-    assert pp.tick(j) == 3 and pp.tick(j) == 0
-    assert sorted(t for t, _s, _b in j.email.sent) == ["ben@example.com", "marc@example.com", "rob@example.com"]
+    assert pp.tick(j) == 1 and pp.tick(j) == 0
+    assert [t for t, _s, _b in j.email.sent] == ["marc@example.com"]
     clock.set(2026, 12, 23, 8)
     assert pp.tick(j) == 0  # a Wednesday
+    said = pp.act(j, {"action": "settings", "on": "1", "to": "marc@example.com, ben@example.com, rob@example.com"}, "Marc Rubino", "")
+    assert said.endswith("marc@example.com, ben@example.com, rob@example.com.") and not learn.is_on(j)
+    clock.set(2026, 12, 28, 7, 5)
+    assert pp.tick(j) == 3
+    pp.act(j, {"action": "settings", "to": "marc@example.com"}, "Marc Rubino", "")
+    clock.set(2027, 1, 4, 7, 5)
+    assert not pp.is_on(j) and pp.tick(j) == 0
 
 
 # ---- his own rules ---------------------------------------------------------------------------------------
