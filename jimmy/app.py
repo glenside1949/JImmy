@@ -969,6 +969,18 @@ async def deploy_report(req: Request) -> dict:
     return {"ok": True}
 
 
+@app.post("/admin/roadmap")
+async def admin_roadmap(req: Request) -> dict:
+    """GitHub sends docs/roadmap.md here when a change to it is merged, so the page needs no release (roadmap.py)."""
+    _admin(req)
+    from . import roadmap
+    data = await req.json()
+    changed, wrong = roadmap.publish(jimmy, str(data.get("text") or ""), str(data.get("sha") or ""))
+    if wrong:
+        raise HTTPException(422, "; ".join(wrong[:5]))
+    return {"ok": True, "changed": changed}
+
+
 @app.get("/admin/links")
 def admin_links(req: Request) -> dict:
     """Everyone's permanent page link, plus the recon board link (admin only)."""

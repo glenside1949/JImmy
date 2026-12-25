@@ -1104,7 +1104,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
     from . import auction, board, carmap, carpage, cover, people, scorecard, search, speed, todo
+    from . import roadmap as _roadmap
     from . import savedpages as _saved
+    _roadmap.use(j.db)
     _saved.install(app, j)  # a save shows on the recon board right away
     speed.install(app)  # one database read per kind of question while a page is drawn
 

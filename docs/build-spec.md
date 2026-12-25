@@ -259,7 +259,7 @@ Updates, rollbacks and downtime alerts (Dec 18): see `docs/safe-deploys.md`.
 - [ ] Tick the pilot people on Settings > Test mode and pilot list
 - [ ] Press Go live, then turn test mode off in Settings
 
-**Roadmap:** `docs/roadmap.md` is the only list. The dashboard shows it on Settings > Roadmap (Owners).
+**Roadmap:** `docs/roadmap.md` is the only list. The dashboard shows it on Settings > Roadmap (Owners), a few minutes after a change is merged, with no release.
 
 | When | Milestone |
 | --- | --- |

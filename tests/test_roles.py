@@ -168,6 +168,7 @@ def test_locations_page_and_board_filter(site):
     board = c.get("/dashboard?loc=Salem").text
     assert "5301" in board
     assert "5301" not in c.get("/dashboard?loc=Manheim").text
+    assert "<a class=on aria-current=page href='/dashboard?loc=Salem'>Salem</a>" in board  # buttons, the open one dark
 
 
 def test_old_single_roles_still_work_without_tags(make):
