@@ -40,6 +40,7 @@ WRITES = ("update_step", "update_car", "update_person", "add_message_log", "add_
 POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                 "/dashboard/owner", "/dashboard/auction-sheet", "/dashboard/auction-results", "/admin/run",
                 "/admin/deploy-report",  # the nightly deploy reporting in: History log + alert only (safety.py)
+                "/admin/roadmap",  # GitHub sending the roadmap text: Jimmy's own database only (roadmap.py)
                 "/dashboard/crs", "/dashboard/crs/settings",  # CR tracker: Jimmy's own database (crtrack.py)
                 "/dashboard/crdrops", "/dashboard/crdrops/settings",  # CR drops: Jimmy's own database (crdrop.py)
                 "/dashboard/salearb", "/dashboard/salearb/import", "/dashboard/salearb/intel",

@@ -26,6 +26,10 @@ only at night.**
 4. Jimmy writes the result in the History log (`deploy_report`) and **texts/emails the alert contacts**
    when an update failed or was rolled back. GitHub also emails when the workflow fails.
 
+**The roadmap doesn't wait for the night** (Marc, Dec 25). When a change to `docs/roadmap.md` is merged,
+`.github/workflows/roadmap.yml` sends that text to the running Jimmy (`POST /admin/roadmap`), which keeps it in his database.
+No code changes and nothing restarts. A mistyped file is refused and the page stays as it was. It's sent again at 1:45 AM.
+
 ## If something breaks during the day
 
 - Jimmy **texts/emails the alert contacts within seconds of the first page error** (then at most once every
