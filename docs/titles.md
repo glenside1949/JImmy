@@ -43,3 +43,8 @@ Floorplan Payoff - Unapplied Funds (Kintone's own sum). A Title Turned In date s
 
 Critical cars and follow ups due are items on the lists of whoever has the Titles role. With nobody in the role, the
 critical item goes to the escalation owner. No texts.
+
+## Title alerts from NextGear (Dec 25)
+A "Negotiable / Non-Negotiable Title Alert" email sets the car's Title Status to PROBLEM, adds NextGear's reason as a
+dated note and puts the car on one card, "Fix N titles NextGear sent back", for whoever has Titles, due in 7 days. A car
+that isn't on Titles goes to the Inbox for a person instead. Code: `jimmy/automail.py`.

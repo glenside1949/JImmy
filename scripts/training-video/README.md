@@ -155,3 +155,13 @@ in `training.VIDEOS` goes up the same way. Keep the title in `training.VIDEOS` s
 
     PYTHONPATH=$R python $S/pages.py drivers && node $S/maildesk.js
     python $S/voice.py drivers && python $S/compose.py drivers && python $S/vtt.py drivers
+
+## Auction list: run order, Change date and no-sales (Dec 23)
+
+`pages.py auction` gives the sample cars run numbers, films a drag part way, a typed number, Change date and the cars that
+didn't sell (the sample clock moves to Friday 5 PM). The Cars that didn't sell page (`jimmy/nosale.py`) links the same video.
+
+## Profit recommendations (Dec 25)
+
+Reports > Profit recommendations (`jimmy/profitplan.py`), words in `scenes.py` PROFIT. `pages.py profit` fills the page with made-up sales
+and one recommendation the owners said yes to five weeks earlier. The file and kind are both `profit`.

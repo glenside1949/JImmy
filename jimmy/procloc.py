@@ -278,11 +278,19 @@ def board_filter(j: "Jimmy", snap: "Snapshot", loc: str) -> tuple["Snapshot", st
     view = snap
     if loc:
         view = Snapshot(cars=[c for c in snap.cars if (of(j, c) or "Not set") == loc], vendors=snap.vendors, team=snap.team)
-    chips = " ".join(
-        f"<a class=tag style='{'background:#14365d;color:#fff' if (x == loc or (not x and not loc)) else ''}' "
+    chips = "".join(
+        f"<a{' class=on aria-current=page' if (x == loc or (not x and not loc)) else ''} "
         f"href='/dashboard{'?loc=' + quote(x) if x else ''}'>{escape(x or 'All locations')}</a>"
         for x in [""] + locs + ["Not set"])
-    return view, f"<div class=locf style='margin:0 0 10px'>{chips}</div>"
+    return view, f"<style>{CHIPS_CSS}</style><div class=locf>{chips}</div>"
+
+
+# buttons, not plain links (Dec 25); "main" in front so the dashboard's own link look doesn't win
+CHIPS_CSS = ("main .locf{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 10px}"
+             "main div.locf a{display:inline-flex;align-items:center;min-height:38px;padding:0 16px;border-radius:999px;box-sizing:border-box;"
+             "border:1px solid #c9cdd3;background:#fff;color:#33373d;font-size:14px;font-weight:600;text-decoration:none}"
+             "main div.locf a:hover{background:#f1f2f4}main div.locf a.on{background:#33373d;border-color:#33373d;color:#fff}"
+             "@media screen and (max-width:760px){main div.locf a{min-height:44px}}")
 
 
 def car_box(j: "Jimmy", car: "Car", base: str, viewer: Any, me: str) -> str:

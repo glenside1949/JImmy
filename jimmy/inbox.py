@@ -180,7 +180,8 @@ def from_postmark(data: dict) -> dict:
     return {"message_id": clean_id(str(head or data.get("MessageID") or "")),
             "from_addr": (full.get("Email") or data.get("From") or "")[:300],
             "from_name": (full.get("Name") or "")[:200],
-            "subject": (data.get("Subject") or "")[:500], "text": text[:MAX_TEXT], "files": files}
+            "subject": (data.get("Subject") or "")[:500], "text": text[:MAX_TEXT], "files": files,
+            "html": data.get("HtmlBody") or ""}
 
 
 def clean_id(mid: str) -> str:
@@ -222,6 +223,7 @@ def first_line(text: str) -> str:
 
 def html_to_text(h: str) -> str:
     h = re.sub(r"(?is)<(script|style).*?</\1>", "", h or "")
+    h = re.sub(r"(?i)</t[dh]>", " ", h)  # table cells stay apart
     h = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>|</li>", "\n", h)
     h = re.sub(r"<[^>]+>", "", h)
     from html import unescape
@@ -379,10 +381,12 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
 
 # ---- filing ----------------------------------------------------------------------------------------
 def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body: str, sender: Person | None,
-         why: str, status: str = NEW, result: str = "", archive: bool = False) -> int | None:
+         why: str, status: str = NEW, result: str = "", archive: bool = False,
+         reading: dict | None = None, car_ids: list[str] | None = None) -> int | None:
     """Keep one incoming email (email = from_postmark(...); None when only the body is known). Returns its id,
     or None if this Message-ID is already here. archive: from an old mailbox file (inboximport.py): kept with its
-    own date for a person, read later, and nothing is done or sent."""
+    own date for a person, read later, and nothing is done or sent. reading: Jimmy already knows what it says
+    (automail.py), so Claude isn't asked and nothing else is done with it."""
     email = email or {"message_id": "", "from_addr": from_addr, "from_name": "", "subject": "", "text": body,
                       "files": []}
     old = by_message_id(j, email.get("message_id", ""))
@@ -412,12 +416,13 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
                from_addr=(email.get("from_addr") or from_addr)[:300],
                from_name=email.get("from_name") or "", sender=sender.name if sender else None,
                sender_kind=sender.kind if sender else "unknown", subject=email.get("subject") or "", body=text,
-               files=files, why=why, status=status, result=result or None, car_ids=[], car_how={}, texted=0,
+               files=files, why=why, status=status, result=result or None, reading=reading,
+               car_ids=car_ids or [], car_how={}, texted=0,
                sender_key=sender_key(email, sender))
     j.db.log("inbox_filed", email_id=eid, from_addr=(email.get("from_addr") or from_addr)[:200],
              person=sender.name if sender else None, subject=(email.get("subject") or "")[:300], why=why,
              status=status, files=len(files))
-    if archive:
+    if archive or reading is not None:
         return eid
     read(j, snap, eid)
     if status == NEW:
@@ -1191,7 +1196,10 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
         return [r for r in rs if is_assigned(r, viewer.name)] if only_mine else rs
     new = sorted(mine(rows(j, status=NEW)), key=lambda r: (not (r["reading"] or {}).get("urgent"), r["id"]))
     prog = mine(rows(j, status=WAITING))
-    auto = rows(j, status=AUTO, limit=30) if show_all else []
+    from . import automail, statements  # these have our payments on them: Owners and Billing only
+    handled = rows(j, status=AUTO, limit=300) if show_all else []
+    auto = [r for r in handled if r["why"] != automail.WHY][:30]
+    ng = [r for r in handled if r["why"] == automail.WHY][:30] if viewer is None or statements.can_upload(j, viewer) else []
     closed = rows(j, status=[DONE, DISMISSED], limit=40) if show_all else []
     ch = checkers(j, snap)
     who = ", ".join(p.name for p in ch) or "nobody"
@@ -1218,6 +1226,11 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     sec_auto = (f"<div class=card><details><summary style='cursor:pointer'><b>Jimmy handled ({len(auto)})</b> "
                 "<span class=muted>vendor and team emails Jimmy understood and acted on</span></summary>"
                 + items(auto) + "</details></div>") if auto else ""
+    if ng:
+        sec_auto += (f"<div class=card><details><summary style='cursor:pointer'><b>NextGear and Manheim emails ({len(ng)})</b> "
+                     "<span class=muted>recorded by Jimmy, nothing to do. Owners and Billing only</span></summary><p "
+                     "style='margin:6px 0'>A copy is on each car's page. The payments are on <a href='/dashboard/statements#ngpaid'>Auction &amp; NextGear</a>.</p>"
+                     + items(ng) + "</details></div>")
     sec_closed = (f"<div class=card><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
                   + items(closed) + "</details></div>") if closed else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""

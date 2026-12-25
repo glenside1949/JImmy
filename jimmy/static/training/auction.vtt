@@ -1,70 +1,178 @@
 WEBVTT
 
-00:00:00.350 --> 00:00:01.875
-Here's the auction list.
+00:00:00.350 --> 00:00:03.538
+Here's the auction list, also called the run list.
 
-00:00:01.875 --> 00:00:07.211
+00:00:03.538 --> 00:00:08.894
 It shows every car going to the next sale at Manheim, and whether each one is ready.
 
-00:00:07.211 --> 00:00:08.926
-It takes about two minutes.
+00:00:08.894 --> 00:00:15.781
+You'll also see how to change the run order, move a car to another sale, and move the cars that didn't sell.
 
-00:00:10.026 --> 00:00:12.034
+00:00:15.781 --> 00:00:17.566
+It takes about four minutes.
+
+00:00:18.666 --> 00:00:20.674
 Open Office, then Auction list.
 
-00:00:12.034 --> 00:00:17.735
+00:00:20.674 --> 00:00:26.375
 At the top is the sale day, and when cars are due at the auction: six PM the day before.
 
-00:00:17.735 --> 00:00:22.659
+00:00:26.375 --> 00:00:31.299
 The count shows how many are ready, and how many are at the auction already.
 
-00:00:22.659 --> 00:00:31.210
+00:00:31.299 --> 00:00:39.850
 Download walkaround video links gives you a spreadsheet, with each car's stock, VIN, and public video link, for the auction listing.
 
-00:00:32.310 --> 00:00:39.201
-Each car gets one row: its stock number, VIN, year, make and model, color, and where it is right now.
+00:00:40.950 --> 00:00:43.400
+Each car gets one row, in run order.
 
-00:00:40.301 --> 00:00:42.504
+00:00:43.400 --> 00:00:45.713
+The run number comes from Kintone.
+
+00:00:45.713 --> 00:00:51.361
+Then the stock number, VIN, year, make and model, color, and where it is right now.
+
+00:00:52.461 --> 00:00:54.664
 Ready means all its recon is done.
 
-00:00:42.504 --> 00:00:50.669
+00:00:54.664 --> 00:01:02.829
 Next to it are the final check and walkaround video, and the move to the auction: who's driving it, and when it was picked up.
 
-00:00:51.769 --> 00:00:52.445
+00:01:03.929 --> 00:01:04.605
 Not ready?
 
-00:00:52.445 --> 00:00:58.123
+00:01:04.605 --> 00:01:10.283
 Still to do lists the steps that are left, and where the car is, like the body shop.
 
-00:00:58.123 --> 00:01:00.692
+00:01:10.283 --> 00:01:12.852
 The move is set up once recon is done.
 
-00:01:00.692 --> 00:01:02.585
+00:01:12.852 --> 00:01:14.745
 These are the cars to chase.
 
-00:01:03.685 --> 00:01:07.738
+00:01:15.845 --> 00:01:18.825
+Owners and managers can change the run order.
+
+00:01:18.825 --> 00:01:23.660
+Hold the three lines next to the run number, and drag the car up or down.
+
+00:01:23.660 --> 00:01:28.826
+The red line shows where it will land, and the label shows its new run number.
+
+00:01:28.826 --> 00:01:30.415
+It works on a phone too.
+
+00:01:31.515 --> 00:01:35.231
+Or type the new run number in the box, and press Enter.
+
+00:01:35.231 --> 00:01:41.581
+When some cars have no number yet, a button shows here that says, Number the cars without one.
+
+00:01:41.581 --> 00:01:45.702
+Renumber by make starts the whole list over, grouped by make.
+
+00:01:46.802 --> 00:01:52.384
+The other cars shift to make room, and the new run numbers save in Kintone too.
+
+00:01:52.384 --> 00:01:55.069
+The auction sheet uses the same order.
+
+00:01:55.069 --> 00:01:56.129
+Made a mistake?
+
+00:01:56.129 --> 00:01:56.765
+Tap Undo.
+
+00:01:57.865 --> 00:02:00.085
+Is a car going to miss this sale?
+
+00:02:00.085 --> 00:02:01.902
+Tap Change date on its row.
+
+00:02:01.902 --> 00:02:05.334
+Pick the new auction date, and say why it's moving.
+
+00:02:05.334 --> 00:02:06.747
+The note is required.
+
+00:02:06.747 --> 00:02:07.891
+Then tap Move it.
+
+00:02:08.991 --> 00:02:13.105
+The car is now on the new date's list, with your note under it.
+
+00:02:13.105 --> 00:02:16.565
+Its unfinished steps get new due dates for that sale.
+
+00:02:16.565 --> 00:02:21.919
+The old run number is cleared, so give it a new one when you set that run's order.
+
+00:02:23.019 --> 00:02:27.383
+After the sale, you don't have to change the no sales one by one.
+
+00:02:27.383 --> 00:02:33.627
+From noon on sale day, a line at the top of the list counts the cars that still say In stock.
+
+00:02:33.627 --> 00:02:37.185
+Tap, Move the ones that didn't sell to the next sale.
+
+00:02:38.285 --> 00:02:39.753
+Check the list first.
+
+00:02:39.753 --> 00:02:44.786
+Untick any car that sold, and mark it Sold, or Pending, on its car page.
+
+00:02:44.786 --> 00:02:48.211
+Also untick any car that shouldn't run again yet.
+
+00:02:48.211 --> 00:02:50.658
+Nothing changes until you tap Move.
+
+00:02:51.758 --> 00:02:56.621
+At the bottom, the next sale is already picked, and you can choose a later one.
+
+00:02:56.621 --> 00:02:59.083
+The button says how many cars will move.
+
+00:02:59.083 --> 00:02:59.822
+Tap it once.
+
+00:03:00.922 --> 00:03:06.971
+Now every car that moved is listed, with any that may not be done in time for the new sale.
+
+00:03:06.971 --> 00:03:09.762
+Their unfinished steps have new due dates.
+
+00:03:09.762 --> 00:03:11.823
+If something's wrong, tap Undo.
+
+00:03:11.823 --> 00:03:15.279
+Then open the new run list, and set the run numbers.
+
+00:03:16.379 --> 00:03:20.433
 Tap Print for a paper copy, with a column for drivers and notes.
 
-00:01:08.838 --> 00:01:11.494
+00:03:21.533 --> 00:03:24.256
 The team doesn't sign in to the dashboard.
 
-00:01:11.494 --> 00:01:19.398
-Drivers, and everyone else, open the auction list from the bottom of their own Jimmy list, the link Jimmy texts each morning.
+00:03:24.256 --> 00:03:31.453
+Drivers, and everyone else, tap Run list at the top of their own Jimmy list, the link Jimmy texts each morning.
 
-00:01:20.498 --> 00:01:22.546
+00:03:32.553 --> 00:03:34.601
 It's the same list on the phone.
 
-00:01:22.546 --> 00:01:28.754
+00:03:34.601 --> 00:03:40.809
 Drivers tap Picked up, and Delivered, on their own list at the car, the same as every other move.
 
-00:01:29.854 --> 00:01:31.502
+00:03:41.909 --> 00:03:43.557
 That's the auction list.
 
-00:01:31.502 --> 00:01:36.103
+00:03:43.557 --> 00:03:48.158
 Every car ready, and at Manheim, by six PM the day before the sale.
 
-00:01:36.103 --> 00:01:39.400
+00:03:48.158 --> 00:03:51.455
 Check the not ready ones, and chase what's left.
 
-00:01:39.400 --> 00:01:39.881
+00:03:51.455 --> 00:03:51.935
 Thanks!

@@ -97,6 +97,7 @@ MENU = [
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
     ("Reports", [("/auction-sheet", "Auction sheet", True),
                  ("/auction-results", "Auction results", True),  # what sold, Floor and profit (auctionresults.py, Dec 22)
+                 ("/profit", "Profit recommendations", True),  # weekly, with follow-up (profitplan.py, Dec 25)
                  ("/days", "Where the days go", False),
                  ("/locations", "Locations", False),
                  ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
@@ -119,7 +120,7 @@ NAV = [item for _, items in MENU for item in items]  # flat list, same shape as 
 # Purchase ARB / Sale ARB people (no Owner, Manager or Billing role) may open only these (Marc, Dec 21)
 ARB_ALWAYS = ("/dashboard/login", "/dashboard/logout", "/dashboard/help", "/dashboard/about", "/dashboard/search")
 ARB_POSTS = {"/arbitration": r"/dashboard/arbitration(/video/start|/import)?|/dashboard/car/[^/]+/[^/]+/arb(/video/start)?",
-             "/salearb": r"/dashboard/salearb",
+             "/salearb": r"/dashboard/salearb(/intel)?",
              "/titles": r"/dashboard/titles(/cell|/import)?",
              "/carreports": r"/dashboard/carreports", "/pendingsold": r"/dashboard/pendingsold"}
 
@@ -681,7 +682,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
                "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore", "/auction-results": "auctionresults",
-               "/settings/roadmap": "roadmap"}
+               "/settings/roadmap": "roadmap", "/profit": "profit"}
 
 
 def adapt(j: "Jimmy", html: str, u: User, active: str) -> str:
@@ -1103,7 +1104,9 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
     from . import auction, board, carmap, carpage, cover, people, scorecard, search, speed, todo
+    from . import roadmap as _roadmap
     from . import savedpages as _saved
+    _roadmap.use(j.db)
     _saved.install(app, j)  # a save shows on the recon board right away
     speed.install(app)  # one database read per kind of question while a page is drawn
 
@@ -1345,6 +1348,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
 
     from . import carmoney  # purchase and floor plan card: price, dates, principal, buyer's order, title (Dec 21)
     carmoney.register(app, j, need, car_of, edited, any_car)
+    from . import automail  # the copy of a NextGear or Manheim email on its car
+    automail.register(app, j, need, any_car)
 
     @app.post("/dashboard/car/{c}/{vin}/inspect")
     async def car_inspect(req: Request, c: str, vin: str) -> Response:
@@ -1660,6 +1665,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     crdrop.register(app, j, need, go, edited)
     from . import salearb  # Office > Sales ARB: cars a buyer arbitrated after we sold them (Dec 21)
     salearb.register(app, j, need, go, edited)
+    from . import arbintel  # Jimmy ARB Intel on each claim, and the arbitration policy (Dec 23)
+    arbintel.register(app, j, need, edited)
     from . import inbox  # Office > Inbox: emails about our cars that aren't invoices (Dec 19)
     inbox.register(app, j, need, go, edited)
     from . import costs  # Office > Costs: small recon costs and receipts (Dec 17)
@@ -1690,6 +1697,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     carstatus.register(app, j, need, go, edited)
     from . import auctionresults  # Reports > Auction results: what sold, Floor and profit, emailed after the sale (Dec 22)
     auctionresults.register(app, j, need, go, edited)
+    from . import profitplan  # Reports > Profit recommendations: the week's best moves and whether they worked (Dec 25)
+    profitplan.register(app, j, need, go, edited)
     from . import costreview  # Office > Cost review: every car on the next sale, its costs, estimates and Floor (Dec 21)
     costreview.register(app, j, need, go, edited)
     from . import checkinimport  # Settings > Import old check-ins: Kintone Inventory export (Dec 17)

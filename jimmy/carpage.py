@@ -412,6 +412,8 @@ def render(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Any = None, 
     # ---- emails about this car that aren't invoices (Marc, Dec 19); team only
     from . import inbox
     h.append(inbox.car_section(j, car, viewer, base))
+    from . import automail  # copies of the NextGear and Manheim emails Jimmy filed (Marc, Dec 25)
+    h.append(automail.car_section(j, car.vin or "", viewer, base, me))
 
     # ---- where the days went (Marc, Dec 13)
     from . import daysplit

@@ -76,3 +76,13 @@ Due = Manheim's balance while unpaid, else price minus sell fee. The $37.50-type
 car is due its full price, because the fee isn't on the file. "Left over" is an estimate from the last NextGear payoff.
 
 A payment on both the Payment History and the remittance report has the same payment # and invoice #, so it counts once.
+
+## Manheim's daily payment activity email (Dec 25)
+The email lists a date, words and an amount, with no VIN; the cars are behind links to account.manheim.com, which Jimmy
+does not open (`jimmy/mhmail.py`). So:
+- **Deposit**: matched when exactly one sold car is owed exactly that amount. Two that fit, or a deposit covering several
+  cars, stays "not matched" and is tried again every hour for 21 days.
+- **Floor plan charge**: tied to the one car we bought in the last 14 days at exactly that price. It's NextGear paying
+  Manheim for a purchase, so it never changes what a sale is owed.
+- **Nothing counts twice**: when the Payment History report is uploaded, its payments replace the email's.
+- Fees, checks, credits and NextGear's "Seller Arb I/C" lines are listed, not matched.

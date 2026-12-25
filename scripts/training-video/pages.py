@@ -333,15 +333,63 @@ def mylist_():
 
 
 def auction_():
-    A_ = "/dashboard/auction"
-    save("a_top", get(A_, MARC), desk=True, top=True, hl=["a[href*='videos.csv']"])
-    save("a_cols", get(A_, MARC), desk=True, top=True, hl=["table tr:first-child", "table tr:nth-child(2)"])
-    save("a_ready", get(A_, MARC), desk=True, top=True, hl=["table tr:nth-child(2) td:nth-child(9)", "table tr:nth-child(2) td:nth-child(12)"])
-    save("a_notready", get(A_, MARC), desk=True, at="table tr:nth-child(4)", hl=["table tr:nth-child(4) td:nth-child(9)", "table tr:nth-child(4) td:nth-child(10)"])
+    """The run list: the cars, then (Dec 23) reordering, Change date, and moving the cars that didn't sell."""
+    from datetime import date
+
+    from jimmy import auction as AU, nosale, runmove, runorder
+
+    class RunNo:  # the sample Kintone's Run # field (runnum.code finds it by name)
+        names, form_codes, codes = {"Run_No": "Run #"}, ["Run_No"], []
+
+        def labels(self):
+            return self.names
+
+    A_, sale = "/dashboard/auction", date(2026, 12, 18)
+    j.kintone_raw = RunNo()
+    cars = AU.cars_for(snap(), sale)
+    j.k.set_run_numbers("Run_No", {x.id: str(i) for i, x in enumerate(cars, 1)})
+    row = "tr[data-ro='{}']".format
+    pg = get(A_, MARC)
+    save("a_top", pg, desk=True, top=True, hl=["a[href*='videos.csv']"])
+    save("a_cols", pg, desk=True, top=True, hl=["tr:has(+ tr[data-ro])", "tr[data-ro]"])
+    ready = next(x for x in cars if not x.open_steps())
+    todo_ = next(x for x in cars if x.open_steps())
+    save("a_ready", pg, desk=True, at=row(ready.id), off=300, hl=[row(ready.id)])
+    save("a_notready", pg, desk=True, at=row(todo_.id), off=300, hl=[row(todo_.id)])
+    a, b_ = cars[4], cars[1]
+    drag = ("(()=>{window.scrollTo(0,%d);const h=document.querySelector(\"%s .rog\"),t=document.querySelector(\"%s\").getBoundingClientRect(),"
+            "r=h.getBoundingClientRect(),o=(n,y)=>h.dispatchEvent(new PointerEvent(n,{bubbles:true,cancelable:true,button:0,pointerId:1,"
+            "clientX:r.left+9,clientY:y}));o('pointerdown',r.top+9);o('pointermove',r.top-9);o('pointermove',t.top+5)})()" % (430, row(a.id), row(b_.id)))
+    save("a_drag", pg, desk=True, js=drag, hl=[f"{row(a.id)} .rog", ".rotip"])
+    save("a_type", pg, desk=True, at=".robar", off=90, type={f"{row(a.id)} .ron input": "2"}, hl=[f"{row(a.id)} .ron input", ".robar"])
+    r = runorder.act(j, snap(), sale, {"car": a.id, "pos": "2"}, "Marc")
+    assert r["ok"], r
+    say = "(()=>{const m=document.querySelector('.romsg');m.hidden=false;m.textContent=%s;const b=document.createElement('button');b.textContent='Undo';m.appendChild(b)})()"
+    save("a_undo", get(A_, MARC), desk=True, at=".robar", off=90, js=say % json.dumps(r["msg"]), hl=[row(a.id), ".romsg"])
+    late = todo_ if todo_ is not a else next(x for x in cars if x.open_steps() and x is not a)
+    to, note = runmove.sales(j, sale)[2], "Waiting on the title"
+    save("a_date", get(A_, MARC), desk=True, js=f"document.querySelector(\"{row(late.id)} .rmb\").click()",
+         select={"dialog.rmd select[name=to]": to.isoformat()}, type={"dialog.rmd textarea": note}, hl=["dialog.rmd"])
+    r = runmove.move(j, snap(), {"car": late.id, "sale": sale.isoformat(), "to": to.isoformat(), "note": note}, "Marc")
+    assert r["ok"], r
+    save("a_moved", get(f"{A_}?sale={to.isoformat()}", MARC), desk=True, at=row(late.id), off=300, hl=[row(late.id)])
     save("a_print", get(A_, MARC), desk=True, top=True, hl=["button.print"])
     dan = code("Dan Driver")
-    save("a_link", get(f"/t/{dan}"), at="a[href*='/auction']", off=300, hl=["a[href*='/auction']"])
+    save("a_link", get(f"/t/{dan}"), top=True, off=0, hl=["a[href$='/auction']"])
     save("a_phone", get(f"/t/{dan}/auction"), top=True, off=0, hl=["table tr:nth-child(2), .acar"])
+    keep["at"](18, 17)  # the sale is over
+    left = nosale.cars_for(j, snap(), sale)
+    sold = left[0]
+    save("a_nsline", get(A_, MARC), desk=True, top=True, hl=["p:has(> a[href$='/auction/nosale'])"])
+    N_ = A_ + "/nosale"
+    pg = get(N_, MARC)
+    save("a_nslist", pg, desk=True, at="#nsf", off=230, js=f"document.querySelector(\"input[name=cars][value='{sold.id}']\").click()",
+         hl=[f"tr:has(input[value='{sold.id}'])"])
+    save("a_nsgo", pg, desk=True, at="#nsf .go", off=600, js=f"document.querySelector(\"input[name=cars][value='{sold.id}']\").click()",
+         hl=["#nsf select[name=to]", "#nsf .go"])
+    msg = nosale.move(j, snap(), sale, runmove.sales(j, sale)[0], [x.id for x in left[1:]], "No-sale 12/18", "Marc")
+    assert not msg, msg
+    save("a_nsdone", get(N_, MARC), desk=True, top=True, hl=[".nt > .card"])
 
 
 def notthere_():
@@ -717,6 +765,56 @@ def roadmap_():
     save("rm_decide", html, desk=True, at=f"{A} .dec", off=300, open=[A], hl=[f"{A} .dec"])
     save("rm_built", html, desk=True, at="#cost-review-and-estimates", off=120, open=["#cost-review-and-estimates"],
          hl=["#cost-review-and-estimates"])
+
+
+def profit_():
+    """Reports > Profit recommendations (profitplan.py): made-up sales, one recommendation the owners said yes to five weeks ago."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from jimmy import learn, profitplan as pp
+    today, names = j.today(), ("2018 Honda Civic EX", "2016 Ford Edge SEL", "2019 Kia Soul", "2017 Jeep Cherokee", "2015 Toyota Camry")
+
+    def sold(n, source, profit, days, first, last):
+        out = []
+        for i in range(n):
+            on = today - timedelta(days=first + i * (last - first) // n)
+            out.append(pp.SoldCar(f"S{source}{i}", names[i % 5], "Ben", source, on - timedelta(days=days), on, days, 900 + i % 4 * 60,
+                                  profit + (i % 5 - 2) * 90))
+        return out
+
+    def facts(day, claims):
+        return pp.Facts(day, 27, sold=sold(24, "Hilltop Honda", 1450, 9, 2, 80) + sold(26, "Valley Auto", -150, 15, 3, 85) + sold(9, "Valley Auto", -1300, 62, 4, 60),
+                        stock=[pp.StockCar(f"25{4300 + i * 37}", names[i % 5], "Valley Auto", day - timedelta(days=88 - i * 4), 88 - i * 4, i % 3 == 0, None if i % 4 else False)
+                               for i in range(10)], claims=claims)
+    was = today - timedelta(days=35)
+    pp.gather = lambda *_a: facts(was, [pp.Claim(was - timedelta(days=5 * i), "Mechanical", 420) for i in range(14)])
+    pp.make(j)
+    row = next(r for r in pp.saved_recs(j) if r["key"].startswith("claims"))
+    with j.db.engine.begin() as con:
+        con.execute(update(pp.profit_recs).where(pp.profit_recs.c.id == row["id"]).values(
+            status=pp.DOING, decided_on=was.isoformat(), decided_by="Marc Rubino"))
+    pp.gather = lambda *_a: facts(today, [pp.Claim(today - timedelta(days=9 * i + 4), "Mechanical", 420) for i in range(6)])
+    learn.study = lambda *_a: {"on": False, "changes": [], "would": [
+        {"label": "Days Jimmy plans for Mechanical work", "old": 5, "new": 4, "unit": "days", "reason": "7 out of 10 Mechanical jobs are done in 4 days"}]}
+    pp.make(j)
+    html = get("/dashboard/profit", MARC)
+    n = iter(range(1, 99))
+    html = re.sub(re.escape(f"<div style='{pp.BOX}'>"), lambda m: f"<div class=pbox id=pb{next(n)} style='{pp.BOX}'>", html)
+    html = html.replace("<form method=post action='/dashboard/profit' style=", "<form class=pans method=post action='/dashboard/profit' style=")
+    html = re.sub(r"(<h[23] id=h-(?:checked|what-jimmy-can)[^>]*>.*?</h[23]>)<ul", r"\1<ul class=plist", html)
+    follow = "#h-is-it-working"
+    rec = "#h-what-to-do-next ~ .pbox"
+    save("pf_top", html, desk=True, at="#h-the-last-days", off=260, hl=[".dnav a[href='/dashboard/profit']", "#h-the-last-days + table, #h-the-last-days ~ .tw"])
+    save("pf_rec", html, desk=True, at="#h-what-to-do-next", off=100, hl=[rec])
+    save("pf_answer", html, desk=True, at=f"{rec} .pans", off=500, hl=[f"{rec} .pans"])
+    save("pf_follow", html, desk=True, at=follow, off=150, hl=[f"{follow} + .pbox"])
+    save("pf_learn", html, desk=True, at="#h-what-jimmy-would-change-in-his-own-rules", off=250, hl=["#h-what-jimmy-would-change-in-his-own-rules + .pbox"])
+    save("pf_missing", html, desk=True, at="#h-checked-but-nothing-to-act-on-yet", off=150, hl=["#h-checked-but-nothing-to-act-on-yet + ul", "[id^=h-what-jimmy-can] + ul"])
+    st = get("/dashboard/settings/reports", MARC)
+    st = re.sub(r"value='[^']*@[^']*'", "value='marc@example.com, ben@example.com'", st)
+    save("pf_set", st, desk=True, at="#profit", off=120, hl=["#profit input[name=to]", "#profit button[value=settings]"])
 
 
 def consent_():
@@ -1152,7 +1250,7 @@ def drivers_():
     save("dr_moves", get(base), at=mv, off=260, hl=[f"{mv} button[value=picked_up]", f"{mv} button[value=delivered]"])
 
 
-print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "auctionresults": auctionresults_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "consent": consent_, "agreement": agreement_,
+print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "auctionresults": auctionresults_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "profit": profit_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
                 "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())

@@ -91,6 +91,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "the person with the Arbitration role, who gets Submit arbitration at the top of their list, then Follow up "
          "if nothing comes back in 7 days. The list tracks date submitted, amount requested, amount received, date "
          "received and notes.", "Check-in inspection; Office > Purchase ARB", "/arbitration"),
+        ("Jimmy ARB Intel", "A buyer arbitrated a car we sold? Jimmy pulls the condition report and Carfax we bought it on, our "
+         "inspections and the recon work into a short synopsis, checks the claim against the arbitration policy, and says whether "
+         "it looks valid, what to do next and which records are missing.", "Office > Sales ARB; the car's page", "/salearb"),
         ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
          "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
          "Office > Titles", "/titles"),
@@ -226,6 +229,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Auction results", "After each sale, once every car has a result, the cars that sold go out by email with an Excel file: Floor, "
          "Estimated Profit and PAAR, with averages and totals. It goes to the owners.",
          "Reports > Auction results", "/auction-results"),
+        ("Profit recommendations", "Each week, up to five things that would make more profit or save time, with the numbers behind them. "
+         "Say which ones you're doing and Jimmy checks whether they worked. For the owners.",
+         "Reports > Profit recommendations", "/profit"),
         ("Ask Jimmy", "Ask questions about the cars and numbers in plain English and get tables back. Save any answer as a "
          "scheduled report, or ask by text or email starting with Ask.", "Reports > Ask Jimmy", "/ask"),
         ("Report builder", "Describe a report in plain words and get it emailed as a PDF or spreadsheet, once or on a "

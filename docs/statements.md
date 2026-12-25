@@ -59,3 +59,9 @@ to be like a table that shows multiple sales."
   (the sale after an undone one), **Sold**; plus "in arbitration" or "buyer kept it". The Sales ARB claim is linked.
 - Found by VIN, so a car that comes back under a new Kintone record keeps its earlier sales.
 - Owners and Billing. Ask Jimmy: Owners only.
+
+## NextGear receipts by email (Dec 25)
+NextGear's payment receipt emails are read without a person (`jimmy/automail.py`, docs/mail-desk.md). A car whose payments
+since the last report cover its principal leaves **Pay off NextGear** and shows under **Paid, waiting to drop off
+NextGear** until a later report no longer has it. A part payment (curtailment) only shows on the car. Principal still
+comes from the NextGear report, never from an email.

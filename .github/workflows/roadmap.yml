@@ -1,0 +1,33 @@
+# Marc, Dec 25: the roadmap can change any time, without a release. When a change to docs/roadmap.md is merged, this sends
+# the text to the running Jimmy (POST /admin/roadmap). No code goes live here; that's deploy.yml, at night only.
+# It's sent again each night after the release, in case Jimmy didn't answer the first time. The same text changes nothing.
+name: Update the roadmap page
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/roadmap.md]
+  schedule:
+    - cron: "45 6 * * *"   # 1:45 AM Eastern in winter (2:45 AM in summer)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roadmap
+  cancel-in-progress: false
+
+jobs:
+  send:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # the newest text, also when an older run is started again
+      - run: python3 scripts/publish_roadmap.py
+        env:
+          JIMMY_ADMIN_TOKEN: ${{ secrets.JIMMY_ADMIN_TOKEN }}
+          JIMMY_URL: ${{ vars.JIMMY_URL }}

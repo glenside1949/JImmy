@@ -257,13 +257,13 @@ def _result(j: "Jimmy", sale: date, action: str, list_href: str) -> str:
 
 def body(j: "Jimmy", snap: "Snapshot", sale: date | None, action: str, list_href: str, car_link: Callable[["Car"], str],
          msg: str = "") -> str:
-    from . import shell
+    from . import shell, training
     last = last_sale(j)
     sale = sale if sale and sale <= last and salecal.is_sale_day(sale, j) else last
     lbl = salecal.label(sale)
     cars = cars_for(j, snap, sale)
     pend = sorted(c.stock for c in snap.cars if c.status == PENDING and salecal.effective(c.target_sale, j) == sale)
-    h = [f"<style>{notthere.CSS}</style><div class=nt>"]
+    h = [training.slim_link("auction", "this") + f"<style>{notthere.CSS}</style><div class=nt>"]
     if msg:
         h.append(f"<p class=flash>{escape(msg)}</p>")
     h.append(_result(j, sale, action, list_href))

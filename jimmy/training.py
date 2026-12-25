@@ -157,10 +157,10 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "covers": "Every car running the next sale: costs by type, a missing purchase price, adding estimates, the Floor, "
                              "the Reviewed tick, when the real bill comes in, and the auction sheet."},
     "auction": {"label": "Auction list", "for": "For the Glenside team", "title": "The auction list",
-                "short": "Auction list", "length": "2 min", "who": "Glenside employees",
+                "short": "Auction list", "length": "4 min", "who": "Glenside employees",
                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
-                "covers": "The sale day and cutoff, walkaround video links, each car's row, ready and not ready, what's still to do, "
-                          "printing it, and the drivers' list on a phone."},
+                "covers": "Each car's row, ready or not and what's still to do, changing the run order, moving a car to another "
+                          "sale, moving the cars that didn't sell, printing it, and the list on a phone."},
     "inventory": {"label": "Inventory", "for": "For owners, managers and Billing", "title": "The inventory page",
                   "short": "Inventory", "length": "1½ min", "who": "Glenside's owners, managers and Billing",
                   "ask": "Questions? Text Jimmy HELP and your question.",
@@ -259,6 +259,11 @@ VIDEOS: dict[str, dict[str, str]] = {
            "short": 'Roadmap', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
            "covers": "What's coming next, how each thing will work, what's still to decide, and what's been built."},
+    # Marc, Dec 25: the weekly profit report (profitplan.py)
+    'profit': {"label": 'Profit recommendations', "for": 'For owners', "title": 'Profit recommendations',
+           "short": 'Profit recommendations', "length": '2 min', "who": "Glenside's owners",
+           "ask": 'Questions? Text Jimmy HELP and your question.',
+           "covers": "Reading the weekly recommendations, telling Jimmy yes or no, whether they're working, his own rules, and who gets the email."},
     'consentpage': {"label": 'Text consent', "for": 'For owners and managers', "title": 'Text consent',
            "short": 'Text consent', "length": '1 min', "who": "Glenside's owners and managers",
            "ask": 'Questions? Text Jimmy HELP and your question, or ask your manager.',
@@ -300,7 +305,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
 PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
-         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "roadmap",
+         "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "roadmap", "profit",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "auctionresults", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
 # (scripts/training-video/scenes.py). Keep the two in step when a video is remade.
@@ -588,11 +593,20 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     ],
     'auction': [
         ('Office, then Auction list', 'The sale day and the cutoff are at the top. Download the walkaround video links for the auction listing.'),
-        ('One row per car', 'Stock, vin, the car, and where it is now.'),
+        ('One row per car, in run order', 'The Run # from Kintone, stock, vin, the car, and where it is now.'),
         ('Ready, and on the move', 'Ready means recon is done. Move to auction shows the driver and the pickup.'),
         ("Not ready? See what's left", 'Still to do lists the steps left and where the car is. These are the cars to chase.'),
+        ('Change the order: drag a car', 'Owners and managers: hold the three lines next to the run number and drag. The red line shows where the car will land.'),
+        ('Or type its new number', 'Type the new Run # and press Enter. If cars have no number yet, tap Number the cars without one.'),
+        ('It changes in Kintone too', 'The other cars shift to make room, and the new numbers save in Kintone. Tap Undo to put them back.'),
+        ('Change date: move a car to another sale', "Tap Change date on the car's row. Pick the new auction date, say why it's moving, and tap Move it."),
+        ('Its steps get new due dates', "The car is on the new date's list with your note. Unfinished steps are planned again, and the old run number is cleared."),
+        ("After the sale: cars that didn't sell", "From noon on sale day, this line shows how many cars still say In stock. Tap it to move the ones that didn't sell."),
+        ('Check the list first', "Untick any car that sold, and mark it Sold or Pending on its car page. Untick any car that shouldn't run again yet."),
+        ('Pick the sale and tap Move', 'The next sale is already picked. The button says how many cars will move.'),
+        ('See what moved, or undo it', 'Every car that moved is listed, and so are any that may not be done in time. Undo puts them back.'),
         ('Print it', 'Print gives a paper copy, with a column for drivers and notes.'),
-        ('The team opens it from their list', 'Drivers and the team open it from their own Jimmy list. No sign-in.'),
+        ('The team opens it from their list', 'Tap Run list at the top of your own Jimmy list. No sign-in.'),
         ('Same list on the phone', 'Drivers tap Picked up and Delivered on their own list, at the car, like every other move.'),
     ],
     'inventory': [
@@ -792,6 +806,15 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Still to decide', "The yellow box lists the questions an owner needs to answer before it's built."),
         ('Built from this roadmap', 'Finished items move to the bottom, with a link to the page.'),
     ],
+    'profit': [
+        ('Reports, then Profit recommendations', 'Owners only. The last 30 days at the top, with the 30 days before under each number.'),
+        ('What to do next', 'Up to five recommendations, with what each could be worth a month and the numbers behind it.'),
+        ('Tell Jimmy yes or no', "We're doing it, or Not now. Not now hides it for 60 days."),
+        ('Is it working?', "He measures the ones you're doing every week: better, worse or about the same."),
+        ('His own rules', 'Small changes to how he plans and reminds. While this is off, he only says what he would change.'),
+        ("What he can't tell yet", "When there aren't enough cars or dates on record, he says so instead of guessing."),
+        ('Who gets the Monday email', 'Settings > Auction sheet & Ask Jimmy. Put a comma between email addresses, then Save.'),
+    ],
     'consentpage': [
         ('Settings, then Text consent', 'How many signed. Each link opens a private page to sign; the signed copy is kept on their record.'),
         ('Not signed yet', "Everyone who hasn't signed. Send to everyone not asked yet, in one tap."),
@@ -968,7 +991,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
             kinds += ["board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
-                kinds += ["ownerhome", "auctionsheet", "settings", "roadmap", "history", "videostats", "auctionresults", "teamscore"]
+                kinds += ["ownerhome", "auctionsheet", "settings", "roadmap", "profit", "history", "videostats", "auctionresults", "teamscore"]
         from . import askjimmy
         if askjimmy.has_permission(j, p):
             kinds += ["ask", "builder"]

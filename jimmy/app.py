@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import os
 import re
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -40,6 +41,7 @@ jimmy = build()
 jimmy.db.keep_settings()  # owner settings: one read every few seconds, not 60 per click (db.py)
 
 speed.turn_on()  # pages reuse a Kintone / sheet read from the last few seconds (speed.py)
+jimmy.arbintel_background = os.environ.get("JIMMY_FAKE") != "1"  # a new sale arbitration is checked right away (arbintel.py)
 speed.install(app)  # and ask the database each kind of question once per page
 speed.watch_db(jimmy.db.engine)  # how long each page waited on the database (Server-Timing header)
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
@@ -648,6 +650,8 @@ from . import costs as _costs  # noqa: E402
 _costs.register_staff(app, jimmy)
 from . import carmoney as _carmoney  # noqa: E402  purchase and floor plan card (Owners and Billing)
 _carmoney.register_staff(app, jimmy, _car, _viewer, _any_car)
+from . import automail as _automail  # noqa: E402  the copy of a NextGear or Manheim email on its car
+_automail.register_staff(app, jimmy, _viewer, _any_car)
 from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
 _fixloc.register_staff(app, lambda: jimmy)
 from . import runorder as _runorder  # noqa: E402  /t/<code>/auction/order: drag or number the run list
@@ -965,6 +969,18 @@ async def deploy_report(req: Request) -> dict:
     if not ok:
         jimmy.alert(f"update problem: {text}"[:300])
     return {"ok": True}
+
+
+@app.post("/admin/roadmap")
+async def admin_roadmap(req: Request) -> dict:
+    """GitHub sends docs/roadmap.md here when a change to it is merged, so the page needs no release (roadmap.py)."""
+    _admin(req)
+    from . import roadmap
+    data = await req.json()
+    changed, wrong = roadmap.publish(jimmy, str(data.get("text") or ""), str(data.get("sha") or ""))
+    if wrong:
+        raise HTTPException(422, "; ".join(wrong[:5]))
+    return {"ok": True, "changed": changed}
 
 
 @app.get("/admin/links")

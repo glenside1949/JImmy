@@ -87,6 +87,8 @@ class Config:
     )
 
     # --- texting hours (Marc, Dec 10): 8 AM to 5 PM Mon-Wed, 6 PM Thu, 3 PM Fri, ET ---
+    nextgear_dealer: str = field(default_factory=lambda: _env("JIMMY_NEXTGEAR_DEALER", "112045"))  # on every NextGear email
+    manheim_account: str = field(default_factory=lambda: _env("JIMMY_MANHEIM_ACCOUNT", "5048500"))
     tz: ZoneInfo = field(default_factory=lambda: ZoneInfo(_env("JIMMY_TZ", "America/New_York")))
     hours_start: int = field(default_factory=lambda: int(_env("JIMMY_HOURS_START", "8")))
     # End hour for Mon..Sun; 0 means no texting that day.

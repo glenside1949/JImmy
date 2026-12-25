@@ -507,6 +507,8 @@ def chase(j: "Jimmy", snap: Snapshot) -> dict[str, list]:
                 j._send(v, T.vendor_before_photos([(car, s)]), kind="before_photos", cars=[car], steps=[s],
                         ask=True)
     # pending approvals: nudge / escalate (working hours since the approver got it)
+    from . import learn
+    nudge_at = learn.value(j, "nudge", float(j.cfg.manager_nudge_hours))
     nudges: dict[str, list[tuple[dict, Car, Step, float]]] = {}
     for e in j.db.estimates(status="pending"):
         found = snap.step(e["step_id"])
@@ -531,7 +533,7 @@ def chase(j: "Jimmy", snap: Snapshot) -> dict[str, list]:
                          to=up, after_hours=hrs)
                 send_for_approval(j, snap, car, s, [x["id"] for x in group], snap.person(up),
                                   "Owner", note=f"{e['approver']} didn't answer in {j.cfg.manager_escalate_hours:.0f} hours")
-            elif hrs >= j.cfg.manager_nudge_hours and not e["nudged_ts"] and e["approver"]:
+            elif hrs >= nudge_at and not e["nudged_ts"] and e["approver"]:
                 nudges.setdefault(e["approver"], []).append((e, car, s, hrs))
         elif e["tier"] == "Owner" and e["approver"] == j.cfg.escalation_owner and hrs >= j.cfg.owner_escalate_hours:
             W.log_wait(j, e, "escalated")

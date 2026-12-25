@@ -152,7 +152,8 @@ class Jimmy:
         v = snap.person(s.vendor) if s.vendor else None
         if v and s.type in v.turnaround_days:
             return v.turnaround_days[s.type]
-        return self.cfg.default_turnaround.get(s.type, self.cfg.fallback_turnaround_days)
+        from . import learn  # the days he plans for, once enough jobs show a better number (off until an owner turns it on)
+        return int(learn.value(self, f"days:{s.type}", float(self.cfg.default_turnaround.get(s.type, self.cfg.fallback_turnaround_days))))
 
     def needs_photos(self, s: Step) -> bool:
         """Vendor work needs before and after photos as proof of repair."""
@@ -228,6 +229,10 @@ class Jimmy:
             try:  # Manheim / NextGear lines for a VIN Kintone didn't have yet (statements.py)
                 from . import statements
                 statements.recheck(self, snap)
+                from . import automail  # NextGear emails that were in the Inbox already
+                automail.catch_up(self, snap)
+                from . import mhmail  # Manheim's daily payments that had no car yet
+                mhmail.match(self, snap)
                 statements.nudge(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("statements_recheck_failed", error=repr(e)[:500])
@@ -548,6 +553,8 @@ class Jimmy:
         keys: list[str] = []
         open_ask_steps = {a["step_id"]: a for a in self.db.open_asks()}
 
+        from . import learn
+        remind = learn.value(self, "remind", float(self.cfg.remind_days_before_due))
         for car in snap.cars:
             if car.status == SOLD:
                 continue
@@ -560,7 +567,7 @@ class Jimmy:
                     if s.waiting_on == "Glenside":
                         continue  # chased on the manager's morning list instead
                     left = (s.due - today).days
-                    if 0 <= left <= self.cfg.remind_days_before_due:
+                    if 0 <= left <= remind:
                         k = f"checkin:{s.id}:{s.due}"
                         if not self.db.already_sent(k):
                             checkin[v].append((car, s)); keys.append(k)
@@ -911,6 +918,17 @@ class Jimmy:
                 self.db.log("opt_out", person=ph, from_addr=from_addr, note="lists unreadable; kept by phone")
                 return []
             raise
+        if channel == "email" and self._email and as_person is None:
+            # NextGear's receipts, notices and title alerts, Manheim's daily payments: recorded with no person (automail.py, Marc Dec 25)
+            from . import inbox as _ib, automail
+            who = snap.person_by_contact(from_addr)
+            told = automail.take(self, snap, self._email, who, from_addr)
+            if told is not None:
+                if who is None or who.kind != "team" or not _ib.FWD_RE.match(self._email.get("subject") or ""):
+                    return []  # an automatic forward: nobody is waiting for an answer
+                from . import statements
+                return self._reply_raw(channel, from_addr, who.name, f"{T.SIGN}: got it. " + (
+                    told if statements.can_upload(self, who) else "Jimmy filed this email."), who)
         acting_as = None
         implicit = False  # test mode: read as from the last person Marc was shown, not one he named
         if self.cfg.test_mode and is_marc:
