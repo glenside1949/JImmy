@@ -169,7 +169,7 @@ arrive("Title - lien release needed", t3, "titles@firstbank.example", "First Ban
 clock[0] = datetime(2026, 12, 21, 9, 10, tzinfo=ZoneInfo("America/New_York")).astimezone(timezone.utc)
 
 m1, m2, m3 = eid("Units not checked in - Friday sale"), eid("Fwd: Malibu ready for pickup"), eid("Title - lien release needed")
-save("m_top", dash(kim), top=True, hl=[".ib .card:first-of-type", ".ib .card:nth-of-type(2) h3"])
+save("m_top", dash(kim), top=True, hl=[".ib .card:first-of-type", ".ib .sech"])
 save("m_urgent", dash(kim), at=f"#e{m1}", hl=[f"#e{m1} .sum", f"#e{m1} .cars"])
 save("m_fix", dash(kim), at=f"#e{m1} .cars", hl=[f"#e{m1} .hint", f"#e{m1} input[name=add_car]"])
 save("m_suggest", dash(kim), at=f"#e{m1} .sug", tick=[f"#e{m1} input[name=s0]"],

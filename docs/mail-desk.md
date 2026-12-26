@@ -78,11 +78,23 @@ On the dashboard (Owners, Managers, Billing) or from the person's own list (`/t/
 - **Resolved also takes the email's open asks off people's lists.** No text is sent. The asks show as cancelled.
 - Send it to someone (pick a name, say what you need) or comment with @name: it's on their list until they
   answer with a comment, and the sender hears the answer by text.
-- Resolved closes it. Until then it stays: To check, then In progress while anyone it was sent to or asked hasn't
+- **Resolved closes it for the whole team**, not only for the person who presses it. Until then it stays: To check, then In progress while anyone it was sent to or asked hasn't
   answered. The checker keeps an item on their list the whole time ("Waiting on Dan", then "Everyone answered:
   resolve ...").
 - Just file it to the cars, or Not about our cars.
 The car page shows "Emails about this car".
+
+## One card per email, and whose job it is (Dec 26)
+Rob, Dec 26: "What action am I supposed to take ... I don't wanna close it out for the team", and "split each action item
+into separate cards".
+- Each email is its own card: a gray header (subject, who it's from, when, the cars), then the body, with the page showing
+  between cards. A reply to Jimmy's own email is titled "Kevin's reply to Jimmy" instead of "Re: Glenside Auto Sales".
+- Each open card says whose job it is: "Yours to check" for whoever has the Inbox role, "Kim needs you on this" for
+  someone it was sent to, and "Connor checks this one. You don't have to do anything" for everyone else.
+- On the dashboard, someone who isn't a checker sees "Needs you" first, then "For Connor to check".
+- **Answers to "Which vendor is it from?"** by email are matched to the paper by the question quoted under them (kind and
+  amount), so an answer that comes late, or after Jimmy asked about another paper, is filed on the right one instead of
+  landing here. One that's already here says whether its paper still needs a vendor.
 
 ## Learning (less work for people over time)
 Every email is keyed by who really wrote it (for a teammate's forward, the original sender). When a new one comes
