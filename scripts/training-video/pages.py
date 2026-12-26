@@ -983,15 +983,23 @@ def titles_():
     TT.import_csv(j, "Ben Catanese", "titles.csv", (head + rows).encode())
     for i, car in enumerate(j.k.cars):
         if car.status == "IN STOCK":
-            car.purchase = {**(car.purchase or {}), "title_status": "YES" if i % 3 else "NO"}
+            car.purchase = {**(car.purchase or {}), "title_status": "YES" if i % 3 else "NO", "purchase_kind": "Cash" if i % 4 else "Floorplan"}
+            car.buyer = ("Ben Catanese", "Sam Buyer", "Rob Sample")[i % 3]
     j.k.team.append(type(j.k.team[0])(id="tt1", name="Tina Titles", kind="team", email="tina@example.com", tags={"Titles": [roles.ALL]}))
     for kind in ("team", "vendors", "dashboard"):
         onboarding.mark_done(j, kind, "Tina Titles")
     TINA, B = "tina@example.com", "/dashboard/titles"
     row = lambda s: f"tr[data-vin='1HGCV1F30KA{s}']"  # noqa: E731
-    save("tt_top", get(B, TINA), desk=True, top=True, hl=[".bk"])
+    save("tt_top", get(B + "?b=critical", TINA), desk=True, top=True, hl=[".bk", ".bk ~ .bk"])
     save("tt_crit", get(B + "?b=critical", TINA), desk=True, at=".bk", off=70, hl=[".bk a.critical", row("254931") + " td.days"])
     save("tt_sold", get(B + "?b=sold_no", TINA), desk=True, at="#list", off=80, hl=[row("254933") + " td.days"])
+    save("tt_chase", get(B + "?b=chase", TINA), desk=True, at=".bk", off=70, hl=[".bk a.chase", ".ttl .tw tr:nth-child(2) td[data-f=follow_up]"])
+    save("tt_track", get(B + "?b=presale", TINA), desk=True, at="#list", off=80, hl=[".ttl .tw tr:nth-child(2) td.where"])
+    save("tt_presale", get(B + "?b=presale", TINA), desk=True, at=".bk", off=70, hl=[".bk a.presale", ".ttl .tw tr:nth-child(2) td.where"])
+    save("tt_sort", get(B + "?b=run_yes", TINA), desk=True, at="#list", off=80,
+         js="document.querySelector('th[data-s=buyer] button').click();"
+            "document.querySelector('th[data-s=buyer]').scrollIntoView({inline:'center',block:'nearest'})",
+         hl=["th[data-s=buyer]"])
     save("tt_status", get(B + "?b=critical", TINA), desk=True, at="#list", off=80,
          js=f"document.querySelector(\"{row('254932')} td[data-f=title_status]\").click()",
          hl=[row("254932") + " td[data-f=title_status]"])
@@ -1001,7 +1009,7 @@ def titles_():
          hl=[row("254931") + " td[data-f=notes_bobbi]"])
     save("tt_due", get(B + "?b=due", TINA), desk=True, at=".bk", off=70, hl=[".bk a.due", row("254931") + " td[data-f=follow_up]"])
     save("tt_list", get(f"/t/{code('Tina Titles')}"), at=".card:has(a[href*='b=critical'])", off=190,
-         hl=[".card:has(a[href*='b=critical'])", ".card:has(a[href*='b=due'])"])
+         hl=[".card:has(a[href*='b=critical'])", ".card:has(a[href*='b=chase'])"])
     save("tt_owed", get(B + "?b=critical", TINA), desk=True, at="#list", off=80, js="document.querySelector('.ttl .tw').scrollLeft=1e5",
          hl=[row("254931") + " td.owed"])
     TT.save_cell(j, snap(), snap().person("Tina Titles"), {"vin": "1HGCV1F30KA254933", "field": "title_status", "value": "BANK", "was": "NO"})

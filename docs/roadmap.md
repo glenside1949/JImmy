@@ -261,38 +261,36 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 
 ## Titles, from the seller to the sale
 
-- Status: Partly built
-- When: Target Jan 15
-- Asked by: Marc, Dec 11
-- In short: Know where every car's title is, and get it to NextGear or the auction in time. The Titles page is live. Following each title to its next stop is what's left.
+- Status: Built
+- When: Ready Dec 26, live with the next night update
+- Asked by: Marc, Dec 11 and Dec 26
+- In short: Know where every car's title is, and get it to NextGear or the auction in time.
 - Who uses it: The Title Clerk and Owners.
 - See it: Office > Titles = /titles
 - Public line: Each title followed from the seller to NextGear or the auction, so no sale waits on one.
 
 ### How it works
 
-1. The Titles page shows every car with or without its title, and the Title Clerk edits it right in the list.
-2. Next: a car we bought with no title yet goes on the Title Clerk's list by itself, without anyone setting a follow-up date.
-3. Next: when a title comes in, Jimmy says where it goes: to NextGear if the car is floored, or to the auction.
-4. Next: the Title Clerk marks it sent and received, so the page shows where the title is.
-5. Next: before each sale, one list shows the cars on the run whose title isn't at the auction yet.
-6. Sold cars with no title turn critical at 16 days, before we lose the sale to arbitration.
+1. A car with no title goes on the Title Clerk's list 7 days after we buy it. The Title Clerk calls the seller and sets a follow-up date, and the car comes back that day.
+2. When a title comes in, the Title Clerk taps Got it. Jimmy says where it goes next: to NextGear if the car is floored, or to the auction.
+3. The Title Clerk taps Sent to NextGear or At the auction, and the page shows where the title is.
+4. Two working days before each sale, one list shows the cars on the run whose title isn't at the auction yet.
+5. Sold cars with no title turn critical at 16 days, before we lose the sale to arbitration.
 
 ### Built so far
 
-- The Titles page: every car in stock, running or sold, with or without its title, with notes and follow-up dates.
-- The Title Clerk's list gets the critical cars and the follow-ups that are due.
+- The Titles page: every car in stock, running or sold, with or without its title, sorted by any column.
+- One item each on the Title Clerk's list for critical cars, the next sale's titles, cars to chase and follow-ups that are due.
 - When NextGear emails that a title needs a correction, it goes on the Title Clerk's list, due in 7 days.
+- Both timings can be changed in Settings.
 
 ### Still to decide
 
-- How many days after we buy a car should a missing title go on the list?
-- Which titles go to NextGear, and which go straight to the auction?
+- Does a title that's at NextGear need to reach the auction before the sale, or does NextGear send it after? Jimmy shows those cars but doesn't ask for them.
 
 ### Notes for the build
 
-- Split from "Money and title" on Dec 26, when Marc said the money is live and titles are what's left. Steps 2 to 5 come from the Dec 11 plan.
-- Build on `titles.py`: Title Turned In, Date Floored and Title Follow Up are already there. One card for the pile, not one per car.
+- `titles.py`: `track()` is the next stop, `tasks()` the cards. docs/titles.md has the rules.
 
 ## Pay-the-seller date for cash cars
 
