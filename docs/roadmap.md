@@ -16,7 +16,7 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
   `### Notes for the build` doesn't.
 - `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
 
-Updated: December 25, 2026
+Updated: December 26, 2026
 
 ## Jimmy learns from his results
 
@@ -259,37 +259,83 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 - Extend `dealjacket.py`'s remittance reader (Sub-Total and AR Deduct today) rather than adding a second one. It should also settle
   the deposits `mhmail.py` left unmatched, and mustn't double the fees already in the sale's expected amount or in Costs.
 
-## Money and title
+## Titles, from the seller to the sale
 
 - Status: Partly built
 - When: Target Jan 15
 - Asked by: Marc, Dec 11
-- In short: Follow each car's title and money until the car is fully closed: title in, payment collected, NextGear paid off, seller paid.
-- Who uses it: The Title Clerk, Billing and Owners.
-- See it: Office > Titles = /titles; Office > Deal Jacket Closing = /dealjacket
-- Public line: Each car's title and money followed until it's closed, with a pay-the-seller-by date for cash cars.
+- In short: Know where every car's title is, and get it to NextGear or the auction in time. The Titles page is live. Following each title to its next stop is what's left.
+- Who uses it: The Title Clerk and Owners.
+- See it: Office > Titles = /titles
+- Public line: Each title followed from the seller to NextGear or the auction, so no sale waits on one.
 
 ### How it works
 
-1. The Title Clerk follows up on missing titles and gets each one to the sale or to NextGear.
-2. When a car sells, it stays on Deal Jacket Closing until what we're owed is $0.
-3. Next: a car bought with cash and not paid for yet gets a pay-the-seller-by date and a person. It goes on that person's list, and Jimmy flags it when the date is close or missed.
-4. Next: sold cars that NextGear still has floored go on the NextGear payoff list, which has its own item above.
+1. The Titles page shows every car with or without its title, and the Title Clerk edits it right in the list.
+2. Next: a car we bought with no title yet goes on the Title Clerk's list by itself, without anyone setting a follow-up date.
+3. Next: when a title comes in, Jimmy says where it goes: to NextGear if the car is floored, or to the auction.
+4. Next: the Title Clerk marks it sent and received, so the page shows where the title is.
+5. Next: before each sale, one list shows the cars on the run whose title isn't at the auction yet.
+6. Sold cars with no title turn critical at 16 days, before we lose the sale to arbitration.
 
 ### Built so far
 
-- Titles: every car in stock, running or sold, with or without a title. Sold cars turn critical at 16 days with no title.
-- Deal Jacket Closing: money owed on each sold car, matched to the Manheim and NextGear files.
-- Purchase and floor plan card on the car page: price, cash or floor plan, dates, principal and fees.
+- The Titles page: every car in stock, running or sold, with or without its title, with notes and follow-up dates.
+- The Title Clerk's list gets the critical cars and the follow-ups that are due.
+- When NextGear emails that a title needs a correction, it goes on the Title Clerk's list, due in 7 days.
 
 ### Still to decide
 
-- Who pays the seller on cash cars when nobody is picked?
+- How many days after we buy a car should a missing title go on the list?
+- Which titles go to NextGear, and which go straight to the auction?
 
 ### Notes for the build
 
-- Marc (Dec 11): cash cars get NO default payment due date; it's set per car. The audit is done by a weekly Grok bot and its results
-  are in a Google Sheet, which Jimmy would read.
+- Split from "Money and title" on Dec 26, when Marc said the money is live and titles are what's left. Steps 2 to 5 come from the Dec 11 plan.
+- Build on `titles.py`: Title Turned In, Date Floored and Title Follow Up are already there. One card for the pile, not one per car.
+
+## Pay-the-seller date for cash cars
+
+- Status: Planned
+- When: Not scheduled yet
+- Asked by: Marc, Dec 11
+- In short: A car bought with cash and not paid for yet gets a pay-by date and a person, so no seller is paid late.
+- Who uses it: Billing and Owners.
+- Public line: A pay-the-seller-by date for cash cars, on the right person's list.
+
+### How it works
+
+1. When a cash car isn't paid for yet, someone sets the date the payment is due and who pays it.
+2. It goes on that person's list, and Jimmy flags it when the date is close or missed.
+3. It closes when the date we paid is filled in.
+
+### Still to decide
+
+- Who pays the seller when nobody is picked?
+
+### Notes for the build
+
+- Marc (Dec 11): cash cars get NO default payment due date; it's set per car.
+
+## Money on every car
+
+- Status: Built
+- When: Live since Dec 21
+- Asked by: Marc, Dec 11
+- In short: What we paid for each car, what we're owed on it, and what came in, followed until the car is at $0.
+- Who uses it: Billing and Owners.
+- See it: Office > Deal Jacket Closing = /dealjacket; Office > Auction & NextGear = /statements
+
+### How it works
+
+1. The car's page shows the purchase price, cash or floor plan, the dates, principal, and interest and fees.
+2. When a car sells, it stays on Deal Jacket Closing until what we're owed is $0.
+3. Payments from the Manheim and NextGear files are matched to each sale, with a tile for every sale that still has money due.
+4. NextGear and Manheim payment emails are read and filed by themselves.
+
+### Notes for the build
+
+- What's left has its own items: the NextGear payoff list, the daily Manheim remittance with charges, and the pay-the-seller date.
 
 ## Purchase and sale checks
 
@@ -350,36 +396,33 @@ Marc: "only accessible to Ben, Rob and I, I would like to have all of our financ
 
 Open for the build: which accounting system and bank Glenside uses and what API access they allow, how far back to load history, and whether Connor ever needs a limited view.
 
-## Lights and comments from Connor's Excel
+## Carfax, condition reports and lights
 
-- Status: Partly built
-- When: Not scheduled yet
+- Status: Built
+- When: Live since Dec 23
 - Asked by: Marc, Dec 17
-- In short: What the auction told us about a car is on its page before check-in. Reading the reports is built. Red and green lights and comments from Connor's Excel are what's left.
-- Who uses it: Connor uploads. The check-in inspector sees the result.
+- In short: What the auction told us about a car is on its page and the check-in form: the light, the grade, the damage and the Carfax.
+- Who uses it: Connor saves the files. The check-in inspector sees the result.
 - See it: Office > Carfax & CRs = /carreports
-- Public line: Red and green lights and comments from the auctions brought onto each car before check-in.
 
 ### How it works
 
-1. Connor saves condition reports and Carfax PDFs in the shared Google Drive folders, and Jimmy reads each one into its car.
-2. The damage shows on the car's page and the check-in form, so the inspector only marks what's new or different.
-3. Next: Connor uploads his Excel of red and green lights and comments.
-4. Next: Jimmy matches each row to a car by VIN and shows a preview. Nothing is saved until Connor says yes.
-
-### Built so far
-
-- Condition reports and Carfax PDFs read from Google Drive every hour, with problems flagged for a person to look at.
-- A list of cars missing a Carfax or a CR for whoever has the Carfax & CRs permission.
+1. Connor saves condition reports and Carfax PDFs in the shared Google Drive folders, and Jimmy reads each one into its car every hour.
+2. The red or green light and its notes come from Kintone. When Kintone's light is blank, Jimmy uses the one on the condition report, if it shows one.
+3. The damage shows on the car's page and the check-in form, so the inspector only marks what's new or different.
+4. Reports with a problem are flagged for a person to look at.
+5. Cars missing a Carfax or a condition report go on the list of whoever has the Carfax & CRs permission.
 
 ### Still to decide
 
+- Does Connor's Excel of lights have anything Kintone and the reports don't? Uploading it isn't built, and may not be needed.
 - Should check-in be blocked until the car has its Carfax and CR?
 
 ### Notes for the build
 
 - Marc (Dec 22): don't write pre-existing conditions into Kintone. They live on the car page and the check-in form.
-- Details of what's built: `docs/car-reports.md`; the reading rules: `docs/condition-report-prompt.md`.
+- Marc (Dec 26) counts the lights as live. The Excel import was the only piece left; build it only if he asks.
+- Details: `docs/car-reports.md`; the reading rules: `docs/condition-report-prompt.md`.
 
 ## Bill.com matching
 
