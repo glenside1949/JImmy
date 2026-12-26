@@ -187,31 +187,33 @@ def test_board_columns_swipe_and_empty_states(site):
     cols = boardcols.columns(j.k.snapshot())
     assert cols and all(cars for _, cars in cols)
     names = [n for n, _ in cols]
-    assert names == sorted(names, key=lambda n: (n == boardcols.PENDING_COL, n == boardcols.READY, boardcols._rank(n)))
+    assert names == sorted(names, key=lambda n: (n == boardcols.READY, boardcols._rank(n)))
     assert boardcols._initials("Sample Body Shop") == "SB" and boardcols._initials("") == "?"
     e = shell.empty("check", "All done", "Nothing <b>here</b>", ("Go", "/x?a=1&b=2"), good=True)
     assert "empty-st good" in e and "&lt;b&gt;" in e and "href='/x?a=1&amp;b=2'" in e
 
 
-def test_pending_cars_show_in_their_own_column_not_in_recon(site):
-    """Kintone PENDING (sold, not paid yet) cars show on the board so it adds up to Kintone's count,
-    in a last "Pending sale" column, and never count as in recon or off track (Marc, Dec 14)."""
-    from jimmy import board, boardcols, owner
-    from jimmy.models import IN_STOCK, PENDING
+def test_pending_cars_are_not_on_the_recon_board(site):
+    """Pending = sold, waiting on payment: not in recon, so not in any column, count or list on the
+    board (Marc, Dec 26), even with work, a vendor waiting on us or a final check still open."""
+    from jimmy import board, boardcols, priority, todo, tv
+    from jimmy.models import IN_STOCK, PENDING, recon_only
     j, c, _ = site
     snap = j.k.snapshot()
     in_stock = [x for x in snap.cars if x.status == IN_STOCK]
     p = in_stock[0]
     p.status, p.off_track, p.days_behind = PENDING, "Yes", 3
-    cols = dict(boardcols.columns(snap))
-    assert list(cols)[-1] == boardcols.PENDING_COL and cols[boardcols.PENDING_COL] == [p]
-    assert all(p not in cars for n, cars in cols.items() if n != boardcols.PENDING_COL)
-    assert sum(len(v) for v in cols.values()) == len(in_stock)
-    html = boardcols.html(j, snap)
-    assert "Pending sale" in html and "Sold, waiting on payment" in html and "<span class=tg>Pending</span>" in html
-    assert "3d behind" not in html.split("Pending sale")[1]
+    cols = boardcols.columns(snap)
+    assert sum(len(v) for _, v in cols) == len(in_stock) - 1 and all(p not in v for _, v in cols)
+    assert p not in recon_only(snap).cars and p in snap.cars
+    html = boardcols.html(j, snap, move="/x")
+    assert "Pending" not in html and f"STK {p.stock}<" not in html
     page = board.render(j, snap)
-    assert f"<b>{len(in_stock) - 1}</b>cars in recon" in page and "<b>1</b>pending sale" in page
+    assert f"<b>{len(in_stock) - 1}</b>cars in recon" in page and "pending sale" not in page.lower()
+    assert all(todo._task_car(j, snap, t) is not p for _, t in priority.everyone(j, snap, limit=500))
+    d = tv.data(j, snap)
+    assert p not in d["recon"] and all(r[0] is not p for r in d["waiting"])
+    assert "pending sale" not in tv.body(j, snap)
 
 
 def test_owner_hides_fields_from_vehicle_details_and_search(site):

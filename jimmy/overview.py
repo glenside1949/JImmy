@@ -186,7 +186,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Team notes and @asks", "Tag a teammate with a request and a due date. It sits at the top of their list, the "
          "answer posts back on the car, and one text goes out only if it's overdue.", "Car pages; Team > Team asks", "/asks"),
         ("Recon board", "Every off-track car, top priorities right now, cars waiting for check-in or final inspection, "
-         "vendors waiting on us, pending sales and overdue asks. Every car card has a mark: a green check on track, an "
+         "vendors waiting on us and overdue asks. Pending cars are on Pending & sold, not here. Every car card has a mark: a green check on track, an "
          "amber ! at risk (its step is due), a red ! off track, plus days in step and days in stock. Each column says how "
          "many need attention.", "Cars > Recon board", ""),
         ("Map", "A Manheim-area map with a pin for each lot, vendor and auction that has cars there now, with the count. "
