@@ -116,6 +116,11 @@ sample plays (named and not known) and saves the page:
 `pages.py costreview` puts seven sample cars with cost boxes on Friday's sale and signs Bea Billing in on Thursday 12/17;
 words in `scenes.py` COSTREVIEW.
 
+## Auction results (Dec 24)
+
+`pages.py auctionresults` sells six sample cars on Friday 12/18 and leaves five with no result; words in `scenes.py`
+AUCTIONRESULTS.
+
 ## Dec 21 notes
 
 - The vendor job card (PR 117) says "stock 254901, Body work" and keeps Waiting on something under Something else; the
