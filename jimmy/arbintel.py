@@ -21,7 +21,7 @@ How it works
   a line on the claim's item on the Sale ARB person's list. No dollar amounts of ours: the whole team sees the car page.
 * Settings > Auction sheet & Ask Jimmy > Arbitration policy: see the policy, upload a newer edition, edit the auction's
   own rules (they win where they differ), and the monthly limit. Jimmy comes with the edition Marc sent (August 5, 2024)
-  and Manheim's rules as published on its site, which include the June 1, 2026 changes.
+  and a summary of Manheim's rules, and reads Manheim's own policy pages every day (arbpages.py); the pages win.
 
 Jimmy's own database (table arb_intel, one row per check, newest counts). Works in read-only mode.
 """
@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, func, insert, or_, select
 
+from . import arbpages
 from .db import _row, metadata
 from .util import fmt_date, local
 
@@ -123,12 +124,13 @@ def cap(j: "Jimmy") -> float:
 
 # ---- the policy ---------------------------------------------------------------------------------
 def policy(j: "Jimmy") -> dict:
-    """{"name", "by", "at", "key"}; key "" = the edition Jimmy comes with."""
+    """{"name", "by", "at", "key"}: the one an owner uploaded, else Manheim's current copy ("auto"), else (key "") the
+    edition Jimmy comes with."""
     try:
         got = json.loads(j.db.get(KEY_POLICY) or "{}")
     except ValueError:
         got = {}
-    return got if got.get("key") else {"key": "", "name": BUILT_IN_NAME, "by": "", "at": ""}
+    return got if got.get("key") else arbpages.naaa(j) or {"key": "", "name": BUILT_IN_NAME, "by": "", "at": ""}
 
 
 def policy_pdf(j: "Jimmy") -> bytes:
@@ -463,7 +465,7 @@ def records_text(j: "Jimmy", claim: dict, facts: dict) -> str:
 
 # ---- the check ------------------------------------------------------------------------------------
 def _print(j: "Jimmy", text: str) -> str:
-    return hashlib.sha256("|".join((text, policy(j)["key"], auction_rules(j))).encode()).hexdigest()
+    return hashlib.sha256("|".join((text, policy(j)["key"], auction_rules(j), arbpages.for_check(j))).encode()).hexdigest()
 
 
 def _add(j: "Jimmy", claim: dict, by: str, **vals: Any) -> dict:
@@ -498,7 +500,7 @@ def check(j: "Jimmy", snap: "Snapshot", sid: int, by: str = "Jimmy", force: bool
         model = getattr(j.cfg, "anthropic_model", "")
         try:
             one: dict = {}
-            got = j.brain.check_arbitration(records=text, auction_rules=auction_rules(j), policy=policy_pdf(j),
+            got = j.brain.check_arbitration(records=text, auction_rules=auction_rules(j), pages=arbpages.for_check(j), policy=policy_pdf(j),
                                             policy_name=policy(j)["name"], today=j.today(), usage=one)
             err = None
         except Exception as e:  # noqa: BLE001  (Claude or the file store is down: the records still show)
@@ -525,6 +527,7 @@ def due(j: "Jimmy") -> list[dict]:
 
 
 def hourly(j: "Jimmy") -> str:
+    pages = arbpages.refresh(j)
     snap = j.k.snapshot()
     n = failed = 0
     rs = due(j)
@@ -539,7 +542,7 @@ def hourly(j: "Jimmy") -> str:
         except Exception as e:  # noqa: BLE001  (one car must not stop the others)
             failed += 1
             j.db.log("arbintel_failed", sale_arbitration=r["id"], error=repr(e)[:300])
-    return f"arb intel open={len(rs)} checked={n} failed={failed}"
+    return f"arb intel open={len(rs)} checked={n} failed={failed}; {pages}"
 
 
 def kick(j: "Jimmy", sid: int, by: str = "Jimmy", force: bool = False) -> str:
@@ -645,22 +648,24 @@ def line(r: dict | None) -> str:
 # ---- Settings > Auction sheet & Ask Jimmy > Arbitration policy --------------------------------------
 def settings_card(j: "Jimmy") -> str:
     p = policy(j)
-    who = f" Uploaded by {escape(p['by'])} on {_day(p['at'])}." if p["key"] else ""
+    mine = p["key"] and not p.get("auto")
+    who = " Jimmy keeps this up to date by himself." if p.get("auto") else f" Uploaded by {escape(p['by'])} on {_day(p['at'])}." if mine else ""
     old = "" if p["key"] else (
         "<p style='background:#fff4e5;border-radius:8px;padding:8px 12px'>The NAAA put out a newer edition, effective June 1, 2026. "
         f"<a href='{NEWER}' target=_blank rel=noopener>Download it from the NAAA</a>, then upload it here. Until then Jimmy uses the "
         "2024 edition plus the 2026 changes in the auction's rules below.</p>")
     back = ("<form method=post action='/dashboard/salearb/policy' style='margin:0 0 10px'><button class=sec name=action value=builtin>"
-            "Go back to the edition Jimmy came with</button></form>") if p["key"] else ""
+            "Use Manheim's current copy instead</button> <small>Jimmy then keeps it up to date by himself.</small></form>") if mine else ""
     return (f"<div class=card id=arbpolicy><h3 style='margin-top:0'>Arbitration policy</h3><p>{NAME} checks every claim on "
             "<a href='/dashboard/salearb'>Sales ARB</a> against this policy and the auction's own rules.</p>"
             f"<p><b>{escape(p['name'])}</b>.{who} <a href='/dashboard/salearb/policy' target=_blank>Read it</a></p>{old}"
-            "<form method=post action='/dashboard/salearb/policy' enctype='multipart/form-data'><p><label>Newer policy (PDF)<br>"
+            "<form method=post action='/dashboard/salearb/policy' enctype='multipart/form-data'><p><label>Use a different policy (PDF)<br>"
             "<input type=file name=file accept='.pdf,application/pdf' required></label></p><p><label>What to call it<br>"
             "<input name=name maxlength=150 style='width:100%;box-sizing:border-box' placeholder='NAAA Arbitration Guidelines, effective June 1, 2026' required>"
             f"</label></p><p><button name=action value=upload>Upload</button></p></form>{back}"
-            "<form method=post action='/dashboard/salearb/policy'><p><label>The auction's own rules (they win where they differ; clear "
-            f"the box to go back to what Jimmy came with)<br><textarea name=rules rows=12 style='width:100%;box-sizing:border-box'>{escape(auction_rules(j))}"
+            f"{arbpages.card(j)}"
+            "<form method=post action='/dashboard/salearb/policy'><p><label>Short summary of Manheim's rules, and anything you want to add "
+            f"(Manheim's pages above win where they differ; clear the box to go back to what Jimmy came with)<br><textarea name=rules rows=12 style='width:100%;box-sizing:border-box'>{escape(auction_rules(j))}"
             "</textarea></label></p><p><label>Stop checking after this many dollars in a month<br><input name=cap inputmode=decimal "
             f"value='{cap(j):g}' style='width:90px'></label> <small>${spent(j):,.2f} so far this month</small></p>"
             "<p><button name=action value=rules>Save</button></p></form></div>")
@@ -670,8 +675,13 @@ def save_policy(j: "Jimmy", by: str, form: dict[str, str], blob: bytes = b"") ->
     what = form.get("action", "")
     if what == "builtin":
         j.db.put(KEY_POLICY, "")
-        j.db.log("arbintel_policy", person=by, actor=by, name=BUILT_IN_NAME)
-        return f"Using the {BUILT_IN_NAME} again."
+        j.db.log("arbintel_policy", person=by, actor=by, name=policy(j)["name"])
+        return f"Jimmy now uses {policy(j)['name']}."
+    if what == "pages":
+        arbpages.refresh(j, force=True)
+        bad = [n for k, (n, _u) in arbpages.PAGES.items() if arbpages.kept(j, k).get("error")]
+        return ("Jimmy read all of Manheim's pages." if not bad else
+                f"Jimmy couldn't read {len(bad)} of Manheim's {len(arbpages.PAGES)} pages: {', '.join(bad)}. He tries again tomorrow.")
     if what == "rules":
         try:
             c = float(form.get("cap", "").replace("$", "").replace(",", ""))

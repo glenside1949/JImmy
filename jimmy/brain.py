@@ -272,7 +272,9 @@ Facts:
   disclosed when a record shows it was on the sale's condition report, light or announcements.
 
 The policy check:
-- The auction's own rules win over the NAAA policy where they differ. Quote rule places exactly as they are printed
+- manheim_pages are Manheim's own policy pages as they read on its site now. They win over auction_rules (a summary) and over
+  the NAAA policy where they differ, and auction_rules wins over the NAAA policy. Name the page when you cite one.
+- Quote rule places exactly as they are printed
   (for example "Section VII.4.e" or "Appendix I, Engine Problem"). Never cite a rule that isn't in what you were given.
 - Check what applies: was it filed in time for how the car was sold (in lane or online), the light it sold under, the
   dollar minimum, exclusions (wearable items, inherent conditions, accessories on cars over 4 years old, oil leaks that
@@ -602,10 +604,10 @@ class ClaudeBrain:
                           CARFAX_SCHEMA, CARFAX_SYSTEM, usage=usage)
 
     def check_arbitration(self, *, records: str, auction_rules: str, policy: bytes, policy_name: str, today: date,
-                          usage: dict | None = None) -> dict:
+                          pages: str = "", usage: dict | None = None) -> dict:
         """A buyer's claim against the car's own records and the arbitration policy PDF (arbintel.py)."""
         text = (f"Today is {today.isoformat()}. The document above is {policy_name[:200]}.\n"
-                f"<auction_rules>\n{auction_rules[:20000]}\n</auction_rules>\n<records>\n{records[:60000]}\n</records>\n"
+                f"<auction_rules>\n{auction_rules[:20000]}\n</auction_rules>\n<manheim_pages>\n{pages[:120000]}\n</manheim_pages>\n<records>\n{records[:60000]}\n</records>\n"
                 "Check this claim.")
         return self._call([self._media_block(policy, "application/pdf"), {"type": "text", "text": text}],
                           INTEL_SCHEMA, INTEL_SYSTEM, effort="high", usage=usage)
@@ -871,7 +873,7 @@ class FakeBrain:
     read_carfax = read_condition_report
 
     def check_arbitration(self, *, records: str, auction_rules: str, policy: bytes, policy_name: str, today: date,
-                          usage: dict | None = None) -> dict:
+                          pages: str = "", usage: dict | None = None) -> dict:
         """No AI: an answer with the right shape that says so."""
         if usage is not None:
             usage.update({"in": 40000, "out": 1500})
