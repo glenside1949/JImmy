@@ -134,7 +134,8 @@ NOTES = {
                     "put back, undone), before and after = the result he compares",
     "dj_files": "uploaded Manheim payment receipts, NextGear statements and Kintone lists for Deal Jacket Closing",
     # Titles (jimmy/titles.py, Dec 21): Owners only, it has sale money on it
-    "title_edits": "values TYPED on Office > Titles, one row per change: vin, field (title_status, turned_in, follow_up, "
+    "title_edits": "values TYPED on Office > Titles, one row per change: vin, field (title_status, received = the day we got the title, "
+                   "sent_ng = the day it went to NextGear, turned_in = the day it was at the auction, buyer, follow_up, "
                    "pa_number, notes_bobbi, notes_diane, sold_date, net_sold, etf, payoff, unapplied, source, model), value, "
                    "by, ts, status. The newest row per vin+field wins if status='active' ('reverted' = back to Kintone)",
     "title_cars": "Kintone's title list as last uploaded on Office > Titles, one row per VIN; data is JSON with the same "

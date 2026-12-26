@@ -147,9 +147,10 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
                              "(not owed), matching a payment, recording one by hand, and closing at $0."},
     "titles": {"label": "Titles", "for": "For owners and the Titles role", "title": "Titles: every car's title, in stock and sold",
-               "short": "Titles", "length": "2 min", "who": "Glenside's title clerk and owners",
+               "short": "Titles", "length": "3 min", "who": "Glenside's title clerk and owners",
                "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
-               "covers": "The buckets, the red one for sold cars with no title after 16 days, changing a car right in the list, "
+               "covers": "What to work each day, the red bucket for sold cars with no title after 16 days, cars with no title 7 days after we buy them, "
+                         "tapping where each title is, the list before each sale, changing and sorting the list, "
                          "notes, Title Follow Up dates, the money, and what Kintone sees."},
     "costreview": {"label": "Cost review", "for": "For owners and billing", "title": "The cost review before each sale",
                    "short": "Cost review", "length": "2½ min", "who": "Glenside's owners and billing office",
@@ -552,13 +553,17 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
     ],
     'titles': [
-        ('Office, then Titles', 'Every car is in one bucket: running, in stock or sold, with or without a title. Tap a bucket to see its cars.'),
+        ('Office, then Titles', 'Work these is what needs you today. Every car, under it, puts each car in one bucket: running, in stock or sold, with or without a title. Tap a tile to see its cars.'),
         ('Start with the red one', 'CRITICAL is sold cars with no title 16 or more days after the sale. The buyer can arbitrate, and we lose the sale. Oldest sale first.'),
         ('See the next ones coming', 'Sold without title counts down each car: days since the sale, and how many days until it turns critical.'),
+        ('No title after 7 days', 'A car with no title goes on this list by itself 7 days after we buy it. Call the seller, add a note, and set a Title Follow Up date. The car comes back that day.'),
+        ('Tap where the title is', 'Where it is shows the next stop. Tap Got it when the title comes in, then Sent to NextGear or At the auction. Each tap saves the date.'),
+        ('Before each sale', 'Two working days before a sale, this list has every running car whose title is not at the auction. Tap At the auction as you turn each one in.'),
         ('Change it right in the list', 'Tap any box to change it. Pick YES when the title is here. It saves by itself, and the car moves to its new bucket.'),
         ('Add a note', "Tap the notes box. Today's date is already there, so just type. Older notes stay underneath. Tap Save."),
         ('Title Follow Up', 'Set a Title Follow Up date and the car shows under Follow ups due that day. After you follow up, set the next date.'),
-        ('On your Jimmy list too', 'Sold cars that turn critical and follow ups that are due show on your own Jimmy list. Nobody gets an extra text.'),
+        ('Sort by any column', "Tap a column's name to sort by it: days, source, purchase type, buyer. Tap it again to turn the order around."),
+        ('On your Jimmy list too', 'Critical cars, titles for the next sale, cars to chase and follow ups that are due each show as one item on your own Jimmy list. Nobody gets an extra text.'),
         ('The money', 'Net Sold For, ETF or Check, Floorplan Payoff and Unapplied Funds are here too. Owed adds itself up, or comes from Deal Jacket Closing.'),
         ('Saved in Jimmy, not Kintone', "What you type stays in Jimmy. If Kintone changes the same box later, Jimmy shows you Kintone's value. Tap Use it to take it."),
     ],

@@ -108,6 +108,8 @@ GROUPS = [
              "manheim nextgear upload daily sales remittance floor plan principal payoff billing task"),
         Item("CR tracker: when a CR is too old, who gets them done", "/dashboard/settings/reports#crtrack",
              "cr tracker condition report old age days redo new cr run list"),
+        Item("Titles: when a missing title goes on the list", "/dashboard/settings/reports#titles",
+             "titles title clerk missing days after purchase before sale auction reminder follow up"),
         Item("Arbitration policy: NAAA and the auction's rules", "/dashboard/settings/reports#arbpolicy",
              "arbitration policy naaa manheim rules sales arb claim valid upload pdf jimmy arb intel"),
         Item("CR drops: dollars per 0.1 lower", "/dashboard/settings/reports#crdrops",
@@ -432,11 +434,11 @@ def _approvals(j: "Jimmy", snap: Snapshot, here: str) -> str:
 
 def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from . import askpage, auctionsheet
-    from . import arbintel, crdrop, crtrack, statements
+    from . import arbintel, crdrop, crtrack, statements, titles
     from . import auctionresults, profitplan
     return (auctionsheet.settings_card(j, snap) + auctionresults.settings_card(j, snap) + profitplan.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
             + statements.settings_card(j, snap) + crtrack.settings_card(j, snap) + crdrop.settings_card(j)
-            + arbintel.settings_card(j))
+            + titles.settings_card(j) + arbintel.settings_card(j))
 
 
 def _videos(j: "Jimmy", snap: Snapshot, here: str) -> str:

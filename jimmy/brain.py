@@ -500,7 +500,7 @@ do about it. Turn their words into actions Jimmy can take. Jimmy can only do fou
   they give a day.
 - kind "note": a note on the cars' pages (text = the note).
 - kind "assign": send the email itself to people to approve, decide, look into or give feedback ("send it to Rob to
-  approve", "get Ben's opinion", "have Diane check the title"). It stays on their list until they answer. to_people /
+  approve", "get Ben's opinion", "have Bobbi check the title"). It stays on their list until they answer. to_people /
   to_roles as above, text = what they need to do or answer.
 stocks = which of the given cars it's about (empty = all of them). Use only people, roles and stock numbers you are
 given. If they ask for something Jimmy can't do (pay, approve, email someone outside), do the parts Jimmy can and say

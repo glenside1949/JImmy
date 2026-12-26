@@ -387,7 +387,8 @@ def save_title(j: "Jimmy", snap: "Snapshot", d: dict, eid: int | None, ts: datet
         return "That car isn't on Titles any more. Nothing was changed."
     note = (f"{on.month}/{on.day} - NEXTGEAR SENT THE TITLE BACK TO US TO FIX: {d['reason']} "
             f"NextGear takes the full payoff if it isn't fixed by {statements._d(due)}. (Jimmy, from NextGear's email)")
-    changed = {"title_status": "PROBLEM", "notes_diane": titles.norm_value("notes_diane", f"{r['vals']['notes_diane']}\n{note}")}
+    changed = {"title_status": "PROBLEM", **({"sent_ng": ""} if r["vals"]["sent_ng"] else {}),  # it's back with us
+               "notes_diane": titles.norm_value("notes_diane", f"{r['vals']['notes_diane']}\n{note}")}
     for k, v in changed.items():
         titles._store(j, r, k, v, BY)
     titles._tell_deal_jacket(j, r, changed)
