@@ -231,6 +231,8 @@ class Jimmy:
                 statements.recheck(self, snap)
                 from . import automail  # NextGear emails that were in the Inbox already
                 automail.catch_up(self, snap)
+                from . import inboxchain  # what was in the Inbox before messages were put together
+                inboxchain.catch_up(self, snap)
                 from . import mhmail  # Manheim's daily payments that had no car yet
                 mhmail.match(self, snap)
                 statements.nudge(self, snap)
