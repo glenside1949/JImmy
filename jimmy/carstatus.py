@@ -196,7 +196,7 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
             j.db.update_job(x["id"], status="cancelled")
             j.db.log("transport_job_cancelled", car_id=car_id, job_id=x["id"], reason=f"car {LABELS[new].lower()}")
     said = {IN_STOCK: "It's back in stock, in Jimmy and Kintone.",
-            PENDING: "Kintone is updated. It's on the Pending & sold list for the weekly follow-up.",
+            PENDING: "Kintone is updated. It left the recon board and is on the Pending & sold list for the weekly follow-up.",
             SOLD: "Kintone is updated. It left the board and stays on the Pending & sold list until it's paid and the title is in.",
             VOIDED: "Kintone is updated. It left the board, the run list and everyone's lists, and it doesn't count as sold. "
                     "If it was floored, check that NextGear voided it too."}

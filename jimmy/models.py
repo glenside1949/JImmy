@@ -2,7 +2,7 @@
 rules never depend on Kintone field codes."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Optional
 
@@ -236,3 +236,8 @@ class Snapshot:
             if p.email and p.email.strip().lower() == c:
                 return p
         return None
+
+
+def recon_only(snap: Snapshot) -> Snapshot:
+    """The same snapshot without pending (sold, waiting on payment) cars, for the recon board."""
+    return replace(snap, cars=[c for c in snap.cars if c.status != PENDING])

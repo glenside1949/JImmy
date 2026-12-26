@@ -8,7 +8,7 @@ from html import escape
 from typing import TYPE_CHECKING
 
 from . import boardcols, carpage, priority, shell, todo
-from .models import IN_STOCK, PENDING, Snapshot
+from .models import IN_STOCK, Snapshot, recon_only
 from .util import AVATAR, FOOTER, SPEECH_JS, fmt_date
 
 if TYPE_CHECKING:
@@ -29,15 +29,15 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", can_move: bo
     base = f"/t/{me}" if me else link(j)
     q = f"?me={escape(me)}" if me else ""
     cars = [c for c in snap.cars if c.status == IN_STOCK]
-    n_pending = sum(1 for c in snap.cars if c.status == PENDING)  # sold, not paid yet: shown, not in recon
+    recon = recon_only(snap)  # pending cars are sold, not in recon: never listed here (Marc, Dec 26)
     off = sorted([c for c in cars if c.off_track == "Yes"], key=lambda c: (-c.days_behind, c.stock))
     no_date = [c for c in cars if not c.target_sale]
     by_run = Counter(salecal.effective(c.target_sale, j) for c in cars if c.target_sale)
     on = len(cars) - len(off)
-    n_in = len(inspections.waiting(j, snap, inspections.CHECKIN))
-    n_fin = len(inspections.waiting(j, snap, inspections.FINAL))
+    n_in = len(inspections.waiting(j, recon, inspections.CHECKIN))
+    n_fin = len(inspections.waiting(j, recon, inspections.FINAL))
     from . import jobstatus
-    n_wait = len(jobstatus.waiting_on_us(j, snap))
+    n_wait = len(jobstatus.waiting_on_us(j, recon))
     rows = []
     for c in off:
         late_steps = [s for s in c.open_steps() if s.planned_due and (s.due or s.planned_due) >= s.planned_due]
@@ -66,7 +66,7 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", can_move: bo
             f"<a style='color:#fff' href='{escape(link(j))}/auction'>auction list</a> · "
             f"<a style='color:#fff' href='{escape(base)}/people'>people and roles</a></div></header><main>{search.box(base + '/search')}"
             f"<div class=k><div><b>{len(cars)}</b>cars in recon</div>"
-            + (f"<div><b>{n_pending}</b>pending sale</div>" if n_pending else "") + f"<div><b>{on}</b>on track</div>"
+            f"<div><b>{on}</b>on track</div>"
             f"<div class=bad><b>{len(off)}</b>off track</div><div class=bad><b>{len(no_date)}</b>no run date</div>"
             f"<div class=warn><a href='#waiting'><b>{n_in}</b></a>waiting for check-in</div>"
             f"<div class=warn><a href='#waiting'><b>{n_fin}</b></a>waiting for final check</div>"
@@ -77,12 +77,12 @@ def render(j: "Jimmy", snap: Snapshot, me: str = "", msg: str = "", can_move: bo
             + "</div>"
             + (f"<p style='background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px'>{escape(msg)}</p>" if msg else "")
             + pulled.board_card(j, snap, q, base, me)
-            + f"{boardcols.html(j, snap, q, f'/t/{me}/move' if me and can_move else '')}{jobstatus.board_html(j, snap, q)}"
+            + f"{boardcols.html(j, snap, q, f'/t/{me}/move' if me and can_move else '')}{jobstatus.board_html(j, recon, q)}"
             f"{priority.board_html(j, snap, q)}<h3>Off track</h3>"
             + (f"<table><tr><th>Car</th><th>Target run</th><th>Projected ready</th><th>Days behind</th>"
                f"<th>Why</th><th>Manager</th></tr>{''.join(rows)}</table>" if rows else
                shell.empty("check", "Every car is on track", "No car is behind its Target Run Date right now.", good=True))
-            + f"<div id=waiting>{inspections.board_html(j, snap, q)}</div>"
+            + f"<div id=waiting>{inspections.board_html(j, recon, q)}</div>"
             + teamasks.board_html(j, snap, q)
             + _out_today(j, me)
             + f"<h3>Cars by run date</h3><ul>{runs or '<li>None scheduled</li>'}</ul></main>{FOOTER}{SPEECH_JS}"
