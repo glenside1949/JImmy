@@ -66,4 +66,4 @@ read-only mode.
 
 ## Not built
 
-Reading Red/Green lights and comments from Connor's Excel. "A Carfax and a CR required to finish check-in" is Marc's call.
+"A Carfax and a CR required to finish check-in" is Marc's call.
