@@ -96,6 +96,23 @@ into separate cards".
   amount), so an answer that comes late, or after Jimmy asked about another paper, is filed on the right one instead of
   landing here. One that's already here says whether its paper still needs a vendor.
 
+## Messages about the same thing share a card (Dec 26)
+Marc, Dec 26: "What about multiple emails or text for the same thing. Can it make a chain in a card".
+- One card lists the messages oldest first (email or text, who, when, one line each, the whole message a tap away). The top
+  says where the whole matter stands now. A long chain shows the last 3 and folds the older ones.
+- A reply in the same email conversation joins its card. For anything else Claude compares it with the open cards; the same
+  car alone isn't enough (a title and a pickup are two things), and when it isn't sure the message gets its own card. With
+  Claude down: the same subject, from the same sender or about the same car.
+- A joined message puts the card back under To check. If someone already worked on it, it's tagged "New message" and is at
+  the top of the checker's list. Its cars and any new next steps are added to the card.
+- One Resolved closes the whole card. A later reply starts a new card that says how the last one was closed.
+- Arbitration check-offs stay with their own message. Checking one leaves the card open until Resolved.
+- **Not the same thing: split it off** (under "Show the email") gives a message its own card again. **Same thing as another
+  card?** (bottom of a card) combines two. Both are for people who can check the Inbox.
+- Emails already in the Inbox when this went live are compared once, 25 an hour.
+Code: `jimmy/inboxchain.py` (columns `chain` and `refs`), prompt `CHAIN_SYSTEM` in `jimmy/brain.py`, tests
+`tests/test_inboxchain.py`.
+
 ## Learning (less work for people over time)
 Every email is keyed by who really wrote it (for a teammate's forward, the original sender). When a new one comes
 in, Jimmy is shown how people handled that sender's earlier emails and suggests the same steps. Once a sender's

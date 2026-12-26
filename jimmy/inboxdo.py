@@ -218,7 +218,7 @@ def picked(j: "Jimmy", snap: Snapshot, p: Person, r: dict, form: dict[str, str],
     ran = {a.get("s") for a in r.get("done_acts") or [] if a.get("s") is not None}
     out, again, any_new = [], False, False
     for i, sg in enumerate((r["reading"] or {}).get("suggestions") or []):
-        if not form.get(f"s{i}"):
+        if not form.get(f"s{i}") or sg.get("gone"):  # gone: its message was split off this card
             continue
         if i in ran:
             again = True
