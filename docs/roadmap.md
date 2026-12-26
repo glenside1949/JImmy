@@ -415,13 +415,12 @@ Open for the build: which accounting system and bank Glenside uses and what API 
 
 ### Still to decide
 
-- Does Connor's Excel of lights have anything Kintone and the reports don't? Uploading it isn't built, and may not be needed.
 - Should check-in be blocked until the car has its Carfax and CR?
 
 ### Notes for the build
 
 - Marc (Dec 22): don't write pre-existing conditions into Kintone. They live on the car page and the check-in form.
-- Marc (Dec 26) counts the lights as live. The Excel import was the only piece left; build it only if he asks.
+- Marc (Dec 26): Connor loads the reports in Drive, so the Excel upload of lights and comments is dropped.
 - Details: `docs/car-reports.md`; the reading rules: `docs/condition-report-prompt.md`.
 
 ## Bill.com matching
