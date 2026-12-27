@@ -1173,6 +1173,33 @@ STATEMENTS = dict(
       vo="That's Auction and NextGear. Every day, both files. Thanks!"),
 ])
 
+MANHEIM = dict(
+ title="Manheim payments", tag="Manheim payments",
+ scenes=[
+ dict(card=True, t="Manheim payments", s="Every payment and charge, day by day",
+      vo="Here's Manheim payments: one running list of everything Manheim paid us, and everything it charged. It takes about a minute."),
+ dict(shot="mh_top", hl=[0, 1], t="Office, then Manheim payments",
+      c="Paid to us, what we paid Manheim, and what NextGear paid Manheim for cars we bought.",
+      vo="Open Office, then Manheim payments. The top shows three totals: what Manheim paid us, what we paid Manheim, and what NextGear paid Manheim for cars we bought."),
+ dict(shot="mh_lines", hl=[0], t="Every line, by day",
+      c="Newest day first, with that day's totals. A charge with no car on it is here too.",
+      vo="Below that is every payment and every charge, newest day first, with the totals for each day. A charge with no car on it is here too."),
+ dict(shot="mh_search", hl=[0, 1], t="Search for anything",
+      c="VIN, stock number, car, payment or invoice number, amount, or a date like 12/21. Or pick dates.",
+      vo="Search for anything on a line: a vin, a stock number, a car, a payment or invoice number, an amount, or a date. Or just pick the dates you want."),
+ dict(shot="mh_days", hl=[0], t="Day totals",
+      c="One row per day. Tap a date to see its lines.",
+      vo="Tap Day totals for one row per day. Tap a date to see what's behind it."),
+ dict(shot="mh_export", hl=[0], t="Export CSV or Print",
+      c="You get what's on the screen, after your search.",
+      vo="Export to Excel, or print. You get just what's on the screen, after your search."),
+ dict(shot="mh_add", hl=[0], t="It fills itself in",
+      c="Manheim's nightly email adds new days. Upload older Payment History files here, in any order. Nothing counts twice.",
+      vo="Manheim's nightly email adds the new days by itself. For older days, upload the Payment History files here, several at once, in any order. Days that overlap only count once."),
+ dict(card=True, t="Every payment, every charge", s="Office > Manheim payments",
+      vo="Manheim takes its sale fees out before it pays us, so those aren't on this list. That's Manheim payments. Thanks!"),
+])
+
 AUCTIONSHEET = dict(
  title="The auction sheet", tag="Auction sheet",
  scenes=[

@@ -192,7 +192,7 @@ background:#fff;border:1px solid #c9cdd3;color:#2b2f36;text-decoration:none;font
 .mh table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;margin:0}
 .mh td,.mh th{padding:7px 9px;border-bottom:1px solid #e3e6ea;border-right:1px solid #eceef1;text-align:left;vertical-align:top;white-space:nowrap}
 .mh thead th{position:sticky;top:0;z-index:2}
-.mh table tbody tr.day th{position:static;background:#e6e9ed;color:#1f2328;font-size:14px;font-weight:700;text-transform:none;letter-spacing:0}.mh .num{text-align:right;font-variant-numeric:tabular-nums}
+.mh table tbody tr.day th{position:static;background:#e6e9ed !important;color:#1f2328;font-size:14px;font-weight:700;text-transform:none;letter-spacing:0}.mh .num{text-align:right;font-variant-numeric:tabular-nums}
 .mh td.car{white-space:normal;min-width:170px}.mh td.neg{color:#b3261e}.mh .fp{color:#5b626c}
 .mh details{margin:14px 0}.mh summary{cursor:pointer;font-weight:700;min-height:28px}"""
 
@@ -353,7 +353,7 @@ def upload(j: "Jimmy", snap: "Snapshot", by: str, files: list[tuple[str, bytes]]
     """Payment History files dropped on this page. One short message, however many there are."""
     from . import dealjacket, paymatch
     backfill(j)
-    before, good, again, bad = _count(j), 0, 0, []
+    before, good, again, bad, no = _count(j), 0, 0, [], []
     for name, blob in files:
         if len(blob) > dealjacket.MAX_BYTES or paymatch.kind_of(blob) != "history":
             bad.append(name)
@@ -361,12 +361,16 @@ def upload(j: "Jimmy", snap: "Snapshot", by: str, files: list[tuple[str, bytes]]
         msg = paymatch.upload(j, snap, by, name, blob, "history")
         if "already uploaded" in msg:
             again += 1
+        elif msg.endswith("Nothing changed."):  # paymatch.unsure: another account, or a layout Jimmy doesn't know
+            no.append(re.sub(r"^.*?: ", "", msg)[:160] if len(files) == 1 else msg[:160])
         else:
             good += 1
     new = _count(j) - before
     out = [f"{good} file{'' if good == 1 else 's'} loaded, {new:,} new line{'' if new == 1 else 's'}."] if good else []
     if again:
         out.append(f"{again} already loaded, nothing counted twice.")
+    if no:
+        out.append(f"{len(no)} not loaded. {no[0]}")
     if bad:
         out.append(f"Not a Manheim Payment History, so not loaded: {', '.join(x[:40] for x in bad[:4])}"
                    + (f" and {len(bad) - 4} more" if len(bad) > 4 else "") + ".")
@@ -396,9 +400,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     def mh_get(req: Request, msg: str = "", q: str = "", start: str = "", end: str = "", what: str = "", view: str = "",
                every: str = "") -> str:
         snap, u = who(req)
-        video = training.page_link("manheim") if "manheim" in training.VIDEOS else ""
         return adapt(j, page(TITLE, "Glenside Auto Sales · every Manheim payment and charge, by day",
-                             video + render_body(j, snap, msg, q, start, end, what, view, bool(every))), u, "/manheim")
+                             training.page_link("manheim") + render_body(j, snap, msg, q, start, end, what, view, bool(every))), u, "/manheim")
 
     @app.post(PATH + "/upload")
     async def mh_upload(req: Request) -> Response:

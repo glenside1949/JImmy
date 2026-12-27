@@ -53,6 +53,14 @@ def test_overlapping_files_in_any_order_count_once_and_equal_charges_stay(make, 
     assert _keys(j) == want
 
 
+def test_a_refused_file_says_so(make):
+    j = make()
+    other = _file(*MON).replace(b"5048500", b"1234567")
+    msg = _up(j, other, _file(*TUE))
+    assert msg.startswith("1 file loaded, 2 new lines. 1 not loaded. ") and "5048500" in msg
+    assert len(M.rows(j)) == 2
+
+
 def test_excel_and_csv_of_the_same_days_are_the_same_lines(make):
     j = make()
     rows = [[datetime.strptime(d, "%m/%d/%Y"), "5048500", "GLENSIDE", n, t, float(inv) if inv else "", None, "MANHEIM PENNSYLVANIA", vin, 2013, "Ford",
