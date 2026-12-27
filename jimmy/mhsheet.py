@@ -191,8 +191,8 @@ background:#fff;border:1px solid #c9cdd3;color:#2b2f36;text-decoration:none;font
 .mh .tw{max-height:78vh;overflow:auto;border:1px solid #d5d9de;border-radius:8px;background:#fff}
 .mh table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;margin:0}
 .mh td,.mh th{padding:7px 9px;border-bottom:1px solid #e3e6ea;border-right:1px solid #eceef1;text-align:left;vertical-align:top;white-space:nowrap}
-.mh thead th{position:sticky;top:0;z-index:2;background:#33373d;color:#fff;font-size:13px}
-.mh .day th{background:#eceef1;color:#1f2328;font-size:14px}.mh .num{text-align:right;font-variant-numeric:tabular-nums}
+.mh thead th{position:sticky;top:0;z-index:2}
+.mh table tbody tr.day th{position:static;background:#e6e9ed;color:#1f2328;font-size:14px;font-weight:700;text-transform:none;letter-spacing:0}.mh .num{text-align:right;font-variant-numeric:tabular-nums}
 .mh td.car{white-space:normal;min-width:170px}.mh td.neg{color:#b3261e}.mh .fp{color:#5b626c}
 .mh details{margin:14px 0}.mh summary{cursor:pointer;font-weight:700;min-height:28px}"""
 

@@ -540,7 +540,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any, owner: boo
           "enctype=multipart/form-data><p><input type=file name=file multiple accept='.csv,.xlsx'> "
           "<button>Upload</button></p><p class=muted style='margin:0'>Manheim: the Sales export (CSV). NextGear: the "
           "Exportable Inventory (Excel). Payments: Manheim's Payment History (Excel or CSV) and NextGear's Disbursement Detail (Excel) go to "
-          "<a href='/dashboard/dealjacket'>Deal Jacket Closing</a>, each on its car. Several at once is fine; Jimmy tells them apart. The same file twice is refused, "
+          "<a href='/dashboard/dealjacket'>Deal Jacket Closing</a>, each on its car, and every Manheim line to <a href='/dashboard/manheim'>Manheim payments</a>. Several at once is fine; Jimmy tells them apart. The same file twice is refused, "
           "and a sale already in Jimmy is updated, never added twice.</p></form></div>")
     every_pay = payoff_list(j, snap)
     pay, sent = [x for x in every_pay if not x["paid"]], [x for x in every_pay if x["paid"]]
