@@ -287,7 +287,7 @@ border:1.5px solid #c9cdd3;background:#fff;color:#33373d;cursor:pointer}.stbox .
 .stbox .on-pe{background:#a15c00!important;border-color:#a15c00!important;color:#fff!important}
 .stbox .on-so{background:#33373d!important;border-color:#33373d!important;color:#fff!important}
 .stbox .on-vo{background:#6b7280!important;border-color:#6b7280!important;color:#fff!important}
-.stbox #stsold,.stbox #stvoid{position:absolute;opacity:0;pointer-events:none}.stbox .soldf,.stbox .voidf{display:none;margin-top:12px;border-top:1px solid #e3e6ea;padding-top:10px}
+.stbox{position:relative}.stbox #stsold,.stbox #stvoid{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;opacity:0;pointer-events:none}.stbox .soldf,.stbox .voidf{display:none;margin-top:12px;border-top:1px solid #e3e6ea;padding-top:10px}
 .stbox #stsold:checked~.soldf,.stbox:has(#stvoid:checked) .voidf{display:block}
 .stbox #stsold:checked~.seg label[for=stsold],.stbox #stvoid:checked~.seg label[for=stvoid]{outline:3px solid #33373d}
 .stbox #stsold:focus-visible~.seg label[for=stsold],.stbox #stvoid:focus-visible~.seg label[for=stvoid]{outline:3px solid #1a73e8}
