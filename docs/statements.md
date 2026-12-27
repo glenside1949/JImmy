@@ -84,3 +84,16 @@ then uploaded to Jimmy. Can the system do that?" Code: `jimmy/mhlink.py`, table 
   (`dealjacket.is_remittance`) doesn't know them yet.
 - A failed download is tried again every hour, 6 times in all, then goes to a person.
 - The link opens the report without a sign-in, so it's never logged or shown, and it's deleted once the file is in.
+
+## Office > Manheim payments: the running sheet (Dec 26)
+Marc: "I would like to keep a running spreadsheet style of all of the manheim payments and charges by day in the platform", "I also
+want that file to be searchable". Code: `jimmy/mhsheet.py`, table `mh_lines`. Owners and Billing.
+
+- Every line of every Payment History, with or without a car, newest day first with a total per day, or Day totals (one row a day).
+- **Overlap**: a line is the same when date, payment #, invoice #, VIN and both amounts match. If one file has two equal lines
+  (two $95 charges on one check), two are kept; loading those days again adds nothing. Order doesn't matter.
+- Filled from `paymatch.upload`, so either upload page, this page and the nightly email all feed it. Files from before the page
+  existed are read once from the kept originals.
+- Search: several words must all match. `12/21` is a date, an amount with `$`, a comma or cents is an amount.
+- "NextGear paid Manheim" = the Floor plan charges, for cars we bought. Manheim's sale fees aren't lines on this file: deposits
+  come with them already taken out.

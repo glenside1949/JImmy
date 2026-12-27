@@ -123,7 +123,7 @@ def parse_history(blob: bytes) -> list[dict]:
             "invoice_date": _iso(g.get("invoice date")), "location": str(g.get("location", "")).strip().title(),
             "vin": _vin(g.get("vin")),
             "ymm": " ".join(str(g[k]) for k in ("year", "make", "model", "trim") if g.get(k) not in ("", None)),
-            "charge": charge, "credit": credit})
+            "title_status": str(g.get("title status", "")).strip(), "charge": charge, "credit": credit})
     return out
 
 
@@ -281,6 +281,9 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind
         fid = c.execute(insert(D.dj_files).values(
             ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=ctype, reference="",
             source="manheim" if kind == "history" else "nextgear", lines=len(lines), by=by)).inserted_primary_key[0]
+    if kind == "history":
+        from . import mhsheet  # every line, with or without a car: Office > Manheim payments (Marc, Dec 26)
+        mhsheet.load(j, fid, lines)
     from . import mhmail  # what Manheim's daily email put on a car by amount gives way to the report
     numbers = {ln["number"] for ln in lines} if kind == "history" else set()
     mhmail.replace(j, numbers, by)

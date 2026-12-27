@@ -220,6 +220,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                    "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, each car's numbers, and the whole Manheim "
                              "sales report on the car, one line per sale."},
+    # Marc, Dec 26: every Manheim payment and charge by day (mhsheet.py)
+    "manheim": {"label": "Manheim payments", "for": "For owners and billing", "title": "Manheim payments, day by day",
+                "short": "Manheim payments", "length": "1¼ min", "who": "Glenside's owners and billing office",
+                "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                "covers": "Every Manheim payment and charge by day, searching for a car, amount or date, day totals, exporting, and adding older files."},
     'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
            "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
@@ -728,6 +733,14 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Go straight to what needs a look', 'The buttons show only some cars: still to review, no purchase price, no estimate, or title not in.'),
         ('Your Floors go on the auction sheet', 'The auction sheet uses these numbers. Jimmy emails it at 8 PM the night before the sale, so finish before then.'),
     ],
+    'manheim': [
+        ('Office, then Manheim payments', 'Paid to us, what we paid Manheim, and what NextGear paid Manheim for cars we bought.'),
+        ('Every line, by day', "Newest day first, with that day's totals. A charge with no car on it is here too."),
+        ('Search for anything', 'VIN, stock number, car, payment or invoice number, amount, or a date like 12/21. Or pick dates.'),
+        ('Day totals', 'One row per day. Tap a date to see its lines.'),
+        ('Export CSV or Print', "You get what's on the screen, after your search."),
+        ('It fills itself in', "Manheim's nightly email adds new days. Upload older Payment History files here, in any order. Nothing counts twice."),
+    ],
     'auctionsheet': [
         ('Reports, then Auction sheet', 'The same cars as the auction list: every car whose Target Run Date is this sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale.'),
         ('Every car, every number', 'Run #, days in stock, CR, the car, source and buyer, paid, ARB, recon, estimates, principal, Floor and title status.'),
@@ -964,14 +977,14 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
+    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "manheim", "maildesk", *MONEY,
               "vendors", "vendors-email"] if both else
              [kind_for(p, j)] + (["team"] if kind_for(p) == "drivers" else [])
              + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "auction", "notthere"]))
     if not both and j is not None and not is_vendor_kind(kind_for(p)):
         from . import arbitration, carmoney, carstatus, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
-            kinds += ["billing", "costs", "costspage", "invoices", "statements"]
+            kinds += ["billing", "costs", "costspage", "invoices", "statements", "manheim"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):

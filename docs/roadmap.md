@@ -226,6 +226,33 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
   reference", and for Manheim "ideally the payment are matched."
 - NextGear's title alert gives 7 days to fix the title or pay it off before it debits us or locks the line, so the task needs that date.
 
+## Manheim payments and charges, day by day
+
+- Status: Built
+- When: Built Dec 26, live with the first night update after it's merged
+- Asked by: Marc, Dec 26
+- In short: One running, searchable spreadsheet in Jimmy of everything Manheim paid us and everything it charged, by day.
+- Who uses it: Owners and Billing.
+- See it: Office > Manheim payments = /manheim
+
+### How it works
+
+1. Manheim's nightly Payment History email fills it in by itself. Older files can be uploaded, several at once and in any order.
+2. Every line on the file is kept, with or without a car: payments to us, what we paid Manheim, and what NextGear paid Manheim for cars we bought.
+3. Days that are on more than one file count once. Two equal charges on the same day both stay.
+4. Search by VIN, stock number, car, payment or invoice number, amount or date, or pick dates.
+5. Day totals shows one row per day. Export CSV and Print give you what's on the screen.
+
+### Built so far
+
+- All of the above. Payment History files uploaded before the page existed are read in from the originals Jimmy kept.
+- Manheim takes its sale fees out before it pays, and this file doesn't list them. Charges on each car are part of Daily Manheim remittance.
+
+### Notes for the build
+
+- Marc (Dec 26): "keep a running spreadsheet style of all of the manheim payments and charges by day in the platform", "I also want
+  that file to be searchable". Code: `jimmy/mhsheet.py`, table `mh_lines`, docs/statements.md.
+
 ## Daily Manheim remittance, with amounts and charges
 
 - Status: Partly built
@@ -248,6 +275,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 ### Built so far
 
 - Manheim's Seller Payment Remittance Detail file can be uploaded on Deal Jacket Closing. Each car's payment is recorded, and money Manheim kept back is noted on it. The charges aren't recorded one by one.
+- Every payment and charge on the nightly Payment History is on Office > Manheim payments, by day.
 - Manheim's daily payment email is read by itself, but it has no VINs, so most deposits can't be tied to a car from it alone.
 
 ### Still to decide
