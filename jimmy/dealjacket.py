@@ -595,13 +595,16 @@ def _same_ref(j: "Jimmy", reference: str, vin: str, amount: float) -> bool:
     return any(abs((r.amount or 0) - amount) < 0.005 for r in rows)
 
 
+HISTORY_CSV = "application/csv"  # a Payment History that came as CSV; the remittance report is kept as text/csv
+
+
 def _fuller(j: "Jimmy", ref: str, vin: str, amount: float, note: str, by: str) -> bool:
     """A remittance line for a payment already in from the Payment History, which shows it after Manheim's deductions:
     the same payment, so it takes the remittance's amount instead of being added again."""
     with j.db.engine.begin() as c:
         p = c.execute(select(dj_payments).join(dj_files, dj_files.c.id == dj_payments.c.file_id).where(
             dj_payments.c.reference == ref[:120], dj_payments.c.vin == vin[:32], dj_payments.c.status == "active",
-            dj_files.c.ctype.like("%spreadsheet%"))).first()
+            dj_files.c.ctype.like("%spreadsheet%") | (dj_files.c.ctype == HISTORY_CSV))).first()
         if p is None:
             return False
         c.execute(update(dj_payments).where(dj_payments.c.id == p.id).values(amount=amount, note=note[:500]))
@@ -783,6 +786,9 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
     pk = paymatch.kind_of(blob)
     if pk:
         return paymatch.upload(j, snap, by, name, blob, pk)
+    if paymatch.looks_like_history(blob):  # never read by Claude: its lines wouldn't be known as ones already in
+        return (f"{name}: this is a Manheim Payment History, but its columns aren't ones Jimmy knows, so Manheim may have changed the report. "
+                "Nothing changed.")
     kind = statements.kind_of(name, blob)
     if kind == "manheim":
         msg = statements.upload(j, snap, by, name, blob)

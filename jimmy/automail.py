@@ -18,6 +18,8 @@ Four emails, each the same fixed form every time, so Jimmy reads them directly (
   (table ng_titles) with the day NextGear takes the full payoff, until someone changes the Title Status.
 * activity: Manheim's "Your Daily Manheim Payment Activity": mhmail.py.
 
+Manheim's nightly email that only links to a report file is mhlink.py.
+
 A copy of the email is on each car it's about ("NextGear and Manheim emails" on the car page, table auto_email_cars): as it
 looked when it came in, else its text. Payment emails: Owners and Billing only. Notices and title alerts: also the Titles, Sale ARB
 and Inbox roles and managers.
@@ -462,6 +464,9 @@ def take(j: "Jimmy", snap: "Snapshot", em: dict, p: "Person | None", from_addr: 
     from . import inbox
     if not ours(em, p):
         return None
+    from . import mhlink
+    if mhlink.is_report(em):  # Manheim's nightly email with a link to the Payment History (Marc, Dec 26)
+        return mhlink.take(j, snap, em, p, from_addr)
     ts = j.now()
     d = read(j, em, ts)
     if d is None:

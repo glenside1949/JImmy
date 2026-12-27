@@ -235,6 +235,8 @@ class Jimmy:
                 inboxchain.catch_up(self, snap)
                 from . import mhmail  # Manheim's daily payments that had no car yet
                 mhmail.match(self, snap)
+                from . import mhlink  # Manheim's emailed report files that wouldn't download
+                mhlink.again(self, snap)
                 statements.nudge(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("statements_recheck_failed", error=repr(e)[:500])

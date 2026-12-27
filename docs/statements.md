@@ -65,3 +65,22 @@ NextGear's payment receipt emails are read without a person (`jimmy/automail.py`
 since the last report cover its principal leaves **Pay off NextGear** and shows under **Paid, waiting to drop off
 NextGear** until a later report no longer has it. A part payment (curtailment) only shows on the car. Principal still
 comes from the NextGear report, never from an email.
+
+## Manheim's nightly report email, loaded with no person (Dec 26)
+Marc: "I have manheim sending a report directly to jimmy@ each night ... there is a link to a CSV that needs to be downloaded
+then uploaded to Jimmy. Can the system do that?" Code: `jimmy/mhlink.py`, table `mh_links`.
+
+- donotreply@manheim.com, "Click the link/s below to access the [...] report", with a link named `Payment_History.csv`. Jimmy
+  downloads every link named like a report file (.csv, .xlsx) and files it as if someone had uploaded it here. The Payment
+  History is read as Excel or CSV. The day's to-do then no longer asks for it.
+- **Nothing counts twice**: the emails overlap, and a payment # + invoice # + car already in is skipped. The same file again
+  still counts as today's.
+- **Addresses**: manheim.com and coxautoinc.com are trusted. Any other address waits, with nothing downloaded, until an Owner
+  presses "Yes, download from there" on this page (once per address). Only https, never a private network address.
+- **Checked before anything is recorded**: our account number, the columns, a readable date, payment number and amount on every
+  payment line, and deposits still shown as minus amounts. Manheim says it will change this report's column names, order and
+  subtotals. The new names from its column mapping file (Sept 2026) are already in `paymatch.RENAMED`; any other layout Jimmy doesn't know records nothing and goes to the Inbox with "Needs a person" and the columns that came.
+  Then add the new names to `paymatch.RENAMED`. The Seller Payment Remittance Detail gets new names too; its reader
+  (`dealjacket.is_remittance`) doesn't know them yet.
+- A failed download is tried again every hour, 6 times in all, then goes to a person.
+- The link opens the report without a sign-in, so it's never logged or shown, and it's deleted once the file is in.

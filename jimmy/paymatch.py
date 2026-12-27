@@ -6,7 +6,7 @@ Part of Deal Jacket Closing (dealjacket.py): the same upload box, the same dj_sa
 that still has money due sits at the top of that page; pressing one filters the list on the same page to that sale (Marc,
 Dec 22: "just add it to the deal jacket closing"): due = paid to us + paid to NextGear + still due.
 
-Manheim "Payment History" (Excel), one line per payment:
+Manheim "Payment History" (Excel, or CSV from Manheim's nightly email, mhlink.py), one line per payment:
 * Credits are money to us. A credit with a VIN goes on that car's sale, whatever the sale date (the invoice date is the
   sale's date, so a car whose title was held up lands on its old sale). Its payment # and invoice # are the same as on
   the "Seller Payment Remittance" report, so uploading both never counts a payment twice.
@@ -53,16 +53,32 @@ OTHER = {"arb": "Other money from Manheim", "out": "Paid to Manheim", "advance":
 
 # ---- reading the two reports ----------------------------------------------------------------------
 def _sheet(blob: bytes) -> list[list]:
+    if blob[:2] != b"PK":
+        return _csv(blob)
     import openpyxl
     ws = openpyxl.load_workbook(io.BytesIO(blob), read_only=True, data_only=True).worksheets[0]
     ws.reset_dimensions()  # Manheim's file says it is one cell big; read what's there
     return [["" if v is None else v for v in r] for r in ws.iter_rows(values_only=True)]
 
 
+def _csv(blob: bytes) -> list[list]:
+    if b"\0" in blob[:4000]:  # a photo or a PDF
+        return []
+    import csv
+
+    from .dealjacket import _text
+    return [list(r) for r in csv.reader(io.StringIO(_text(blob)))]
+
+
+# Manheim's new Payment History names -> the ones it has had (its Payment_History_ColumnMap.pdf, Sept 2026), after _norm
+RENAMED = {"date paid": "payment date", "payment type": "type of payment", "date invoiced": "invoice date",
+           "account payer": "account", "account name payer": "account name"}
+
+
 def _head(rows: list[list], *need: str) -> tuple[int, list[str]] | None:
     from .dealjacket import _norm
     for i, r in enumerate(rows[:30]):
-        names = [_norm(str(x)) for x in r]
+        names = [RENAMED.get(n, n) for n in (_norm(str(x)) for x in r)]
         if all(n in names for n in need):
             return i, names
     return None
@@ -70,15 +86,13 @@ def _head(rows: list[list], *need: str) -> tuple[int, list[str]] | None:
 
 def kind_of(blob: bytes) -> str:
     """'history' (Manheim Payment History), 'disbursement' (NextGear Disbursement Detail) or ''."""
-    if blob[:2] != b"PK":
-        return ""
     try:
         rows = _sheet(blob)
     except Exception:  # noqa: BLE001
         return ""
     if _head(rows, "payment date", "type of payment", "vin", "charges", "credits"):
         return "history"
-    if _head(rows, "vin", "pd date", "voided") and any("disbursement detail" in str(r[0]).lower() for r in rows[:5] if r):
+    if blob[:2] == b"PK" and _head(rows, "vin", "pd date", "voided") and any("disbursement detail" in str(r[0]).lower() for r in rows[:5] if r):
         return "disbursement"
     return ""
 
@@ -111,6 +125,60 @@ def parse_history(blob: bytes) -> list[dict]:
             "ymm": " ".join(str(g[k]) for k in ("year", "make", "model", "trim") if g.get(k) not in ("", None)),
             "charge": charge, "credit": credit})
     return out
+
+
+def looks_like_history(blob: bytes) -> bool:
+    """Titled Payment History, whatever its columns."""
+    try:
+        return any(str(x).strip().lower() == "payment history" for r in _sheet(blob)[:5] for x in r)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def first_row(blob: bytes) -> str:
+    """A file's column names, to say what came when the layout isn't one Jimmy knows."""
+    try:
+        rows = _sheet(blob)[:30]
+    except Exception:  # noqa: BLE001
+        return ""
+    top = max(rows, key=lambda r: sum(1 for x in r if str(x).strip()), default=[])
+    return ", ".join(str(x).strip() for x in top if str(x).strip())[:300]
+
+
+def unsure(blob: bytes, account: str) -> str:
+    """Why a Payment History that came by itself can't be filed with nobody looking, or ''. Manheim is changing this report's
+    layout: a line that quietly reads wrong would put money on the wrong car, or drop it."""
+    from .dealjacket import _iso, _vin
+    rows = _sheet(blob)
+    hit = _head(rows, "payment date", "type of payment", "vin", "charges", "credits")
+    if hit is None:
+        return "it isn't a Payment History Jimmy can read"
+    at, names = hit
+    gone = [w for n, w in (("payment", "Payment #"), ("invoice", "Invoice #"), ("invoice date", "Invoice Date"), ("account", "Account #"))
+            if n not in names]
+    if gone:
+        return f"the report no longer has {' or '.join(gone)}, so Manheim may have changed its layout"
+    deposits = []
+    for r in rows[at + 1:]:
+        g = {n: r[i] for i, n in enumerate(names) if n and i < len(r)}
+        charge, credit = _money(g.get("charges", "")), _money(g.get("credits", ""))
+        number, vin = str(g.get("payment", "")).strip(), _vin(g.get("vin"))
+        for col in ("charges", "credits"):
+            if str(g.get(col, "")).strip(" $-") and not re.search(r"\d", str(g[col])) or (
+                    re.search(r"[1-9]", str(g.get(col, ""))) and not _money(g[col])):
+                return "an amount Jimmy couldn't read"
+        total = any(re.match(r"\s*(sub|grand)?[ -]*total", str(x), re.I) for x in r)
+        if total or not (charge or credit) or not (number or vin or _iso(g.get("payment date"))):
+            continue
+        if not _iso(g.get("payment date")) or not number:
+            return "a payment line has no date or payment number Jimmy could read"
+        if str(g.get("account", "")).strip().removesuffix(".0") != account:
+            return f"it isn't only for our Manheim account {account}"
+        if credit and re.match(r"deposit", str(g.get("type of payment", "")).strip(), re.I):
+            deposits.append(credit)
+    if deposits and min(deposits) > 0:
+        return "deposits to us no longer show as minus amounts, so Manheim may have changed its layout"
+    return ""
 
 
 def parse_disbursement(blob: bytes) -> list[dict]:
@@ -189,6 +257,10 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind
     from sqlalchemy import insert
 
     from . import dealjacket as D
+    if kind == "history" and blob[:2] != b"PK":
+        why = unsure(blob, j.cfg.manheim_account)
+        if why:
+            return f"{filename}: {why}. Nothing changed."
     lines = parse_history(blob) if kind == "history" else parse_disbursement(blob)
     what = "Manheim payment history" if kind == "history" else "NextGear disbursements"
     if not lines:  # an empty report is still today's report: nothing was paid
@@ -198,13 +270,16 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind
     with j.db.engine.begin() as c:
         old = c.execute(select(D.dj_files).where(D.dj_files.c.sha == sha)).first()
     if old:
+        if kind == "history":  # the same report again (no payments since) is still today's report
+            j.db.put(KEY_IN + f"{kind}:{j.today().isoformat()}", by)
         return f"{filename}: already uploaded {D._d(old.ts.date())} by {old.by}. Nothing changed."
     D.sync_manheim(j, snap)  # sales uploaded on the other page are on the list before their payments look for them
-    key = f"dealjacket/{j.now():%Y-%m}/{sha[:24]}.xlsx"
-    j.photo_store.put(key, blob, XLSX)
+    ctype, ext = (XLSX, "xlsx") if blob[:2] == b"PK" else (D.HISTORY_CSV, "csv")
+    key = f"dealjacket/{j.now():%Y-%m}/{sha[:24]}.{ext}"
+    j.photo_store.put(key, blob, ctype)
     with j.db.engine.begin() as c:
         fid = c.execute(insert(D.dj_files).values(
-            ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=XLSX, reference="",
+            ts=j.now(), filename=filename[:300], sha=sha, file_key=key, ctype=ctype, reference="",
             source="manheim" if kind == "history" else "nextgear", lines=len(lines), by=by)).inserted_primary_key[0]
     from . import mhmail  # what Manheim's daily email put on a car by amount gives way to the report
     numbers = {ln["number"] for ln in lines} if kind == "history" else set()

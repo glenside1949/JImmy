@@ -1158,7 +1158,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def go(path: str, msg: str = "") -> RedirectResponse:
         path, hash_, frag = path.partition("#")  # the message goes before #section, or the browser drops it
         sep = "&" if "?" in path else "?"
-        return RedirectResponse(path + (f"{sep}msg={quote(msg[:400])}" if msg else "") + hash_ + frag, status_code=303)
+        return RedirectResponse(path + (f"{sep}msg={quote(msg[:1500])}" if msg else "") + hash_ + frag, status_code=303)
 
     H = HTMLResponse
 

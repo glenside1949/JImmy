@@ -208,6 +208,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 7. A copy of the email stays on the car. Copies with money on them show to Owners and Billing only.
 8. Anything that doesn't add up, like a total that's off or a car he can't find, goes to the Inbox for a person, with the reason.
 9. Manheim lines he can't match stay listed under NextGear and Manheim emails, so nothing is lost.
+10. Manheim's nightly report email has only a link to the Payment History file. He downloads it and puts each payment on its car, with no upload. If the file's layout changes or the link won't open, nothing is recorded and a person is told.
 
 ### Built so far
 
@@ -215,9 +216,11 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 - Cars paid in full come off Pay off NextGear and wait for the next NextGear report to confirm it.
 - One card for titles NextGear sent back, due in 7 days.
 - Emails already sitting in the Inbox are picked up too.
+- The nightly Payment History is downloaded from Manheim's email, in today's layout or the new one Manheim announced.
 
 ### Notes for the build
 
+- Marc (Dec 26): Manheim emails jimmy@ a link to Payment_History.csv each night. `jimmy/mhlink.py`, docs/statements.md.
 - Built in PR 241 (`jimmy/automail.py`, `jimmy/mhmail.py`; docs/mail-desk.md). Only PDF printouts were tested, so check the first real emails.
 - Marc (Dec 25): "please process without a human", "same with these titles ones", "I would copy the email file to the car for
   reference", and for Manheim "ideally the payment are matched."
