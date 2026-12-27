@@ -1,3 +1,4 @@
 -r requirements.txt
 # test-only (not installed on Render)
 pypdf>=4
+pyflakes>=3.2
