@@ -215,3 +215,29 @@ def test_the_real_files_total_rows_and_short_dates():
     assert P.unsure(blob, "5048500") == ""
     assert [(x["paid_date"], x["invoice_date"], x["charge"], x["credit"]) for x in P.parse_history(blob)] == [
         ("2026-12-22", "2026-12-18", 0.0, -14005.0), ("2026-12-22", "", 95.0, 0.0)]
+
+
+def test_several_past_files_dropped_on_the_page_at_once(make):
+    """Marc, Dec 26: past Payment History CSVs uploaded by hand."""
+    j = make()
+    _loaded(j)
+    snap = j.k.snapshot()
+    past = ("Payment History\n" + HEAD + line(OLD, "($14,740.00)", "109914238", "11/13/2026")).encode()
+    assert "1 matched to a sale" in D.upload(j, snap, "Marc", "a.csv", past)
+    assert "already uploaded" in D.upload(j, snap, "Marc", "a (1).csv", past)
+    said = S.upload(j, snap, "Marc", "b.csv", CSV.encode())
+    assert "1 matched to a sale" in said and "1 already counted" in said
+    odd = CSV.replace("Type of Payment", "Something New").encode()
+    assert "Nothing changed" in D.upload(j, snap, "Marc", "c.csv", odd)
+    assert "minus" in D.upload(j, snap, "Marc", "d.csv", CSV.replace("-$14,005.00", "$14,005.00").replace("($14,740.00)", "$14,740.00").encode())
+
+
+def test_the_reader_sends_the_payments_form(make):
+    from jimmy import brain
+    got = []
+    b = object.__new__(brain.ClaudeBrain)
+    b._call = lambda content, schema, system, **k: got.append((schema, system)) or {"lines": []}
+    b.read_payments(b"a,b", "text/csv")
+    schema, system = got[0]
+    assert {"kind", "vin", "stock", "amount", "unapplied_funds", "paid_date", "reference", "description"} == set(
+        schema["properties"]["lines"]["items"]["properties"]) and "Manheim" in system

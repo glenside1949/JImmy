@@ -786,6 +786,9 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
     pk = paymatch.kind_of(blob)
     if pk:
         return paymatch.upload(j, snap, by, name, blob, pk)
+    if paymatch.looks_like_history(blob):  # never read by Claude: its lines wouldn't be known as ones already in
+        return (f"{name}: this is a Manheim Payment History, but its columns aren't ones Jimmy knows, so Manheim may have changed the report. "
+                "Nothing changed.")
     kind = statements.kind_of(name, blob)
     if kind == "manheim":
         msg = statements.upload(j, snap, by, name, blob)

@@ -127,6 +127,14 @@ def parse_history(blob: bytes) -> list[dict]:
     return out
 
 
+def looks_like_history(blob: bytes) -> bool:
+    """Titled Payment History, whatever its columns."""
+    try:
+        return any(str(x).strip().lower() == "payment history" for r in _sheet(blob)[:5] for x in r)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def first_row(blob: bytes) -> str:
     """A file's column names, to say what came when the layout isn't one Jimmy knows."""
     try:
@@ -249,6 +257,10 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes, kind
     from sqlalchemy import insert
 
     from . import dealjacket as D
+    if kind == "history" and blob[:2] != b"PK":
+        why = unsure(blob, j.cfg.manheim_account)
+        if why:
+            return f"{filename}: {why}. Nothing changed."
     lines = parse_history(blob) if kind == "history" else parse_disbursement(blob)
     what = "Manheim payment history" if kind == "history" else "NextGear disbursements"
     if not lines:  # an empty report is still today's report: nothing was paid
