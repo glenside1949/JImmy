@@ -1206,7 +1206,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     full = (f"<details><summary class=muted style='cursor:pointer'>Show the email</summary><pre>{escape(r['body'] or '')}</pre>"
             f"</details>{_file_links(r, file_url)}")
     if many:
-        full = _chain_html(j, r, ms, post_to, hidden, file_url, viewer)
+        full = _chain_html(j, snap, r, ms, post_to, hidden, file_url, viewer, car_href)
     th = _thread_html(j, r)
     how = r["car_how"] or {}
     idf = f"{hidden}<input type=hidden name=id value={r['id']}>"
@@ -1259,7 +1259,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                 "only when nothing is left to do."
                 + (f" Resolved also takes it off {escape(', '.join(asked))}'s list{'s' if len(asked) > 1 else ''}. No text is sent."
                    if asked else "") + "</p>")
-    arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN and not many else ""  # in the chain, with its message
+    arb_html = arb_box(rd, post_to, idf, _back(j, snap, rd, car_href)) if r["status"] in OPEN and not many else ""  # in the chain, with its message
     hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
             "or send it to someone who knows.</p>")
     form = f"<form method=post action='{post_to}'>{idf}{cars_html}{hint}{main}</form>"
@@ -1288,8 +1288,8 @@ def _who(m: dict) -> str:
     return (m["sender"] or (m["reading"] or {}).get("original_from") or m["from_name"] or m["from_addr"] or "?")
 
 
-def _chain_html(j: "Jimmy", r: dict, ms: list[dict], post_to: str, hidden: str, file_url: Any,
-                viewer: Person | None) -> str:
+def _chain_html(j: "Jimmy", snap: Snapshot, r: dict, ms: list[dict], post_to: str, hidden: str, file_url: Any,
+                viewer: Person | None, car_href: Any = None) -> str:
     """The messages on one card, oldest first; the older ones of a long chain are folded away."""
     from . import inboxchain
     lis = []
@@ -1305,7 +1305,7 @@ def _chain_html(j: "Jimmy", r: dict, ms: list[dict], post_to: str, hidden: str, 
                    + f"{'text' if text else 'email'} · {escape(fmt_time(j.cfg, m['ts']))}"
                    + ("" if text else f" · {escape(_short(m['subject'] or '(no subject)', 80))}") + "</small></div>"
                    f"<div class=s>{escape(inboxchain.own_summary(m))}</div>"
-                   + (arb_box(m["reading"] or {}, post_to, idf) if r["status"] in OPEN else "")
+                   + (arb_box(m["reading"] or {}, post_to, idf, _back(j, snap, m["reading"] or {}, car_href)) if r["status"] in OPEN else "")
                    + f"<details><summary class=muted style='cursor:pointer'>Show the {'text' if text else 'email'}</summary>"
                    f"<pre>{escape(m['body'] or '')}</pre>{off}</details>{_file_links(m, file_url)}</li>")
     n = len(lis) - 3
@@ -1319,7 +1319,19 @@ def _chain_html(j: "Jimmy", r: dict, ms: list[dict], post_to: str, hidden: str, 
 NOT_SURE = "it wasn't sure"
 
 
-def arb_box(rd: dict, post_to: str, idf: str) -> str:
+def _back(j: "Jimmy", snap: Snapshot, rd: dict, car_href: Any) -> str:
+    """An undone sale: the way to put the car back in stock (cameback.py), until it is."""
+    from . import cameback, salearb
+    done = rd.get("arb_done") or {}
+    if done.get("side") != "sale" or not done.get("id"):
+        return ""
+    r = salearb.get(j, done["id"])
+    if r is None or r["outcome"] != salearb.WITHDREW or r["resale_on"]:
+        return ""
+    return cameback.link(snap, r["vin"], r["stock"] or "", car_href)
+
+
+def arb_box(rd: dict, post_to: str, idf: str, back: str = "") -> str:
     """An arbitration email Jimmy wasn't sure about (arbmail.py): one tap puts it on the right page."""
     d = rd.get("arb") or {}
     if not d:
@@ -1330,13 +1342,13 @@ def arb_box(rd: dict, post_to: str, idf: str) -> str:
         href = arbmail.page_href(done["side"], done["id"]) if done.get("id") else ""
         if done.get("checked_by"):
             return (f"<p class='arbq done'><b>Checked by {escape(done['checked_by'])}:</b> {escape(done.get('text') or '')}"
-                    + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "") + "</p>")
+                    + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "") + f"</p>{back}")
         return (f"<form method=post action='{post_to}' class='arbq done'>{idf}<b>Jimmy did this. Check it:</b> "
                 f"{escape(done.get('text') or '')}"
                 + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "")
                 + "<div class=btns><button class='sec ok' name=action value=arb_ok>Checked: it's right</button>"
                 + ("<button class=sec name=action value=arb_undo>Wrong: remove it</button>" if done.get("new") else "")
-                + "</div></form>")
+                + f"</div></form>{back}")
     car = d.get("vin") or d.get("stock") or ""
     side = {"sale": "a buyer's claim on a car we sold", "purchase": "our claim on a car we bought"}.get(d.get("side"), "")
     return (f"<form method=post action='{post_to}' class=arbq>{idf}<b>Arbitration?</b> "

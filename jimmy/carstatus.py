@@ -145,8 +145,9 @@ def _amount(text: str) -> float | None:
 
 
 def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ymm: str, old: str, new: str,
-               sold_date: str = "", sold_price: str = "", how: str = "", note: str = "") -> tuple[bool, str]:
-    """Write the status to Kintone, then log it. Returns (saved?, message)."""
+               sold_date: str = "", sold_price: str = "", how: str = "", note: str = "", came_back: bool = False) -> tuple[bool, str]:
+    """Write the status to Kintone, then log it. Returns (saved?, message). came_back: an undone sale (cameback.py),
+    so the old sold date and price are cleared whoever put them there."""
     from .titles import _vin
     if not can_set(j, p):
         return False, "Only owners and managers can change a car's status."
@@ -177,9 +178,17 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
     note = (note or "").strip()[:MAX_NOTE]
     # not sold after all: clear the date and price only when Jimmy put them there (Kintone keeps old ones on purpose)
     mine = next((r for r in reversed(history(j).get(_vin(vin), [])) if r["kind"] == "status"), None)
-    clear = old == SOLD and mine is not None and mine["status"] == SOLD
+    clear = old == SOLD and (came_back or (mine is not None and mine["status"] == SOLD))
+    kept = ""
     try:
-        _store(j).set_status(car_id, new, when, price, clear_sale=clear)
+        try:
+            _store(j).set_status(car_id, new, when, price, clear_sale=clear)
+        except Exception as e:  # noqa: BLE001  (the car is back either way: the status alone, and say what's left)
+            if not came_back:
+                raise
+            _store(j).set_status(car_id, new)
+            kept = " Kintone wouldn't clear its old sold date and price, so clear those there by hand."
+            j.db.log("car_sale_not_cleared", car_id=car_id, actor=p.name, person=p.name, error=str(e)[:300])
     except Exception as e:  # noqa: BLE001  (Kintone's own words; nothing was changed)
         j.db.log("car_status_failed", car_id=car_id, actor=p.name, person=p.name, new=new, error=str(e)[:300])
         return False, f"Not saved, Kintone refused it: {str(e)[:160]}"
@@ -200,7 +209,9 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
             SOLD: "Kintone is updated. It left the board and stays on the Pending & sold list until it's paid and the title is in.",
             VOIDED: "Kintone is updated. It left the board, the run list and everyone's lists, and it doesn't count as sold. "
                     "If it was floored, check that NextGear voided it too."}
-    return True, f"Stock {stock} is now {LABELS[new]}. {said[new]}"
+    if came_back:
+        return True, f"Stock {stock} is back in stock, here and in Kintone.{kept}"
+    return True, f"Stock {stock} is now {LABELS[new]}. {said[new]}{kept}"
 
 
 def stop_work(j: "Jimmy", car_id: str) -> int:
@@ -287,8 +298,10 @@ border:1.5px solid #c9cdd3;background:#fff;color:#33373d;cursor:pointer}.stbox .
 .stbox .on-pe{background:#a15c00!important;border-color:#a15c00!important;color:#fff!important}
 .stbox .on-so{background:#33373d!important;border-color:#33373d!important;color:#fff!important}
 .stbox .on-vo{background:#6b7280!important;border-color:#6b7280!important;color:#fff!important}
-.stbox #stsold,.stbox #stvoid{position:absolute;opacity:0;pointer-events:none}.stbox .soldf,.stbox .voidf{display:none;margin-top:12px;border-top:1px solid #e3e6ea;padding-top:10px}
-.stbox #stsold:checked~.soldf,.stbox:has(#stvoid:checked) .voidf{display:block}
+.stbox #stsold,.stbox #stvoid{position:absolute;opacity:0;pointer-events:none}.stbox #stback{position:absolute;opacity:0;pointer-events:none}.stbox .soldf,.stbox .voidf,.stbox .backf{display:none;margin-top:12px;border-top:1px solid #e3e6ea;padding-top:10px}
+.stbox #stsold:checked~.soldf,.stbox:has(#stvoid:checked) .voidf,.stbox:has(#stback:checked) .backf,.stbox .backf:target{display:block}
+.stbox #stback:checked~.seg label[for=stback]{outline:3px solid #2e7d32}.stbox #stback:focus-visible~.seg label[for=stback]{outline:3px solid #1a73e8}
+.stbox .backf h3{margin:0 0 4px;font-size:17px}.stbox .backf .lnk{background:none;border:0;padding:0;margin:0;width:auto;color:#1a4fb5;text-decoration:underline;font:inherit;cursor:pointer}
 .stbox #stsold:checked~.seg label[for=stsold],.stbox #stvoid:checked~.seg label[for=stvoid]{outline:3px solid #33373d}
 .stbox #stsold:focus-visible~.seg label[for=stsold],.stbox #stvoid:focus-visible~.seg label[for=stvoid]{outline:3px solid #1a73e8}
 .stbox .hint{font-size:13px;color:#555;margin:8px 0 0}"""
@@ -334,6 +347,8 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             seg.append(f"<span class={_ON[s]} aria-current=true>{LABELS[s]}</span>")
         elif not edit:
             seg.append(f"<span class=off>{LABELS[s]}</span>")
+        elif s == IN_STOCK and cur == SOLD:  # an undone sale: one form does the rest (cameback.py)
+            seg.append(f"<label for=stback>{LABELS[s]}</label>")
         elif s == SOLD:
             seg.append(f"<label for=stsold>{LABELS[s]}</label>")
         elif s == VOIDED:
@@ -357,13 +372,16 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             "<button class=go>Mark it voided</button><p class=hint>Voided means our purchase was undone. The car leaves the board, "
             "the run list and everyone's lists, and doesn't count as sold. Its page and history stay, and you can put it back.</p></form>"
             ) if edit and cur != VOIDED else ""
+    from . import cameback
+    back = cameback.form_html(j, car, base, me) if edit and cur == SOLD else ""
     one = "onchange=\"var o=document.getElementById('{}');if(this.checked&&o)o.checked=false\""
     form = (f"<form method=post action='{base}/act'><input type=hidden name=me value='{escape(me)}'>"
             f"<input type=hidden name=action value=car_status>{ENTER if sold else ''}"
             f"{f"<input type=checkbox id=stsold aria-label=Sold {one.format('stvoid')}>" if sold else ''}"
-            f"{f"<input type=checkbox id=stvoid aria-label=Voided {one.format('stsold')}>" if void else ''}<div class=seg>{''.join(seg)}</div>{sold}</form>{void}"
+            f"{f"<input type=checkbox id=stvoid aria-label=Voided {one.format('stback' if back else 'stsold')}>" if void else ''}"
+            f"{f"<input type=checkbox id=stback aria-label='Came back' {one.format('stvoid')}>" if back else ''}<div class=seg>{''.join(seg)}</div>{sold}</form>{void}{back}"
             if edit else f"<div class=seg>{''.join(seg)}</div>")
-    return f"<style>{CSS}</style><h2 id=status>Status</h2><div class='card stbox'>{form}<p class=hint>{hint}</p></div>{POPUP if sold else ''}"
+    return f"<style>{CSS}</style><h2 id=status>Status</h2><div class='card stbox'>{form}<p class=hint>{hint}</p>{cameback.line(j, car) if cur == IN_STOCK else ''}</div>{POPUP if sold else ''}"
 
 
 # ---- the list --------------------------------------------------------------------------------------
@@ -592,7 +610,10 @@ def _card(j: "Jimmy", r: dict, show: str, money: bool, edit: bool) -> str:
             more += "<details><summary>Mark it sold</summary>" + form(
                 f"<input type=hidden name=status value='{SOLD}'>" + _sold_fields(j)
                 + "<button class=marksold name=action value=status>Mark it sold</button>") + "</details>"
-        if r["in_kintone"] in (PENDING, SOLD):
+        if r["in_kintone"] == SOLD and r["vin"]:
+            more += (f"<p style='margin:8px 0 0;font-size:14px'><a href='/dashboard{escape(soldcar.path(j.cfg, r['vin'], r['stock']), quote=True)}"
+                     "#cameback'>The car came back? Put it back in stock &rsaquo;</a></p>")
+        elif r["in_kintone"] in (PENDING, SOLD):
             more += "<details><summary>Sale fell through? Put it back in stock</summary>" + form(
                 f"<input type=hidden name=status value='{IN_STOCK}'><label>Note (optional)</label><input name=note>"
                 "<button name=action value=status>Put it back in stock</button>") + "</details>"

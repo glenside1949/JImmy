@@ -39,6 +39,11 @@ payment activity. These four are fixed forms, read by the code and not by Claude
   gets a person's check.
 - Account numbers, only if they change: `JIMMY_NEXTGEAR_DEALER`, `JIMMY_MANHEIM_ACCOUNT`.
 
+## Checked and Resolved on an arbitration (Dec 27)
+**Checked: it's right** clears the claim's "not checked yet" tag. It closes the card only when nobody still has work from it; before, it
+closed the card with asks still open. **Resolved** closes the card and takes open asks off everyone's list. An undone sale's card also links to
+the "Car came back" form until the car is in stock (docs/pending-sold.md).
+
 ## Getting email to Jimmy (Dec 22)
 jimmy@glensideauto.com is a Google mailbox. Jimmy only sees an email if that mailbox **forwards** to Postmark's inbound
 address (Gmail > Settings > Forwarding and POP/IMAP) and Postmark's inbound webhook points at

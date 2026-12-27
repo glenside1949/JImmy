@@ -115,12 +115,20 @@ FAQ = [
      "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
      "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
      "The car then leaves the recon board and goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
-     "title is in. If the sale falls through, put it back in stock from that list.\n\n"
+     "title is in. If a pending sale falls through, put it back in stock from that list.\n\n"
      "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
      "stock number or VIN. The page is view only, but you can still add a note.\n\n"
      "**Voided** means we don't own the car any more because the purchase was undone. It leaves the board, the run list and "
      "everyone's lists, and doesn't count as sold. Its page and history stay, and **Pending & sold** has a **Voided** view. "
      "Don't delete the car in Kintone: a deleted record can't be brought back. If it was floored, check that NextGear voided it."),
+    ("came back returned undone sale buyer withdrew arbitrated unwound buyback back in stock put back resolved checked",
+     "A car we sold came back. How do I put it back in stock?",
+     "Owners and managers: open the car (search the VIN, or tap **Put it in stock** on its Inbox card or Sales ARB claim). Under **Status** tap "
+     "**In stock** and fill in the form: where it is, its next Target Run Date, what it needs and when it came back.\n\n"
+     "The same record goes back to In stock here and in Kintone, so don't make an A or B record. Its Sales ARB claim is updated, and it "
+     "waits for a new check-in and final check.\n\n"
+     "On the Inbox card, **Checked: it's right** says the claim is right. The card stays open while someone still has work from it. "
+     "Press **Resolved** when nobody has anything left to do: it takes the job off everyone's list."),
     ("title titles bobbi follow up critical received sent nextgear auction chase clerk", "Where do I see which cars are missing a title?",
      "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
      "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"
