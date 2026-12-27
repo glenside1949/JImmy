@@ -70,10 +70,15 @@ def _csv(blob: bytes) -> list[list]:
     return [list(r) for r in csv.reader(io.StringIO(_text(blob)))]
 
 
+# Manheim's new Payment History names -> the ones it has had (its Payment_History_ColumnMap.pdf, Sept 2026), after _norm
+RENAMED = {"date paid": "payment date", "payment type": "type of payment", "date invoiced": "invoice date",
+           "account payer": "account", "account name payer": "account name"}
+
+
 def _head(rows: list[list], *need: str) -> tuple[int, list[str]] | None:
     from .dealjacket import _norm
     for i, r in enumerate(rows[:30]):
-        names = [_norm(str(x)) for x in r]
+        names = [RENAMED.get(n, n) for n in (_norm(str(x)) for x in r)]
         if all(n in names for n in need):
             return i, names
     return None

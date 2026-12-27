@@ -79,7 +79,8 @@ then uploaded to Jimmy. Can the system do that?" Code: `jimmy/mhlink.py`, table 
   presses "Yes, download from there" on this page (once per address). Only https, never a private network address.
 - **Checked before anything is recorded**: our account number, the columns, a readable date, payment number and amount on every
   payment line, and deposits still shown as minus amounts. Manheim says it will change this report's column names, order and
-  subtotals; a layout Jimmy doesn't know records nothing and goes to the Inbox with "Needs a person" and the columns that came.
-  Then `paymatch._head` / `parse_history` / `unsure` need the new names.
+  subtotals. The new names from its column mapping file (Sept 2026) are already in `paymatch.RENAMED`; any other layout Jimmy doesn't know records nothing and goes to the Inbox with "Needs a person" and the columns that came.
+  Then add the new names to `paymatch.RENAMED`. The Seller Payment Remittance Detail gets new names too; its reader
+  (`dealjacket.is_remittance`) doesn't know them yet.
 - A failed download is tried again every hour, 6 times in all, then goes to a person.
 - The link opens the report without a sign-in, so it's never logged or shown, and it's deleted once the file is in.

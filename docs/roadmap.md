@@ -216,7 +216,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 - Cars paid in full come off Pay off NextGear and wait for the next NextGear report to confirm it.
 - One card for titles NextGear sent back, due in 7 days.
 - Emails already sitting in the Inbox are picked up too.
-- The nightly Payment History is downloaded from Manheim's email. Not yet tried on a real one.
+- The nightly Payment History is downloaded from Manheim's email, in today's layout or the new one Manheim announced.
 
 ### Notes for the build
 

@@ -187,3 +187,31 @@ def test_csv_reads_the_same_as_excel():
     assert [(x["vin"], x["credit"], x["paid_date"], x["invoice_date"]) for x in a] == [
         (CASH, -14005.0, "2026-12-22", "2026-12-18"), (OLD, -14740.0, "2026-12-22", "2026-11-13")]
     assert P.unsure(HIST, "5048500") == ""
+
+
+def test_manheims_new_column_names_read_the_same():
+    """Manheim's Payment_History_ColumnMap.pdf: new names, new order, a subtotal under each payment."""
+    old = P._csv(CSV.encode())[1:]
+    names = {"Payment Date": "Date (Paid)", "Type of Payment": "Payment Type", "Invoice Date": "Date (Invoiced)",
+             "Account #": "Account # (Payer)", "Account Name": "Account Name (Payer)"}
+    new = [[names.get(x, x) for x in reversed(r)] for r in old]
+    import csv
+    import io
+    b = io.StringIO()
+    csv.writer(b).writerows(new)
+    blob = b.getvalue().encode()
+    assert P.kind_of(blob) == "history" and P.unsure(blob, "5048500") == ""
+    assert P.parse_history(blob) == P.parse_history(CSV.encode())
+
+
+def test_the_real_files_total_rows_and_short_dates():
+    """The layout of the first real file (Dec 26): a title row, 12/22/26 dates, total rows with words in them."""
+    a = "GLENSIDE AUTO SALES COMPANY INC"
+    blob = ('Payment History,,,,,"someone  |  Saturday 26, December 2026 4:00 AM EST",,,,,,,,,,\n' + HEAD
+            + f'12/22/26,5048500,{a},19900936,Deposit - ACH,111119080,12/18/26,MANHEIM PENNSYLVANIA,{CASH},2013,Ford,F-150,STX,,"($14,005.00) ",Absent\n'
+            + f'12/22/26,5048500,{a},10568,Check Received,,,,,,,,,$95.00,,\n'
+            + 'Payment #,10568,,,,,,Paid to Manheim,Total,,,,,$95.00,,\nAccount #,5048500,,,,,,,Total,,,,,$95.00,"($14,005.00)",\n'
+            + 'Payment Date,12/22/26,Number of Payments,2,,,,,Total,,,,,$95.00,"($14,005.00)",\n').encode()
+    assert P.unsure(blob, "5048500") == ""
+    assert [(x["paid_date"], x["invoice_date"], x["charge"], x["credit"]) for x in P.parse_history(blob)] == [
+        ("2026-12-22", "2026-12-18", 0.0, -14005.0), ("2026-12-22", "", 95.0, 0.0)]
