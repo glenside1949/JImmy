@@ -453,7 +453,7 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
         return dealjacket.read_receipt(j, snap, by, name, blob)
     kind = kind_of(name, blob)
     if not kind:
-        return (f"{name}: Jimmy reads the Manheim Sales export (CSV) and Payment History (Excel), and the NextGear Exportable "
+        return (f"{name}: Jimmy reads the Manheim Sales export (CSV) and Payment History (Excel or CSV), and the NextGear Exportable "
                 "Inventory and Disbursement Detail (Excel). "
                 "This doesn't look like any of them.")
     sha = hashlib.sha256(blob).hexdigest()
@@ -521,7 +521,7 @@ def _carcell(carlink: Any, car: Car | None, vin: str, ymm: str = "") -> str:
     return f"<b>{escape(vin[-8:])}</b><br><small>{escape(ymm)} · not in Kintone</small>"
 
 
-def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
+def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any, owner: bool = False) -> str:
     recheck(j, snap)
     cars = {c.id: c for c in snap.cars}
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
@@ -539,7 +539,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
     up = (f"<div class='card stm'>{since}<form method=post action=/dashboard/statements/upload "
           "enctype=multipart/form-data><p><input type=file name=file multiple accept='.csv,.xlsx'> "
           "<button>Upload</button></p><p class=muted style='margin:0'>Manheim: the Sales export (CSV). NextGear: the "
-          "Exportable Inventory (Excel). Payments: Manheim's Payment History and NextGear's Disbursement Detail (Excel) go to "
+          "Exportable Inventory (Excel). Payments: Manheim's Payment History (Excel or CSV) and NextGear's Disbursement Detail (Excel) go to "
           "<a href='/dashboard/dealjacket'>Deal Jacket Closing</a>, each on its car. Several at once is fine; Jimmy tells them apart. The same file twice is refused, "
           "and a sale already in Jimmy is updated, never added twice.</p></form></div>")
     every_pay = payoff_list(j, snap)
@@ -566,7 +566,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any) -> str:
         sec_pay += (f"<h2>Paid, waiting to drop off NextGear ({len(sent)})</h2><div class='card stm'><p class=muted "
                     "style='margin-top:0'>NextGear's receipts since its last report cover these. Don't pay them again: the next "
                     f"report should no longer list them.</p><table><tr><th>Car</th><th class=num>Principal on the last report</th></tr>{rows}</table></div>")
-    from . import automail
+    from . import automail, mhlink
+    up += mhlink.section(j, owner)
     sec_pay += automail.page_sections(j, snap, carlink)
     every = sales(j)
     unpaid = [s for s in every if s["invoice_status"] == "UNPAID"][:60]
@@ -653,7 +654,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         snap, u = who(req)
         return adapt(j, page("Auction & NextGear", "Glenside Auto Sales · daily Manheim sales and NextGear files",
                              training.page_link("statements")
-                             + render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c))), u, "/statements")
+                             + render_body(j, snap, msg, lambda c: carpage.path(j.cfg, c), u.owner)), u, "/statements")
 
     @app.post("/dashboard/statements/upload")
     async def st_upload(req: Request) -> Response:
@@ -667,6 +668,15 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
                     msgs.append(upload(j, snap, u.name, v.filename or "file", blob))
         edited(u, "statements", {"action": "upload", "files": str(len(msgs))}, req)
         return go("/dashboard/statements", " ".join(msgs) or "Pick a file first.")
+
+    @app.post("/dashboard/statements/allow")
+    async def st_allow(req: Request) -> Response:
+        from . import mhlink
+        snap, u = need(req, owner=True)
+        where = str((await req.form()).get("host") or "")
+        msg = mhlink.allow(j, snap, u.name, where)
+        edited(u, "statements", {"action": "allow address", "host": where}, req)
+        return go("/dashboard/statements", msg)
 
     @app.post("/dashboard/statements/settings")
     async def st_settings(req: Request) -> Response:

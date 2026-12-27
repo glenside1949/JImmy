@@ -28,6 +28,7 @@ payment activity. These four are fixed forms, read by the code and not by Claude
 | Arbitration adjustment (Manheim to NextGear) | Updates the car's Sales ARB claim to Buyer withdrew, or opens one, and keeps the new due date. If Sales ARB says the sale stands, a person looks |
 | Title alert (NextGear sent a title back) | Title Status becomes PROBLEM with a dated note, and the car joins one "Fix N titles NextGear sent back" card. Someone still has to fix the title |
 | Daily Manheim payment activity | See docs/deal-jacket.md: a deposit is matched by its amount |
+| Manheim's nightly report (a link to Payment_History.csv) | Downloads the file and files it on every car. See docs/statements.md |
 
 - **Only from the real senders**: Cox Automotive, NextGear Capital or Manheim addresses, or a teammate's forward of one.
 - **Anything that doesn't add up goes to a person**: it lands in To check with "Needs a person: <why>".
