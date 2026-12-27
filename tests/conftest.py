@@ -30,6 +30,11 @@ class Clock:
 def _live_by_default(monkeypatch):
     # Jimmy starts read-only (jimmy/readonly.py); most tests check live behaviour.
     monkeypatch.setenv("JIMMY_READ_ONLY", "0")
+    from jimmy import arbpages
+
+    def offline(url):
+        raise OSError("tests never read Manheim's site")
+    monkeypatch.setattr(arbpages, "_get", offline)
 
 
 @pytest.fixture

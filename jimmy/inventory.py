@@ -110,10 +110,10 @@ def _status(x: Ctx, c: Car) -> str:
 
 
 def _now(x: Ctx, c: Car) -> str:
-    """Where it is in the work, in the recon board's own column names."""
+    """Where it is in the work, in the recon board's own column names (pending cars aren't on the board)."""
     from . import boardcols as B
     if c.status == PENDING:
-        return B.PENDING_COL
+        return "Pending sale"
     s = x.step(c)
     return B.NAMES.get(s.type, s.type) if s else (B.READY if c.steps else B.NO_STEPS)
 

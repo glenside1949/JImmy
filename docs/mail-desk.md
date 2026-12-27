@@ -28,6 +28,7 @@ payment activity. These four are fixed forms, read by the code and not by Claude
 | Arbitration adjustment (Manheim to NextGear) | Updates the car's Sales ARB claim to Buyer withdrew, or opens one, and keeps the new due date. If Sales ARB says the sale stands, a person looks |
 | Title alert (NextGear sent a title back) | Title Status becomes PROBLEM with a dated note, and the car joins one "Fix N titles NextGear sent back" card. Someone still has to fix the title |
 | Daily Manheim payment activity | See docs/deal-jacket.md: a deposit is matched by its amount |
+| Manheim's nightly report (a link to Payment_History.csv) | Downloads the file and files it on every car. See docs/statements.md |
 
 - **Only from the real senders**: Cox Automotive, NextGear Capital or Manheim addresses, or a teammate's forward of one.
 - **Anything that doesn't add up goes to a person**: it lands in To check with "Needs a person: <why>".
@@ -78,11 +79,40 @@ On the dashboard (Owners, Managers, Billing) or from the person's own list (`/t/
 - **Resolved also takes the email's open asks off people's lists.** No text is sent. The asks show as cancelled.
 - Send it to someone (pick a name, say what you need) or comment with @name: it's on their list until they
   answer with a comment, and the sender hears the answer by text.
-- Resolved closes it. Until then it stays: To check, then In progress while anyone it was sent to or asked hasn't
+- **Resolved closes it for the whole team**, not only for the person who presses it. Until then it stays: To check, then In progress while anyone it was sent to or asked hasn't
   answered. The checker keeps an item on their list the whole time ("Waiting on Dan", then "Everyone answered:
   resolve ...").
 - Just file it to the cars, or Not about our cars.
 The car page shows "Emails about this car".
+
+## One card per email, and whose job it is (Dec 26)
+Rob, Dec 26: "What action am I supposed to take ... I don't wanna close it out for the team", and "split each action item
+into separate cards".
+- Each email is its own card: a gray header (subject, who it's from, when, the cars), then the body, with the page showing
+  between cards. A reply to Jimmy's own email is titled "Kevin's reply to Jimmy" instead of "Re: Glenside Auto Sales".
+- Each open card says whose job it is: "Yours to check" for whoever has the Inbox role, "Kim needs you on this" for
+  someone it was sent to, and "Connor checks this one. You don't have to do anything" for everyone else.
+- On the dashboard, someone who isn't a checker sees "Needs you" first, then "For Connor to check".
+- **Answers to "Which vendor is it from?"** by email are matched to the paper by the question quoted under them (kind and
+  amount), so an answer that comes late, or after Jimmy asked about another paper, is filed on the right one instead of
+  landing here. One that's already here says whether its paper still needs a vendor.
+
+## Messages about the same thing share a card (Dec 26)
+Marc, Dec 26: "What about multiple emails or text for the same thing. Can it make a chain in a card".
+- One card lists the messages oldest first (email or text, who, when, one line each, the whole message a tap away). The top
+  says where the whole matter stands now. A long chain shows the last 3 and folds the older ones.
+- A reply in the same email conversation joins its card. For anything else Claude compares it with the open cards; the same
+  car alone isn't enough (a title and a pickup are two things), and when it isn't sure the message gets its own card. With
+  Claude down: the same subject, from the same sender or about the same car.
+- A joined message puts the card back under To check. If someone already worked on it, it's tagged "New message" and is at
+  the top of the checker's list. Its cars and any new next steps are added to the card.
+- One Resolved closes the whole card. A later reply starts a new card that says how the last one was closed.
+- Arbitration check-offs stay with their own message. Checking one leaves the card open until Resolved.
+- **Not the same thing: split it off** (under "Show the email") gives a message its own card again. **Same thing as another
+  card?** (bottom of a card) combines two. Both are for people who can check the Inbox.
+- Emails already in the Inbox when this went live are compared once, 25 an hour.
+Code: `jimmy/inboxchain.py` (columns `chain` and `refs`), prompt `CHAIN_SYSTEM` in `jimmy/brain.py`, tests
+`tests/test_inboxchain.py`.
 
 ## Learning (less work for people over time)
 Every email is keyed by who really wrote it (for a teammate's forward, the original sender). When a new one comes

@@ -67,7 +67,7 @@ BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logo
                  "/dashboard/inventory",  # saved views (inventory.py)
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
-                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/manheim", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -92,6 +92,7 @@ MENU = [
                 ("/bills", "Invoices", False), ("/emails", "Inbox", False), ("/costs", "Costs", False),
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
+                ("/manheim", "Manheim payments", False),  # every payment and charge by day (mhsheet.py, Dec 26); Owners + Billing
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
                 ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
@@ -589,7 +590,7 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
         keep = [(path, label, own) for path, label, own in items
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
                 and not (u.billing and path == "/cover")
-                and not (path in ("/statements", "/dealjacket", "/costreview") and not (u.owner or u.billing))
+                and not (path in ("/statements", "/dealjacket", "/costreview", "/manheim") and not (u.owner or u.billing))
                 and not (path == "/titles" and not u.titles)
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
@@ -1158,7 +1159,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     def go(path: str, msg: str = "") -> RedirectResponse:
         path, hash_, frag = path.partition("#")  # the message goes before #section, or the browser drops it
         sep = "&" if "?" in path else "?"
-        return RedirectResponse(path + (f"{sep}msg={quote(msg[:400])}" if msg else "") + hash_ + frag, status_code=303)
+        return RedirectResponse(path + (f"{sep}msg={quote(msg[:1500])}" if msg else "") + hash_ + frag, status_code=303)
 
     H = HTMLResponse
 
@@ -1691,6 +1692,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     statements.register(app, j, need, go, edited)
     from . import dealjacket  # Office > Deal Jacket Closing: money owed on sold cars until it's $0 (Dec 21)
     dealjacket.register(app, j, need, go, edited)
+    from . import mhsheet  # Office > Manheim payments: every payment and charge by day (Dec 26)
+    mhsheet.register(app, j, need, go, edited)
     from . import titles  # Office > Titles: do we have the title, for every car in stock and sold (Dec 21)
     titles.register(app, j, need, go, edited)
     from . import carstatus  # Office > Pending & sold: every one followed up weekly (Dec 22)

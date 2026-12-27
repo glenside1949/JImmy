@@ -495,11 +495,50 @@ def pending_question(j: "Jimmy", name: str) -> int | None:
     return d["id"]
 
 
-def answer_vendor(j: "Jimmy", snap: Snapshot, p: Person, text: str) -> str | None:
-    """A text or email reply to "which vendor is it from?". None when it isn't one."""
+ASKED_RE = re.compile(r"got the (\w+) \(\$([\d,]+\.\d\d), \d+ cars?\)\. Which vendor is it from\?", re.I)
+# a first line that isn't a vendor's name: nothing is filed from it, a person reads the email
+NOT_A_NAME = re.compile(r"\?|^\W*(hi|hey|hello|dear|thanks|thank|ok|okay|got|done|no|not|none|idk|unsure|sorry|i|we|it|this|that|"
+                        r"please|see|on|from:|jimmy)\b", re.I)
+
+
+def _asked(j: "Jimmy", name: str, email: str) -> list[dict] | None:
+    """The papers this person sent that Jimmy's question, quoted in their email, can be about. None: no question
+    with an amount is quoted."""
+    m = ASKED_RE.search(re.sub(r"[>\s]+", " ", email or ""))
+    if m is None:
+        return None
+    total = float(m.group(2).replace(",", ""))
+    return [d for d in docs(j, sender=name, doc_type=m.group(1).lower())
+            if d["total"] is not None and abs(d["total"] - total) < 0.005 and d["status"] != "duplicate"]
+
+
+def asked_about(j: "Jimmy", name: str, email: str) -> dict | None:
+    """The one paper an emailed reply is about, from Jimmy's question quoted under it."""
+    ds = _asked(j, name, email) or []
+    return ds[0] if len(ds) == 1 else None
+
+
+def answer_vendor(j: "Jimmy", snap: Snapshot, p: Person, text: str, email: str = "") -> str | None:
+    """A text or email reply to "which vendor is it from?". None when it isn't one. email: the whole email, with
+    Jimmy's question quoted under the answer. That says which paper it's about, however old it is and whatever Jimmy
+    asked since (Dec 24: Kevin's "eBay" for a $56.70 invoice landed in the Inbox)."""
     did = pending_question(j, p.name)
     t = (text or "").strip()
-    if did is None or not t or len(t) > 80 or re.match(r"\s*ask\b", t, re.I):
+    if not t or len(t) > 80 or re.match(r"\s*ask\b", t, re.I):
+        return None
+    about = _asked(j, p.name, email)
+    if about is not None and NOT_A_NAME.search(t):
+        return None
+    if about is not None and did not in [d["id"] for d in about]:  # not the last one asked: never file it on that one
+        if len(about) != 1:
+            return None
+        d = about[0]
+        if d["status"] != "need_vendor":
+            v = find_vendor(snap, t)
+            same = d["vendor_key"] and vendor_key(v.name if v else t) == d["vendor_key"]
+            return f"{_label(d)} already has its vendor. Nothing else to do." if same else None
+        did = d["id"]
+    if did is None:
         return None
     d = doc(j, did)
     printed = (d.get("reading") or {}).get("vendor") or ""
@@ -511,7 +550,8 @@ def answer_vendor(j: "Jimmy", snap: Snapshot, p: Person, text: str) -> str | Non
     else:
         v = find_vendor(snap, t)
         name = v.name if v else t
-    j.db.put(ASK_KEY + p.name.lower(), "")
+    if pending_question(j, p.name) == did:  # a later question stays open
+        j.db.put(ASK_KEY + p.name.lower(), "")
     res = finish(j, snap, did, name, p.name)
     return res["reply"]
 

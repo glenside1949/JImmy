@@ -27,7 +27,7 @@ from datetime import timedelta
 from html import escape
 from typing import TYPE_CHECKING
 
-from .models import IN_STOCK, PENDING, Car, Snapshot
+from .models import IN_STOCK, PENDING, Car, Snapshot, recon_only
 
 if TYPE_CHECKING:
     from .engine import Jimmy
@@ -128,7 +128,7 @@ def data(j: "Jimmy", snap: Snapshot) -> dict:
     off = sorted([c for c in recon if c.off_track == "Yes"], key=lambda c: (-(c.days_behind or 0), c.stock))
     sale = auction.sale_for(j)
     run = auction.cars_for(snap, sale)
-    waiting = jobstatus.waiting_on_us(j, snap)
+    waiting = jobstatus.waiting_on_us(j, recon_only(snap))  # no pending cars, like the recon board (Marc, Dec 26)
     try:
         # one line per job: the person covering for someone shows the same item, so it's left out here
         prios = [(w, t) for w, t in priority.everyone(j, snap, limit=ROWS * 4) if not t.group.startswith("Covering for")]
@@ -151,7 +151,7 @@ def data(j: "Jimmy", snap: Snapshot) -> dict:
     hold = owner.holding(j, live)
     from . import boardcols
     risk = sum(1 for c in recon if c.off_track != "Yes" and boardcols.status(j, c)[0] != boardcols.ON)
-    return {"recon": recon, "risk": risk, "pending": len(live) - len(recon), "off": off,
+    return {"recon": recon, "risk": risk, "off": off,
             "no_date": sum(1 for c in recon if not c.target_sale),
             "sale": sale, "cutoff": j.cutoff_for(sale), "run": run,
             "ready": [c for c in run if auction.ready(c)], "not_ready": [c for c in run if not auction.ready(c)],
@@ -173,7 +173,7 @@ def body(j: "Jimmy", snap: Snapshot) -> str:
     nudge = j.cfg.manager_nudge_hours
     n_due, n_away, day = len(d["at"]["due"]), len(d["at"]["away"]), salecal.short(sale, j)  # the date only (Marc, Dec 22)
     tiles = [
-        _tile(str(len(d["recon"])), "cars in recon", f"{d['pending']} pending sale" if d["pending"] else "&nbsp;"),
+        _tile(str(len(d["recon"])), "cars in recon", "&nbsp;"),
         _tile(str(n_off), "off track", f"{d['risk']} more at risk" if d["risk"] else
               (f"{d['no_date']} with no run date" if d["no_date"] else "none at risk"),
               "bad" if n_off else ("warn" if d["risk"] else "good")),

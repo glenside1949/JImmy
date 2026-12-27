@@ -820,8 +820,9 @@ class RealKintone:
         sold = items.get("sold_on") or cf["sold_date"]
         ident = {k: self.used.get(k) or getattr(self.cfg, "field_picks", {}).get(k) or cf[k]
                  for k in ("stock", "vin", "year", "make", "model", "source")}
-        if self.used.get("color"):  # only a field the cars in stock are known to have (search.py)
-            ident["color"] = self.used["color"]
+        for k in ("color", "buyer"):  # only a field the cars in stock are known to have (search.py, titles.py)
+            if self.used.get(k):
+                ident[k] = self.used[k]
         keep = {k: c for k, c in items.items() if k in purchase.TITLE_KEYS}
         fields = sorted({"$id", sold, *ident.values(), *keep.values()})
         query = f'{sold} >= "{since.isoformat()}" and status {self._left()}'

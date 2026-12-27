@@ -18,6 +18,8 @@ Four emails, each the same fixed form every time, so Jimmy reads them directly (
   (table ng_titles) with the day NextGear takes the full payoff, until someone changes the Title Status.
 * activity: Manheim's "Your Daily Manheim Payment Activity": mhmail.py.
 
+Manheim's nightly email that only links to a report file is mhlink.py.
+
 A copy of the email is on each car it's about ("NextGear and Manheim emails" on the car page, table auto_email_cars): as it
 looked when it came in, else its text. Payment emails: Owners and Billing only. Notices and title alerts: also the Titles, Sale ARB
 and Inbox roles and managers.
@@ -387,7 +389,8 @@ def save_title(j: "Jimmy", snap: "Snapshot", d: dict, eid: int | None, ts: datet
         return "That car isn't on Titles any more. Nothing was changed."
     note = (f"{on.month}/{on.day} - NEXTGEAR SENT THE TITLE BACK TO US TO FIX: {d['reason']} "
             f"NextGear takes the full payoff if it isn't fixed by {statements._d(due)}. (Jimmy, from NextGear's email)")
-    changed = {"title_status": "PROBLEM", "notes_diane": titles.norm_value("notes_diane", f"{r['vals']['notes_diane']}\n{note}")}
+    changed = {"title_status": "PROBLEM", **({"sent_ng": ""} if r["vals"]["sent_ng"] else {}),  # it's back with us
+               "notes_diane": titles.norm_value("notes_diane", f"{r['vals']['notes_diane']}\n{note}")}
     for k, v in changed.items():
         titles._store(j, r, k, v, BY)
     titles._tell_deal_jacket(j, r, changed)
@@ -461,6 +464,9 @@ def take(j: "Jimmy", snap: "Snapshot", em: dict, p: "Person | None", from_addr: 
     from . import inbox
     if not ours(em, p):
         return None
+    from . import mhlink
+    if mhlink.is_report(em):  # Manheim's nightly email with a link to the Payment History (Marc, Dec 26)
+        return mhlink.take(j, snap, em, p, from_addr)
     ts = j.now()
     d = read(j, em, ts)
     if d is None:

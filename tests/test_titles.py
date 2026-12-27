@@ -149,7 +149,7 @@ def test_titles_role_signs_in_to_titles_only_and_works_read_only(site, clock):  
     j.cfg.read_only = False
     snap = j.k.snapshot()
     ids = {t.id for t in T.tasks(j, snap, snap.person("Tina Titles"))}
-    assert ids == {"titles:critical", "titles:due"}
+    assert ids == {"titles:critical", "titles:due", "titles:chase"}  # chase: the sample cars have no titles
     assert "still without a title" in todo.render(j, snap, snap.person("Tina Titles"), "/t/x")
     assert T.tasks(j, snap, snap.person(j.cfg.escalation_owner)) == []
     assert "000010" in c.get("/dashboard/titles?b=due").text and "000010" in c.get("/dashboard/titles?q=legacy").text
@@ -221,3 +221,103 @@ def test_typed_status_shows_on_the_auction_sheet_and_cost_review(make, clock):
     assert seen() == ("NO", "NO", False)
     assert edit(j, 1, "title_status", "VALIDATED")["ok"]
     assert seen() == ("VALIDATED", "VALIDATED", True)
+
+
+# ---- following each title (Marc, Dec 26: "Build it, 7 days") ------------------------------------------------
+def _ids(j, who=None):
+    snap = j.k.snapshot()
+    return {t.id: t for t in T.tasks(j, snap, snap.person(who or j.cfg.escalation_owner))}
+
+
+def test_a_car_with_no_title_goes_on_the_list_seven_days_after_we_buy_it(make, clock):
+    clock.set(2027, 1, 11, 9)  # a Monday
+    j = make()
+    _fake(j).cars.clear()
+    add_car(j, 1, purchase_date=date(2027, 1, 5))  # 6 days
+    add_car(j, 2, purchase_date=date(2027, 1, 4))  # 7 days
+    add_car(j, 3, purchase_date=date(2027, 1, 1), purchase={"title_status": "YES"})
+    add_car(j, 4, purchase_date=None)  # can't count its days, so it isn't missed
+    assert {v[-1] for v, r in by_vin(j).items() if r["chase"]} == {"2", "4"}
+    t = _ids(j)["titles:chase"]
+    assert t.title.startswith("2 cars without a title") and "000002 (7 days)" in t.detail and "000001" not in t.detail
+    # a follow up date takes it off until that day
+    assert edit(j, 2, "follow_up", "01/14/2027")["ok"] and edit(j, 4, "title_status", "YES")["ok"]
+    assert not {"titles:chase", "titles:due"} & set(_ids(j))
+    clock.set(2027, 1, 14, 9)
+    r = by_vin(j)
+    assert r[vin(2)]["due"] and not r[vin(2)]["chase"] and r[vin(1)]["chase"]
+    # the days are a setting
+    assert "Saved" in T.save_settings(j, "Marc", {"chase_days": "14", "presale_days": "2"})
+    assert not by_vin(j)[vin(1)]["chase"]
+    assert "Not saved" in T.save_settings(j, "Marc", {"chase_days": "soon", "presale_days": "2"}) and T.chase_days(j) == 14
+
+
+def test_follows_a_title_from_received_to_nextgear_to_the_auction(make, clock):
+    clock.set(2027, 1, 11, 9)
+    j = make()
+    _fake(j).cars.clear()
+    add_car(j, 1, purchase={"purchase_kind": "Floorplan", "title_status": "BANK"})
+    add_car(j, 2, purchase={"purchase_kind": "Cash"})
+
+    def at(n):
+        text, buttons = T.track(by_vin(j)[vin(n)])
+        return text, [k for k, _ in buttons]
+    assert at(1) == ("At the bank", ["received"]) and at(2) == ("We don't have it", ["received"])
+    a = edit(j, 1, "received", "2027-01-11")
+    assert a["ok"] and "YES" in a["msg"] and "Next: NextGear" in a["where"]
+    assert at(1) == ("We have it. Next: NextGear", ["sent_ng", "turned_in"])
+    edit(j, 1, "sent_ng", "2027-01-11")
+    assert at(1) == ("At NextGear since 1/11/27", ["turned_in"])
+    edit(j, 1, "turned_in", "2027-01-11")
+    assert at(1) == ("At the auction since 1/11/27", [])
+    # Title Status typed YES counts as received today
+    assert "Title Received is today" in edit(j, 2, "title_status", "YES")["msg"]
+    assert by_vin(j)[vin(2)]["vals"]["received"] == "2027-01-11" and at(2)[0] == "We have it. Next: the auction"
+    assert not edit(j, 2, "sent_ng", "2027-01-12")["ok"]  # not come yet
+
+
+def test_pre_sale_list_follows_the_sale_day_and_leaves_out_what_nextgear_has(make, clock):
+    clock.set(2026, 12, 24, 9)  # Thursday; the next sale moved to Tue 12/29, so two working days before is Fri 12/25
+    j = make()
+    _fake(j).cars.clear()
+    sale = date(2027, 1, 1)  # still set to the Friday: counts as Tuesday
+    add_car(j, 1, target_sale=sale)
+    add_car(j, 2, target_sale=sale, purchase={"title_status": "YES"})
+    add_car(j, 3, target_sale=sale, purchase={"title_status": "YES", "title_turned_in": "2026-12-20"})
+    add_car(j, 4, target_sale=sale, purchase={"title_status": "YES", "purchase_kind": "Floorplan"})
+    add_car(j, 5, target_sale=date(2027, 1, 8))
+    edit(j, 4, "sent_ng", "2026-12-20")
+    assert T.next_sale(j) == date(2026, 12, 29) and T.presale_from(j, date(2026, 12, 29)) == date(2026, 12, 25)
+    assert {v[-1] for v, r in by_vin(j).items() if r["presale"]} == {"1", "2", "4"}
+    assert "titles:presale" not in _ids(j)
+    clock.set(2026, 12, 25, 9)
+    t = _ids(j)["titles:presale"]
+    assert t.title == "2 titles not at the auction for Tue 12/29" and not t.urgent
+    assert "don't have: 000001" in t.detail and "take in: 000002" in t.detail and "1 more is at NextGear" in t.detail
+    clock.set(2026, 12, 28, 9)
+    assert _ids(j)["titles:presale"].urgent
+    snap = j.k.snapshot()
+    pulled.pull(j, snap, snap.car("t1"), date(2026, 12, 29), "Title or paperwork", "", "Ben Catanese", "by hand")
+    edit(j, 2, "turned_in", "2026-12-28")
+    assert "titles:presale" not in _ids(j)  # only NextGear's is left
+
+
+def test_columns_sort_and_show_the_buyer(make, clock):
+    clock.set(2027, 1, 11, 9)
+    j = make()
+    _fake(j).cars.clear()
+    add_car(j, 1, buyer="Ben Darrah", source="Manheim PA")
+    page = T.render(j, j.k.snapshot(), b="stock_no")
+    for k in ("days", "source", "purchase_type", "buyer", "where"):
+        assert f"<th data-s={k} " in page
+    assert "Ben Darrah" in page and "41 days" in page
+
+
+def test_only_owners_change_the_titles_settings(site):  # noqa: F811
+    j, c, _ = site
+    p = Person(id="t32", name="Tina Titles", kind="team", email="tina@example.com")
+    p.tags = {"Titles": [roles.ALL]}
+    _fake(j).team.append(p)
+    sign_in(j, c, p.email)
+    c.post("/dashboard/titles/settings", data={"chase_days": "30", "presale_days": "2"})
+    assert T.chase_days(j) == 7

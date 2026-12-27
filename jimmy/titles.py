@@ -25,6 +25,16 @@ Where each value comes from, first one that has it:
 Edits live in Jimmy ONLY and are never written to Kintone, like every other money page; so it works in read-only
 mode. When Kintone later changes a value someone typed over, the cell says what Kintone has now, with "use it".
 
+Following each title (Marc, Dec 26, "Build it, 7 days"): Title Received -> Sent to NextGear and/or Title Turned In (= at
+the auction, Kintone's own box). "Where it is" says the next stop and has a one-tap button that puts today's date in
+(track()). Three views on top of the buckets, each one card on the Titles people's own lists:
+  chase    no title, chase_days() (7) days after we bought the car, and nobody has set a Title Follow Up date. A follow up
+           date takes it off until that day, when it's in "due"
+  due      no title, and its Title Follow Up date is here
+  presale  running in the next sale, and the title isn't at the auction. On the list presale_days() (2) working days before
+Both numbers are on Settings > Auction sheet & Ask Jimmy. Any column sorts (Marc, Dec 26: "click on the column and sort by
+days, source, purchase type, buyer").
+
 Owed isn't typed: it's Deal Jacket Closing's number when the car is there, else Net Sold For - ETF or Check -
 Floorplan Payoff - Unapplied Funds (the same sum as Kintone's Owed).
 """
@@ -57,6 +67,8 @@ RECENT_DAYS = 45  # sold cars with a title stay visible this long
 MAX_NOTE = 8000
 MAX_BYTES = 20 * 1024 * 1024
 LAST = "titles_import:last"
+KEY_CHASE, CHASE_DAYS = "setting:titles:chase_days", 7  # Marc, Dec 26
+KEY_PRESALE, PRESALE_DAYS = "setting:titles:presale_days", 2  # working days before the sale
 STATUSES = ["NO", "YES", "VALIDATED", "PROBLEM", "BANK"]
 WITH = {"YES", "VALIDATED"}
 
@@ -90,9 +102,12 @@ FIELDS: list[tuple[str, str, str, str, tuple[str, ...]]] = [
     ("notes_bobbi", "Title Notes (Bobbi)", "note", "title_notes_bobbi", ("title notes bobbi", "title notes")),
     ("notes_diane", "Sold/Title Notes (Diane)", "note", "title_notes_diane", ("sold title notes diane", "sold title notes")),
     ("pa_number", "PA Title Number", "text", "pa_title_number", ("pa title number",)),
-    ("turned_in", "Title Turned In", "date", "title_turned_in", ("title turned in",)),
+    ("received", "Title Received", "date", "", ("title received",)),
+    ("sent_ng", "Sent to NextGear", "date", "", ()),
+    ("turned_in", "Title Turned In", "date", "title_turned_in", ("title turned in",)),  # = it's at the auction
     ("sold_date", "Sold Date", "date", "sold_on", ("sold date", "sale date")),
     ("source", "Source", "text", "", ("source",)),
+    ("buyer", "Buyer", "text", "", ("buyer",)),
     ("purchase_type", "Purchase Type", "type", "purchase_kind", ("purchase type",)),
     ("date_floored", "Date Floored", "date", "floored_date", ("date floored", "floored date")),
     ("date_paid", "Date We Paid", "date", "date_we_paid", ("date we paid",)),
@@ -118,7 +133,9 @@ BUCKETS: list[tuple[str, str, str]] = [
     ("sold_yes", "Sold with title", f"Sold in the last {RECENT_DAYS} days"),
 ]
 BNAME = {k: n for k, n, _ in BUCKETS}
-DUE = "due"  # not a bucket: cars without a title whose Title Follow Up date is here (they're in a bucket too)
+DUE, CHASE, PRESALE = "due", "chase", "presale"  # not buckets: what to work today (these cars are in a bucket too)
+VNAME = {PRESALE: "Next sale: title not at the auction", CHASE: "No title yet: chase it", DUE: "Title follow ups due"}
+STAMPS = ("received", "sent_ng", "turned_in")  # any of these dates means we have (or had) the title
 
 
 # ---- who -------------------------------------------------------------------------------------------
@@ -137,6 +154,38 @@ can_edit = can_see
 
 def handlers(j: "Jimmy", snap: "Snapshot") -> list["Person"]:
     return [p for p in snap.team if handles(j, p)]
+
+
+# ---- days ------------------------------------------------------------------------------------------------
+def _setting(j: "Jimmy", key: str, default: int) -> int:
+    v = str(j.db.get(key) or "")
+    return int(v) if v.isdigit() else default
+
+
+def chase_days(j: "Jimmy") -> int:
+    return _setting(j, KEY_CHASE, CHASE_DAYS)
+
+
+def presale_days(j: "Jimmy") -> int:
+    return _setting(j, KEY_PRESALE, PRESALE_DAYS)
+
+
+def next_sale(j: "Jimmy") -> date:
+    """Today on a sale day, else the next one, holiday moves included."""
+    from . import salecal
+    d = j.today()
+    while not salecal.is_sale_day(d, j):
+        d += timedelta(days=1)
+    return d
+
+
+def presale_from(j: "Jimmy", sale: date) -> date:
+    """The first day the pre-sale card shows: working days before the sale, so a Tuesday sale starts on Friday."""
+    d, left = sale, presale_days(j)
+    while left:
+        d -= timedelta(days=1)
+        left -= d.weekday() < 5
+    return d
 
 
 # ---- values ------------------------------------------------------------------------------------------
@@ -263,7 +312,9 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
             if v and not r[k]:
                 r[k] = v
 
-    pulls = pulled.by_car(j, pulled.current_sale(j))
+    sale, now_sale = next_sale(j), pulled.current_sale(j)
+    pulls = {**(pulled.by_car(j, sale) if sale != now_sale else {}), **pulled.by_car(j, now_sale)}
+    chase_after = chase_days(j)
     for c in snap.cars:
         vin = _vin(c.vin)
         if not vin:
@@ -273,7 +324,7 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
         if c.id in pulls and run and run.isoformat() == pulls[c.id]["sale"]:
             run = None  # taken off that run, no new date yet
         vals = {**_from_purchase(c.purchase or {}), "model": norm_value("model", c.model),
-                "source": norm_value("source", c.source)}
+                "source": norm_value("source", c.source), "buyer": norm_value("buyer", c.buyer)}
         if c.sold_date:
             vals["sold_date"] = c.sold_date.isoformat()
         fill(r, vals, car_id=c.id, stock=c.stock, year=c.year, make=c.make, kstatus=c.status or IN_STOCK, run=run, car=c,
@@ -284,7 +335,7 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
         if not vin or vin in base:
             continue  # bought again and open: the open record is the car now
         fill(car(vin), {**_from_purchase(s["purchase"]), "sold_date": s["sold_date"], "model": norm_value("model", s["model"]),
-                        "source": norm_value("source", s["source"])},
+                        "source": norm_value("source", s["source"]), "buyer": norm_value("buyer", s.get("buyer"))},
              car_id=s["car_id"], stock=s["stock"], year=s["year"], make=s["make"], kstatus="SOLD")
     imp = _imported(j)
     for vin, d in imp.items():
@@ -297,7 +348,7 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
             continue  # Kintone has it back in stock (or not marked sold yet): Kintone decides
         fill(r, {"sold_date": norm_value("sold_date", s["sold_date"]), "turned_in": norm_value("turned_in", s["title_in"]),
                  "title_status": norm_value("title_status", s.get("title_status")), "source": norm_value("source", s["source"]),
-                 "purchase_type": norm_value("purchase_type", s["purchase_type"]), "notes_diane": norm_value("notes_diane", s["notes"]),
+                 "buyer": norm_value("buyer", s["buyer"]), "purchase_type": norm_value("purchase_type", s["purchase_type"]), "notes_diane": norm_value("notes_diane", s["notes"]),
                  "net_sold": norm_value("net_sold", s["expected"]), "unapplied": norm_value("unapplied", s["unapplied"])},
              car_id=s["car_id"], stock=s["stock"])
         if not r["base"].get("model"):
@@ -342,7 +393,18 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
         r["bucket"] = _bucket(r)
         follow = carmoney._day(vals["follow_up"])
         r["due"] = bool(follow and follow <= today and not r["has"])
+        paid = [d for d in (carmoney._day(vals[k]) for k in ("date_paid", "date_floored")) if d]
+        bought = r["purchase_date"] or (min(paid) if paid else None)
+        r["owned"] = (today - bought).days if bought else None
+        # no purchase date = we can't count, so it shows rather than being missed
+        r["chase"] = (not r["has"] and not follow and r["bucket"] != "critical"
+                      and (r["sold"] or r["owned"] is None or r["owned"] >= chase_after))
+        r["presale"] = not r["sold"] and r["run"] == sale and not (r["has"] and vals["turned_in"])
         out.append(r)
+    from . import automail
+    fixing = {x["vin"] for x in automail.titles_to_fix(j, out)}  # they have their own card, with NextGear's deadline
+    for r in out:
+        r["chase"] = r["chase"] and r["vin"] not in fixing
     return out, problem
 
 
@@ -365,8 +427,26 @@ def counts(rs: list[dict]) -> dict[str, int]:
     for r in rs:
         if r["bucket"]:
             out[r["bucket"]] += 1
-    out[DUE] = sum(1 for r in rs if r["due"])
+    for v in VNAME:
+        out[v] = sum(1 for r in rs if r[v])
     return out
+
+
+def track(r: dict) -> tuple[str, list[tuple[str, str]]]:
+    """Where the title is and what's next, and the one-tap buttons: (date box to fill with today, button)."""
+    v = r["vals"]
+    there = ("turned_in", "At the auction")
+    if not r["has"]:
+        if v["title_status"] == "PROBLEM":
+            return "Problem with the title: fix it", []
+        return ("At the bank" if v["title_status"] == "BANK" else "We don't have it"), [("received", "Got it")]
+    if v["turned_in"]:
+        return f"At the auction since {_d(v['turned_in'])}", []
+    if v["sent_ng"]:
+        return f"At NextGear since {_d(v['sent_ng'])}", [there]
+    if v["purchase_type"] == carmoney.FLOOR and not r["sold"]:
+        return "We have it. Next: NextGear", [("sent_ng", "Sent to NextGear"), there]
+    return "We have it. Next: the auction", [there]
 
 
 def _order(r: dict) -> tuple:
@@ -399,12 +479,16 @@ def save_cell(j: "Jimmy", snap: "Snapshot", p: Any, form: dict[str, str]) -> dic
             by = (r["who"].get(k) or {}).get("by") or "Kintone"
             return {"ok": False, "msg": f"Not saved: {by} changed this while you had it open. It now says: "
                                         f"{_plain(k, cur) or 'blank'}. Copy what you typed, then reload the page."}
+        if k in STAMPS and v > j.today().isoformat():
+            return {"ok": False, "msg": f"Not saved: {LABEL[k]} can't be a day that hasn't come yet."}
         if v == cur:
             return {"ok": True, "msg": "Nothing changed.", **_answer(j, r, rs)}
     was = r["bucket"]
     changed: dict[str, str | None] = {k: None if revert else v}
-    if not revert and k == "turned_in" and v and r["vals"]["title_status"] in ("", "NO"):
-        changed["title_status"] = "YES"  # it can't be turned in if we don't have it
+    if not revert and k in STAMPS and v and r["vals"]["title_status"] in ("", "NO", "BANK"):
+        changed["title_status"] = "YES"  # it can't be here, sent or turned in if we don't have it
+    if not revert and k == "title_status" and v in WITH and not r["has"] and not any(r["vals"][x] for x in STAMPS):
+        changed["received"] = j.today().isoformat()
     for f, val in changed.items():
         _store(j, r, f, val, p.name)
     _tell_deal_jacket(j, r, changed)
@@ -414,8 +498,12 @@ def save_cell(j: "Jimmy", snap: "Snapshot", p: Any, form: dict[str, str]) -> dic
     rs, _ = rows(j, snap)
     r = next(x for x in rs if x["vin"] == vin)
     msg = "Back to Kintone's." if revert else "Saved."
-    if len(changed) > 1:
+    if k in STAMPS and len(changed) > 1:
         msg = "Saved. Title Status is now YES too."
+    elif len(changed) > 1:
+        msg = "Saved. Title Received is today; change it if the title came earlier."
+    elif k in STAMPS and changed[k] and not r["has"]:
+        msg = f"Saved. Title Status still says {r['vals']['title_status']}; change it when that's settled."
     if r["bucket"] != was:
         msg += f" Moved to {BNAME.get(r['bucket'], 'done (sold a while ago, title in)')}."
     return {"ok": True, "msg": msg, "moved": r["bucket"] != was, **_answer(j, r, rs)}
@@ -484,8 +572,9 @@ def import_csv(j: "Jimmy", by: str, filename: str, blob: bytes) -> str:
 
 # ---- the list on a person's page ----------------------------------------------------------------------------
 def tasks(j: "Jimmy", snap: "Snapshot", p: "Person") -> list:
-    """Three items at most: sold cars gone critical, titles NextGear sent back, and Title Follow Up dates that are here. On the Titles people's
-    lists; with nobody in that role, the first two go to the escalation owner."""
+    """One card per kind of work, never one per car: sold cars gone critical, titles NextGear sent back, the next sale's
+    titles that aren't at the auction, cars still without a title, and Title Follow Up dates that are here. On the Titles
+    people's lists; with nobody in that role all but the follow ups go to the escalation owner."""
     hs = handlers(j, snap)
     mine = p.name in {x.name for x in hs}
     if not mine and (hs or p.name != j.cfg.escalation_owner):
@@ -513,6 +602,29 @@ def tasks(j: "Jimmy", snap: "Snapshot", p: "Person") -> list:
                              + " When it's fixed, change its Title Status.",
                              [("open", "Open Titles")], href="/dashboard/titles?q=" + fix[0]["stock"] if n == 1 else "/dashboard/titles",
                              urgent=fix[0]["due_date"] <= (j.today() + timedelta(days=3)).isoformat()))
+    sale = next_sale(j)
+    pre = [r for r in rs if r[PRESALE]] if j.today() >= presale_from(j, sale) else []
+    ours = [r for r in pre if not (r["has"] and r["vals"]["sent_ng"])]  # NextGear has the others: nothing for us to carry in
+    if ours:
+        from . import salecal
+        n, ng = len(ours), len(pre) - len(ours)
+        none = [r for r in ours if not r["has"]]
+        have = [r for r in ours if r["has"]]
+        out.append(todo.Task("titles:presale", "Titles", f"{n} title{'s' if n != 1 else ''} not at the auction for {salecal.label(sale)}",
+                             " ".join(x for x in (
+                                 f"We don't have: {few([r['stock'] for r in none])}." if none else "",
+                                 f"We have, take in: {few([r['stock'] for r in have])}." if have else "",
+                                 f"{ng} more {'is' if ng == 1 else 'are'} at NextGear." if ng else "") if x),
+                             [("open", "Open the list")], href="/dashboard/titles?b=presale",
+                             urgent=sale <= j.today() + timedelta(days=1)))
+    chase = [r for r in rs if r[CHASE]]
+    if chase:
+        n = len(chase)
+        out.append(todo.Task("titles:chase", "Titles", f"{n} car{'s' if n != 1 else ''} without a title: chase {'them' if n != 1 else 'it'}",
+                             f"Bought {chase_days(j)} or more days ago, or already sold. "
+                             + few([r["stock"] + (f" ({r['owned']} days)" if r["owned"] is not None else "") for r in chase])
+                             + ". Call the seller, add a note, then set a Title Follow Up date: the car comes back that day.",
+                             [("open", "Open the list")], href="/dashboard/titles?b=chase"))
     due = [r for r in rs if r["due"]] if mine else []
     if due:
         n = len(due)
@@ -530,6 +642,13 @@ CSS = """main:has(.ttl){max-width:none}
 .ttl .bk a small{font-size:12px}.ttl .bk a.no b{color:#a15c00}.ttl .bk a.yes b{color:#2e7d32}
 .ttl .bk a.critical{border-color:#c62828;background:#fff5f4}.ttl .bk a.critical b,.ttl .bk a.critical span{color:#c62828}
 .ttl .bk a.on{box-shadow:0 0 0 2px #33373d}
+.ttl .sec-h{margin:14px 0 0;font-size:15px;color:#4a4f57}.ttl td.where{min-width:170px}.ttl td.where b{display:block;font-size:13.5px}
+.ttl td.where button{font-size:13px;padding:7px 11px;margin:5px 5px 0 0;background:#fff;color:#1f2328;border:1px solid #9aa1ab}
+.ttl th{padding:0;vertical-align:bottom}.ttl th button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:9px 10px;font-weight:700;font-size:12px;white-space:nowrap}
+.ttl th button:hover{background:#e3e6ea}.ttl th button:focus-visible{outline:2px solid #c62828;outline-offset:-2px}
+.ttl th button::after{content:"\\2195";color:#9aa1ab;margin-left:5px}.ttl th[aria-sort] button::after{content:"\\25B2";color:#c62828}
+.ttl th[aria-sort=descending] button::after{content:"\\25BC"}
+.ttl .sortp{display:none;gap:8px;margin:0 0 10px}.ttl .sortp select{font-size:16px;padding:9px;flex:1}.ttl .sortp button{background:#fff;color:#1f2328;border:1px solid #9aa1ab}
 .ttl .find{display:flex;gap:8px;margin:0 0 10px;max-width:520px}.ttl .find input{font-size:16px;padding:9px 11px}
 .ttl .tw{overflow:auto;max-height:78vh;border:1px solid #e3e6ea}
 .ttl table{border-collapse:separate;border-spacing:0;font-size:13.5px;width:max-content;min-width:100%}
@@ -548,7 +667,7 @@ CSS = """main:has(.ttl){max-width:none}
 .ttl .er{color:#b3261e;font-size:13px;font-weight:600;white-space:normal;text-align:left}.ttl tr.moved td{background:#f1f8f2}
 #tmsg{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#1f2328;color:#fff;border-radius:10px;padding:10px 16px;z-index:50;max-width:90vw}
 #tmsg:empty{display:none}
-@media(max-width:760px){.ttl tr.rh{display:none}.ttl .tw{max-height:none;border:0}.ttl table{width:100%}.ttl td.car{position:static;max-width:none;border-right:0}
+@media(max-width:760px){.ttl .sortp{display:flex}.ttl td.where{min-width:0}.ttl tr.rh{display:none}.ttl .tw{max-height:none;border:0}.ttl table{width:100%}.ttl td.car{position:static;max-width:none;border-right:0}
 .ttl td[data-k=note],.ttl td[data-f]{min-width:0;max-width:none}.ttl td[data-k=money],.ttl td.owed{text-align:left}.ttl td[data-f]:empty{display:block!important}}"""
 
 JS = r"""<script>(function(){
@@ -561,8 +680,8 @@ function send(td,data,ok,bad){data.vin=td.parentNode.dataset.vin;data.field=td.d
  .catch(function(){bad('Not saved: no answer from Jimmy. Check your connection (or sign in again) and tap Save.')})}
 function put(tr,a){Object.keys(a.cells||{}).forEach(function(k){var c=tr.querySelector('[data-f="'+k+'"]');
   if(c&&!c.dataset.open){c.innerHTML=a.cells[k].html;c.dataset.v=a.cells[k].v}});
- ['days','owed'].forEach(function(k){var c=tr.querySelector('td.'+k);if(c)c.innerHTML=a[k]});
- tr.classList.toggle('moved',a.bucket!==tr.dataset.b);
+ ['days','owed','where'].forEach(function(k){var c=tr.querySelector('td.'+k);if(c&&a[k]!==undefined){c.innerHTML=a[k];c.dataset.v=a.sort[k]}});
+ var w=T.dataset.b;if(a.views)tr.classList.toggle('moved',w in a.views?!a.views[w]:a.bucket!==tr.dataset.b);
  Object.keys(a.counts||{}).forEach(function(k){var n=document.querySelector('.bk a[data-b="'+k+'"] b');if(n)n.textContent=a.counts[k]})}
 function open(td){if(td.dataset.open)return;td.dataset.open='1';var k=td.dataset.k,v=td.dataset.v,old=td.innerHTML,el,pre='',busy=false,done=false;
  td.innerHTML='';
@@ -590,6 +709,28 @@ T.addEventListener('click',function(e){var td=e.target.closest('td[data-f]');if(
  if(e.target.closest('[data-kin]')){send(td,{action:'kintone'},function(){},say);return}open(td)});
 T.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.matches('td[data-f]')){e.preventDefault();open(e.target)}});
 window.addEventListener('beforeunload',function(e){if(T.querySelector('td[data-open]')){e.preventDefault();e.returnValue=''}});
+var tb=[].slice.call(T.querySelectorAll('.tw table')),sel=T.querySelector('.sortp select'),sd=T.querySelector('.sortp button'),
+ u=new URL(location),key=u.searchParams.get('sort')||'',dir=u.searchParams.get('dir')==='desc'?'desc':'asc';
+function ths(t){return [].slice.call(t.rows[0].cells)}
+function has(k){return tb.some(function(t){return ths(t).some(function(h){return h.dataset.s===k})})}
+function num(k){return tb.some(function(t){return ths(t).some(function(h){return h.dataset.s===k&&h.dataset.t==='n'})})}
+function sort(){if(!key||!has(key))return;var m=dir==='asc'?1:-1,n=num(key);
+ tb.forEach(function(t){var i=ths(t).findIndex(function(h){return h.dataset.s===key});
+  ths(t).forEach(function(h){if(h.dataset.s===key)h.setAttribute('aria-sort',dir==='asc'?'ascending':'descending');else h.removeAttribute('aria-sort')});
+  if(i<0)return;var b=t.tBodies[0];
+  [].slice.call(b.rows,1).map(function(r,o){var v=(r.cells[i].dataset.v||'').toLowerCase();return[v===''?null:n?+v:v,o,r]}).sort(function(x,y){
+   if(x[0]===null||y[0]===null)return(x[0]===null)-(y[0]===null)||x[1]-y[1];
+   return x[0]<y[0]?-m:x[0]>y[0]?m:x[1]-y[1]}).forEach(function(x){b.appendChild(x[2])})});
+ sel.value=key;sd.textContent=dir==='asc'?(n?'Lowest first':'A to Z'):(n?'Highest first':'Z to A');
+ u.searchParams.set('sort',key);u.searchParams.set('dir',dir);u.searchParams.delete('msg');try{history.replaceState(null,'',u)}catch(e){}
+ T.querySelectorAll('.bk a').forEach(function(a){try{var x=new URL(a.href);x.searchParams.set('sort',key);x.searchParams.set('dir',dir);a.href=x}catch(e){}})}
+function pick(k){if(k===key)dir=dir==='asc'?'desc':'asc';else{key=k;dir=num(k)?'desc':'asc'}sort()}
+T.addEventListener('click',function(e){var h=e.target.closest('th[data-s]');if(h){pick(h.dataset.s);return}
+ var d=e.target.closest('button[data-do]');if(!d)return;var tr=d.closest('tr'),c=tr.querySelector('td[data-f="'+d.dataset.do+'"]');
+ if(c.dataset.open)return;tr.querySelectorAll('button[data-do]').forEach(function(b){b.disabled=true});
+ send(c,{value:T.dataset.today,was:c.dataset.v},function(){},function(m){tr.querySelectorAll('button[data-do]').forEach(function(b){b.disabled=false});say(m)})});
+if(sel){sel.onchange=function(){if(sel.value&&sel.value!==key)pick(sel.value)};sd.onclick=function(){if(key)pick(key)}}
+sort();
 })();</script>"""
 
 
@@ -631,9 +772,14 @@ def cell_html(r: dict, k: str) -> str:
     return h
 
 
+def run_html(r: dict) -> str:
+    return f"{r['run'].month}/{r['run'].day}/{r['run'].year % 100:02d}" if r["run"] else "<span class=muted>none</span>"
+
+
 def days_html(r: dict) -> str:
     if not r["sold"]:
-        return f"{r['run'].month}/{r['run'].day}/{r['run'].year % 100:02d}" if r["run"] else "<span class=muted>none</span>"
+        n = r["owned"]
+        return "<span class=muted>no date</span>" if n is None else f"{n} day{'s' if n != 1 else ''}"
     if r["days"] is None:
         return "<span class='dy r'>No sale date</span>"
     n = r["days"]
@@ -646,6 +792,17 @@ def days_html(r: dict) -> str:
     return f"<span class='dy{' a' if n >= WARN_DAYS else ''}'>{t}</span><br><small>critical in {left}</small>"
 
 
+def where_html(r: dict) -> str:
+    text, buttons = track(r)
+    return f"<b>{escape(text)}</b>" + "".join(f"<button type=button data-do={k}>{escape(b)}</button>" for k, b in buttons)
+
+
+def _sort_vals(r: dict) -> dict[str, str]:
+    """What the columns that aren't boxes sort by; blank always goes last."""
+    days = r["days"] if r["sold"] else r["owned"]
+    return {"days": "" if days is None else str(days), "owed": "" if r["owed"] is None else f"{r['owed']:.2f}", "where": track(r)[0]}
+
+
 def owed_html(r: dict) -> str:
     x = r["owed"]
     if x is None:
@@ -656,13 +813,16 @@ def owed_html(r: dict) -> str:
 
 def _answer(j: "Jimmy", r: dict, rs: list[dict]) -> dict:
     return {"cells": {k: {"html": cell_html(r, k), "v": r["vals"][k]} for k in KIND}, "days": days_html(r),
-            "owed": owed_html(r), "bucket": r["bucket"], "counts": counts(rs)}
+            "owed": owed_html(r), "where": where_html(r), "sort": _sort_vals(r), "views": {v: r[v] for v in VNAME}, "bucket": r["bucket"], "counts": counts(rs)}
 
 
 def _table(j: "Jimmy", rs: list[dict], sold: bool) -> str:
     from . import carpage, soldcar
-    head = ("<th class=car>Car</th><th>" + ("Since sale" if sold else "Run date") + "</th>"
-            + "".join(f"<th>{escape(lbl)}</th>" for _, lbl, *_ in FIELDS) + "<th>Owed</th>")
+    def th(key: str, label: str, kind: str = "", cls: str = "") -> str:
+        return f"<th data-s={key} data-t={kind or 't'}{cls}><button type=button>{escape(label)}</button></th>"
+    head = (th("car", "Car", cls=" class=car") + ("" if sold else th("run", "Run date"))
+            + th("days", "Days since sale" if sold else "Days since bought", "n") + th("where", "Where it is")
+            + "".join(th(k, lbl, "n" if t == "money" else "") for k, lbl, t, *_ in FIELDS) + th("owed", "Owed", "n"))
     trs = []
     for r in sorted(rs, key=_order):
         name = f"<b>{escape(r['stock'] or r['vin'][-6:])}</b>"
@@ -673,9 +833,12 @@ def _table(j: "Jimmy", rs: list[dict], sold: bool) -> str:
         ymm = " ".join(x for x in (r["year"], r["make"], r["vals"]["model"]) if x)
         tds = "".join(f"<td data-f={k} data-k={KIND[k]} data-l='{escape(LABEL[k], quote=True)}' tabindex=0 "
                       f"data-v='{escape(r['vals'][k], quote=True)}'>{cell_html(r, k)}</td>" for k in KIND)
-        trs.append(f"<tr data-vin='{r['vin']}' data-b='{r['bucket']}'><td class=car>{name}<small>{escape(ymm)}</small>"
-                   f"<small class=muted>{r['vin']}</small></td><td class=days>{days_html(r)}</td>{tds}"
-                   f"<td class=owed>{owed_html(r)}</td></tr>")
+        sv = _sort_vals(r)
+        trs.append(f"<tr data-vin='{r['vin']}' data-b='{r['bucket']}'><td class=car data-v='{escape(r['stock'] or r['vin'][-6:], quote=True)}'>{name}<small>{escape(ymm)}</small>"
+                   f"<small class=muted>{r['vin']}</small></td>"
+                   + ("" if sold else f"<td data-v='{r['run'].isoformat() if r['run'] else ''}'>{run_html(r)}</td>")
+                   + f"<td class=days data-v='{sv['days']}'>{days_html(r)}</td><td class=where data-v='{escape(sv['where'], quote=True)}'>"
+                   f"{where_html(r)}</td>{tds}<td class=owed data-v='{sv['owed']}'>{owed_html(r)}</td></tr>")
     return f"<div class=tw><table><tr>{head}</tr>{''.join(trs)}</table></div>"
 
 
@@ -690,12 +853,26 @@ def render(j: "Jimmy", snap: "Snapshot", flash: str = "", b: str = "", q: str = 
                                      for w in ql.split())]
         title, b = f"{len(pick)} matching \"{escape(q)}\"", ""
     else:
-        b = b if b in BNAME or b == DUE else next((k for k in ("critical", "sold_no", "run_no", "stock_no") if n[k]), "critical")
-        pick = [r for r in rs if (r["due"] if b == DUE else r["bucket"] == b)]
-        title = f"{escape(BNAME.get(b, 'Title follow ups due'))} ({len(pick)})"
-    tiles = "".join(f"<a href='/dashboard/titles?b={k}' data-b={k} class='{k} {'yes' if k.endswith('_yes') else 'no'}"
+        if b not in BNAME and b not in VNAME:
+            soon = (PRESALE,) if j.today() >= presale_from(j, next_sale(j)) else ()
+            b = next((k for k in ("critical", *soon, CHASE, DUE, "sold_no", "run_no", "stock_no") if n[k]), "critical")
+        pick = [r for r in rs if (r[b] if b in VNAME else r["bucket"] == b)]
+        title = f"{escape(VNAME.get(b) or BNAME[b])} ({len(pick)})"
+    from . import salecal
+    sale = next_sale(j)
+
+    def tiles(ks: list[tuple[str, str, str]]) -> str:
+        return "<div class=bk>" + "".join(f"<a href='/dashboard/titles?b={k}' data-b={k} class='{k} {'yes' if k.endswith('_yes') else 'no'}"
                     f"{' on' if k == b else ''}'><b>{n[k]}</b><span>{escape(name)}</span><small>{escape(sub)}</small></a>"
-                    for k, name, sub in [*BUCKETS, (DUE, "Follow ups due", "Title Follow Up is today or past; also in a bucket above")])
+                    for k, name, sub in ks) + "</div>"
+    work = tiles([BUCKETS[0], (PRESALE, VNAME[PRESALE], f"Running {salecal.label(sale)}"),
+                  (CHASE, VNAME[CHASE], f"Bought {chase_days(j)}+ days ago or sold, no follow up date set"),
+                  (DUE, "Follow ups due", "Title Follow Up is today or past")])
+    every = tiles(BUCKETS[1:])
+    sortp = ("<div class=sortp><select aria-label='Sort by'><option value=''>Sort by...</option><option value=car>Stock</option>"
+             "<option value=run>Run date</option><option value=days>Days</option><option value=where>Where it is</option>"
+             + "".join(f"<option value={k}>{escape(lbl)}</option>" for k, lbl, *_ in FIELDS)
+             + "<option value=owed>Owed</option></select><button type=button>A to Z</button></div>")
     find = (f"<form class=find method=get action='/dashboard/titles'><input type=text name=q value='{escape(q or '', quote=True)}' "
             "placeholder='Stock, VIN, model, source or words in a note' aria-label='Find on Titles'><button>Find</button></form>")
     tables = ""
@@ -717,15 +894,39 @@ def render(j: "Jimmy", snap: "Snapshot", flash: str = "", b: str = "", q: str = 
               f"{last['cars']} cars.</p>" if last else "") + "</div>")
     who = ", ".join(p.name for p in handlers(j, snap))
     how = ("<div class=card><p class=muted style='margin:0'>With title = Title Status YES or VALIDATED. Changes are saved "
-           "in Jimmy, not in Kintone. Owed comes from Deal Jacket Closing when the car is there; otherwise it's Net Sold For "
+           "in Jimmy, not in Kintone. Title Turned In means the title is at the auction. Owed comes from Deal Jacket Closing when the car is there; otherwise it's Net Sold For "
            "minus ETF or Check, Floorplan Payoff and Unapplied Funds.<br><b>Titles role:</b> "
-           + (escape(who) if who else "nobody yet, so the critical reminder goes to the escalation owner")
+           + (escape(who) if who else "nobody yet, so the reminders go to the escalation owner")
            + ". An owner sets it on Settings &gt; People.</p></div>")
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    body = (f"<style>{CSS}</style><div class=ttl>{fl}{training.page_link('titles')}{warn}<div class=bk>{tiles}</div>{find}"
+    body = (f"<style>{CSS}</style><div class=ttl data-b='{b}' data-today='{j.today().isoformat()}'>{fl}{training.page_link('titles')}{warn}"
+            f"<h2 class=sec-h>Work these</h2>{work}<h2 class=sec-h>Every car</h2>{every}{find}"
             f"<h2 id=list style='margin:14px 0 4px'>{title}</h2><p class=muted style='margin:0 0 8px'>Tap any box to change it. "
-            f"It saves when you leave the box.</p>{tables}{how}{imp}</div><div id=tmsg role=status></div>{JS}")
+            f"It saves when you leave the box. Tap a column's name to sort by it.</p>{sortp}{tables}{how}{imp}</div><div id=tmsg role=status></div>{JS}")
     return page("Titles", "Glenside Auto Sales · do we have the title, for every car in stock and sold", body)
+
+
+# ---- Settings > Auction sheet & Ask Jimmy ------------------------------------------------------------------
+def settings_card(j: "Jimmy") -> str:
+    return ("<div class=card id=titles><h3 style='margin-top:0'>Titles</h3>"
+            "<p>When Jimmy puts a title on the list of whoever has the Titles role.</p>"
+            "<form method=post action='/dashboard/titles/settings'><p><label>Days after we buy a car, if there's still no title<br>"
+            f"<input name=chase_days inputmode=numeric value='{chase_days(j)}' style='width:90px'></label></p>"
+            "<p><label>Working days before each sale, for running cars whose title isn't at the auction<br>"
+            f"<input name=presale_days inputmode=numeric value='{presale_days(j)}' style='width:90px'></label></p>"
+            "<p><button>Save</button></p></form><p><a href='/dashboard/titles'>Open Titles</a></p></div>")
+
+
+def save_settings(j: "Jimmy", by: str, form: dict[str, str]) -> str:
+    c, p = (str(form.get(k, "")).strip() for k in ("chase_days", "presale_days"))
+    if not c.isdigit() or int(c) > 90:
+        return "Not saved: days after we buy a car must be a number from 0 to 90."
+    if not p.isdigit() or int(p) > 10:
+        return "Not saved: working days before the sale must be a number from 0 to 10."
+    j.db.put(KEY_CHASE, str(int(c)))
+    j.db.put(KEY_PRESALE, str(int(p)))
+    j.db.log("titles_settings", person=by, actor=by, chase_days=int(c), presale_days=int(p))
+    return "Saved Titles settings."
 
 
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
@@ -766,3 +967,10 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         name = getattr(f, "filename", "") or "export.csv"
         edited(u, "titles", {"action": "import", "file": name}, req)
         return go("/dashboard/titles", import_csv(j, u.name, name, blob))
+
+    @app.post("/dashboard/titles/settings")
+    async def titles_settings(req: Request) -> Response:
+        snap, u = need(req, owner=True)
+        form = {k: str(v) for k, v in (await req.form()).items()}
+        edited(u, "titles", {"action": "settings", **form}, req)
+        return go("/dashboard/settings/reports#titles", save_settings(j, u.name, form))

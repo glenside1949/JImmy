@@ -27,7 +27,7 @@ and a card on the car page. Owners and Billing. Code: `jimmy/dealjacket.py`. Tab
 | Manheim Sales export / NextGear Exportable Inventory | Handed to Auction & NextGear. Sales not on the list are added; Buyer withdrew = undone sale (off the list). Rows show "still on NextGear" / "off NextGear (paid off)". |
 | Anything else (PDF, photo, CSV, Excel) | Claude reads each car's payment line; matched by VIN (full or last 6-8) or stock; unmatched lines wait under "Needs a car". |
 
-| Manheim **Payment History** (Excel) | Credits go on the car's sale by VIN, whatever the sale date. A small credit that isn't the sale's money is kept on the car as other money. Charges (our checks, floor plan purchases) are kept, never counted. |
+| Manheim **Payment History** (Excel or CSV; by itself from Manheim's nightly email, docs/statements.md) | Credits go on the car's sale by VIN, whatever the sale date. A small credit that isn't the sale's money is kept on the car as other money. Charges (our checks, floor plan purchases) are kept, never counted. |
 | NextGear **Disbursement Detail** (Excel) | Unapplied funds sent to our bank (one total, no VINs) and floor plan advances. Never sale money. |
 
 The same file twice is refused. The same amount for the same car within 7 days is counted once.

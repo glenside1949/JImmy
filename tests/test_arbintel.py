@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from jimmy import arbintel as A, carreports as R, salearb as S
+from jimmy import arbintel as A, arbpages as P, carreports as R, salearb as S
 from jimmy.models import SOLD, Car, Person, Step
 from jimmy.readonly import ReadOnlyStore
 from tests.test_carreports import FAX, FakeDrive, _cr
@@ -51,6 +51,7 @@ def _sold(j, monkeypatch, claude, claim=None):
     if not isinstance(j.k, ReadOnlyStore):
         j.k = ReadOnlyStore(j.cfg, j.db, j.k)
     j.brain.check_arbitration = claude
+    j.manheim_get = lambda url: ""  # no test reads the real site
     _fake(j).cars.append(Car(id="gone", stock="518737", vin=VIN, year="2015", make="Chevrolet", model="Silverado", status=SOLD,
                              purchase_date=date(2026, 12, 1), sold_date=date(2026, 12, 18), source="Garden Spot", buyer="Ben Catanese",
                              purchase={"light": "Yellow Light"},
@@ -222,3 +223,70 @@ def test_only_owners_change_the_policy(site, monkeypatch, claude):  # noqa: F811
 def test_works_before_go_live():
     from jimmy import readonly
     assert {"/dashboard/salearb/intel", "/dashboard/salearb/policy"} <= set(readonly.POST_ALLOWED)
+
+
+def _page(text, menu="Home"):
+    return (f"<html><head><title>x</title></head><body><nav>{menu}</nav><main><h1>Policy</h1><p>{text}</p><p>{'Arbitration rule. ' * 40}</p>"
+            f"</main><footer>{menu}</footer><script>var t=1</script></body></html>")
+
+
+def test_reads_manheims_pages_daily_and_rechecks_when_one_changes(make, monkeypatch, claude, clock):
+    j = make()
+    _sold(j, monkeypatch, claude)
+    say, calls = {"t": "Ten days online.", "menu": "Home"}, []
+
+    def get(url):
+        calls.append(url)
+        if "ready-plus-two" in url:
+            raise RuntimeError("403")
+        if "/naaa-arbitration" in url:
+            return A.BUILT_IN.read_bytes()
+        return _page(say["t"], say["menu"])
+    j.manheim_get = get
+    assert "read=8 changed=0 failed=1" in A.hourly(j)
+    assert "Ten days online." in claude.sent[0]["pages"] and "Home" not in claude.sent[0]["pages"] and "var t" not in claude.sent[0]["pages"]
+    assert "NAAA Arbitration Policy" not in claude.sent[0]["pages"]  # the PDF already says it
+    assert "not due" in A.hourly(j) and len(calls) == len(P.PAGES) and len(claude.sent) == 1
+    say["menu"] = "New menu"
+    P.refresh(j, force=True)
+    A.hourly(j)
+    assert len(claude.sent) == 1  # a menu isn't a policy
+    say["t"] = "Twelve days online."
+    P.refresh(j, force=True)
+    A.hourly(j)
+    assert len(claude.sent) == 2 and "Twelve days online." in claude.sent[1]["pages"]
+    say["t"] = ""
+    j.manheim_get = lambda url: "<html><body>Access denied</body></html>"
+    P.refresh(j, force=True)
+    assert "Twelve days online." in P.for_check(j)  # the last good copy stays
+    html = A.settings_card(j)
+    assert "using his last copy" in html and "<b>changed " in html and "Ready+2</a>: not read yet" in html
+
+
+def test_works_when_manheim_never_answers(make, monkeypatch, claude):
+    j = make()
+    _sold(j, monkeypatch, claude)
+
+    def down(url):
+        raise OSError("no route")
+    j.manheim_get = down
+    assert "checked=1" in A.hourly(j) and claude.sent[0]["pages"] == "" and "POST-SALE INSPECTION" in claude.sent[0]["auction_rules"]
+    assert "couldn't read 9 of" in A.save_policy(j, "Boss", {"action": "pages"})
+    assert A.policy(j)["name"] == A.BUILT_IN_NAME
+
+
+def test_manheims_copy_of_the_policy_is_used_unless_an_owner_uploads_one(make, monkeypatch, claude):
+    j = make()
+    _sold(j, monkeypatch, claude)
+    j.manheim_get = lambda url: A.BUILT_IN.read_bytes() if "/naaa-arbitration" in url else _page("x")
+    A.hourly(j)
+    p = A.policy(j)
+    assert p["auto"] and p["key"].startswith("arb-policy/manheim-") and "from Manheim's site" in p["name"] and "August 5, 2024" in p["name"]
+    assert claude.sent[0]["policy"] == A.BUILT_IN.read_bytes()
+    assert "keeps this up to date by himself" in A.settings_card(j) and "Download it" not in A.settings_card(j)
+    A.save_policy(j, "Boss", {"action": "upload", "name": "Mine"}, _pdf())
+    assert A.policy(j)["name"] == "Mine" and "Manheim&#x27;s current copy" in A.settings_card(j).replace("'", "&#x27;")
+    j.manheim_get = lambda url: _page("not a pdf")
+    P.refresh(j, force=True)
+    A.save_policy(j, "Boss", {"action": "builtin"})
+    assert A.policy(j)["key"] == p["key"]  # a page in its place never replaces the PDF

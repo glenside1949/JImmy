@@ -212,6 +212,10 @@ def score(j: "Jimmy", snap: Snapshot, t: "Task") -> Score:
             sc.why = "Sold cars still waiting on money or a title"
         elif t.id == "auctionresults:waiting":  # auctionresults.py, Marc Dec 22
             sc.why = "The auction results email is waiting on these"
+        elif t.id == "titles:presale":  # titles.py, Marc Dec 26
+            sc.why = "These cars run in the next sale"
+        elif t.id == "titles:chase":
+            sc.why = "No title means no sale, and nobody has set a date to follow up"
         elif t.id == "titles:due":
             sc.why = "You set these dates on Titles"
         elif t.id.startswith("crd:"):  # CR drops rank by what the lower grade costs (Marc, Dec 18)
@@ -283,7 +287,7 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
         # by dollars per hour of the person's time.
         # A forwarded bill Jimmy couldn't finish filing counts like a teammate's ask (Marc, Dec 14:
         # "a to-do to somebody ... they have to figure it out").
-        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "titles:critical", "costreview:", "carrep:new")) else 1 if t.waiting else 2
+        tier = 0 if t.group == ASK_GROUP or t.id.startswith(("bill:", "arb:", "crd:", "titles:critical", "titles:presale", "costreview:", "carrep:new")) else 1 if t.waiting else 2
         rest = (-s.per_hour * lift, -s.dollars, -s.size, s.need_by or date.max, t.id)
         t._key = (not t.to_do, tier) + ((-s.dollars,) if tier < 2 else (0,)) + rest
         t._board_key = (not t.to_do,) + rest  # on the recon board everything competes on dollars per hour
@@ -294,8 +298,10 @@ def rank(j: "Jimmy", snap: Snapshot, tasks: list["Task"], p: Any = None) -> list
 
 
 def everyone(j: "Jimmy", snap: Snapshot, limit: int = 15) -> list[tuple[str, "Task"]]:
-    """The top items across every team member and vendor, for the recon board."""
+    """The top items across every team member and vendor, for the recon board and the TV.
+    Items about a pending (sold) car stay on people's own lists but not on the board (Marc, Dec 26)."""
     from . import todo
+    from .models import PENDING
     rows: list[tuple[str, Task]] = []
     seen: set[str] = set()
     for p in snap.team + snap.vendors:
@@ -305,7 +311,14 @@ def everyone(j: "Jimmy", snap: Snapshot, limit: int = 15) -> list[tuple[str, "Ta
             seen.add(t.id)
             rows.append((p.name, t))
     rows.sort(key=lambda r: r[1]._board_key)  # on the board, asks and blockers compete on dollars alone
-    return rows[:limit]
+    out = []
+    for who, t in rows:
+        if len(out) >= limit:
+            break
+        car = todo._task_car(j, snap, t)
+        if car is None or car.status != PENDING:
+            out.append((who, t))
+    return out
 
 
 def minutes_text(m: int) -> str:

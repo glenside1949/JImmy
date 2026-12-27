@@ -8,7 +8,7 @@ choices that fit, and only its button saves.
 * A step the car still has ahead: mark the steps before it done, or do it first and keep the others after it.
 * A step the car doesn't have: add it, with the step it is on now marked done or kept for after.
 * Ready for sale: every open step marked done. The final check is still a separate form.
-* Pending sale and Waiting for check-in come from Kintone and the check-in, so a card can't be dropped there.
+* Waiting for check-in comes from the check-in, so a card can't be dropped there.
 
 A drop never gets around the other rules. A vendor's step can't be marked done without an approved estimate
 and completed photos; an inspection step is finished by its form; a car on the road with a driver waits until
@@ -104,11 +104,9 @@ def plan(j: "Jimmy", snap: Snapshot, car: Car, to: str) -> Plan:
     opened = car.open_steps()
     p = Plan(f"Move to {name(to)}?")
     if car.status == PENDING:
-        p.refuse = "This car is sold and waiting on payment. That status comes from Kintone, so it stays in Pending sale."
+        p.refuse = "This car is sold and waiting on payment. It isn't on the recon board any more."
     elif car.status != IN_STOCK:
         p.refuse = "This car isn't in stock any more."
-    elif to == boardcols.PENDING_COL:
-        p.refuse = "A car goes to Pending sale when its status is changed to PENDING in Kintone."
     elif to == boardcols.NO_STEPS:
         p.refuse = "Only cars with no check-in and no recon steps wait here."
     elif opened and opened[0].type == to:

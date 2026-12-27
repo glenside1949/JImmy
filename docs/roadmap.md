@@ -16,7 +16,7 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
   `### Notes for the build` doesn't.
 - `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
 
-Updated: December 25, 2026
+Updated: December 26, 2026
 
 ## Jimmy learns from his results
 
@@ -208,6 +208,7 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 7. A copy of the email stays on the car. Copies with money on them show to Owners and Billing only.
 8. Anything that doesn't add up, like a total that's off or a car he can't find, goes to the Inbox for a person, with the reason.
 9. Manheim lines he can't match stay listed under NextGear and Manheim emails, so nothing is lost.
+10. Manheim's nightly report email has only a link to the Payment History file. He downloads it and puts each payment on its car, with no upload. If the file's layout changes or the link won't open, nothing is recorded and a person is told.
 
 ### Built so far
 
@@ -215,45 +216,155 @@ An unreleased, partly tested draft is in the project files: `jimmy-code/patches/
 - Cars paid in full come off Pay off NextGear and wait for the next NextGear report to confirm it.
 - One card for titles NextGear sent back, due in 7 days.
 - Emails already sitting in the Inbox are picked up too.
+- The nightly Payment History is downloaded from Manheim's email, in today's layout or the new one Manheim announced.
 
 ### Notes for the build
 
+- Marc (Dec 26): Manheim emails jimmy@ a link to Payment_History.csv each night. `jimmy/mhlink.py`, docs/statements.md.
 - Built in PR 241 (`jimmy/automail.py`, `jimmy/mhmail.py`; docs/mail-desk.md). Only PDF printouts were tested, so check the first real emails.
 - Marc (Dec 25): "please process without a human", "same with these titles ones", "I would copy the email file to the car for
   reference", and for Manheim "ideally the payment are matched."
 - NextGear's title alert gives 7 days to fix the title or pay it off before it debits us or locks the line, so the task needs that date.
 
-## Money and title
+## Manheim payments and charges, day by day
 
-- Status: Partly built
-- When: Target Jan 15
-- Asked by: Marc, Dec 11
-- In short: Follow each car's title and money until the car is fully closed: title in, payment collected, NextGear paid off, seller paid.
-- Who uses it: The Title Clerk, Billing and Owners.
-- See it: Office > Titles = /titles; Office > Deal Jacket Closing = /dealjacket
-- Public line: Each car's title and money followed until it's closed, with a pay-the-seller-by date for cash cars.
+- Status: Built
+- When: Built Dec 26, live with the first night update after it's merged
+- Asked by: Marc, Dec 26
+- In short: One running, searchable spreadsheet in Jimmy of everything Manheim paid us and everything it charged, by day.
+- Who uses it: Owners and Billing.
+- See it: Office > Manheim payments = /manheim
 
 ### How it works
 
-1. The Title Clerk follows up on missing titles and gets each one to the sale or to NextGear.
-2. When a car sells, it stays on Deal Jacket Closing until what we're owed is $0.
-3. Next: a car bought with cash and not paid for yet gets a pay-the-seller-by date and a person. It goes on that person's list, and Jimmy flags it when the date is close or missed.
-4. Next: sold cars that NextGear still has floored go on the NextGear payoff list, which has its own item above.
+1. Manheim's nightly Payment History email fills it in by itself. Older files can be uploaded, several at once and in any order.
+2. Every line on the file is kept, with or without a car: payments to us, what we paid Manheim, and what NextGear paid Manheim for cars we bought.
+3. Days that are on more than one file count once. Two equal charges on the same day both stay.
+4. Search by VIN, stock number, car, payment or invoice number, amount or date, or pick dates.
+5. Day totals shows one row per day. Export CSV and Print give you what's on the screen.
 
 ### Built so far
 
-- Titles: every car in stock, running or sold, with or without a title. Sold cars turn critical at 16 days with no title.
-- Deal Jacket Closing: money owed on each sold car, matched to the Manheim and NextGear files.
-- Purchase and floor plan card on the car page: price, cash or floor plan, dates, principal and fees.
-
-### Still to decide
-
-- Who pays the seller on cash cars when nobody is picked?
+- All of the above. Payment History files uploaded before the page existed are read in from the originals Jimmy kept.
+- Manheim takes its sale fees out before it pays, and this file doesn't list them. Charges on each car are part of Daily Manheim remittance.
 
 ### Notes for the build
 
-- Marc (Dec 11): cash cars get NO default payment due date; it's set per car. The audit is done by a weekly Grok bot and its results
-  are in a Google Sheet, which Jimmy would read.
+- Marc (Dec 26): "keep a running spreadsheet style of all of the manheim payments and charges by day in the platform", "I also want
+  that file to be searchable". Code: `jimmy/mhsheet.py`, table `mh_lines`, docs/statements.md.
+
+## Daily Manheim remittance, with amounts and charges
+
+- Status: Partly built
+- When: Waiting on Marc's sample
+- Asked by: Marc, Dec 25
+- In short: Each day's Manheim remittance is read car by car: what they paid us and every charge they took out, both recorded on the right car.
+- Who uses it: Billing and Owners.
+- See it: Office > Deal Jacket Closing = /dealjacket
+
+### How it works
+
+1. The daily remittance comes in to Jimmy, by itself if Manheim can email it, or uploaded if not.
+2. He finds each car on it by VIN and sale date.
+3. He records what Manheim paid for the car, with the payment number and date. It comes off what we're owed.
+4. He records each charge on its own line on the car, with what it's for and the amount, so the profit is right.
+5. Charges that aren't for one car are listed on their own for Billing.
+6. He adds it up: payments minus charges has to match the remittance total. If it doesn't, Billing is told what's off.
+7. A payment or charge that already came in from Manheim's daily email or another report counts once.
+
+### Built so far
+
+- Manheim's Seller Payment Remittance Detail file can be uploaded on Deal Jacket Closing. Each car's payment is recorded, and money Manheim kept back is noted on it. The charges aren't recorded one by one.
+- Every payment and charge on the nightly Payment History is on Office > Manheim payments, by day.
+- Manheim's daily payment email is read by itself, but it has no VINs, so most deposits can't be tied to a car from it alone.
+
+### Still to decide
+
+- Which charges should count as a cost on the car, and which are company expenses?
+- Can Manheim email this report every day, or does someone have to download it?
+
+### Notes for the build
+
+- Marc (Dec 25): "Add daily Manheim payment remittance with the numbers and charges. to the roadmap, and I will give you a sample."
+  Roadmap only so far. Check the steps against the sample first; they were written before seeing it.
+- Extend `dealjacket.py`'s remittance reader (Sub-Total and AR Deduct today) rather than adding a second one. It should also settle
+  the deposits `mhmail.py` left unmatched, and mustn't double the fees already in the sale's expected amount or in Costs.
+
+## Titles, from the seller to the sale
+
+- Status: Built
+- When: Ready Dec 26, live with the next night update
+- Asked by: Marc, Dec 11 and Dec 26
+- In short: Know where every car's title is, and get it to NextGear or the auction in time.
+- Who uses it: The Title Clerk and Owners.
+- See it: Office > Titles = /titles
+- Public line: Each title followed from the seller to NextGear or the auction, so no sale waits on one.
+
+### How it works
+
+1. A car with no title goes on the Title Clerk's list 7 days after we buy it. The Title Clerk calls the seller and sets a follow-up date, and the car comes back that day.
+2. When a title comes in, the Title Clerk taps Got it. Jimmy says where it goes next: to NextGear if the car is floored, or to the auction.
+3. The Title Clerk taps Sent to NextGear or At the auction, and the page shows where the title is.
+4. Two working days before each sale, one list shows the cars on the run whose title isn't at the auction yet.
+5. Sold cars with no title turn critical at 16 days, before we lose the sale to arbitration.
+
+### Built so far
+
+- The Titles page: every car in stock, running or sold, with or without its title, sorted by any column.
+- One item each on the Title Clerk's list for critical cars, the next sale's titles, cars to chase and follow-ups that are due.
+- When NextGear emails that a title needs a correction, it goes on the Title Clerk's list, due in 7 days.
+- Both timings can be changed in Settings.
+
+### Still to decide
+
+- Does a title that's at NextGear need to reach the auction before the sale, or does NextGear send it after? Jimmy shows those cars but doesn't ask for them.
+
+### Notes for the build
+
+- `titles.py`: `track()` is the next stop, `tasks()` the cards. docs/titles.md has the rules.
+
+## Pay-the-seller date for cash cars
+
+- Status: Planned
+- When: Not scheduled yet
+- Asked by: Marc, Dec 11
+- In short: A car bought with cash and not paid for yet gets a pay-by date and a person, so no seller is paid late.
+- Who uses it: Billing and Owners.
+- Public line: A pay-the-seller-by date for cash cars, on the right person's list.
+
+### How it works
+
+1. When a cash car isn't paid for yet, someone sets the date the payment is due and who pays it.
+2. It goes on that person's list, and Jimmy flags it when the date is close or missed.
+3. It closes when the date we paid is filled in.
+
+### Still to decide
+
+- Who pays the seller when nobody is picked?
+
+### Notes for the build
+
+- Marc (Dec 11): cash cars get NO default payment due date; it's set per car.
+
+## Money on every car
+
+- Status: Built
+- When: Live since Dec 21
+- Asked by: Marc, Dec 11
+- In short: What we paid for each car, what we're owed on it, and what came in, followed until the car is at $0.
+- Who uses it: Billing and Owners.
+- See it: Office > Deal Jacket Closing = /dealjacket; Office > Auction & NextGear = /statements
+
+### How it works
+
+1. The car's page shows the purchase price, cash or floor plan, the dates, principal, and interest and fees.
+2. When a car sells, it stays on Deal Jacket Closing until what we're owed is $0.
+3. Payments from the Manheim and NextGear files are matched to each sale, with a tile for every sale that still has money due.
+4. NextGear and Manheim payment emails are read and filed by themselves.
+
+### Notes for the build
+
+- What's left has its own items: the NextGear payoff list, the daily Manheim remittance with charges, and the pay-the-seller date.
 
 ## Purchase and sale checks
 
@@ -314,27 +425,22 @@ Marc: "only accessible to Ben, Rob and I, I would like to have all of our financ
 
 Open for the build: which accounting system and bank Glenside uses and what API access they allow, how far back to load history, and whether Connor ever needs a limited view.
 
-## Lights and comments from Connor's Excel
+## Carfax, condition reports and lights
 
-- Status: Partly built
-- When: Not scheduled yet
+- Status: Built
+- When: Live since Dec 23
 - Asked by: Marc, Dec 17
-- In short: What the auction told us about a car is on its page before check-in. Reading the reports is built. Red and green lights and comments from Connor's Excel are what's left.
-- Who uses it: Connor uploads. The check-in inspector sees the result.
+- In short: What the auction told us about a car is on its page and the check-in form: the light, the grade, the damage and the Carfax.
+- Who uses it: Connor saves the files. The check-in inspector sees the result.
 - See it: Office > Carfax & CRs = /carreports
-- Public line: Red and green lights and comments from the auctions brought onto each car before check-in.
 
 ### How it works
 
-1. Connor saves condition reports and Carfax PDFs in the shared Google Drive folders, and Jimmy reads each one into its car.
-2. The damage shows on the car's page and the check-in form, so the inspector only marks what's new or different.
-3. Next: Connor uploads his Excel of red and green lights and comments.
-4. Next: Jimmy matches each row to a car by VIN and shows a preview. Nothing is saved until Connor says yes.
-
-### Built so far
-
-- Condition reports and Carfax PDFs read from Google Drive every hour, with problems flagged for a person to look at.
-- A list of cars missing a Carfax or a CR for whoever has the Carfax & CRs permission.
+1. Connor saves condition reports and Carfax PDFs in the shared Google Drive folders, and Jimmy reads each one into its car every hour.
+2. The red or green light and its notes come from Kintone. When Kintone's light is blank, Jimmy uses the one on the condition report, if it shows one.
+3. The damage shows on the car's page and the check-in form, so the inspector only marks what's new or different.
+4. Reports with a problem are flagged for a person to look at.
+5. Cars missing a Carfax or a condition report go on the list of whoever has the Carfax & CRs permission.
 
 ### Still to decide
 
@@ -343,7 +449,8 @@ Open for the build: which accounting system and bank Glenside uses and what API 
 ### Notes for the build
 
 - Marc (Dec 22): don't write pre-existing conditions into Kintone. They live on the car page and the check-in form.
-- Details of what's built: `docs/car-reports.md`; the reading rules: `docs/condition-report-prompt.md`.
+- Marc (Dec 26): Connor loads the reports in Drive, so the Excel upload of lights and comments is dropped.
+- Details: `docs/car-reports.md`; the reading rules: `docs/condition-report-prompt.md`.
 
 ## Bill.com matching
 

@@ -39,10 +39,39 @@ The auction sheet and Cost review show the status typed here in place of Kintone
 Owed can't be typed: it's Deal Jacket Closing's number when the car is there, else Net Sold For - ETF or Check -
 Floorplan Payoff - Unapplied Funds (Kintone's own sum). A Title Turned In date sets a blank or NO status to YES.
 
-## Reminders
+## Where each title is (Dec 26)
 
-Critical cars and follow ups due are items on the lists of whoever has the Titles role. With nobody in the role, the
-critical item goes to the escalation owner. No texts.
+Marc (Dec 26): "what is the ideal process for having our title girl stay on top of things?", then "Build it, 7 days".
+
+| Date box | Means | Button |
+| --- | --- | --- |
+| Title Received | We have it | Got it |
+| Sent to NextGear | NextGear has it (floored cars) | Sent to NextGear |
+| Title Turned In (Kintone's own box) | It's at the auction | At the auction |
+
+**Where it is** shows the last stop and the next one. Floored cars that haven't sold go to NextGear next, everything else to the auction. Any
+of the three dates sets a blank, NO or BANK status to YES. Typing YES with no dates sets Title Received to today. When
+NextGear sends a title back, Sent to NextGear is cleared. The first two boxes are only in Jimmy.
+
+## Work these
+
+Three views next to the critical bucket. Each is one card on the title person's list, never one per car, and no texts.
+
+- **No title yet: chase it**: no title, 7 days after we bought the car (or sold, or no purchase date), and no Title Follow
+  Up date. Setting a date takes it off; it comes back that day under Follow ups due.
+- **Next sale: title not at the auction**: cars running the next sale (holiday moves included, pulled cars left out). The
+  card shows from two working days before the sale and is urgent the day before. Titles at NextGear are on the page's list but don't
+  keep the card open.
+- **Follow ups due**: as before.
+
+7 and 2 are on Settings > Auction sheet & Ask Jimmy > Titles (Owners). With nobody in the Titles role, every card but
+follow ups goes to the escalation owner.
+
+## Sorting
+
+Tap a column's name (Marc, Dec 26: "sort by days, source, purchase type, buyer"); again reverses it. Blanks stay last. On a
+phone it's the Sort by box. The address keeps the sort, and it carries over to the other tiles. Buyer comes from Kintone,
+the uploaded list or Deal Jacket Closing.
 
 ## Title alerts from NextGear (Dec 25)
 A "Negotiable / Non-Negotiable Title Alert" email sets the car's Title Status to PROBLEM, adds NextGear's reason as a

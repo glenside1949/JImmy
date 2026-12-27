@@ -231,8 +231,12 @@ class Jimmy:
                 statements.recheck(self, snap)
                 from . import automail  # NextGear emails that were in the Inbox already
                 automail.catch_up(self, snap)
+                from . import inboxchain  # what was in the Inbox before messages were put together
+                inboxchain.catch_up(self, snap)
                 from . import mhmail  # Manheim's daily payments that had no car yet
                 mhmail.match(self, snap)
+                from . import mhlink  # Manheim's emailed report files that wouldn't download
+                mhlink.again(self, snap)
                 statements.nudge(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("statements_recheck_failed", error=repr(e)[:500])
@@ -1019,7 +1023,7 @@ class Jimmy:
         said = _inbox.first_line(body) if channel == "email" and _em and _inbox.is_reply(_em.get("subject", "")) else body
         if p is not None and not media and body and not for_inbox:  # the answer to "which vendor is this bill from?"
             from . import bills
-            got = bills.answer_vendor(self, snap, p, said)
+            got = bills.answer_vendor(self, snap, p, said, (_em.get("text") or "") if channel == "email" else "")
             if got is not None:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got[:1].upper() + got[1:], p)
         if self.cfg.read_only:  # read-only mode: only Ask Jimmy questions are answered (they change nothing)

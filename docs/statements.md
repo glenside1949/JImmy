@@ -65,3 +65,35 @@ NextGear's payment receipt emails are read without a person (`jimmy/automail.py`
 since the last report cover its principal leaves **Pay off NextGear** and shows under **Paid, waiting to drop off
 NextGear** until a later report no longer has it. A part payment (curtailment) only shows on the car. Principal still
 comes from the NextGear report, never from an email.
+
+## Manheim's nightly report email, loaded with no person (Dec 26)
+Marc: "I have manheim sending a report directly to jimmy@ each night ... there is a link to a CSV that needs to be downloaded
+then uploaded to Jimmy. Can the system do that?" Code: `jimmy/mhlink.py`, table `mh_links`.
+
+- donotreply@manheim.com, "Click the link/s below to access the [...] report", with a link named `Payment_History.csv`. Jimmy
+  downloads every link named like a report file (.csv, .xlsx) and files it as if someone had uploaded it here. The Payment
+  History is read as Excel or CSV. The day's to-do then no longer asks for it.
+- **Nothing counts twice**: the emails overlap, and a payment # + invoice # + car already in is skipped. The same file again
+  still counts as today's.
+- **Addresses**: manheim.com and coxautoinc.com are trusted. Any other address waits, with nothing downloaded, until an Owner
+  presses "Yes, download from there" on this page (once per address). Only https, never a private network address.
+- **Checked before anything is recorded**: our account number, the columns, a readable date, payment number and amount on every
+  payment line, and deposits still shown as minus amounts. Manheim says it will change this report's column names, order and
+  subtotals. The new names from its column mapping file (Sept 2026) are already in `paymatch.RENAMED`; any other layout Jimmy doesn't know records nothing and goes to the Inbox with "Needs a person" and the columns that came.
+  Then add the new names to `paymatch.RENAMED`. The Seller Payment Remittance Detail gets new names too; its reader
+  (`dealjacket.is_remittance`) doesn't know them yet.
+- A failed download is tried again every hour, 6 times in all, then goes to a person.
+- The link opens the report without a sign-in, so it's never logged or shown, and it's deleted once the file is in.
+
+## Office > Manheim payments: the running sheet (Dec 26)
+Marc: "I would like to keep a running spreadsheet style of all of the manheim payments and charges by day in the platform", "I also
+want that file to be searchable". Code: `jimmy/mhsheet.py`, table `mh_lines`. Owners and Billing.
+
+- Every line of every Payment History, with or without a car, newest day first with a total per day, or Day totals (one row a day).
+- **Overlap**: a line is the same when date, payment #, invoice #, VIN and both amounts match. If one file has two equal lines
+  (two $95 charges on one check), two are kept; loading those days again adds nothing. Order doesn't matter.
+- Filled from `paymatch.upload`, so either upload page, this page and the nightly email all feed it. Files from before the page
+  existed are read once from the kept originals.
+- Search: several words must all match. `12/21` is a date, an amount with `$`, a comma or cents is an amount.
+- "NextGear paid Manheim" = the Floor plan charges, for cars we bought. Manheim's sale fees aren't lines on this file: deposits
+  come with them already taken out.

@@ -294,3 +294,38 @@ def test_costs_page_lists_bills_with_no_stock_for_billing(web):
     page = c.get(f"/t/{code}/costs").text
     assert "Bills with no stock # or VIN (1)" in page and f"/t/{code}/bills/{d['id']}" in page
     assert c.get(f"/t/{code}/bills/{d['id']}").status_code == 200
+
+
+def _reply(j, person, answer, asked, mid):
+    """An emailed answer with Jimmy's question quoted under it, wrapped the way Gmail does."""
+    from jimmy import inbox as I
+    q = "\n> ".join(asked.replace("Which vendor", "Which\nvendor").split("\n"))
+    text = f"{answer}\n\nKevin\n717-555-0100\n\nOn Tue, Dec 22, 2026 Glenside Auto Sales wrote:\n> {q}"
+    em = I.from_postmark({"MessageID": mid, "Subject": "Re: Glenside Auto Sales", "TextBody": text,
+                          "FromFull": {"Email": person.email, "Name": person.name}})
+    return j.handle_inbound("email", person.email, text, [], email=em)
+
+
+def test_emailed_answer_goes_to_the_paper_it_quotes(make):
+    """Dec 24: Kevin's "eBay" for a $56.70 invoice landed in the Inbox, because Jimmy only knew his last question."""
+    from jimmy import inbox as I
+    j = make()
+    next(x for x in j.k.team if x.name == "Dan Driver").email = "dan@example.com"
+    p = j.k.snapshot().person("Dan Driver")
+    first = j.handle_inbound("sms", DAN, "", media=[(sheet(total=56.70, lines=[(*FIVE[0][:4], 56.70, "high")]), "image/jpeg")])[0]
+    second = j.handle_inbound("sms", DAN, "", media=[(sheet(total=90.0, lines=[(*FIVE[1][:4], 90.0, "high")], tag="b"), "image/jpeg")])[0]
+    a, b = bills.docs(j)
+    assert "$56.70" in first and "$90.00" in second and bills.pending_question(j, p.name) == b["id"]
+    # not a name: nothing is filed, on either paper
+    _reply(j, p, "Not sure, ask Joey?", first, "r0")
+    assert {d["status"] for d in bills.docs(j)} == {"need_vendor"}
+    r0 = I.rows(j, status=I.NEW)[0]
+    page = I.item_html(j, j.k.snapshot(), r0, "/dashboard/emails", lambda c: "", lambda r, i: "")
+    assert "Dan&#x27;s reply to Jimmy" in page and f"/dashboard/bills/{a['id']}" in page and "still waiting for its vendor" in page
+    _reply(j, p, "eBay", first, "r1")
+    a, b = bills.docs(j)
+    assert a["vendor"] == "eBay" and b["status"] == "need_vendor"
+    assert bills.pending_question(j, p.name) == b["id"]  # the later question stays open
+    assert "already has its vendor" in _reply(j, p, "eBay", first, "r2")[0]
+    assert len(I.rows(j, status=I.NEW)) == 1  # none of the answers is left for a person
+    assert "If that's all the email says" in I.item_html(j, j.k.snapshot(), r0, "/dashboard/emails", lambda c: "", lambda r, i: "")

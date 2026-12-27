@@ -16,9 +16,9 @@ green/amber/red bar.
 A manager on a computer can drag a card to another column (jimmy/boardmove.py): a box says what the
 move does before anything is saved, and kinds of work with no cars show as narrow empty columns.
 
-PENDING cars (Kintone Status PENDING = someone says the car is sold, not paid
-yet) sit in a last "Pending sale" column so the board adds up to Kintone's
-count. They are not in recon, so they never count as on or off track."""
+PENDING cars (sold, waiting on payment) are not in recon, so they are not on the board at all
+(Marc, Dec 26: "Pending should not be on the recon board"). They are on Office > Pending & sold
+and in Cars > Inventory."""
 from __future__ import annotations
 
 from datetime import date
@@ -35,7 +35,6 @@ READY = "Ready for sale"
 # A car with no recon steps at all (Kintone has none and Jimmy added none) is NOT ready: nobody has
 # checked it in or planned its work yet (Marc, Dec 18: "It's showing all of my cars are ready for the sale").
 NO_STEPS = "Waiting for check-in"
-PENDING_COL = "Pending sale"
 # Usual order of the work; any other step type goes after these, A to Z.
 ORDER = ["Check-in", "Inspection", "Transport", "Mechanical", "Parts", "BodyShop", "Body", "PDR", "Glass", "Wheels",
          "Interior", "Upholstery", "Detail", "Photos", "Final", "Final inspection"]
@@ -180,15 +179,12 @@ def columns(snap: Snapshot) -> list[tuple[str, list[Car]]]:
     no steps at all = "Waiting for check-in" (first column), never ready."""
     cols: dict[str, list[Car]] = {}
     for c in snap.cars:
-        if c.status == PENDING:
-            cols.setdefault(PENDING_COL, []).append(c)
-            continue
         if c.status != IN_STOCK:
             continue
         st = c.open_steps()
         cols.setdefault(st[0].type if st else (READY if c.steps else NO_STEPS), []).append(c)
     first = [NO_STEPS] if NO_STEPS in cols else []
-    last = [n for n in (READY, PENDING_COL) if n in cols]
+    last = [READY] if READY in cols else []
     names = first + sorted((n for n in cols if n not in last and n not in first), key=_rank) + last
     # off-track cars first (most days behind first), then the soonest run date
     return [(n, sorted(cols[n], key=lambda c: (c.off_track != "Yes", -c.days_behind, c.target_sale or date.max,
@@ -212,16 +208,13 @@ def _card(j: "Jimmy", c: Car, q: str, pulls: dict | None = None) -> tuple[str, f
     if s is not None:  # the vendor's job status, coloured (jimmy/jobstatus.py)
         from . import jobstatus
         tags.append(jobstatus.tag(j, jobstatus.current(j, c, s)))
-    pending = c.status == PENDING
     lvl, why = status(j, c)
     if pulls and c.id in pulls:  # pulled from this week's run: the reason on the tile (Marc, Dec 21)
         from . import pulled
         tags.insert(0, pulled.tile_tag(pulls[c.id]))
-    if pending:
-        tags.append("<span class=tg>Pending</span>")
-    elif c.off_track == "Yes" and c.days_behind:
+    if c.off_track == "Yes" and c.days_behind:
         tags.append(f"<span class='tg red'>{c.days_behind}d behind</span>")
-    if not c.target_sale and not pending:
+    if not c.target_sale:
         tags.append("<span class='tg yel'>No run date</span>")
     from . import knownissues  # known issues left not fixed at the final check (Marc, Dec 17)
     dis = knownissues.board_tag(j, c)
@@ -231,7 +224,7 @@ def _card(j: "Jimmy", c: Car, q: str, pulls: dict | None = None) -> tuple[str, f
     if dstep is not None:
         tone = step_tone(j, c)
         tags.append(f"<span class='tg{' ' + tone if tone else ''}' title='Days on this step'>{dstep}d in step</span>")
-    if dstock is not None and not pending:
+    if dstock is not None:
         tone = stock_tone(dstock)
         tags.append(f"<span class='tg{' ' + tone if tone else ''}' title='Days since purchase'>{dstock}d in stock</span>")
     if c.target_sale:
@@ -240,10 +233,9 @@ def _card(j: "Jimmy", c: Car, q: str, pulls: dict | None = None) -> tuple[str, f
     if checkinimport.is_imported(c):  # old Kintone check-in vs Jimmy's check-in (Marc, Dec 17)
         tags.append(checkinimport.TAG)
     ymm = " ".join(x for x in (c.year, c.make, c.model) if x)
-    mark = "" if pending else (f"<span class='mk {lvl}' title='{escape(WORDS[lvl] + (': ' + why if why else ''), quote=True)}' "
-                               f"aria-label='{escape(WORDS[lvl], quote=True)}'>{'!' if lvl != ON else '&#10003;'}</span>")
-    car_attr = "" if pending else f" data-car='{escape(c.id, quote=True)}'"
-    html = (f"<a class='ccard {lvl}'{car_attr} href='{escape(carpage.path(j.cfg, c))}{q}'>"
+    mark = (f"<span class='mk {lvl}' title='{escape(WORDS[lvl] + (': ' + why if why else ''), quote=True)}' "
+            f"aria-label='{escape(WORDS[lvl], quote=True)}'>{'!' if lvl != ON else '&#10003;'}</span>")
+    html = (f"<a class='ccard {lvl}' data-car='{escape(c.id, quote=True)}' href='{escape(carpage.path(j.cfg, c))}{q}'>"
             f"<div class=hd><span class=stk>STK {escape(c.stock)}</span>{mark}</div>"
             f"<div class=t>{escape(ymm or c.vin[-6:])}</div>"
             f"<div class=s>{escape(' · '.join(sub))}"
@@ -271,10 +263,10 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "", move: str = "") -> str:
     pulls = pulled.by_car(j, pulled.current_sale(j), flags=True)
     if move:  # places to drop a car on work no car is on now (computer only, hidden on a phone)
         have = {n for n, _ in cols}
-        middle = [(n, cs) for n, cs in cols if n not in (NO_STEPS, READY, PENDING_COL)]
+        middle = [(n, cs) for n, cs in cols if n not in (NO_STEPS, READY)]
         middle += [(t, []) for t in boardmove.add_types(j, snap) if t not in have]
         cols = ([x for x in cols if x[0] == NO_STEPS] + sorted(middle, key=lambda x: _rank(x[0]))
-                + ([x for x in cols if x[0] == READY] or [(READY, [])]) + [x for x in cols if x[0] == PENDING_COL])
+                + ([x for x in cols if x[0] == READY] or [(READY, [])]))
     for name, cars in cols:
         if not cars:
             out.append(f"<section class='col empty' data-to='{escape(name, quote=True)}' aria-label='{escape(NAMES.get(name, name), quote=True)}'>"
@@ -292,15 +284,14 @@ def html(j: "Jimmy", snap: Snapshot, q: str = "", move: str = "") -> str:
 
         def seg(n: int, cls: str) -> str:
             return f"<i class={cls} style='width:{100 * n / len(cars):.1f}%'></i>" if n else ""
-        meta = ("<div class=col-m>Sold, waiting on payment</div>" if name == PENDING_COL else
-                "<div class='col-m att'>No check-in or recon steps yet</div>" if name == NO_STEPS else
+        meta = ("<div class='col-m att'>No check-in or recon steps yet</div>" if name == NO_STEPS else
                 ("<div class='col-m att'>&#9888; " + f"{need} need{'s' if need == 1 else ''} attention</div>" if need else
                  "<div class='col-m ok'>All on track</div>")
                 + (f"<div class=col-m>{_money(total)} open work</div>" if total else "")
                 + f"<div class=col-bar title='{n_on} on track, {n_risk} at risk, {n_off} off track'>"
                   f"{seg(n_on, 'g')}{seg(n_risk, 'y')}{seg(n_off, 'r')}</div>")
-        tone = "" if name in (READY, PENDING_COL, NO_STEPS) else (" r" if n_off else (" y" if n_risk else " g"))
-        out.append(f"<section class='col{tone}{' nodrop' if name in (NO_STEPS, PENDING_COL) else ''}' data-to='{escape(name, quote=True)}' aria-label='{escape(NAMES.get(name, name))}'><div class=col-h>"
+        tone = "" if name in (READY, NO_STEPS) else (" r" if n_off else (" y" if n_risk else " g"))
+        out.append(f"<section class='col{tone}{' nodrop' if name == NO_STEPS else ''}' data-to='{escape(name, quote=True)}' aria-label='{escape(NAMES.get(name, name))}'><div class=col-h>"
                    f"<b>{escape(NAMES.get(name, name))}</b><span class=n>{len(cars)}</span></div>{meta}"
                    f"{''.join(cards) or '<div class=none>No cars on this step</div>'}</section>")
     dots = "".join(f"<i{' class=on' if i == 0 else ''}></i>" for i in range(sum(1 for _, cs in cols if cs)))

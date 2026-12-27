@@ -94,8 +94,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Jimmy ARB Intel", "A buyer arbitrated a car we sold? Jimmy pulls the condition report and Carfax we bought it on, our "
          "inspections and the recon work into a short synopsis, checks the claim against the arbitration policy, and says whether "
          "it looks valid, what to do next and which records are missing.", "Office > Sales ARB; the car's page", "/salearb"),
-        ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Sold cars with "
-         "no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
+        ("Titles", "Whether we have the title for every car in stock, running and sold, changed right in the list. Tap when a "
+         "title comes in, goes to NextGear or gets to the auction. Jimmy lists cars with no title 7 days after we buy them, and before each "
+         "sale the running cars whose title isn't at the auction. Sold cars with no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
          "Office > Titles", "/titles"),
         ("Pending and sold cars", "Owners and managers mark a car In stock, Pending, Sold or Voided (our purchase was undone) at the top of its page, and Kintone "
          "changes too. Every pending car, and every sold car still waiting on money or a title, is followed up on once a week "
@@ -186,7 +187,7 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Team notes and @asks", "Tag a teammate with a request and a due date. It sits at the top of their list, the "
          "answer posts back on the car, and one text goes out only if it's overdue.", "Car pages; Team > Team asks", "/asks"),
         ("Recon board", "Every off-track car, top priorities right now, cars waiting for check-in or final inspection, "
-         "vendors waiting on us, pending sales and overdue asks. Every car card has a mark: a green check on track, an "
+         "vendors waiting on us and overdue asks. Pending cars are on Pending & sold, not here. Every car card has a mark: a green check on track, an "
          "amber ! at risk (its step is due), a red ! off track, plus days in step and days in stock. Each column says how "
          "many need attention.", "Cars > Recon board", ""),
         ("Map", "A Manheim-area map with a pin for each lot, vendor and auction that has cars there now, with the count. "

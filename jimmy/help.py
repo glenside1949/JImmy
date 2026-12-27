@@ -114,19 +114,23 @@ FAQ = [
      "Open the car. **Status** is at the top of the page: **In stock**, **Pending** (sold, waiting on payment), **Sold** or **Voided** (our purchase was undone). "
      "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
      "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
-     "The car then goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
+     "The car then leaves the recon board and goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
      "title is in. If the sale falls through, put it back in stock from that list.\n\n"
      "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
      "stock number or VIN. The page is view only, but you can still add a note.\n\n"
      "**Voided** means we don't own the car any more because the purchase was undone. It leaves the board, the run list and "
      "everyone's lists, and doesn't count as sold. Its page and history stay, and **Pending & sold** has a **Voided** view. "
      "Don't delete the car in Kintone: a deleted record can't be brought back. If it was floored, check that NextGear voided it."),
-    ("title titles bobbi diane follow up critical", "Where do I see which cars are missing a title?",
+    ("title titles bobbi follow up critical received sent nextgear auction chase clerk", "Where do I see which cars are missing a title?",
      "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
      "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"
      "Tap any box in the list to change it: Title Status, Title Follow Up, notes, dates or money. It saves when you leave "
-     "the box. Setting Title Status to YES or VALIDATED moves the car to the bucket with a title. Changes are saved in "
-     "Jimmy, not in Kintone."),
+     "the box. Setting Title Status to YES or VALIDATED moves the car to the bucket with a title. Tap a column's name to sort. "
+     "Changes are saved in Jimmy, not in Kintone.\n\n"
+     "**Where it is** has buttons for each step: **Got it**, **Sent to NextGear**, **At the auction**. Each saves today's date. Tapped "
+     "the wrong one? Change that date box, and Title Status if it changed too.\n\n"
+     "Jimmy puts these on the title person's list by himself, one item each: cars with no title 7 days after we bought them (set a "
+     "**Title Follow Up** date and the car comes back that day), and before each sale, running cars whose title isn't at the auction."),
     ("find search car stock vin", "How do I find a car?",
      "Use the search box at the top of your to-do page (on the dashboard it's the search in the top bar). "
      "Type a stock number, the last 6 of the VIN, year, make, model, vendor or location. Plain English works "

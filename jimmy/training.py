@@ -147,9 +147,10 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "covers": "Kintone's Owed list, what we're owed, uploading Manheim receipts and NextGear statements, unapplied funds "
                              "(not owed), matching a payment, recording one by hand, and closing at $0."},
     "titles": {"label": "Titles", "for": "For owners and the Titles role", "title": "Titles: every car's title, in stock and sold",
-               "short": "Titles", "length": "2 min", "who": "Glenside's title clerk and owners",
+               "short": "Titles", "length": "3 min", "who": "Glenside's title clerk and owners",
                "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
-               "covers": "The buckets, the red one for sold cars with no title after 16 days, changing a car right in the list, "
+               "covers": "What to work each day, the red bucket for sold cars with no title after 16 days, cars with no title 7 days after we buy them, "
+                         "tapping where each title is, the list before each sale, changing and sorting the list, "
                          "notes, Title Follow Up dates, the money, and what Kintone sees."},
     "costreview": {"label": "Cost review", "for": "For owners and billing", "title": "The cost review before each sale",
                    "short": "Cost review", "length": "2½ min", "who": "Glenside's owners and billing office",
@@ -219,6 +220,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                    "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                    "covers": "Which dates to export, uploading the Manheim Sales and NextGear files, no doubles, each car's numbers, and the whole Manheim "
                              "sales report on the car, one line per sale."},
+    # Marc, Dec 26: every Manheim payment and charge by day (mhsheet.py)
+    "manheim": {"label": "Manheim payments", "for": "For owners and billing", "title": "Manheim payments, day by day",
+                "short": "Manheim payments", "length": "1¼ min", "who": "Glenside's owners and billing office",
+                "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
+                "covers": "Every Manheim payment and charge by day, searching for a car, amount or date, day totals, exporting, and adding older files."},
     'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
            "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
@@ -558,13 +564,17 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('On your phone', 'Managers open the board from their own list. Swipe left for the next step.'),
     ],
     'titles': [
-        ('Office, then Titles', 'Every car is in one bucket: running, in stock or sold, with or without a title. Tap a bucket to see its cars.'),
+        ('Office, then Titles', 'Work these is what needs you today. Every car, under it, puts each car in one bucket: running, in stock or sold, with or without a title. Tap a tile to see its cars.'),
         ('Start with the red one', 'CRITICAL is sold cars with no title 16 or more days after the sale. The buyer can arbitrate, and we lose the sale. Oldest sale first.'),
         ('See the next ones coming', 'Sold without title counts down each car: days since the sale, and how many days until it turns critical.'),
+        ('No title after 7 days', 'A car with no title goes on this list by itself 7 days after we buy it. Call the seller, add a note, and set a Title Follow Up date. The car comes back that day.'),
+        ('Tap where the title is', 'Where it is shows the next stop. Tap Got it when the title comes in, then Sent to NextGear or At the auction. Each tap saves the date.'),
+        ('Before each sale', 'Two working days before a sale, this list has every running car whose title is not at the auction. Tap At the auction as you turn each one in.'),
         ('Change it right in the list', 'Tap any box to change it. Pick YES when the title is here. It saves by itself, and the car moves to its new bucket.'),
         ('Add a note', "Tap the notes box. Today's date is already there, so just type. Older notes stay underneath. Tap Save."),
         ('Title Follow Up', 'Set a Title Follow Up date and the car shows under Follow ups due that day. After you follow up, set the next date.'),
-        ('On your Jimmy list too', 'Sold cars that turn critical and follow ups that are due show on your own Jimmy list. Nobody gets an extra text.'),
+        ('Sort by any column', "Tap a column's name to sort by it: days, source, purchase type, buyer. Tap it again to turn the order around."),
+        ('On your Jimmy list too', 'Critical cars, titles for the next sale, cars to chase and follow ups that are due each show as one item on your own Jimmy list. Nobody gets an extra text.'),
         ('The money', 'Net Sold For, ETF or Check, Floorplan Payoff and Unapplied Funds are here too. Owed adds itself up, or comes from Deal Jacket Closing.'),
         ('Saved in Jimmy, not Kintone', "What you type stays in Jimmy. If Kintone changes the same box later, Jimmy shows you Kintone's value. Tap Use it to take it."),
     ],
@@ -740,6 +750,14 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('When the real bill comes in', "Jimmy asks if a new cost is the bill for your estimate. Tap Yes, drop the estimate, so it isn't counted twice. Then review the car again."),
         ('Go straight to what needs a look', 'The buttons show only some cars: still to review, no purchase price, no estimate, or title not in.'),
         ('Your Floors go on the auction sheet', 'The auction sheet uses these numbers. Jimmy emails it at 8 PM the night before the sale, so finish before then.'),
+    ],
+    'manheim': [
+        ('Office, then Manheim payments', 'Paid to us, what we paid Manheim, and what NextGear paid Manheim for cars we bought.'),
+        ('Every line, by day', "Newest day first, with that day's totals. A charge with no car on it is here too."),
+        ('Search for anything', 'VIN, stock number, car, payment or invoice number, amount, or a date like 12/21. Or pick dates.'),
+        ('Day totals', 'One row per day. Tap a date to see its lines.'),
+        ('Export CSV or Print', "You get what's on the screen, after your search."),
+        ('It fills itself in', "Manheim's nightly email adds new days. Upload older Payment History files here, in any order. Nothing counts twice."),
     ],
     'auctionsheet': [
         ('Reports, then Auction sheet', 'The same cars as the auction list: every car whose Target Run Date is this sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale.'),
@@ -977,14 +995,14 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "maildesk", *MONEY,
+    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "manheim", "maildesk", *MONEY,
               "vendors", "vendors-email"] if both else
              [kind_for(p, j)] + (["team"] if kind_for(p) == "drivers" else [])
              + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "auction", "notthere"]))
     if not both and j is not None and not is_vendor_kind(kind_for(p)):
         from . import arbitration, carmoney, carstatus, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):
-            kinds += ["billing", "costs", "costspage", "invoices", "statements"]
+            kinds += ["billing", "costs", "costspage", "invoices", "statements", "manheim"]
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):

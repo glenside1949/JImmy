@@ -71,6 +71,7 @@ NAME = "Inbox"  # the feature's name on the menu, lists and videos (Marc, Dec 19
 ROLE = "Mail Desk"  # the stored role key on People (shown as "Inbox", roles.LABEL)
 GROUP = "Inbox"
 NEW, WAITING, DONE, DISMISSED, AUTO = "new", "waiting", "done", "dismissed", "auto"
+JOINED = "joined"  # part of another email's card (chain = that email's id, inboxchain.py)
 OPEN = (NEW, WAITING)
 MAX_TEXT = 20000
 MAX_FILE = 15 * 1024 * 1024
@@ -109,6 +110,9 @@ inbox_emails = Table(
     # to process them")
     Column("sender_key", String(300), index=True),  # who really wrote it (a forward's original address)
     Column("done_acts", JSON),  # the actions people ran on it: next time Jimmy suggests the same
+    # several messages about one thing share a card (Marc, Dec 26; inboxchain.py)
+    Column("chain", Integer, index=True),  # the email whose card this one is on
+    Column("refs", JSON),  # Message-IDs this email answers (In-Reply-To, References)
 )
 AUTO_KEY = "inbox:auto:"  # + sender key -> {"by", "on"}: Jimmy handles this sender's emails on its own
 TRUST_AFTER = 2  # handled the same way this many times before "Let Jimmy handle these" is offered
@@ -177,11 +181,20 @@ def from_postmark(data: dict) -> dict:
                       "blob": blob})
     full = data.get("FromFull") or {}
     head = next((h.get("Value") for h in data.get("Headers") or [] if str(h.get("Name", "")).lower() == "message-id"), "")
+    heads = {str(h.get("Name", "")).lower(): h.get("Value") for h in data.get("Headers") or []}
     return {"message_id": clean_id(str(head or data.get("MessageID") or "")),
             "from_addr": (full.get("Email") or data.get("From") or "")[:300],
             "from_name": (full.get("Name") or "")[:200],
             "subject": (data.get("Subject") or "")[:500], "text": text[:MAX_TEXT], "files": files,
-            "html": data.get("HtmlBody") or ""}
+            "html": data.get("HtmlBody") or "", "refs": refs_of(heads.get("in-reply-to"), heads.get("references"))}
+
+
+def refs_of(*heads: Any) -> list[str]:
+    """The Message-IDs in In-Reply-To and References, the nearest one first."""
+    out: list[str] = []
+    for h in heads:
+        out += reversed([clean_id(x) for x in re.findall(r"<[^<>\s]+>", str(h or ""))])
+    return list(dict.fromkeys(out))[:20]
 
 
 def clean_id(mid: str) -> str:
@@ -215,6 +228,17 @@ RE_RE = re.compile(r"^\s*re\s*:", re.I)
 
 def is_reply(subject: str) -> bool:
     return bool(RE_RE.match(subject or ""))
+
+
+JIMMYS_RE = re.compile(r"^\s*(re\s*:\s*)+Glenside Auto Sales\s*$", re.I)  # every email Jimmy sends has this subject
+
+
+def headline(r: dict) -> str:
+    """The subject, unless it says nothing: a reply to one of Jimmy's own emails."""
+    if JIMMYS_RE.match(r["subject"] or ""):
+        who = (r["sender"] or r["from_name"] or r["from_addr"] or "").strip()
+        return f"{who.split()[0]}'s reply to Jimmy" if who else "A reply to Jimmy"
+    return r["subject"] or "(no subject)"
 
 
 def first_line(text: str) -> str:
@@ -417,7 +441,7 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
                from_name=email.get("from_name") or "", sender=sender.name if sender else None,
                sender_kind=sender.kind if sender else "unknown", subject=email.get("subject") or "", body=text,
                files=files, why=why, status=status, result=result or None, reading=reading,
-               car_ids=car_ids or [], car_how={}, texted=0,
+               car_ids=car_ids or [], car_how={}, texted=0, refs=email.get("refs") or None,
                sender_key=sender_key(email, sender))
     j.db.log("inbox_filed", email_id=eid, from_addr=(email.get("from_addr") or from_addr)[:200],
              person=sender.name if sender else None, subject=(email.get("subject") or "")[:300], why=why,
@@ -432,8 +456,16 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
         except Exception as e:  # noqa: BLE001  never lose the email over it: a person still sees it
             j.db.log("arbmail_failed", email_id=eid, error=repr(e)[:300])
             done = False
-        if not done and not auto_handle(j, snap, eid):
-            urgent_text(j, snap, eid)
+        if done or not auto_handle(j, snap, eid):
+            from . import inboxchain  # the same thing as an open card: on that card, not one of its own
+            told = 0
+            try:
+                if inboxchain.on_new(j, snap, eid):
+                    told = (get(j, get(j, eid)["chain"]) or {}).get("texted") or 0
+            except Exception as e:  # noqa: BLE001  it keeps its own card
+                j.db.log("inbox_chain_failed", email_id=eid, error=repr(e)[:300])
+            if not done and not told:
+                urgent_text(j, snap, eid)
     return eid
 
 
@@ -703,7 +735,11 @@ def plan(j: "Jimmy", snap: Snapshot, p: Person, r: dict, prompt: str, cars: list
     if fn is None:
         return [], "Jimmy can't read instructions right now."
     try:
-        got = fn(instruction=prompt, by=p.name, subject=r["subject"] or "", text=r["body"] or "",
+        from . import inboxchain
+        ms = inboxchain.messages(j, r)[-6:]  # every message on the card, the newest ones when it's long
+        text = r["body"] or "" if len(ms) == 1 else "\n\n".join(
+            f"--- {m['sender'] or m['from_name'] or m['from_addr']}: {m['subject'] or ''}\n{(m['body'] or '')[:950]}" for m in ms)
+        got = fn(instruction=prompt, by=p.name, subject=r["subject"] or "", text=text,
                  summary=(r["reading"] or {}).get("summary") or "",
                  cars=[{"stock": c.stock, "car": c.label} for c in cars], team=team_rows(j, snap),
                  today=j.today()) or {}
@@ -820,8 +856,12 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
     r = get(j, eid)
     if r is None or p is None or not (can_check(j, p) or is_assigned(r, p.name)):
         return f"Only owners, managers, Billing, whoever has the {NAME} role and people it was sent to can work on emails."
-    from . import teamasks
+    from . import inboxchain, teamasks
     what = form.get("action", "")
+    if what == "split":
+        return inboxchain.split(j, p, r) if can_check(j, p) else "Only the people who check the Inbox can split a card."
+    if r["status"] == JOINED and not what.startswith("arb_"):  # a page opened before it was joined
+        return "Nothing done yet. This message is on another card now: work on it there."
     if what == "reopen":
         _upd(j, eid, status=NEW, plan=None,  # its suggestions can be used again
              done_acts=[{k: v for k, v in a.items() if k != "s"} for a in r["done_acts"] or []])
@@ -845,6 +885,9 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         return f"Already {'done' if r['status'] == DONE else 'set aside'} by {r['handled_by'] or '?'}."
     if what == "comment":
         return comment(j, snap, p, r, form.get("comment", ""))
+    if what == "combine":
+        return (inboxchain.combine(j, p, r, form.get("with", "")) if can_check(j, p) else
+                "Only the people who check the Inbox can combine cards.")
     if what == "send":
         who = snap.person(form.get("to", "")) if form.get("to") else None
         tagged, problems = teamasks.mentions(snap, form.get("note", ""))
@@ -928,7 +971,8 @@ def to_bills(j: "Jimmy", snap: Snapshot, p: Person, r: dict) -> str:
     """A person says the attachment is a bill: on to Office > Invoices, which never files a paper twice."""
     from . import bills, imagefix
     said = []
-    for f in _papers(r):
+    from . import inboxchain
+    for f in [f for m in inboxchain.messages(j, r) for f in _papers(m)]:
         blob, ctype = imagefix.fix(j.photo_store.get(f["key"]), f.get("ctype") or "", f.get("name") or "")
         if re.search(r"\.pdf$", f.get("name") or "", re.I):
             ctype = "application/pdf"  # some mail programs send a PDF as application/octet-stream
@@ -953,7 +997,7 @@ def waiting_on(j: "Jimmy", r: dict) -> list[str]:
 def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
     """Whoever checks emails: one item per open email until it's resolved (urgent while new, or once everyone
     has answered). Someone it was sent to: an item until they answer."""
-    from . import todo
+    from . import inboxchain, todo
     if p.kind != "team":
         return []
     checker = p.name in {x.name for x in checkers(j, snap)}
@@ -968,7 +1012,7 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
         href = f"/t/{code}/emails#e{r['id']}"
         if mine is not None:  # sent to this person: approve, decide or give feedback
             out.append(todo.Task(f"inbox:{r['id']}", GROUP, f"{mine['by']} needs you on an email: "
-                                 + _short(r["subject"] or "(no subject)", 60),
+                                 + _short(headline(r), 60),
                                  (f"\"{_short(mine['note'], 200)}\" " if mine.get("note") else "")
                                  + (rd.get("summary") or "") + about, [("open", "Open it and answer")], href=href,
                                  urgent=True))
@@ -976,14 +1020,20 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
         if not checker:
             continue
         wait = waiting_on(j, r)
-        if r["status"] == NEW and not wait:
-            title, urgent = "Check email: " + _short(r["subject"] or "(no subject)", 80), bool(rd.get("urgent"))
-            detail = f"From {who}, {fmt_time(j.cfg, r['ts'])}. " + (rd.get("summary") or r["subject"] or "") + about
+        ms = inboxchain.messages(j, r)
+        if inboxchain.is_new(j, r, ms):
+            last = ms[-1]
+            title, urgent = "New message on: " + _short(headline(r), 70), True
+            detail = (f"From {last['sender'] or last['from_name'] or last['from_addr'] or '?'}, {fmt_time(j.cfg, last['ts'])}. "
+                      + inboxchain.own_summary(last) + about + (f" Still waiting on {', '.join(n.split()[0] for n in wait)}." if wait else ""))
+        elif r["status"] == NEW and not wait:
+            title, urgent = "Check email: " + _short(headline(r), 80), bool(rd.get("urgent"))
+            detail = (f"{len(ms)} messages. " if len(ms) > 1 else f"From {who}, {fmt_time(j.cfg, r['ts'])}. ") + (rd.get("summary") or r["subject"] or "") + about
         elif wait:
-            title, urgent = "Waiting on " + ", ".join(n.split()[0] for n in wait) + ": " + _short(r["subject"] or "", 60), False
+            title, urgent = "Waiting on " + ", ".join(n.split()[0] for n in wait) + ": " + _short(headline(r), 60), False
             detail = (rd.get("summary") or r["subject"] or "") + about + " Mark it resolved once it's sorted."
         else:
-            title, urgent = "Everyone answered: resolve email " + _short(r["subject"] or "", 60), True
+            title, urgent = "Everyone answered: resolve email " + _short(headline(r), 60), True
             detail = (r["result"] or "") + " Read the answers and mark it resolved (or send it on)."
         out.append(todo.Task(f"inbox:{r['id']}", GROUP, title, detail, [("open", "Open it")], href=href,
                              urgent=urgent))
@@ -993,8 +1043,20 @@ def tasks(j: "Jimmy", snap: Snapshot, p: Person) -> list:
 # ---- pages -----------------------------------------------------------------------------------------
 CSS = (".ib .arbq{background:#fff7e6;border:1px solid #f0d9a8;border-radius:6px;padding:8px 10px;margin:6px 0;"
        "font-size:14px}.ib .arbq.done{background:#eef7ee;border-color:#bfdcbf}"
-       ".ib .em{border-top:1px solid #eee;padding:12px 0}.ib .em:first-of-type{border-top:0}"
-       ".ib .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ib .sub{font-weight:700;font-size:16px}"
+       # one card per email, a gray header on each and the page showing between them (Rob, Dec 26: "I'm having a hard
+       # time deciphering where one card starts and where a card ends")
+       ".ib .em{background:#fff;border:1px solid #d5d9e0;border-radius:14px;overflow:hidden;margin:0 0 28px;"
+       "box-shadow:0 1px 3px rgba(16,24,40,.08);scroll-margin-top:64px}.ib .em .bd{padding:12px 16px 16px}"
+       ".ib .em .hd{padding:12px 16px;background:#e9ecf0;border-bottom:1px solid #d5d9e0}"
+       ".ib .sech{margin:26px 0 4px;font-size:19px}.ib .secp{margin:0 0 12px;font-size:14px}.ib details>.em:first-of-type{margin-top:14px}"
+       ".ib .old:has(>details[open]){background:#f3f4f6}"
+       ".ib .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ib .sub{font-weight:700;font-size:17px}"
+       ".ib .hd .cs{font-size:14px;font-weight:600;margin-top:4px}"
+       ".ib .ch{list-style:none;margin:10px 0;padding:0 0 0 14px;border-left:3px solid #d5d9e0}.ib .ch>li{margin:0 0 12px;scroll-margin-top:64px}"
+       ".ib .ch .n{font-size:14px;font-weight:700}.ib .ch .n small{font-weight:400}.ib .ch .s{margin:2px 0 4px;font-size:15px}"
+       ".ib .ch details summary{font-size:14px}.ib .old1{margin:0 0 12px}.ib .cmb{margin-top:8px;font-size:14px}"
+       ".ib .turn{margin:0 0 8px;padding:8px 10px;border-radius:8px;background:#f3f5f8;font-size:14px}"
+       ".ib .turn.me{background:#fff3e0;border:1px solid #f0c98d}"
        ".ib .sum{margin:6px 0;font-size:15px}.ib .cars label{display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;"
        "background:#f3f5f8;border-radius:14px;padding:3px 10px;font-size:14px}.ib .cars small{color:#666}"
        ".ib textarea,.ib input[type=text]{font:inherit;padding:8px;border:1px solid #ccc;border-radius:6px;box-sizing:border-box}"
@@ -1064,23 +1126,76 @@ def learned_html(j: "Jimmy", r: dict, post_to: str, hidden: str, viewer: Person 
     return f"<div class=learn>{txt} {btn}</div>"
 
 
+def _names(ps: list[str]) -> str:
+    ps = [x.split()[0] for x in ps]
+    return ps[0] if len(ps) == 1 else ", ".join(ps[:-1]) + " or " + ps[-1] if ps else "Nobody"
+
+
+def turn_html(j: "Jimmy", r: dict, viewer: Person | None, checks: list[str], post_to: str,
+              ms: list[dict] | None = None) -> str:
+    """Whose job this email is, for the person looking (Rob, Dec 26: "what action am I supposed to take ... I don't
+    wanna close it out for the team"), and what's left when it answers Jimmy's question about a paper."""
+    out = ""
+    mine = next((a for a in assignees(r, open_only=True) if viewer is not None and a["name"] == viewer.name), None)
+    if mine is not None:
+        note = f": \"{escape(_short(mine['note'], 300))}\"" if mine.get("note") else "."
+        out = (f"<p class='turn me'><b>{escape(mine['by'])} needs you on this</b>{note} "
+               "Answer in the comment box at the bottom.</p>")
+    elif viewer is not None and viewer.name in checks:
+        others = [n for n in checks if n != viewer.name]
+        out = ("<p class='turn me'><b>Yours to check.</b>"
+               + (f" {escape(_names(others))} can too, so only one of you has to." if others else "") + "</p>")
+    elif viewer is not None and checks:
+        out = (f"<p class=turn><b>{escape(_names(checks))} checks this one.</b> You don't have to do anything. "
+               "You can still help with it.</p>")
+    from . import bills
+    ds = [bills.asked_about(j, m["sender"], m["body"] or "") for m in ms or [r] if m["sender"]]
+    for d in {d["id"]: d for d in ds if d is not None}.values():
+        what = f"{escape(d['doc_type'])} ({bills._money(d['total'])})"
+        if post_to.startswith("/dashboard"):
+            what = f"<a href='/dashboard/bills/{d['id']}'>{what}</a>"
+        out += "<p class=turn>" + (
+            f"<b>What's left:</b> the {what} is still waiting for its vendor's name. Name it there, then press Resolved here."
+            if d["status"] == "need_vendor" else
+            f"<b>Already sorted:</b> the {what} already has its vendor, {escape(d['vendor'] or '?')}. "
+            "If that's all the email says, it's safe to press Resolved.") + "</p>"
+    return out
+
+
 def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, file_url: Any, hidden: str = "",
-              viewer: Person | None = None) -> str:
+              viewer: Person | None = None, checks: list[str] | None = None,
+              others: list[dict] | None = None) -> str:
+    from . import inboxchain
+    ms = inboxchain.messages(j, r)
+    many = len(ms) > 1
     rd = r["reading"] or {}
     who = r["from_name"] or r["from_addr"] or "?"
     if r["sender"]:
         who = f"{r['sender']} ({'team' if r['sender_kind'] == 'team' else 'vendor'})"
     orig = rd.get("original_from")
     wait = waiting_on(j, r) if r["status"] in OPEN else []
-    head = (f"<div class=hd><div><span class=sub>{escape(r['subject'] or '(no subject)')}</span>"
+    cars = [c for c in (snap.car(i) for i in r["car_ids"] or []) if c is not None]
+    about = " · ".join(" ".join(x for x in (c.stock, c.year, c.make, c.model) if x) for c in cars[:3]) \
+        + (f" and {len(cars) - 3} more" if len(cars) > 3 else "")
+    head = (f"<div class=hd><div><span class=sub>{escape(headline(r))}</span>"
             + (" <span class='tag late'>Urgent</span>" if rd.get("urgent") and r["status"] == NEW else "")
             + (" <span class='tag warn'>In progress</span>" if r["status"] == WAITING else "")
-            + f"<br><small class=muted>From {escape(who)}" + (f", forwarding {escape(orig)}" if orig and r["sender"] else "")
-            + f" · {escape(fmt_time(j.cfg, r['ts']))} · {escape(r['why'] or '')}</small></div>"
+            + (f" <span class=tag>{len(ms)} messages</span>" if many else "")
+            + (" <span class='tag late'>New message</span>" if r["status"] in OPEN and inboxchain.is_new(j, r, ms) else "")
+            + (f"<br><small class=muted>From {escape(', '.join(dict.fromkeys(_who(m) for m in ms)))} · "
+               f"latest {escape(fmt_time(j.cfg, ms[-1]['ts']))}</small>" if many else
+               f"<br><small class=muted>From {escape(who)}" + (f", forwarding {escape(orig)}" if orig and r["sender"] else "")
+               + f" · {escape(fmt_time(j.cfg, r['ts']))} · {escape(r['why'] or '')}</small>")
+            + (f"<div class=cs>{escape(about)}</div>" if about else "") + "</div>"
             + (f"<div><small>{escape(r['result'] or '')}<br>{escape(r['handled_by'] or '')} "
                f"{escape(fmt_time(j.cfg, r['handled_ts']))}</small></div>" if r["status"] in (DONE, DISMISSED) else "")
             + "</div>")
     summ = rd.get("summary") or rd.get("error") or ""
+    turn = turn_html(j, r, viewer, checks or [], post_to, ms) if r["status"] in OPEN else ""
+    before = get(j, rd["earlier"]) if rd.get("earlier") else None
+    if before is not None:
+        turn += (f"<p class=turn><b>Follows an email that was closed</b> by {escape(before['handled_by'] or '?')}, "
+                 f"{escape(fmt_time(j.cfg, before['handled_ts']))}: {escape(_short(before['result'] or headline(before), 200))}</p>")
     summ_html = f"<p class=sum><b>Jimmy's read:</b> {escape(summ)}</p>" if summ else ""
     if rd.get("urgent_why") and rd.get("urgent") and r["status"] == NEW:
         summ_html += f"<p class=muted style='margin:0'>Urgent because {escape(rd['urgent_why'])}</p>"
@@ -1090,9 +1205,10 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
         summ_html += learned_html(j, r, post_to, hidden, viewer)
     full = (f"<details><summary class=muted style='cursor:pointer'>Show the email</summary><pre>{escape(r['body'] or '')}</pre>"
             f"</details>{_file_links(r, file_url)}")
+    if many:
+        full = _chain_html(j, r, ms, post_to, hidden, file_url, viewer)
     th = _thread_html(j, r)
     how = r["car_how"] or {}
-    cars = [c for c in (snap.car(i) for i in r["car_ids"] or []) if c is not None]
     idf = f"{hidden}<input type=hidden name=id value={r['id']}>"
     if r["status"] not in OPEN:
         chips = " ".join(f"<a href='{escape(car_href(c), quote=True)}'><b>{escape(c.stock)}</b></a>" for c in cars)
@@ -1100,7 +1216,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
         res = f"<p class=res style='margin:4px 0'>{escape(r['result'])}</p>" if r["status"] == AUTO and r["result"] else ""
         reopen = (f"<form method=post action='{post_to}' style='display:inline'>{idf}"
                   "<button class=sec name=action value=reopen>Put back on the list</button></form>")
-        return f"<div class=em id=e{r['id']}>{head}{summ_html}{res}{extra}{th}{full}{reopen}</div>"
+        return f"<div class=em id=e{r['id']}>{head}<div class=bd>{summ_html}{res}{extra}{th}{full}{reopen}</div></div>"
     chips = "".join(
         f"<label><input type=checkbox name=car_{escape(c.id, quote=True)} value=1 checked>"
         f"<a href='{escape(car_href(c), quote=True)}' target=_blank><b>{escape(c.stock)}</b></a> "
@@ -1115,9 +1231,10 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     sugs = rd.get("suggestions") or [] if r["status"] == NEW else []
     sug_html = ""
     if sugs:
+        ran = {a.get("s") for a in r["done_acts"] or []}
         items = [inboxdo.suggestion_html(j, snap, i, sg, cars, viewer, _due_words(j, sg.get("due")))
-                 for i, sg in enumerate(sugs)]
-        sug_html = f"<div class=sug><b>Jimmy suggests</b> (tick to do it):{''.join(items)}</div>"
+                 for i, sg in enumerate(sugs) if i not in ran and not sg.get("gone")]
+        sug_html = f"<div class=sug><b>Jimmy suggests</b> (tick to do it):{''.join(items)}</div>" if items else ""
     asked = list(dict.fromkeys(a["to_person"].split()[0] for a in open_asks(j, r) if a["status"] == "open"))
     if r["plan"]:
         lis = "".join(f"<div class=sg><label><input type=checkbox name=p{i} value=1 checked> {escape(describe(j, a))}</label>"
@@ -1134,15 +1251,19 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                 "our list. Or: send it to Rob to approve.\"></textarea>"
                 "<div class=btns><button name=action value=do>Do it</button>"
                 + ("<button class=sec name=action value=file>Just file it to the cars</button>"
-                   "<button class=sec name=action value=dismiss>Not about our cars</button>" if r["status"] == NEW else "")
-                + ("<button class=sec name=action value=bill>It's a bill: put it on Invoices</button>" if _papers(r) else "")
+                   + ("" if r["done_acts"] else "<button class=sec name=action value=dismiss>Not about our cars</button>")
+                   if r["status"] == NEW else "")
+                + ("<button class=sec name=action value=bill>It's a bill: put it on Invoices</button>" if any(_papers(m) for m in ms) else "")
                 + "<button class='sec ok' name=action value=resolve>Resolved</button></div>"
-                + (f"<p class=muted style='margin:6px 0 0;font-size:13px'>Resolved also takes it off {escape(', '.join(asked))}'s "
-                   f"list{'s' if len(asked) > 1 else ''}. No text is sent.</p>" if asked else ""))
-    arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN else ""
+                + "<p class=muted style='margin:6px 0 0;font-size:13px'>Resolved closes it for the whole team, so press it "
+                "only when nothing is left to do."
+                + (f" Resolved also takes it off {escape(', '.join(asked))}'s list{'s' if len(asked) > 1 else ''}. No text is sent."
+                   if asked else "") + "</p>")
+    arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN and not many else ""  # in the chain, with its message
     hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
-            "or send it to someone who knows. It stays here until someone presses Resolved.</p>")
+            "or send it to someone who knows.</p>")
     form = f"<form method=post action='{post_to}'>{idf}{cars_html}{hint}{main}</form>"
+    rest = [o for o in others or [] if o["id"] != r["id"]] if can_check(j, viewer) else []
     team = sorted((x for x in snap.team if x.contact_status != "Inactive"
                    and (viewer is None or x.name != viewer.name)), key=lambda x: x.name)
     opts = "<option value=''>Send it to...</option>" + "".join(
@@ -1152,8 +1273,47 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
             "<button class=sec name=action value=send>Send</button></form>"
             f"<form method=post action='{post_to}' class=row>{idf}<input type=text name=comment "
             "placeholder='Comment. Type @name to tag someone.'><button class=sec name=action value=comment>Comment</button>"
-            "</form></div>")
-    return f"<div class=em id=e{r['id']}>{head}{summ_html}{arb_html}{th}{full}{form}{talk}</div>"
+            "</form>"
+            + ((f"<details class=cmb><summary class=muted style='cursor:pointer'>Same thing as another card?</summary>"
+                f"<form method=post action='{post_to}' class=row>{idf}<select name=with aria-label='The other card'>"
+                "<option value=''>Pick the card...</option>"
+                + "".join(f"<option value={o['id']}>{escape(_short(headline(o) + ': ' + inboxchain.own_summary(o), 90))}</option>"
+                          for o in rest)
+                + "</select><button class=sec name=action value=combine>Combine</button></form></details>") if rest else "")
+            + "</div>")
+    return f"<div class=em id=e{r['id']}>{head}<div class=bd>{turn}{summ_html}{arb_html}{th}{full}{form}{talk}</div></div>"
+
+
+def _who(m: dict) -> str:
+    return (m["sender"] or (m["reading"] or {}).get("original_from") or m["from_name"] or m["from_addr"] or "?")
+
+
+def _chain_html(j: "Jimmy", r: dict, ms: list[dict], post_to: str, hidden: str, file_url: Any,
+                viewer: Person | None) -> str:
+    """The messages on one card, oldest first; the older ones of a long chain are folded away."""
+    from . import inboxchain
+    lis = []
+    for m in ms:
+        idf = f"{hidden}<input type=hidden name=id value={m['id']}>"
+        text = (m["subject"] or "").startswith("Text from ")
+        orig = (m["reading"] or {}).get("original_from")
+        off = (f"<form method=post action='{post_to}'>{idf}<button class=sec name=action value=split>Not the same thing: "
+               "split it off</button></form>" if m["id"] != r["id"] and r["status"] in OPEN and can_check(j, viewer) else "")
+        lis.append((f"<li id=e{m['id']}>" if m["id"] != r["id"] else "<li>")
+                   + f"<div class=n>{escape(_who(m))} <small class=muted>"
+                   + (f"forwarding {escape(orig)} · " if orig and m["sender"] else "")
+                   + f"{'text' if text else 'email'} · {escape(fmt_time(j.cfg, m['ts']))}"
+                   + ("" if text else f" · {escape(_short(m['subject'] or '(no subject)', 80))}") + "</small></div>"
+                   f"<div class=s>{escape(inboxchain.own_summary(m))}</div>"
+                   + (arb_box(m["reading"] or {}, post_to, idf) if r["status"] in OPEN else "")
+                   + f"<details><summary class=muted style='cursor:pointer'>Show the {'text' if text else 'email'}</summary>"
+                   f"<pre>{escape(m['body'] or '')}</pre>{off}</details>{_file_links(m, file_url)}</li>")
+    n = len(lis) - 3
+    asks = any((m["reading"] or {}).get("arb") and not ((m["reading"] or {}).get("arb_done") or {}).get("checked_by")
+               for m in ms[:max(n, 0)])  # something to check among the older ones: not folded
+    older = (f"<details class=old1><summary class=muted style='cursor:pointer'>Show {n} earlier messages</summary>"
+             f"<ul class=ch>{''.join(lis[:n])}</ul></details>") if n > 1 and not asks else ""
+    return f"{older}<ul class=ch>{''.join(lis[n:] if older else lis)}</ul>"
 
 
 NOT_SURE = "it wasn't sure"
@@ -1204,10 +1364,19 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     ch = checkers(j, snap)
     who = ", ".join(p.name for p in ch) or "nobody"
     by_role = any(roles.has(j, p, ROLE) for p in ch)
-    top = (f"<div class=card><div class=tot><div><b>{len(new)}</b>to check</div>"
-           f"<div><b style='color:#c62828'>{sum(1 for r in new if (r['reading'] or {}).get('urgent'))}</b>urgent</div>"
-           f"<div><b>{len(prog)}</b>in progress</div><div><b>{len(closed)}</b>done lately</div>"
-           f"<div><b style='color:#2e7d32'>{auto_share(j)}</b>handled by Jimmy alone (30 days)</div></div>"
+    checks = [p.name for p in ch]
+    every_new, n_new, n_prog, cards = new, len(new), len(prog), new + prog
+    # an owner or manager who isn't the one checking: what was sent to them first, the rest is someone else's
+    theirs = viewer is not None and show_all and bool(checks) and viewer.name not in checks
+    to_me = [r for r in new + prog if any(a["name"] == viewer.name for a in assignees(r, open_only=True))] if theirs else []
+    new, prog = [r for r in new if r not in to_me], [r for r in prog if r not in to_me]
+    job = ((f"<p style='margin:10px 0 0'><b>{len(to_me) or 'Nothing'} here need{'' if len(to_me) > 1 else 's'} you.</b> "
+            f"{escape(_names(checks))} checks these emails, so you can leave the rest alone. They stay open until someone "
+            "presses Resolved, and that closes them for the whole team.</p>") if theirs else "")
+    top = (f"<div class=card><div class=tot><div><b>{n_new}</b>to check</div>"
+           f"<div><b style='color:#c62828'>{sum(1 for r in every_new if (r['reading'] or {}).get('urgent'))}</b>urgent</div>"
+           f"<div><b>{n_prog}</b>in progress</div><div><b>{len(closed)}</b>done lately</div>"
+           f"<div><b style='color:#2e7d32'>{auto_share(j)}</b>handled by Jimmy alone (30 days)</div></div>{job}"
            "<p class=muted style='margin:8px 0 0'>Emails about our cars that aren't invoices: the auction, transporters, "
            "other dealers, anything forwarded to Jimmy. Jimmy reads each one and guesses the cars; you check it, then "
            "tick a suggestion, tell Jimmy what to do (alert the drivers, put it at the top of someone's list), or send it "
@@ -1217,26 +1386,27 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
            + (f" (nobody has the {NAME} role, so the escalation owner)" if ch and not by_role else "")
            + f". Set it on Settings &gt; People (role {NAME}).</p></div>") if show_all else ""
     def items(rs: list[dict]) -> str:
-        return "".join(item_html(j, snap, r, post_to, car_href, file_url, hidden, viewer) for r in rs)
-    sec = (f"<div class=card><h3 style='margin-top:0'>To check ({len(new)})</h3>"
-           + (items(new) or "<p>Nothing to check.</p>") + "</div>")
-    sec_prog = (f"<div class=card><h3 style='margin-top:0'>In progress ({len(prog)})</h3>"
-                "<p class=muted style='margin:0'>Waiting on someone's answer, or not marked resolved yet.</p>"
-                + items(prog) + "</div>") if prog else ""
-    sec_auto = (f"<div class=card><details><summary style='cursor:pointer'><b>Jimmy handled ({len(auto)})</b> "
+        return "".join(item_html(j, snap, r, post_to, car_href, file_url, hidden, viewer, checks, cards) for r in rs)
+    sec_me = f"<h3 class=sech>Needs you ({len(to_me)})</h3>{items(to_me)}" if to_me else ""
+    sec = (f"<h3 class=sech>{'For ' + escape(_names(checks)) + ' to check' if theirs else 'To check'} ({len(new)})</h3>"
+           + (items(new) or "<div class=card><p style='margin:0'>Nothing to check.</p></div>"))
+    sec_prog = (f"<h3 class=sech>In progress ({len(prog)})</h3>"
+                "<p class='muted secp'>Waiting on someone's answer, or not marked resolved yet.</p>"
+                + items(prog)) if prog else ""
+    sec_auto = (f"<div class='card old'><details><summary style='cursor:pointer'><b>Jimmy handled ({len(auto)})</b> "
                 "<span class=muted>vendor and team emails Jimmy understood and acted on</span></summary>"
                 + items(auto) + "</details></div>") if auto else ""
     if ng:
-        sec_auto += (f"<div class=card><details><summary style='cursor:pointer'><b>NextGear and Manheim emails ({len(ng)})</b> "
+        sec_auto += (f"<div class='card old'><details><summary style='cursor:pointer'><b>NextGear and Manheim emails ({len(ng)})</b> "
                      "<span class=muted>recorded by Jimmy, nothing to do. Owners and Billing only</span></summary><p "
                      "style='margin:6px 0'>A copy is on each car's page. The payments are on <a href='/dashboard/statements#ngpaid'>Auction &amp; NextGear</a>.</p>"
                      + items(ng) + "</details></div>")
-    sec_closed = (f"<div class=card><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
+    sec_closed = (f"<div class='card old'><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
                   + items(closed) + "</details></div>") if closed else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Inbox? <a href='/training/inbox' target=_blank "
            "rel=noopener>&#9654; Watch the 3-minute how-to</a> (step-by-step guide under the video).</p>")
-    return (f"<style>{CSS}{inboxdo.CSS}</style><div class=ib>{fl}{top}{sec}{sec_prog}{sec_auto}{sec_closed}</div>{inboxdo.JS}")
+    return (f"<style>{CSS}{inboxdo.CSS}</style><div class=ib>{fl}{top}{sec_me}{sec}{sec_prog}{sec_auto}{sec_closed}</div>{inboxdo.JS}")
 
 
 def car_section(j: "Jimmy", car: Car, viewer: Any, base: str = "") -> str:
@@ -1266,6 +1436,7 @@ def auto_share(j: "Jimmy") -> str:
     rs = [r for r in rows(j, limit=2000) if r["ts"] >= since]
     if not rs:
         return "0%"
+    rs = [r for r in rs if r["status"] != JOINED] or rs  # a card counts once
     return f"{round(100 * sum(1 for r in rs if r['status'] == AUTO or r['handled_by'] == 'Jimmy') / len(rs))}%"
 
 

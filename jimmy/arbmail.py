@@ -342,7 +342,7 @@ def _can(j: "Jimmy", p: Person | None, side: str) -> bool:
 
 def check(j: "Jimmy", p: Person, r: dict) -> str:
     """ "Checked: it's right": the claim loses its tag and the email is done."""
-    from . import inbox
+    from . import inbox, inboxchain
     done = (r["reading"] or {}).get("arb_done") or {}
     if not done:
         return "Nothing to check on this email."
@@ -351,11 +351,14 @@ def check(j: "Jimmy", p: Person, r: dict) -> str:
     if done.get("id"):
         j.db.put(f"{UNCHECKED}{done['side']}:{done['id']}", "")
     rd = dict(r["reading"] or {})
-    if rd.get("suggestions") and not r["done_acts"]:  # the message asked for more (a $200 charge ...): stays open
+    chained = r["chain"] or inboxchain.members(j, r)  # one message of several on a card: the card stays open
+    if (rd.get("suggestions") and not r["done_acts"]) or chained:  # the message asked for more (a $200 charge ...): stays open
         rd["arb_done"] = {**done, "checked_by": p.name}
         inbox._upd(j, r["id"], reading=rd, result=f"Checked by {p.name}: {done['text']}")
         j.db.log("arbmail_checked", email_id=r["id"], person=p.name, actor=p.name, side=done["side"],
                  claim=done.get("id"), still_open=True)
+        if chained:
+            return f"Checked. {done['text']} The rest of this card is still here: press Resolved when it's all done."
         return f"Checked. {done['text']} The other things it asks for are still here: tick them or press Resolved."
     inbox._upd(j, r["id"], status=inbox.DONE, handled_by=p.name, handled_ts=j.now(),
                result=f"Checked by {p.name}: {done['text']}", plan=None)
@@ -448,6 +451,11 @@ def by_hand(j: "Jimmy", snap: Snapshot, p: Person, r: dict, side: str, key: str 
     got = apply(j, snap, d, side, p.name, r["id"])
     if not got["text"]:
         return "Jimmy couldn't find that car."
+    from . import inboxchain
+    if r["chain"] or inboxchain.members(j, r):  # one message of several on a card: the card stays open
+        inbox._upd(j, r["id"], reading={**(r["reading"] or {}), "arb": d, "arb_done": {**got, "checked_by": p.name}})
+        j.db.log("arbmail_checked", email_id=r["id"], person=p.name, actor=p.name, side=side, claim=got["id"], still_open=True)
+        return f"{got['text']} The rest of this card is still here: press Resolved when it's all done."
     inbox._upd(j, r["id"], status=inbox.DONE, handled_by=p.name, handled_ts=j.now(), result=got["text"], plan=None)
     j.db.log("inbox_resolved", email_id=r["id"], person=p.name, actor=p.name, note=got["text"][:500])
     return got["text"]

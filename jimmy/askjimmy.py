@@ -110,7 +110,7 @@ PRICES = {"in": 4.0, "out": 20.0, "cache_write": 5.0, "cache_read": 0.20}
 
 COMMON_TABLES = ["cars_current", "steps_current", "people_current", "estimates", "transport_jobs", "photos",
                  "team_asks", "comments", "asks", "events_team", "cost_lines", "car_locations", "car_reports"]
-OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "ng_payments", "ng_refloors", "ng_titles", "mh_activity", "car_money", "dj_sales", "dj_payments", "dj_files", "title_edits", "title_cars", "cost_estimates", "cost_reviews", "profit_recs", "rule_changes"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
+OWNER_TABLES = ["events", "messages", "stmt_files", "manheim_sales", "manheim_report", "ng_units", "ng_payments", "ng_refloors", "ng_titles", "mh_activity", "car_money", "dj_sales", "dj_payments", "dj_files", "mh_lines", "title_edits", "title_cars", "cost_estimates", "cost_reviews", "profit_recs", "rule_changes"]  # statements: auction + NextGear money, Owners only (Marc, Dec 17); Deal Jacket Closing (Dec 21)
 NOTES = {
     # Deal Jacket Closing (jimmy/dealjacket.py, Dec 21): Owners only
     "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
@@ -123,6 +123,10 @@ NOTES = {
                    "Manheim, or NextGear paid it for a car we bought), advance (NextGear loan on a car), withdrawal (NextGear "
                    "unapplied funds to our bank, no car). For sale money always filter status='active'. kind NextGear + "
                    "reference 'Manheim paid the floor plan' = worked out for a floored car, not on a report",
+    "mh_lines": "every line of Manheim's Payment History (jimmy/mhsheet.py), with or without a car: paid_date, number (payment #), type, "
+                "invoice, invoice_date, location, vin, ymm, title_status, charge (we paid Manheim; type Floor plan = NextGear paid it for a car we "
+                "bought), credit (NEGATIVE = paid to us, sale fees already out). Use this for Manheim payments and charges by "
+                "day, and dj_payments for what a sale still owes",
     "cost_estimates": "estimates Billing put on a car on Office > Cost review for costs with no bill yet: car_id, kind, amount, "
                       "note, added_by, status active/removed/billed (filter status='active'). ref 'kintone' or 'step:...' with a "
                       "status other than active = that Kintone or vendor estimate no longer counts",
@@ -134,7 +138,8 @@ NOTES = {
                     "put back, undone), before and after = the result he compares",
     "dj_files": "uploaded Manheim payment receipts, NextGear statements and Kintone lists for Deal Jacket Closing",
     # Titles (jimmy/titles.py, Dec 21): Owners only, it has sale money on it
-    "title_edits": "values TYPED on Office > Titles, one row per change: vin, field (title_status, turned_in, follow_up, "
+    "title_edits": "values TYPED on Office > Titles, one row per change: vin, field (title_status, received = the day we got the title, "
+                   "sent_ng = the day it went to NextGear, turned_in = the day it was at the auction, buyer, follow_up, "
                    "pa_number, notes_bobbi, notes_diane, sold_date, net_sold, etf, payoff, unapplied, source, model), value, "
                    "by, ts, status. The newest row per vin+field wins if status='active' ('reverted' = back to Kintone)",
     "title_cars": "Kintone's title list as last uploaded on Office > Titles, one row per VIN; data is JSON with the same "

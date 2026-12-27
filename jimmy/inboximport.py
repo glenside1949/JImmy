@@ -68,7 +68,8 @@ def as_email(m: EmailMessage) -> dict:
     except (TypeError, ValueError):
         ts = None
     return {"message_id": I.clean_id(str(m.get("Message-ID") or "")), "from_addr": addr[:300], "from_name": name[:200],
-            "subject": str(m.get("Subject") or "")[:500], "text": _text(m)[:I.MAX_TEXT], "files": _files(m), "ts": ts}
+            "subject": str(m.get("Subject") or "")[:500],
+            "refs": I.refs_of(m.get("In-Reply-To"), m.get("References")), "text": _text(m)[:I.MAX_TEXT], "files": _files(m), "ts": ts}
 
 
 def _parse(f: Any) -> EmailMessage:
@@ -146,12 +147,13 @@ def run(j: "Jimmy", path: str, name: str, by: str) -> dict:
 
 def read_all(j: "Jimmy", ids: list[int]) -> None:
     """Claude reads each one (which cars, a summary, suggestions). Nothing is done or sent."""
-    from . import arbmail
+    from . import arbmail, inboxchain
     for eid in ids:
         try:
             snap = j.k.snapshot()
             I.read(j, snap, eid)
             arbmail.handle(j, snap, eid, only_read=True)
+            inboxchain.on_new(j, snap, eid)
         except Exception as e:  # noqa: BLE001  a person can read it anyway
             j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
 

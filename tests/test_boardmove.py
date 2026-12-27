@@ -61,7 +61,7 @@ def test_drop_on_work_the_car_does_not_have_adds_a_step(make):
     assert len(j.sms.sent) == sent  # a move by itself texts nobody
     # made up kinds of work and form steps can't be added
     snap = j.k.snapshot()
-    for to in ("Nonsense", "Final inspection", "Transport", boardcols.PENDING_COL, boardcols.NO_STEPS):
+    for to in ("Nonsense", "Final inspection", "Transport", "Pending sale", boardcols.NO_STEPS):
         assert M.plan(j, snap, snap.car("c1"), to).refuse, to
 
 

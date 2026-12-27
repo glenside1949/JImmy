@@ -361,3 +361,28 @@ def test_forwarded_arbitration_saying_located_goes_to_mail_desk_not_a_move(make)
         assert not any("Moved" in o for o in out)
         rs = I.rows(j)
         assert len(rs) == 1 and rs[0]["why"] == "forwarded by Marc Rubino" and rs[0]["car_ids"] == ["c4"]
+
+
+def test_whose_job_and_one_card_each(make):
+    """Rob, Dec 26: "what action am I supposed to take ... I don't wanna close it out for the team"."""
+    j = make()
+    _in(j, _email("Cars not here", MISSING))
+    _in(j, _email("Title question", "Do you still have the white Camry?", mid="m2"))
+    snap = j.k.snapshot()
+    ben, sam = snap.person("Ben Catanese"), snap.person("Sam Manager")  # Ben checks (escalation owner), Sam doesn't
+
+    def html(p):
+        return I.body(j, snap, "/dashboard/emails", lambda c: "/car", lambda r, i: "/f", viewer=p)
+    h = html(ben)
+    assert h.count("<div class=em ") == 2 and h.count("Yours to check.") == 2 and "To check (2)" in h
+    h = html(sam)
+    assert h.count("Ben checks this one.") == 2 and "For Ben to check (2)" in h and "Nothing here needs you" in h
+    assert "Yours to check" not in h and "Resolved closes it for the whole team" in h
+    r = I.rows(j)[0]
+    I.act(j, snap, ben, {"id": str(r["id"]), "action": "send", "to": "Sam Manager", "note": "Do we?"})
+    h = html(sam)
+    assert "Needs you (1)" in h and "For Ben to check (1)" in h and "Ben Catanese needs you on this" in h
+    # Resolved is for everyone: gone from the checker's list and the page
+    I.act(j, snap, sam, {"id": str(r["id"]), "action": "resolve"})
+    assert [x["id"] for x in I.rows(j, status=list(I.OPEN))] != [] and html(ben).count("Yours to check.") == 1
+    assert not [t for t in todo.tasks_for(j, snap, ben) if t.id == f"inbox:{r['id']}"]

@@ -618,6 +618,44 @@ def statements_():
          open=["#salesreport"], hl=["#salesreport .scroll", "#salesreport .scroll:last-of-type tr:nth-child(-n+9)"])
 
 
+def manheim_():
+    """Office > Manheim payments with two made-up weeks of Manheim's Payment History."""
+    import csv
+    import io
+    import random
+    from datetime import date, timedelta
+
+    from jimmy import paymatch
+    rnd, out = random.Random(4), io.StringIO()
+    w_ = csv.writer(out)
+    w_.writerow(["Payment Date", "Account #", "Account Name", "Payment #", "Type of Payment", "Invoice #", "Invoice Date", "Location",
+                 "VIN", "Year", "Make", "Model", "Trim", "Charges", "Credits", "Title Status"])
+    cars_, n = [x for x in snap().cars if x.vin], 0
+    for i in range(12):
+        d = date(2026, 12, 7) + timedelta(days=i)
+        for kind in rnd.choices("ddddfc", k=rnd.randint(3, 6)) if d.weekday() < 5 else ():
+            n += 1
+            x, on = cars_[n % len(cars_)], f"{d:%m/%d/%Y}"
+            car = [x.vin, x.year, x.make, x.model, ""]
+            if kind == "c":
+                w_.writerow([on, j.cfg.manheim_account, "", 10500 + n, "Check Received", 111137000 + n, on, "Sample Auction", "", "", "", "", "",
+                             rnd.choice(("95.00", "570.00", "245.00")), "", ""])
+            elif kind == "f":
+                w_.writerow([on, j.cfg.manheim_account, "", f"RCT-{n}", "Floor plan", 111157000 + n, on, "Sample Auction", *car,
+                             f"{rnd.randint(9000, 24000)}.00", "", "Validated"])
+            else:
+                w_.writerow([on, j.cfg.manheim_account, "", 19900000 + d.day, "Deposit - ACH", 111119000 + n, on, "Sample Auction", *car, "",
+                             f"-{rnd.randint(7000, 24000)}.00", "Validated"])
+    print(paymatch.upload(j, snap(), "Bea Billing", "Payment_History.csv", out.getvalue().encode(), "history"))
+    P_ = "/dashboard/manheim"
+    save("mh_top", get(P_, MARC), desk=True, top=True, hl=["main .mh > .tiles", "a[href='/dashboard/manheim'][class*=on]"])
+    save("mh_lines", get(P_, MARC), desk=True, at=".mh .tw", off=120, hl=[".mh .tw"])
+    save("mh_search", get(P_ + "?q=honda", MARC), desk=True, at=".mh .find", off=100, hl=[".mh .find", ".mh .tw"])
+    save("mh_days", get(P_ + "?view=days", MARC), desk=True, at=".mh .tw", off=140, hl=[".mh .tw"])
+    save("mh_export", get(P_ + "?q=honda", MARC), desk=True, at=".mh .tw", off=300, hl=[".mh .lo"])
+    save("mh_add", get(P_, MARC), desk=True, at="#add", off=300, hl=["#add + .card"])
+
+
 def report_sample():
     """Processing locations for the cars in stock (Locations), and Ask Jimmy / Report builder runs with sample answers."""
     os.environ["JIMMY_ASK_FAKE"] = "1"
@@ -983,15 +1021,23 @@ def titles_():
     TT.import_csv(j, "Ben Catanese", "titles.csv", (head + rows).encode())
     for i, car in enumerate(j.k.cars):
         if car.status == "IN STOCK":
-            car.purchase = {**(car.purchase or {}), "title_status": "YES" if i % 3 else "NO"}
+            car.purchase = {**(car.purchase or {}), "title_status": "YES" if i % 3 else "NO", "purchase_kind": "Cash" if i % 4 else "Floorplan"}
+            car.buyer = ("Ben Catanese", "Sam Buyer", "Rob Sample")[i % 3]
     j.k.team.append(type(j.k.team[0])(id="tt1", name="Tina Titles", kind="team", email="tina@example.com", tags={"Titles": [roles.ALL]}))
     for kind in ("team", "vendors", "dashboard"):
         onboarding.mark_done(j, kind, "Tina Titles")
     TINA, B = "tina@example.com", "/dashboard/titles"
     row = lambda s: f"tr[data-vin='1HGCV1F30KA{s}']"  # noqa: E731
-    save("tt_top", get(B, TINA), desk=True, top=True, hl=[".bk"])
+    save("tt_top", get(B + "?b=critical", TINA), desk=True, top=True, hl=[".bk", ".bk ~ .bk"])
     save("tt_crit", get(B + "?b=critical", TINA), desk=True, at=".bk", off=70, hl=[".bk a.critical", row("254931") + " td.days"])
     save("tt_sold", get(B + "?b=sold_no", TINA), desk=True, at="#list", off=80, hl=[row("254933") + " td.days"])
+    save("tt_chase", get(B + "?b=chase", TINA), desk=True, at=".bk", off=70, hl=[".bk a.chase", ".ttl .tw tr:nth-child(2) td[data-f=follow_up]"])
+    save("tt_track", get(B + "?b=presale", TINA), desk=True, at="#list", off=80, hl=[".ttl .tw tr:nth-child(2) td.where"])
+    save("tt_presale", get(B + "?b=presale", TINA), desk=True, at=".bk", off=70, hl=[".bk a.presale", ".ttl .tw tr:nth-child(2) td.where"])
+    save("tt_sort", get(B + "?b=run_yes", TINA), desk=True, at="#list", off=80,
+         js="document.querySelector('th[data-s=buyer] button').click();"
+            "document.querySelector('th[data-s=buyer]').scrollIntoView({inline:'center',block:'nearest'})",
+         hl=["th[data-s=buyer]"])
     save("tt_status", get(B + "?b=critical", TINA), desk=True, at="#list", off=80,
          js=f"document.querySelector(\"{row('254932')} td[data-f=title_status]\").click()",
          hl=[row("254932") + " td[data-f=title_status]"])
@@ -1001,7 +1047,7 @@ def titles_():
          hl=[row("254931") + " td[data-f=notes_bobbi]"])
     save("tt_due", get(B + "?b=due", TINA), desk=True, at=".bk", off=70, hl=[".bk a.due", row("254931") + " td[data-f=follow_up]"])
     save("tt_list", get(f"/t/{code('Tina Titles')}"), at=".card:has(a[href*='b=critical'])", off=190,
-         hl=[".card:has(a[href*='b=critical'])", ".card:has(a[href*='b=due'])"])
+         hl=[".card:has(a[href*='b=critical'])", ".card:has(a[href*='b=chase'])"])
     save("tt_owed", get(B + "?b=critical", TINA), desk=True, at="#list", off=80, js="document.querySelector('.ttl .tw').scrollLeft=1e5",
          hl=[row("254931") + " td.owed"])
     TT.save_cell(j, snap(), snap().person("Tina Titles"), {"vin": "1HGCV1F30KA254933", "field": "title_status", "value": "BANK", "was": "NO"})
@@ -1252,7 +1298,7 @@ def drivers_():
 
 print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "auctionresults": auctionresults_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "profit": profit_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
-                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_,
+                "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_, "manheim": manheim_,
                 "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))
