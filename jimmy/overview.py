@@ -98,6 +98,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "title comes in, goes to NextGear or gets to the auction. Jimmy lists cars with no title 7 days after we buy them, and before each "
          "sale the running cars whose title isn't at the auction. Sold cars with no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
          "Office > Titles", "/titles"),
+        ("Cars that come back", "A buyer returned a car we sold? One form puts the same record back in stock here and in Kintone, with where it is, "
+         "its next run date and the repair it needs. It also updates the Sales ARB claim and asks for a new check-in.",
+         "The sold car's page; Office > Sales ARB; Office > Inbox", "/salearb"),
         ("Pending and sold cars", "Owners and managers mark a car In stock, Pending, Sold or Voided (our purchase was undone) at the top of its page, and Kintone "
          "changes too. Every pending car, and every sold car still waiting on money or a title, is followed up on once a week "
          "until it's finished.", "The car's page; Office > Pending & sold", "/pendingsold"),

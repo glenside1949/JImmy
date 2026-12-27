@@ -16,7 +16,7 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
   `### Notes for the build` doesn't.
 - `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
 
-Updated: December 26, 2026
+Updated: December 27, 2026
 
 ## Jimmy learns from his results
 
@@ -87,6 +87,34 @@ Updated: December 26, 2026
 - Build on the "cars that didn't sell" page (PR 221), which moves no-sales to the next sale in one step. Rerun here should be
   that same move, not a second one. Reuse team asks for the tasks and the CR tracker for New CR.
 - One card per person for the pile of work, not one card per car.
+
+## Cars that come back after a sale
+
+- Status: Partly built
+- When: The form is ready for a night update; the rest isn't scheduled yet
+- Asked by: Marc, Dec 17 and Dec 27
+- In short: When a buyer returns a car, one form puts the same record back in stock and gets the car moving to its next sale.
+- Who uses it: Owners and managers. Rob does most of them.
+- See it: Office > Sales ARB = /salearb; Office > Inbox = /emails
+- Public line: When a buyer returns a car, one form puts it back in stock and moving to its next sale.
+
+### How it works
+
+1. The arbitration email makes the Sales ARB claim, and its Inbox card links to the car.
+2. An owner or manager says where the car is, its next Target Run Date, what it needs and when it came back.
+3. The same Kintone record goes back to In stock, with no A or B record. The old sale is kept on the claim and cleared from Kintone.
+4. The car waits for a new check-in and final check, and its repair is a normal step.
+
+### Built so far
+
+- The form, on the sold car's page, with links from the Inbox, Sales ARB and Pending & sold.
+- An Inbox card stays open after "Checked" while someone still has work from it.
+
+### Still to decide
+
+- Whether Jimmy should write Undone Sale Charges and a Times Run count to Kintone. That needs the field codes.
+- Merging the old A and B records on cars that are back in stock.
+- A monthly list of undone sales against the 2% target.
 
 ## Automatic CR step before the auction
 

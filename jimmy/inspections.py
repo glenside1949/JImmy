@@ -121,8 +121,9 @@ def _by_car(rows: list[dict]) -> dict[str, list[dict]]:
 
 def latest(j: "Jimmy") -> dict[str, dict[str, dict]]:
     """car_id -> {"checkin": newest row, "final": newest row}."""
+    from . import cameback
     out: dict[str, dict[str, dict]] = {}
-    for r in all_rows(j):
+    for r in cameback.still_counts(j, all_rows(j)):  # not the ones from before an undone sale
         out.setdefault(r["car_id"], {})[r["kind"]] = r
     return out
 
@@ -172,9 +173,14 @@ def needs_checkin(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> 
     """Newly stocked: in stock, never checked in (here or in Kintone), and either no
     recon steps yet or stocked on/after JIMMY_INSPECTIONS_START."""
     last = last or {}
-    if car.status != IN_STOCK or car.location_type == LOC_AUCTION or car.checkin_inspection:
+    if car.status != IN_STOCK or car.location_type == LOC_AUCTION:
         return False
     if last.get(CHECKIN) or last.get(FINAL):
+        return False
+    from . import cameback
+    if cameback.last(j, car.id):  # its sale was undone: checked in again, whatever was done before
+        return True
+    if car.checkin_inspection:
         return False
     start = _start(j)
     return not car.steps or bool(start and car.purchase_date and car.purchase_date >= start)
@@ -210,7 +216,8 @@ def final_fail(j: "Jimmy", car: Car) -> str:
     from .speed import active, memo
     mine = memo("inspections_by_car", lambda: _by_car(all_rows(j))).get(str(car.id), []) if active() \
         else all_rows(j, car.id)
-    rows = [r for r in mine if r["kind"] == FINAL and r["outcome"] in ("pass", "fail")]  # not one still waiting for its video
+    from . import cameback
+    rows = [r for r in cameback.still_counts(j, mine) if r["kind"] == FINAL and r["outcome"] in ("pass", "fail")]  # not one still waiting for its video
     if not rows or rows[-1]["outcome"] != "fail":
         return ""
     r = rows[-1]
@@ -986,8 +993,9 @@ def video_html(j: "Jimmy", url: str) -> str:
 
 def car_section(j: "Jimmy", snap: Snapshot, car: Car, base: str, viewer: Person | None, me: str, when: Any) -> str:
     """The Inspections block on the car page."""
+    from . import cameback
     rows = all_rows(j, car.id)
-    last = {r["kind"]: r for r in rows}
+    last = {r["kind"]: r for r in cameback.still_counts(j, rows)}
     need = CHECKIN if needs_checkin(j, car, last) else FINAL if needs_final(j, car, last) else ""
     sold = car.status not in (IN_STOCK, PENDING)
     if sold:  # nothing waits for a check any more
@@ -1175,7 +1183,8 @@ def board_html(j: "Jimmy", snap: Snapshot, q: str = "") -> str:
 
 def auction_cell(j: "Jimmy", car: Car, last: dict[str, dict] | None = None) -> tuple[str, str]:
     """(html, css class) for the auction list's Final check / video column."""
-    last = last if last is not None else {r["kind"]: r for r in all_rows(j, car.id)}
+    from . import cameback
+    last = last if last is not None else {r["kind"]: r for r in cameback.still_counts(j, all_rows(j, car.id))}
     fin = last.get(FINAL)
     vid = car.walkaround_video or (fin or {}).get("video_url") or ""
     href, _ = video_link(j, vid)

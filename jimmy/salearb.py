@@ -108,6 +108,9 @@ EDITABLE = ("sale_on", "arb_on", "sale_where", "sale_price", "buyer", "claim_no"
             "returned_on", "charges", "adjustment", "repairs", "resale_on", "resale_price", "assigned_to")
 
 
+BACK_DAYS = 180  # an older undone sale doesn't ask whether the car came back
+
+
 # ---- storage ----------------------------------------------------------------------------------
 def rows(j: "Jimmy", vin: str | None = None, ids: list[int] | None = None) -> list[dict]:
     if not vin and not ids:
@@ -972,6 +975,11 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str
     for x in claims:
         by_car.setdefault(x[0]["vin"], []).append(x)
 
+    from . import cameback
+    recent = (j.today() - timedelta(days=BACK_DAYS)).isoformat()
+    newest = [max((x[0] for x in xs), key=lambda r: (_when(r), r["id"])) for xs in by_car.values()]
+    returned = {r["id"] for r in newest if r["outcome"] == WITHDREW and not r["resale_on"] and (r["returned_on"] or _when(r)) >= recent}
+
     def claim_html(r: dict, c: Car | None, im: dict) -> str:
         val = lambda k: "" if r.get(k) is None else (f"{r[k]:g}" if isinstance(r[k], float) else escape(str(r[k]), quote=True))  # noqa: E731
         opts = "".join(f"<option{' selected' if o == r['outcome'] else ''}>{o}</option>" for o in OUTCOMES)
@@ -1011,6 +1019,8 @@ def render(j: "Jimmy", snap: Snapshot, flash: str = "", p: Any = None, show: str
             extra += f"<p class=muted style='margin:4px 0'>Buyer {escape(r['buyer'] or '?')} · claim {escape(r['claim_no'] or '?')}</p>"
         if r["reason"]:
             extra += f"<p class=pre style='margin:4px 0'>{escape(r['reason'][:600])}</p>"
+        if r["id"] in returned:  # the sale was undone lately: the way to put the car back in stock (cameback.py)
+            extra += cameback.link(snap, r["vin"], r["stock"] or "", lambda x: "/dashboard" + carpage.path(j.cfg, x))
         extra += arbintel.box(j, r, intel.get(r["id"]), edit, car_link=True)
         return (f"<details class=claim id=s{r['id']}{' open' if r['outcome'] == PENDING else ''}>{head}{extra}{form}"
                 f"{_notes_html(r)}</details>")

@@ -27,7 +27,7 @@ from .util import fmt_date
 if TYPE_CHECKING:
     from .engine import Jimmy
 
-ACTIONS = {"comment", "answer_ask", "car_status"}  # what a sold car's page can still do
+ACTIONS = {"comment", "answer_ask", "car_status", "came_back"}  # what a sold car's page can still do
 VIEW_ONLY = "This car is sold, so its page is view only. You can still add a note."
 VOID_ONLY = "Our purchase of this car was undone, so its page is view only. You can still add a note."
 # sale money among Kintone's own fields: the car had none of these while it was in stock
