@@ -352,13 +352,16 @@ def check(j: "Jimmy", p: Person, r: dict) -> str:
         j.db.put(f"{UNCHECKED}{done['side']}:{done['id']}", "")
     rd = dict(r["reading"] or {})
     chained = r["chain"] or inboxchain.members(j, r)  # one message of several on a card: the card stays open
-    if (rd.get("suggestions") and not r["done_acts"]) or chained:  # the message asked for more (a $200 charge ...): stays open
+    waiting = inbox.waiting_on(j, r)
+    if (rd.get("suggestions") and not r["done_acts"]) or chained or waiting:  # the message asked for more (a $200 charge ...): stays open
         rd["arb_done"] = {**done, "checked_by": p.name}
         inbox._upd(j, r["id"], reading=rd, result=f"Checked by {p.name}: {done['text']}")
         j.db.log("arbmail_checked", email_id=r["id"], person=p.name, actor=p.name, side=done["side"],
                  claim=done.get("id"), still_open=True)
         if chained:
             return f"Checked. {done['text']} The rest of this card is still here: press Resolved when it's all done."
+        if waiting:  # someone still has work from it (Rob, Dec 27): the card stays until they're done
+            return f"Checked. {done['text']} This card stays open, waiting on {', '.join(n.split()[0] for n in waiting)}. Press Resolved when nobody has anything left to do."
         return f"Checked. {done['text']} The other things it asks for are still here: tick them or press Resolved."
     inbox._upd(j, r["id"], status=inbox.DONE, handled_by=p.name, handled_ts=j.now(),
                result=f"Checked by {p.name}: {done['text']}", plan=None)

@@ -21,7 +21,7 @@ from datetime import date
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from . import carstatus
+from . import carstatus, salecal
 from .models import PENDING, SOLD, Car, Person, Snapshot
 from .util import fmt_date
 
@@ -45,6 +45,16 @@ def status_of(a: dict) -> str:
     if a.get("kind"):
         return ""
     return SOLD if SOLD_RE.search(str(a.get("label") or "")) else ""
+
+
+def run_of(j: "Jimmy", a: dict) -> date | None:
+    """The sale a "put it on this run list" step is about (textrun.py), when that's a day Jimmy can set."""
+    d = _day(str(a.get("run_date") or "")) if a.get("kind") == "run_date" else None
+    return d if d is not None and d >= j.today() and not salecal.bad_target(d, j) else None
+
+
+def run_text(stocks: list[str], d: date) -> str:
+    return f"Put {', '.join(stocks)} on the {salecal.label(d)} run list"
 
 
 def cars_of(snap: Snapshot, a: dict, cars: list[Car]) -> list[Car]:
@@ -71,7 +81,7 @@ def ranked(j: "Jimmy", people: list[Person], role: str = "", me: str = "") -> li
 def choices(j: "Jimmy", snap: Snapshot, a: dict, me: str = "") -> list[Person]:
     """Who a suggestion could go to, the default first."""
     from . import inbox
-    if status_of(a) or a.get("kind") == "status":  # "": a status Jimmy can't set yet
+    if status_of(a) or a.get("kind") in ("status", "run_date"):  # "": a status Jimmy can't set yet
         return ranked(j, setters(j, snap), "Manager", me)
     out = inbox.people_for(j, snap, a.get("to_people") or [], [])
     for role in a.get("to_roles") or []:
@@ -200,6 +210,10 @@ def suggestion_html(j: "Jimmy", snap: Snapshot, i: int, sg: dict, cars: list[Car
         text = f"{sg.get('label') or ''} {sg.get('text') or ''}"
         return (f"<div class=sg>{box}<div class='who me'>Jimmy will do this himself, in Kintone too. Nobody is asked.</div>"
                 f"{status_html(j, f's{i}', want, mine, text)}</div>")
+    run = run_of(j, sg)
+    if run and mine and carstatus.can_set(j, viewer):
+        return (f"<div class=sg>{box}<div class='who me'>Jimmy will do this himself: Target Run Date {escape(salecal.label(run))} for "
+                f"{escape(', '.join(c.stock for c in mine))}, in Kintone too. Nobody is asked.</div></div>")
     ps = choices(j, snap, sg, viewer.name if viewer is not None else "")
     if not ps:
         who = "Jimmy doesn't know who to ask. Type it below instead."
@@ -236,6 +250,13 @@ def picked(j: "Jimmy", snap: Snapshot, p: Person, r: dict, form: dict[str, str],
                 return [], why, False
             out.append({**a, "s": i})
             continue
+        run = run_of(j, sg)
+        if run and carstatus.can_set(j, p) and cars_of(snap, sg, [c for c in (snap.car(x) for x in r["car_ids"] or []) if c]):
+            stocks = [c.stock for c in cars_of(snap, sg, cars)]
+            if not stocks:
+                return [], "Nothing done yet. Tick the car to change.", False
+            out.append({"kind": "run_date", "run_date": run.isoformat(), "stocks": stocks, "text": run_text(stocks, run), "s": i})
+            continue
         ps = choices(j, snap, sg, p.name)
         to = form.get(f"s{i}_to", "")
         if to != ALL:
@@ -243,6 +264,8 @@ def picked(j: "Jimmy", snap: Snapshot, p: Person, r: dict, form: dict[str, str],
         text = sg.get("text") or sg.get("label")
         if want or sg.get("kind") == "status":
             text = f"{text} Use Status at the top of the car's page."
+        if sg.get("kind") == "run_date":
+            text = f"{text} Change Target Run Date on the car's page."
         got = inbox.clean_actions(j, snap, [{**sg, "kind": "ask", "text": text, "to_people": [x.name for x in ps],
                                              "to_roles": []}], cars, by=p)
         if not got:

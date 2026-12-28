@@ -477,7 +477,7 @@ def test_auction_people_costs_invoices_show_their_video(site):
     """Marc, Dec 21: every page gets its own training video, shown on the page."""
     j, c, _ = site
     sign_in(j, c, "boss@example.com")
-    for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/inventory", "inventory"), ("/dashboard/people", "people"),
+    for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/register", "registerlist"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/inventory", "inventory"), ("/dashboard/people", "people"),
                        ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices"), ("/dashboard/home", "ownerhome"),
                        ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"), ("/dashboard/crs", "crtracker"), ("/dashboard/carreports", "carreports"),
                        ("/dashboard/statements", "statements"), ("/dashboard/manheim", "manheim"), ("/dashboard/auction-sheet", "auctionsheet"),
@@ -488,3 +488,17 @@ def test_auction_people_costs_invoices_show_their_video(site):
                        ("/dashboard/help", "helppage"), ("/dashboard/about", "about")):
         r = c.get(path)
         assert r.status_code == 200 and f"/training/{kind}" in r.text, path
+
+
+def test_menu_fits_a_short_wide_screen(site):
+    """iPad held sideways (Marc, Dec 27): with Office open the menu ran off the bottom of the screen, so Reports,
+    Team, Settings, Help and Sign out couldn't be reached. Only the open section's pages scroll now."""
+    j, c, _roles = site
+    sign_in(j, c, "boss@example.com")
+    h = c.get("/dashboard/titles").text
+    assert ".dnav .g{position:relative;flex:none}" in h
+    assert ".dnav .g.on .pg{min-height:0;overflow-y:auto" in h
+    assert h.index("</nav><script>(function(){var n=document.querySelector('.dnav')") < h.index("class=dtabs")
+    # the hidden Sold and Voided ticks on a car's page must not widen the page
+    from jimmy import carstatus
+    assert ".stbox #stsold,.stbox #stvoid{position:absolute;width:1px;height:1px" in carstatus.CSS

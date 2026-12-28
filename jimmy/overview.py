@@ -98,6 +98,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "title comes in, goes to NextGear or gets to the auction. Jimmy lists cars with no title 7 days after we buy them, and before each "
          "sale the running cars whose title isn't at the auction. Sold cars with no title 16 days after the sale turn red, before the buyer can arbitrate. Owners and the Titles role.",
          "Office > Titles", "/titles"),
+        ("Cars that come back", "A buyer returned a car we sold? One form puts the same record back in stock here and in Kintone, with where it is, "
+         "its next run date and the repair it needs. It also updates the Sales ARB claim and asks for a new check-in.",
+         "The sold car's page; Office > Sales ARB; Office > Inbox", "/salearb"),
         ("Pending and sold cars", "Owners and managers mark a car In stock, Pending, Sold or Voided (our purchase was undone) at the top of its page, and Kintone "
          "changes too. Every pending car, and every sold car still waiting on money or a title, is followed up on once a week "
          "until it's finished.", "The car's page; Office > Pending & sold", "/pendingsold"),
@@ -145,6 +148,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Thursday auction list", "A preview at noon and the final list at 5 PM, texted to drivers, managers and owners. "
          "Printable, with where each car is, what's left and its walkaround video. Download every car's video link as "
          "a spreadsheet.", "Office > Auction list", "/auction"),
+        ("Register run list", "The list that tells the auction which cars we're running: Run #, run date, year, make, model, VIN, "
+         "color, miles, CR date and CR. Download it as an Excel file and email it to the auction by Wednesday.",
+         "Office > Register run list", "/auction/register"),
         ("Not at auction yet", "How many cars due for the next sale aren't at Manheim Auto Auction, where each one is, and "
          "whether it needs a ride, is on the way or is still being worked on. Anyone on the team taps It's there.",
          "Office > Not at auction yet", "/auction/missing"),

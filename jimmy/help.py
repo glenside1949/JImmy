@@ -115,12 +115,20 @@ FAQ = [
      "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
      "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
      "The car then leaves the recon board and goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
-     "title is in. If the sale falls through, put it back in stock from that list.\n\n"
+     "title is in. If a pending sale falls through, put it back in stock from that list.\n\n"
      "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
      "stock number or VIN. The page is view only, but you can still add a note.\n\n"
      "**Voided** means we don't own the car any more because the purchase was undone. It leaves the board, the run list and "
      "everyone's lists, and doesn't count as sold. Its page and history stay, and **Pending & sold** has a **Voided** view. "
      "Don't delete the car in Kintone: a deleted record can't be brought back. If it was floored, check that NextGear voided it."),
+    ("came back returned undone sale buyer withdrew arbitrated unwound buyback back in stock put back resolved checked",
+     "A car we sold came back. How do I put it back in stock?",
+     "Owners and managers: open the car (search the VIN, or tap **Put it in stock** on its Inbox card or Sales ARB claim). Under **Status** tap "
+     "**In stock** and fill in the form: where it is, its next Target Run Date, what it needs and when it came back.\n\n"
+     "The same record goes back to In stock here and in Kintone, so don't make an A or B record. Its Sales ARB claim is updated, and it "
+     "waits for a new check-in and final check.\n\n"
+     "On the Inbox card, **Checked: it's right** says the claim is right. The card stays open while someone still has work from it. "
+     "Press **Resolved** when nobody has anything left to do: it takes the job off everyone's list."),
     ("title titles bobbi follow up critical received sent nextgear auction chase clerk", "Where do I see which cars are missing a title?",
      "**Office > Titles** (Owners and people with the **Titles** role). Every car is in one bucket: running, in stock or "
      "sold, with or without a title. **CRITICAL** is sold cars with no title 16 or more days after the sale.\n\n"
@@ -176,6 +184,15 @@ FAQ = [
      "- **On your Jimmy list:** tap **Fix car locations**, then one tap per car (tick several to move them together).\n"
      "- **On the car page:** the **Where it is** box.\n\n"
      "Every move is saved with your name. Our Manheim lot and Manheim Auto Auction are different places."),
+    ("run list run date target run date add car put on run sale auction change text", "How do I put a car on a run list?",
+     "Owners and managers can:\n\n"
+     "- **By text:** text Jimmy the stock number and the sale, like \"Add 4821 to the 12/29 run list\" or \"Move 4821 to the "
+     "1/8 run list\". One text can name several cars. Jimmy changes the Target Run Date and texts back. Don't start it with "
+     "Help, and keep other requests in a separate text.\n"
+     "- **On the car page:** change **Target Run Date**.\n"
+     "- **On the run list:** **Change date** on the car's row.\n\n"
+     "Anyone else's text goes to the Inbox, where an owner or manager can do it with one tick. To take a car off a run with no new "
+     "date, use **Pull a car from this run** on the recon board."),
     ("processing location locations checked in salem wyandotte manheim", "What is a car's processing location?",
      "It's the Glenside location that checked the car in, picked in the **Checked in at** box on the check-in "
      "inspection. It stays with the car, even while it's at a vendor. Parts and in-house work for the car go to "
@@ -189,6 +206,9 @@ FAQ = [
      "several cars is one row per car.\n"
      "- **Forwarded receipts** texted or emailed to Jimmy wait on the Costs page with an Add button.\n\n"
      "A wrong line is voided with a reason, never erased. Vendors never see costs."),
+    ("register run list auction excel send wednesday which cars running", "How do I send the auction our run list?",
+     "Open **Office > Register run list**. It has the cars running the next sale with the columns the auction needs. Tap "
+     "**Download the Excel file** and email it to the auction. It's due Wednesday for a Friday sale. Pulled cars are left off."),
     ("not at auction yet missing needs a ride", "Which cars aren't at the auction yet?",
      "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
      "due for the next sale aren't at Manheim Auto Auction, with where each one is and what's holding it up. If one is "

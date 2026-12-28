@@ -83,6 +83,7 @@ MENU = [
     ("Cars", [("", "Recon board", False), ("/inventory", "Inventory", False),  # sort by any field, saved views (inventory.py)
               ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
     ("Office", [("/auction", "Auction list", False),
+                ("/auction/register", "Register run list", False),  # Rob's list for the auction (registerlist.py, Dec 28)
                 ("/auction/missing", "Not at auction yet", False),  # due at the auction, not there (notthere.py, Dec 21)
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
@@ -380,7 +381,8 @@ R .dnav .s[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:
  background:#111;color:#fff;font-size:13px;font-weight:600;padding:6px 10px;border-radius:8px;white-space:nowrap;z-index:2002;
  box-shadow:0 4px 14px rgba(0,0,0,.3)}
 R .dnav .g.on .pg{display:none}
-R .dnav .g:hover .pg,R .dnav .g:focus-within .pg{display:block !important;position:absolute;left:100%;top:0;margin:0 0 0 6px;
+R .dnav .g:hover .pg,R .dnav .g:focus-within .pg{display:block !important;position:absolute;left:100%;top:var(--up,0);margin:0 0 0 6px;
+ max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto;
  padding:8px;min-width:200px;background:#1f2226;border:1px solid #33373d;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:2001}
 R .dnav .g .pg b{display:block;color:#8b9098;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding:4px 10px 6px}
 R .dnav .me{flex-direction:column;padding:10px 4px}R .dnav .who{display:none}R .dnav button span{display:none}
@@ -396,22 +398,30 @@ CSS = """
 .dnav .brand{display:flex;align-items:center;gap:10px;padding:16px 18px 14px;color:#fff;font-weight:800;font-size:18px;
  letter-spacing:-.01em;border-bottom:1px solid #2c3036}
 .dnav .brand a{display:flex}.dnav .brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #c62828}
-.dnav .secs{padding:10px 10px;flex:1}
+.dnav .secs{padding:10px 10px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.dnav .brand,.dnav .me{flex:none}
 .dnav .s{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;margin:2px 0;border-radius:10px;
  color:#c9ccd1;font-weight:600;font-size:15px}
 .dnav .s:hover{background:#2a2e34;color:#fff}
 .dnav .s.on{background:#2f333a;color:#fff}
 .dnav .s.on::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:#c62828}
 .dnav .s.on .ic{color:#ff6b61}
-.dnav .g{position:relative}
+/* Every section and Sign out stay on screen: when the open section's pages don't fit (iPad held sideways,
+   small laptops), only that list of pages scrolls (Marc, Dec 27). */
+.dnav .g{position:relative;flex:none}
+.dnav .g.on{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}.dnav .g.on .s{flex:none}
+.dnav .g.on .pg{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a5059 transparent;
+ background:linear-gradient(#1f2226 30%,transparent) 0 0/100% 34px no-repeat local,linear-gradient(transparent,#1f2226 70%) 0 100%/100% 34px no-repeat local,
+ linear-gradient(#4a5059,transparent) 0 0/100% 12px no-repeat scroll,linear-gradient(transparent,#4a5059) 0 100%/100% 12px no-repeat scroll}
 .dnav .pg{margin:2px 0 8px 22px;padding-left:12px;border-left:1px solid #3a3f46}
 .dnav .pg b{display:none}
 /* other sections: their pages pop out beside the sidebar on hover, one move away */
-.dnav .g:not(.on) .pg{display:none;position:absolute;left:100%;top:0;margin:0 0 0 6px;padding:8px;min-width:200px;
+.dnav .g:not(.on) .pg{display:none;position:absolute;left:100%;top:var(--up,0);margin:0 0 0 6px;padding:8px;min-width:200px;
+ max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;
  background:#1f2226;border:1px solid #33373d;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:2001}
 .dnav .g:not(.on):hover .pg,.dnav .g:not(.on):focus-within .pg{display:block}
 .dnav .g:not(.on) .pg b{display:block;color:#8b9098;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding:4px 10px 6px}
-.dnav .g:not(.on) .pg::before{content:"";position:absolute;left:-10px;top:0;bottom:0;width:10px}
+.dnav .g:hover::after{content:"";position:absolute;left:100%;top:0;bottom:0;width:10px}
 .dnav .pg a{display:flex;align-items:center;min-height:38px;padding:0 10px;border-radius:8px;color:#aeb3ba;font-size:14px;font-weight:500}
 .dnav .pg a:hover{background:#2a2e34;color:#fff}
 .dnav .pg a.on{color:#fff;background:#3a1a1a;font-weight:700;box-shadow:inset 3px 0 0 #c62828}
@@ -607,6 +617,16 @@ b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-expanded',d.classL
 window.jimmyCol=function(){d.classList.toggle('dcol');try{localStorage.setItem(k,d.classList.contains('dcol')?'min':'full')}catch(e){}lbl()};
 document.addEventListener('DOMContentLoaded',lbl)})();</script>"""
 
+# The menu on short screens: bring the open page's name into view in its list, and slide a section's
+# pop-out list up so its last pages aren't below the bottom of the screen.
+MENU_JS = """<script>(function(){var n=document.querySelector('.dnav');if(!n)return;
+var a=n.querySelector('.g.on .pg a.on');if(a){var l=a.parentNode;
+if(a.offsetTop+a.offsetHeight>l.scrollTop+l.clientHeight)l.scrollTop=a.offsetTop-(l.clientHeight-a.offsetHeight)/2}
+function fit(e){var g=e.target.closest&&e.target.closest('.g'),p=g&&g.querySelector('.pg');
+if(!p||getComputedStyle(p).position!=='absolute')return;
+var t=g.getBoundingClientRect().top;g.style.setProperty('--up',Math.max(8-t,Math.min(0,innerHeight-8-t-p.offsetHeight))+'px')}
+n.addEventListener('mouseover',fit);n.addEventListener('focusin',fit)})();</script>"""
+
 SECTION_ICONS = {"Home": "home", "Cars": "car", "Office": "office", "Reports": "reports", "Team": "team", "Settings": "settings", "Help": "help"}
 # Phone bottom bar, first 4 this person may open (owners: Home first; managers have no Home, so Map moves up).
 PHONE_TABS = ["/home", "", "/my", "/asks", "/map", "/auction"]
@@ -667,7 +687,7 @@ def nav(u: User, active: str) -> str:
             f"<img src='{AVATAR_PATH}' alt=''></a><span>Jimmy</span><button type=button class=dcolt "
             f"onclick='jimmyCol()' title='Minimize the menu' aria-label='Minimize the menu'>"
             f"{shell.icon('chevleft', 18)}</button></div><div class=secs>{''.join(side)}</div>"
-            f"<div class=me><span class=who title='{u.role_name}'>{escape(u.name)}<small>{u.role_name}</small></span>{out_form}</div></nav>"
+            f"<div class=me><span class=who title='{u.role_name}'>{escape(u.name)}<small>{u.role_name}</small></span>{out_form}</div></nav>{MENU_JS}"
             + (f"<div class=dsub>{sub}</div>" if sub else "")
             + f"<nav class=dtabs aria-label='Jimmy'>{''.join(tabs)}</nav>{more}{shell.SKELETON}{shell.SKELETON_JS}")
 
@@ -682,7 +702,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore", "/auction-results": "auctionresults",
+               "/auction/missing": "notthere", "/auction/register": "registerlist", "/inventory": "inventory", "/team-scorecard": "teamscore", "/auction-results": "auctionresults",
                "/settings/roadmap": "roadmap", "/profit": "profit"}
 
 
@@ -1537,7 +1557,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         yt = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/youtube"
               + (f"?sale={day.isoformat()}" if day else "") + "'>&#9654; Walkaround videos for YouTube</a>: "
               "download each passing car's full video and save its YouTube link.</p>") if u.owner else ""
-        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
+        reg = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/register"
+               + (f"?sale={day.isoformat()}" if day else "") + "'><b>Register run list</b></a>: the Excel file that tells the "
+               "auction which cars we're running.</p>")
+        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + reg + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
 
     from . import nosale, runmove, runorder, walkyt
@@ -1678,6 +1701,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     inventory.register(app, j, need, go, edited)
     from . import listout  # Export CSV and Print on every list: the History log line (Dec 23)
     listout.register(app, j, current)
+    from . import registerlist  # Office > Register run list: the cars we tell the auction we're running (Dec 28)
+    registerlist.register(app, j, need)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)

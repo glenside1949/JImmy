@@ -21,15 +21,17 @@ import re
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from .models import IN_STOCK, PENDING, Car, Snapshot, is_void
+from .models import IN_STOCK, NO_STATUS, PENDING, Car, Snapshot, is_void
 from .util import fmt_date
 
 if TYPE_CHECKING:
     from .engine import Jimmy
 
-ACTIONS = {"comment", "answer_ask", "car_status"}  # what a sold car's page can still do
+ACTIONS = {"comment", "answer_ask", "car_status", "came_back"}  # what a sold car's page can still do
 VIEW_ONLY = "This car is sold, so its page is view only. You can still add a note."
 VOID_ONLY = "Our purchase of this car was undone, so its page is view only. You can still add a note."
+BLANK_ONLY = ("Status is blank in Kintone, so this car isn't in stock and isn't on the board, the run list or anyone's list. "
+              "Its page is view only until its status is set. You can still add a note.")
 # sale money among Kintone's own fields: the car had none of these while it was in stock
 SALE_MONEY = ("sold for", "sold price", "sold amount", "sale price", "net sold", "payoff", "unapplied", "etf", "title note", "profit",
               "gross")
@@ -40,7 +42,7 @@ def is_sold(car: Car) -> bool:
 
 
 def view_note(car: Car) -> str:
-    return VOID_ONLY if is_void(car.status) else VIEW_ONLY
+    return VOID_ONLY if is_void(car.status) else BLANK_ONLY if car.status == NO_STATUS else VIEW_ONLY
 
 
 def _store(j: "Jimmy") -> Any:
@@ -122,6 +124,8 @@ def lookup(j: "Jimmy", number: str) -> dict | None:
 def badge(car: Car) -> str:
     if is_void(car.status):
         return "<span class=badge style='background:#6b7280;color:#fff'>Voided</span>"
+    if car.status == NO_STATUS:
+        return "<span class='badge warn'>No status in Kintone</span>"
     return f"<span class=badge style='background:#33373d;color:#fff'>Sold{' ' + fmt_date(car.sold_date) if car.sold_date else ''}</span>"
 
 

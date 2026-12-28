@@ -630,6 +630,9 @@ def act(j: "Jimmy", snap: Snapshot, car: Car, p: Any, form: dict[str, str]) -> t
     elif action == "car_status":
         from . import carstatus
         msg = carstatus.car_act(j, car, p, form)
+    elif action == "came_back":
+        from . import cameback
+        msg = cameback.act(j, snap, car, p, form)
     elif action == "procloc":
         from . import procloc
         msg = procloc.act(j, car, p, form)

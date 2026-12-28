@@ -208,7 +208,7 @@ def test_teammate_text_jimmy_cant_act_on_goes_to_the_mail_desk_not_a_manager_tex
     before = len(j.sms.sent)
     j.handle_inbound("sms", ben.mobile, "Someone please send a bill for $200 for Trans Exotic, not a real bill")
     em = I.rows(j)[0]
-    assert em["why"] == "Jimmy couldn't fully read it" and any("$200" in s["label"] for s in em["reading"]["suggestions"])
+    assert em["why"] == "Jimmy couldn't do all of this himself" and any("$200" in s["label"] for s in em["reading"]["suggestions"])
     assert not [b for to, b in j.sms.sent[before:] if "couldn't fully read" in b]
 
 

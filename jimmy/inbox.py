@@ -392,7 +392,7 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     if who is None:
         return False
     cars = [c for c in (snap.car(i) for i in r["car_ids"]) if c is not None]
-    if inboxdo.status_of(rd["suggestions"][0]):  # a car's status is always a person's call
+    if inboxdo.status_of(rd["suggestions"][0]) or rd["suggestions"][0].get("kind") == "run_date":  # a car's status or run date is always a person's call
         return False
     acts = clean_actions(j, snap, rd["suggestions"][:1], cars)
     if not acts:
@@ -691,7 +691,17 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car],
                 out.append({"kind": "status", "status": want, "stocks": stocks,
                             "text": f"Mark {', '.join(stocks)} {carstatus.LABELS[want]}"})
             continue
-        if kind == "status":
+        run = inboxdo.run_of(j, a)
+        if run and by is not None and carstatus.can_set(j, by):  # Jimmy does it himself
+            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars}]
+            if stocks:
+                out.append({"kind": "run_date", "run_date": run.isoformat(), "stocks": stocks, "text": inboxdo.run_text(stocks, run)})
+            continue
+        if kind == "run_date":
+            kind = "ask"
+            ps = inboxdo.ranked(j, inboxdo.setters(j, snap), "Manager", by.name if by else "")[:1]
+            text += " Change Target Run Date on the car's page."
+        elif kind == "status":
             kind, a = "ask", {**a, "to_people": [], "to_roles": []}
             ps = inboxdo.ranked(j, inboxdo.setters(j, snap), "Manager", by.name if by else "")[:1]
             text += " Use Status at the top of the car's page."
@@ -720,7 +730,7 @@ def describe(j: "Jimmy", a: dict) -> str:
     cars = f" ({', '.join(a['stocks'])})" if a.get("stocks") else ""
     if a["kind"] == "note":
         return f"Note on the car{'s' if len(a.get('stocks') or []) != 1 else ''}{cars}: \"{a['text']}\""
-    if a["kind"] == "status":
+    if a["kind"] in ("status", "run_date"):
         return f"Jimmy does this himself: {a['text'][:1].lower() + a['text'][1:]}, in Jimmy and Kintone"
     if a["kind"] == "assign":
         return f"Send this email to {', '.join(a['to'])}: \"{a['text']}\" (on their list until they answer)"
@@ -792,7 +802,7 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
     ours = {c.stock.upper(): c for c in snap.cars if c.stock}
     for a in acts:
         acars = [ours[s] for s in a.get("stocks") or [] if s in ours]
-        if a["kind"] == "status":  # done already, before anything else ran (do_status)
+        if a["kind"] in ("status", "run_date"):  # done already, before anything else ran (do)
             done.append(a["done"])
             continue
         if a["kind"] == "assign":
@@ -840,7 +850,7 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
 
 
 def do(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: list[dict]) -> str:
-    """What a person confirmed: car statuses first (inboxdo.py). If one can't be saved nothing else runs, so pressing
+    """What a person confirmed: car statuses and run dates first (inboxdo.py, textrun.py). If one can't be saved nothing else runs, so pressing
     Do it again is safe."""
     for a in acts:
         if a["kind"] == "status":
@@ -848,6 +858,14 @@ def do(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: li
             if not ok:
                 return a["done"][:1].upper() + a["done"][1:]
             a.pop("cars")  # what was typed (the amount) is on the car now, not on the email
+        elif a["kind"] == "run_date":
+            from . import textrun
+            mine = [c for c in snap.cars if (c.stock or "").upper() in {s.upper() for s in a["stocks"]}]
+            ok, said = textrun.put_on(j, snap, mine, date.fromisoformat(a["run_date"]), p.name,
+                                      f"from the {NAME}, card {r['id']}")
+            if not ok:
+                return said
+            a["done"] = said.rstrip(".")
     return run(j, snap, p, r, cars, acts)
 
 
@@ -934,6 +952,12 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
                 why = inboxdo.missing(a)
                 if why:
                     return why
+            if a["kind"] == "run_date":
+                mine = [c.stock for c in inboxdo.cars_of(snap, a, cars)]
+                if not mine or not carstatus.can_set(j, p):
+                    return "Nothing done yet. " + ("Only owners and managers can change a car's run date." if mine else
+                                                   "Tick the car to change.")
+                a = {**a, "stocks": mine}
             acts.append(a)
         return do(j, snap, p, r, cars, acts)
     if what == "file":
@@ -1206,7 +1230,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     full = (f"<details><summary class=muted style='cursor:pointer'>Show the email</summary><pre>{escape(r['body'] or '')}</pre>"
             f"</details>{_file_links(r, file_url)}")
     if many:
-        full = _chain_html(j, r, ms, post_to, hidden, file_url, viewer)
+        full = _chain_html(j, snap, r, ms, post_to, hidden, file_url, viewer, car_href)
     th = _thread_html(j, r)
     how = r["car_how"] or {}
     idf = f"{hidden}<input type=hidden name=id value={r['id']}>"
@@ -1259,7 +1283,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                 "only when nothing is left to do."
                 + (f" Resolved also takes it off {escape(', '.join(asked))}'s list{'s' if len(asked) > 1 else ''}. No text is sent."
                    if asked else "") + "</p>")
-    arb_html = arb_box(rd, post_to, idf) if r["status"] in OPEN and not many else ""  # in the chain, with its message
+    arb_html = arb_box(rd, post_to, idf, _back(j, snap, rd, car_href)) if r["status"] in OPEN and not many else ""  # in the chain, with its message
     hint = ("<p class=hint>Not right? Untick the wrong car and add the right one, type what Jimmy should do instead, "
             "or send it to someone who knows.</p>")
     form = f"<form method=post action='{post_to}'>{idf}{cars_html}{hint}{main}</form>"
@@ -1288,8 +1312,8 @@ def _who(m: dict) -> str:
     return (m["sender"] or (m["reading"] or {}).get("original_from") or m["from_name"] or m["from_addr"] or "?")
 
 
-def _chain_html(j: "Jimmy", r: dict, ms: list[dict], post_to: str, hidden: str, file_url: Any,
-                viewer: Person | None) -> str:
+def _chain_html(j: "Jimmy", snap: Snapshot, r: dict, ms: list[dict], post_to: str, hidden: str, file_url: Any,
+                viewer: Person | None, car_href: Any = None) -> str:
     """The messages on one card, oldest first; the older ones of a long chain are folded away."""
     from . import inboxchain
     lis = []
@@ -1305,7 +1329,7 @@ def _chain_html(j: "Jimmy", r: dict, ms: list[dict], post_to: str, hidden: str, 
                    + f"{'text' if text else 'email'} · {escape(fmt_time(j.cfg, m['ts']))}"
                    + ("" if text else f" · {escape(_short(m['subject'] or '(no subject)', 80))}") + "</small></div>"
                    f"<div class=s>{escape(inboxchain.own_summary(m))}</div>"
-                   + (arb_box(m["reading"] or {}, post_to, idf) if r["status"] in OPEN else "")
+                   + (arb_box(m["reading"] or {}, post_to, idf, _back(j, snap, m["reading"] or {}, car_href)) if r["status"] in OPEN else "")
                    + f"<details><summary class=muted style='cursor:pointer'>Show the {'text' if text else 'email'}</summary>"
                    f"<pre>{escape(m['body'] or '')}</pre>{off}</details>{_file_links(m, file_url)}</li>")
     n = len(lis) - 3
@@ -1319,7 +1343,19 @@ def _chain_html(j: "Jimmy", r: dict, ms: list[dict], post_to: str, hidden: str, 
 NOT_SURE = "it wasn't sure"
 
 
-def arb_box(rd: dict, post_to: str, idf: str) -> str:
+def _back(j: "Jimmy", snap: Snapshot, rd: dict, car_href: Any) -> str:
+    """An undone sale: the way to put the car back in stock (cameback.py), until it is."""
+    from . import cameback, salearb
+    done = rd.get("arb_done") or {}
+    if done.get("side") != "sale" or not done.get("id"):
+        return ""
+    r = salearb.get(j, done["id"])
+    if r is None or r["outcome"] != salearb.WITHDREW or r["resale_on"]:
+        return ""
+    return cameback.link(snap, r["vin"], r["stock"] or "", car_href)
+
+
+def arb_box(rd: dict, post_to: str, idf: str, back: str = "") -> str:
     """An arbitration email Jimmy wasn't sure about (arbmail.py): one tap puts it on the right page."""
     d = rd.get("arb") or {}
     if not d:
@@ -1330,13 +1366,13 @@ def arb_box(rd: dict, post_to: str, idf: str) -> str:
         href = arbmail.page_href(done["side"], done["id"]) if done.get("id") else ""
         if done.get("checked_by"):
             return (f"<p class='arbq done'><b>Checked by {escape(done['checked_by'])}:</b> {escape(done.get('text') or '')}"
-                    + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "") + "</p>")
+                    + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "") + f"</p>{back}")
         return (f"<form method=post action='{post_to}' class='arbq done'>{idf}<b>Jimmy did this. Check it:</b> "
                 f"{escape(done.get('text') or '')}"
                 + (f" <a href='{escape(href, quote=True)}' target=_blank>Open it</a>" if href else "")
                 + "<div class=btns><button class='sec ok' name=action value=arb_ok>Checked: it's right</button>"
                 + ("<button class=sec name=action value=arb_undo>Wrong: remove it</button>" if done.get("new") else "")
-                + "</div></form>")
+                + f"</div></form>{back}")
     car = d.get("vin") or d.get("stock") or ""
     side = {"sale": "a buyer's claim on a car we sold", "purchase": "our claim on a car we bought"}.get(d.get("side"), "")
     return (f"<form method=post action='{post_to}' class=arbq>{idf}<b>Arbitration?</b> "

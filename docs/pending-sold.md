@@ -14,7 +14,7 @@ Code: `jimmy/carstatus.py`. Tests: `tests/test_carstatus.py`.
   what's missing and offers "Mark it Pending instead"; the server refuses it too. Neither box is filled in for the person.
 * Written straight to Kintone's **Status**, never kept only in Jimmy. Sold also fills **Sold Date** (the field the Titles page
   finds sold cars by) and **Sold Price** (`SoldPrice`, before auction fees; Kintone works out Net Sold For), in one write:
-  all three or none. Not sold after all: Jimmy clears the date and price only if Jimmy put them there. If Kintone refuses, nothing changes and the message says why. Off in read-only mode.
+  all three or none. Marked sold by mistake: Jimmy clears the date and price only if Jimmy put them there. An undone sale always clears them (below). If Kintone refuses, nothing changes and the message says why. Off in read-only mode.
 * The Jimmy API token needs edit permission on all three fields, and the drop-down needs the choices IN STOCK, PENDING, SOLD and VOIDED.
 * Sold: the car leaves the board, run list and vendors' lists, and its open driver moves are cancelled. Pending: the car
   leaves the recon board (Marc, Dec 26; it still shows on the run list if it's on a run), and an open drive to the auction is cancelled.
@@ -31,6 +31,25 @@ Code: `jimmy/carstatus.py`. Tests: `tests/test_carstatus.py`.
 * One item on the list of whoever has the **Pending & Sold** role on People; nobody has it: an Owner named Rob, else the
   escalation owner. No texts of its own.
 * Follow-ups are saved in table `sold_followups` and in the car's Team notes.
+
+## Car came back: an undone sale (Marc, Dec 27)
+
+Code: `jimmy/cameback.py`. Tests: `tests/test_cameback.py`. On a sold car, **In stock** opens a form. The car's Inbox card, its
+Sales ARB claim and Pending & sold link to it. Owners and Managers.
+
+* **One record per car** (Marc's SOP): the same Kintone record goes back to IN STOCK. Purchase price, in-stock date and stock number are never
+  touched. Refused if another record with the VIN is in stock or pending.
+* Sold Date and Sold Price are kept on the Sales ARB claim, then cleared in Kintone in the same write as the status. If Kintone
+  refuses that, the status alone is written and the message says to clear them by hand.
+* The claim for that sale becomes Buyer withdrew with the return date (added if there is none), plus the reason and undone sale charges if given.
+* Where the car is, its next Target Run Date ("Don't know yet" puts it on Enter Target Run Dates) and the repair, as a normal recon step.
+* Checks from before the return don't count: it waits for a new check-in and final check. The old ones stay on its page.
+* The status goes first. If a later part fails, the message names what to do by hand. Nobody is texted.
+* Not done here: the Undone Sale Charges box and a Times Run count in Kintone, re-flooring, merging old A/B records. Money owed on the undone
+  sale stays with Deal Jacket Closing.
+* `cameback:<car id>` in the database holds the last return; every return is in History as `car_came_back`.
+
+**Status blank in Kintone** (Rob, Dec 28): such a car is on no list, so its page says "Status is blank in Kintone", never In stock, and offers the same form.
 
 ## Voided (Marc, Dec 22: "it was our purchase was undone")
 

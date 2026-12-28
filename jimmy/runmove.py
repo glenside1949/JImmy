@@ -138,11 +138,41 @@ def move(j: "Jimmy", snap: "Snapshot", form: dict[str, str], by: str) -> dict[st
         if sale == pulled.current_sale(j) and j.today() >= pulled._week_start(j, sale):
             pulled.pull(j, snap, car, sale, form.get("reason") or pulled.AUTO_MOVED, note, by, "moved on the run list",
                                manheim=pulled.TOLD_YES if form.get("told") == "1" else "", new_run=new)
-        back = pulled.get(j, new, car.id)  # it was pulled from (or flagged on) the run it now goes back to
-        if back and not back.get("undone"):
-            (pulled.keep if pulled.is_flag(back) else pulled.undo)(j, new, car.id, by)
-    return {"ok": True, "to": new.isoformat(), "label": salecal.label(new),
+        _back_on(j, new, car.id, by)
+    return {"ok": True, "to": new.isoformat(), "label": salecal.label(new), "lines": lines,
             "msg": " ".join([f"Stock {car.stock} moved to the {salecal.label(new)} run.", *lines])}
+
+
+def _back_on(j: "Jimmy", new: date, car_id: str, by: str) -> None:
+    """It was pulled from (or flagged on) the run it now goes back to."""
+    from . import pulled
+    back = pulled.get(j, new, car_id)
+    if back and not back.get("undone"):
+        (pulled.keep if pulled.is_flag(back) else pulled.undo)(j, new, car_id, by)
+
+
+def put_on(j: "Jimmy", snap: "Snapshot", car: "Car", new: date, by: str, note: str) -> dict[str, Any]:
+    """Put one car on a sale's run, from a text or the Inbox (textrun.py): move() when it's on another run, else its
+    first Target Run Date. The caller checked the date and who's asking."""
+    from . import runorder
+    old = salecal.effective(car.target_sale, j)
+    if old is not None:
+        return move(j, snap, {"sale": old.isoformat(), "to": new.isoformat(), "car": car.id, "note": note}, by)
+    with runorder._lock:
+        raw = getattr(j, "kintone_raw", None)
+        if hasattr(raw, "recent"):
+            raw.recent.clear()
+            snap = j.k.snapshot()
+        now = snap.car(car.id)
+        if now is None or now.target_sale is not None:
+            return {"ok": False, "msg": "Someone just changed that car. Check its page."}
+        try:
+            lines = redate(j, snap, now, new, by, note, tell=False)
+        except Exception as e:  # noqa: BLE001
+            j.db.log("run_move_failed", person=by, actor=by, car_id=car.id, error=f"{e}"[:400])
+            return {"ok": False, "msg": f"Kintone didn't save it: {e}"[:300]}
+        _back_on(j, new, car.id, by)
+    return {"ok": True, "msg": "", "lines": lines}
 
 
 # ---- on the run list --------------------------------------------------------------------------------------
