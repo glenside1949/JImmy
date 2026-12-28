@@ -206,6 +206,9 @@ FAQ = [
      "several cars is one row per car.\n"
      "- **Forwarded receipts** texted or emailed to Jimmy wait on the Costs page with an Add button.\n\n"
      "A wrong line is voided with a reason, never erased. Vendors never see costs."),
+    ("register run list auction excel send wednesday which cars running", "How do I send the auction our run list?",
+     "Open **Office > Register run list**. It has the cars running the next sale with the columns the auction needs. Tap "
+     "**Download the Excel file** and email it to the auction. It's due Wednesday for a Friday sale. Pulled cars are left off."),
     ("not at auction yet missing needs a ride", "Which cars aren't at the auction yet?",
      "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
      "due for the next sale aren't at Manheim Auto Auction, with where each one is and what's holding it up. If one is "

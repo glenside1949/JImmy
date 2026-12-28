@@ -148,6 +148,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Thursday auction list", "A preview at noon and the final list at 5 PM, texted to drivers, managers and owners. "
          "Printable, with where each car is, what's left and its walkaround video. Download every car's video link as "
          "a spreadsheet.", "Office > Auction list", "/auction"),
+        ("Register run list", "The list that tells the auction which cars we're running: Run #, run date, year, make, model, VIN, "
+         "color, miles, CR date and CR. Download it as an Excel file and email it to the auction by Wednesday.",
+         "Office > Register run list", "/auction/register"),
         ("Not at auction yet", "How many cars due for the next sale aren't at Manheim Auto Auction, where each one is, and "
          "whether it needs a ride, is on the way or is still being worked on. Anyone on the team taps It's there.",
          "Office > Not at auction yet", "/auction/missing"),
