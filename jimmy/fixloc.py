@@ -472,6 +472,9 @@ def text_move(j: "Jimmy", snap: "Snapshot", p: "Person | None", body: str) -> st
     dest = rest[to.end():].strip().splitlines()[0] if rest[to.end():].strip() else ""
     dest = _TAIL.sub("", dest).strip(" \"'.,")
     dest = re.sub(r"^(the|a)\s+", "", dest, flags=re.I)
+    from . import textrun
+    if textrun.about_run(dest):  # "move 4821 to the 12/29 run list": a sale, not a place
+        return None
     if car is None:
         return ("I couldn't find that car. Text the stock number or last 6 of the VIN and where it is, like "
                 "\"Move stock B96936 to Manheim lot\".")

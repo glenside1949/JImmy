@@ -412,11 +412,15 @@ Rules:
 - unmatched: cars the email mentions that you could not match to exactly one car on our list (as written).
 - urgent: true only when something is time-critical today (a car must be moved or picked up today, cars missing for a
   sale, a deadline today or tomorrow). urgent_why: a few words, or "".
-- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Two kinds:
+- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Three kinds:
   kind "status": Jimmy changes the car's own status himself, in Jimmy and Kintone. Use it, never an ask, when the
   message says a car was sold, sold and waiting on payment, or should come out of inventory: status = "SOLD" (sold,
   also sold retail), "PENDING" (sold, not paid yet) or "VOIDED" (Glenside's purchase was undone: arbitrated back or
   returned to the seller). Leave to_people and to_roles empty. label like "Mark 020702 Sold (retail)".
+  kind "run_date": Jimmy changes the car's Target Run Date himself. Use it, never an ask, when the message says to
+  add, put or move a car to a sale's run list or run date and gives the day: run_date = that sale day as YYYY-MM-DD,
+  stocks = the cars. Leave to_people and to_roles empty. label like "Put 301458 on the 12/29 run list". In every other
+  kind run_date = "". No day given, or only taking a car off a run: that's an ask to a Manager.
   kind "ask": status = "". It goes to the top of ONE person's to-do list with one text: to_people = one name from the
   team list when you know who does it, otherwise to_roles = one role name from the team list (e.g. "Driver" for moving
   or picking up cars); Jimmy picks one person with that role. text = what they should do, written to them, naming the
@@ -442,12 +446,12 @@ EMAIL_SCHEMA = {
         "urgent": {"type": "boolean"},
         "urgent_why": {"type": "string"},
         "suggestions": {"type": "array", "items": {"type": "object", "properties": {
-            "kind": {"type": "string", "enum": ["ask", "status"]},
+            "kind": {"type": "string", "enum": ["ask", "status", "run_date"]}, "run_date": {"type": "string"},
             "status": {"type": "string", "enum": ["SOLD", "PENDING", "VOIDED", ""]},
             "label": {"type": "string"}, "to_people": {"type": "array", "items": {"type": "string"}},
             "to_roles": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"},
             "due": {"type": "string"}, "stocks": {"type": "array", "items": {"type": "string"}}},
-            "required": ["kind", "status", "label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+            "required": ["kind", "status", "run_date", "label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
     },
     "required": ["summary", "original_from", "about_our_cars", "cars", "unmatched", "urgent", "urgent_why",
                  "suggestions"],
@@ -508,10 +512,13 @@ ARB_SCHEMA = {
     "additionalProperties": False,
 }
 PLAN_SYSTEM = """A Glenside Auto Sales staff member checked an incoming email about some cars and typed what Jimmy should
-do about it. Turn their words into actions Jimmy can take. Jimmy can only do four things:
+do about it. Turn their words into actions Jimmy can take. Jimmy can only do five things:
 - kind "status": change the cars' own status himself, in Jimmy and Kintone ("mark it sold", "remove it from inventory,
   it sold retail", "it's pending", "void it"). status = "SOLD", "PENDING" or "VOIDED" (our purchase was undone).
   Never an ask for this. text = what changes, in a few words.
+- kind "run_date": put the cars on a sale's run list himself, by changing their Target Run Date ("put it on the 12/29
+  run", "move it to the January 8 sale"). run_date = that day as YYYY-MM-DD, "" in every other kind. Never an ask for
+  this. No day given: return no action and ask which sale in question. text = what changes, in a few words.
 - kind "ask": put a to-do at the TOP of people's lists, with one text to each. to_people = names from the team list
   (first names are fine), to_roles = role names from the team list ("the drivers" = Driver).
   everyone = true only when they want the whole group ("the drivers", "everyone in Billing"); false = Jimmy picks one
@@ -550,14 +557,15 @@ PLAN_SCHEMA = {
     "type": "object",
     "properties": {
         "actions": {"type": "array", "items": {"type": "object", "properties": {
-            "kind": {"type": "string", "enum": ["status", "ask", "note", "assign"]},
+            "kind": {"type": "string", "enum": ["status", "run_date", "ask", "note", "assign"]},
+            "run_date": {"type": "string"},
             "status": {"type": "string", "enum": ["SOLD", "PENDING", "VOIDED", ""]},
             "everyone": {"type": "boolean"},
             "to_people": {"type": "array", "items": {"type": "string"}},
             "to_roles": {"type": "array", "items": {"type": "string"}},
             "text": {"type": "string"}, "due": {"type": "string"},
             "stocks": {"type": "array", "items": {"type": "string"}}},
-            "required": ["kind", "status", "everyone", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+            "required": ["kind", "status", "run_date", "everyone", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
         "question": {"type": "string"},
     },
     "required": ["actions", "question"],
