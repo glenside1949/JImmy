@@ -28,7 +28,7 @@ from html import escape
 from typing import TYPE_CHECKING, Any, Callable
 
 from . import carstatus, salecal
-from .models import IN_STOCK, PENDING, SOLD, Car
+from .models import IN_STOCK, NO_STATUS, PENDING, SOLD, Car
 from .util import fmt_date
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -74,7 +74,7 @@ def _check(j: "Jimmy", snap: "Snapshot", car: Car, form: dict[str, str]) -> tupl
     """(what's wrong or '', the form read). Everything is checked before anything is saved."""
     from . import boardmove, fixloc, runmove, salearb
     f: dict[str, Any] = {"note": (form.get("note") or "").strip()[:MAX_NOTE], "reason": (form.get("reason_type") or "").strip()}
-    if car.status != SOLD:
+    if car.status not in (SOLD, NO_STATUS):  # no status: blanked in Kintone, so it is on no list (Rob, Dec 28)
         return f"stock {car.stock} isn't marked Sold any more", f
     if not car.vin:
         return "the car has no VIN in Kintone", f

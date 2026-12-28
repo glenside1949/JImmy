@@ -51,7 +51,7 @@ from fastapi import Request
 from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select
 
 from .db import _row, metadata
-from .models import IN_STOCK, LOC_AUCTION, PENDING, SOLD, VOIDED, Car, is_void
+from .models import IN_STOCK, LOC_AUCTION, NO_STATUS, PENDING, SOLD, VOIDED, Car, is_void
 from .util import fmt_date, local
 
 if TYPE_CHECKING:
@@ -178,7 +178,7 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
     note = (note or "").strip()[:MAX_NOTE]
     # not sold after all: clear the date and price only when Jimmy put them there (Kintone keeps old ones on purpose)
     mine = next((r for r in reversed(history(j).get(_vin(vin), [])) if r["kind"] == "status"), None)
-    clear = old == SOLD and (came_back or (mine is not None and mine["status"] == SOLD))
+    clear = came_back or (old == SOLD and mine is not None and mine["status"] == SOLD)
     kept = ""
     try:
         try:
@@ -347,7 +347,7 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             seg.append(f"<span class={_ON[s]} aria-current=true>{LABELS[s]}</span>")
         elif not edit:
             seg.append(f"<span class=off>{LABELS[s]}</span>")
-        elif s == IN_STOCK and cur == SOLD:  # an undone sale: one form does the rest (cameback.py)
+        elif s == IN_STOCK and cur in (SOLD, NO_STATUS):  # an undone sale: one form does the rest (cameback.py)
             seg.append(f"<label for=stback>{LABELS[s]}</label>")
         elif s == SOLD:
             seg.append(f"<label for=stsold>{LABELS[s]}</label>")
@@ -362,6 +362,9 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
         hint = f"Pending = sold, waiting on payment. {hint}"
     if cur == VOIDED:
         hint = f"Voided = our purchase was undone, so it isn't ours and isn't a sale. {hint}"
+    if cur == NO_STATUS:
+        hint = ("<b>Status is blank in Kintone</b>, so this car isn't in stock and isn't on the board, the run list or anyone's list. " + (
+            "Did it come back to us? Tap In stock and fill in the form." if edit else hint))
     sold = ("<div class=soldf>" + _sold_fields(j) + f"<button class='go marksold' name=status value='{SOLD}'>Mark it sold</button>"
             "<p class=hint>No sold date or amount yet? Mark it Pending. A sold car leaves the board, the run list and vendors' lists. It stays on Pending &amp; sold "
             "until it's paid and the title is in.</p></div>") if edit and cur != SOLD else ""
@@ -373,7 +376,7 @@ def car_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:
             "the run list and everyone's lists, and doesn't count as sold. Its page and history stay, and you can put it back.</p></form>"
             ) if edit and cur != VOIDED else ""
     from . import cameback
-    back = cameback.form_html(j, car, base, me) if edit and cur == SOLD else ""
+    back = cameback.form_html(j, car, base, me) if edit and cur in (SOLD, NO_STATUS) else ""
     one = "onchange=\"var o=document.getElementById('{}');if(this.checked&&o)o.checked=false\""
     form = (f"<form method=post action='{base}/act'><input type=hidden name=me value='{escape(me)}'>"
             f"<input type=hidden name=action value=car_status>{ENTER if sold else ''}"

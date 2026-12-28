@@ -33,6 +33,7 @@ EST_PHOTOS = "Waiting on before photos"  # estimate in, held until the vendor se
 IN_STOCK = "IN STOCK"
 PENDING = "PENDING"
 SOLD = "SOLD"
+NO_STATUS = "NO STATUS"  # Kintone's Status is blank: on no list, so a page must not say In stock (Rob, Dec 28)
 VOIDED = "VOIDED"  # our purchase was undone: not ours any more, never a sale (Marc, Dec 22)
 
 
