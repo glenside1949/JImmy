@@ -1002,6 +1002,30 @@ UNDERWATER = dict(
       vo="That's Underwater. Watch the cushion, and sell the cars before they sink. Thanks!"),
 ])
 
+REGISTERLIST = dict(
+ title="The register run list", tag="Register run list", autopan=True,
+ scenes=[
+ dict(card=True, t="The register run list", s="Tell the auction which cars we're running",
+      vo="Here's the register run list. It tells the auction which cars we're going to run. It takes about a minute."),
+ dict(shot="rl_top", hl=[0], t='Office, then Register run list',
+      c="The cars running the next sale. The top says how many, and the day it's due at the auction.",
+      vo="Open Office, then Register run list. These are the cars running the next sale. The top says how many, and the day it's due at the auction. For a Friday sale, that's Wednesday."),
+ dict(shot="rl_cols", hl=[0], t='The columns the auction needs',
+      c='Run #, run date, year, make, model, VIN, color, miles, CR date and CR. No prices.',
+      vo="It has the columns the auction needs. Run number, run date, year, make, model, vin, color, miles, and the condition report's date and number. There are no prices on it. A car with no condition report yet is blank there."),
+ dict(shot="rl_list", hl=[0], t='Fix it on the auction list',
+      c='Same cars, same order. Change a Run # or a sale date on the auction list, and it changes here.',
+      vo="It's the same cars, in the same order, as the auction list. To change a run number, or move a car to another sale, use the auction list, and it changes here too."),
+ dict(shot="rl_pulled", hl=[0], t='Pulled cars are left off',
+      c="They're named here with the reason, so you know why they aren't on the file.",
+      vo="Cars pulled from the run are left off. They're named here with the reason, so you know why they aren't on the file."),
+ dict(shot="rl_get", hl=[0], t='Download, then email it',
+      c='Tap Download the Excel file, and email it to the auction. Jimmy does not send it.',
+      vo="When it looks right, tap Download the Excel file, and email it to the auction. Jimmy does not send it for you."),
+ dict(card=True, t="Check it, download it, send it", s="Office > Register run list",
+      vo="That's it. Check it, download it, and send it. Thanks!"),
+])
+
 NOTTHERE = dict(
  title="Not at the auction yet", tag="Not at auction yet", autopan=True,
  scenes=[

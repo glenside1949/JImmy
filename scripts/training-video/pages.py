@@ -392,6 +392,39 @@ def auction_():
     save("a_nsdone", get(N_, MARC), desk=True, top=True, hl=[".nt > .card"])
 
 
+def registerlist_():
+    """Friday's run on Tuesday 12/15: Run #s, colors, miles and CRs filled in, and one car pulled."""
+    from datetime import date
+
+    from jimmy import auction as AU, pulled as PR
+
+    class RunNo:  # the sample Kintone's Run # field (runnum.code finds it by name)
+        names, form_codes, codes = {"Run_No": "Run #"}, ["Run_No"], []
+
+        def labels(self):
+            return self.names
+
+    R_, sale = "/dashboard/auction/register", date(2026, 12, 18)
+    keep["at"](15, 10)
+    j.kintone_raw = RunNo()
+    ids = [x.id for x in AU.cars_for(snap(), sale)]
+    j.k.set_run_numbers("Run_No", {x: str(i) for i, x in enumerate(ids, 1)})
+    colors = ["Silver", "Black", "White", "Blue", "Gray", "Red"]
+    for i, x in enumerate(ids):
+        car = next(z for z in j.k.cars if z.id == x)
+        car.color, car.miles = car.color or colors[i % 6], car.miles or 41250 + 7311 * i
+        car.purchase = {**(car.purchase or {}), **({} if i % 5 == 3 else
+                        {"run_cr": str(round(4.1 + i % 7 / 10, 1)), "run_cr_date": f"2026-12-{8 + i % 6:02d}"})}
+    s0 = snap()
+    PR.pull(j, s0, s0.car(ids[-1]), sale, "Mechanical problem", "", "Marc", "by hand")
+    pg = get(R_, MARC)
+    save("rl_top", pg, desk=True, top=True, hl=["main > .card:has(.btn)"])
+    save("rl_cols", pg, desk=True, at=".tw", off=120, hl=[".tw table"])
+    save("rl_list", pg, desk=True, top=True, hl=["main a[href*='/dashboard/auction?sale']"])
+    save("rl_pulled", pg, desk=True, at="main > .card:has(li)", off=260, hl=["main > .card:has(li)"])
+    save("rl_get", pg, desk=True, top=True, hl=["a[href*='register.xlsx']"])
+
+
 def notthere_():
     """Friday's run on Thursday: some cars at the auction, one on a truck, some ready on our lots, some in recon."""
     from jimmy import pulled as PR
@@ -1237,6 +1270,6 @@ def drivers_():
 print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "profit": profit_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_, "manheim": manheim_,
-                "auction": auction_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
+                "auction": auction_, "registerlist": registerlist_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

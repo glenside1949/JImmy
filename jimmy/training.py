@@ -167,6 +167,11 @@ VIDEOS: dict[str, dict[str, str]] = {
                   "ask": "Questions? Text Jimmy HELP and your question.",
                   "covers": "Every car in stock or pending in one list, sorting by any column, hiding pending cars, adding any field, "
                             "and saving it all as a named view."},
+    "registerlist": {"label": "Register run list", "for": "For owners, managers and Billing", "title": "The register run list",
+                     "short": "Register run list", "length": "1 min", "who": "Glenside's owners, managers and Billing",
+                     "ask": "Questions? Text Jimmy HELP and your question.",
+                     "covers": "The list that tells the auction which cars we're running: when it's due, checking it, and the Excel "
+                               "file to email."},
     "notthere": {"label": "Not at auction yet", "for": "For the Glenside team", "title": "Not at the auction yet",
                  "short": "Not at auction yet", "length": "1 min", "who": "Glenside employees",
                  "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -304,7 +309,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
+PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "registerlist", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "roadmap", "profit",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
@@ -623,6 +628,13 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Prices are for Owners and Billing', 'Everyone else sees the same views without the money fields.'),
         ('Click a car to open it', 'Click anywhere on its row. Back brings you to the same list.'),
         ('On your phone', 'Each car is a card. Pick what to sort by at the top, and tap a car to open it.'),
+    ],
+    'registerlist': [
+        ('Office, then Register run list', "The cars running the next sale. The top says how many, and the day it's due at the auction."),
+        ('The columns the auction needs', 'Run #, run date, year, make, model, VIN, color, miles, CR date and CR. No prices.'),
+        ('Fix it on the auction list', 'Same cars, same order. Change a Run # or a sale date on the auction list, and it changes here.'),
+        ('Pulled cars are left off', "They're named here with the reason, so you know why they aren't on the file."),
+        ('Download, then email it', 'Tap Download the Excel file, and email it to the auction. Jimmy does not send it.'),
     ],
     'notthere': [
         ('Office, then Not at auction yet', "The big number is how many cars due for the next sale aren't at Manheim Auto Auction."),
@@ -988,7 +1000,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if inbox.can_check(j, p):
             kinds.append("maildesk")
         if (p.role or "").lower() in ("owner", "manager"):
-            kinds += ["board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
+            kinds += ["registerlist", "board", "inventory", "pulled", "people", "map", "underwater", "crtracker", "carreports", "crdrops", "days", "locations", "scorecard", "teamasks",
                       "covering", "consentpage", "agreementpage"]
             if (p.role or "").lower() == "owner":
                 kinds += ["ownerhome", "auctionsheet", "settings", "roadmap", "profit", "history", "videostats", "teamscore"]

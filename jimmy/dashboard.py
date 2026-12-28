@@ -83,6 +83,7 @@ MENU = [
     ("Cars", [("", "Recon board", False), ("/inventory", "Inventory", False),  # sort by any field, saved views (inventory.py)
               ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
     ("Office", [("/auction", "Auction list", False),
+                ("/auction/register", "Register run list", False),  # Rob's list for the auction (registerlist.py, Dec 28)
                 ("/auction/missing", "Not at auction yet", False),  # due at the auction, not there (notthere.py, Dec 21)
                 ("/underwater", "Underwater", False), ("/arbitration", "Purchase ARB", False),
                 ("/salearb", "Sales ARB", False),  # a buyer arbitrated a car we sold (salearb.py, Dec 21)
@@ -701,7 +702,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
-               "/auction/missing": "notthere", "/inventory": "inventory", "/team-scorecard": "teamscore",
+               "/auction/missing": "notthere", "/auction/register": "registerlist", "/inventory": "inventory", "/team-scorecard": "teamscore",
                "/settings/roadmap": "roadmap", "/profit": "profit"}
 
 
@@ -1556,7 +1557,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
         yt = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/youtube"
               + (f"?sale={day.isoformat()}" if day else "") + "'>&#9654; Walkaround videos for YouTube</a>: "
               "download each passing car's full video and save its YouTube link.</p>") if u.owner else ""
-        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + yt + "</div>", 1)
+        reg = ("<p class=noprint style='font-size:14px'><a href='/dashboard/auction/register"
+               + (f"?sale={day.isoformat()}" if day else "") + "'><b>Register run list</b></a>: the Excel file that tells the "
+               "auction which cars we're running.</p>")
+        page_ = page_.replace("<main>", "<main><div class=noprint>" + training.page_link("auction") + reg + yt + "</div>", 1)
         return adapt(j, page_, u, "/auction")
 
     from . import nosale, runmove, runorder, walkyt
@@ -1697,6 +1701,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     inventory.register(app, j, need, go, edited)
     from . import listout  # Export CSV and Print on every list: the History log line (Dec 23)
     listout.register(app, j, current)
+    from . import registerlist  # Office > Register run list: the cars we tell the auction we're running (Dec 28)
+    registerlist.register(app, j, need)
     from . import notthere  # Office > Not at auction yet: due at the auction and not there (Dec 21)
     notthere.register(app, j, need, go, edited)
     from . import pulled  # Recon board card + Reports > Pulled from run: cars taken off a sale's run (Dec 21)

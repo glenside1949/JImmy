@@ -477,7 +477,7 @@ def test_auction_people_costs_invoices_show_their_video(site):
     """Marc, Dec 21: every page gets its own training video, shown on the page."""
     j, c, _ = site
     sign_in(j, c, "boss@example.com")
-    for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/inventory", "inventory"), ("/dashboard/people", "people"),
+    for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/register", "registerlist"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/inventory", "inventory"), ("/dashboard/people", "people"),
                        ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices"), ("/dashboard/home", "ownerhome"),
                        ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"), ("/dashboard/crs", "crtracker"), ("/dashboard/carreports", "carreports"),
                        ("/dashboard/statements", "statements"), ("/dashboard/manheim", "manheim"), ("/dashboard/auction-sheet", "auctionsheet"),
