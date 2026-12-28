@@ -49,6 +49,8 @@ Sales ARB claim and Pending & sold link to it. Owners and Managers.
   sale stays with Deal Jacket Closing.
 * `cameback:<car id>` in the database holds the last return; every return is in History as `car_came_back`.
 
+**Status blank in Kintone** (Rob, Dec 28): such a car is on no list, so its page says "Status is blank in Kintone", never In stock, and offers the same form.
+
 ## Voided (Marc, Dec 22: "it was our purchase was undone")
 
 Tests: `tests/test_voided.py`.

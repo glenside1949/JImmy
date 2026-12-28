@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from jimmy import arbmail, cameback as B, carpage, carstatus as CS, inbox as I, inspections, roles, runmove, salearb as S, soldcar, teamasks
-from jimmy.models import DONE, IN_STOCK, PENDING, SOLD
+from jimmy.models import DONE, IN_STOCK, NO_STATUS, PENDING, SOLD
 from tests.test_arbmail import _direct
 from tests.test_dashboard import sign_in, site  # noqa: F401
 from tests.test_inbox import _in
@@ -188,3 +188,30 @@ def test_checked_keeps_the_card_while_someone_has_work(make, monkeypatch):
     assert "Checked by Sam Manager" in page and "#cameback" in page
     assert I.act(j, snap, sam, {"id": str(r["id"]), "action": "resolve"}).startswith("Marked resolved. Taken off Dan")
     assert teamasks.asks(j, ids=r["asks"])[0]["status"] == "withdrawn"
+
+
+def test_a_blank_status_is_not_in_stock(make, monkeypatch):
+    """Rob (Dec 28): two returned cars' pages said In stock, but Kintone's Status was blank, so they were on no list
+    and the form was hidden."""
+    import httpx
+
+    from jimmy.kintone import CAR_OVERRIDES, RealKintone
+    j = make()
+    recs = []
+    k = RealKintone(j.cfg, httpx.Client(base_url="https://x", transport=httpx.MockTransport(lambda req: httpx.Response(
+        200, json={"properties": {}} if req.url.path.endswith("fields.json") else {"records": recs}))))
+    cf = {**k.fm["car"], **CAR_OVERRIDES}
+    recs.append({"$id": {"type": "__ID__", "value": "80"}, "$revision": {"type": "__REVISION__", "value": "1"},
+                 **{cf[n]: {"type": "SINGLE_LINE_TEXT", "value": v} for n, v in
+                    (("stock", "167021"), ("vin", "1G6KB5RS4GU167021"), ("status", ""), ("sold_date", "2026-12-04"))}})
+    assert k.one_car(vin="1G6KB5RS4GU167021").status == NO_STATUS
+
+    like_kintone(monkeypatch)
+    car = _sold(j)
+    car.status = NO_STATUS
+    html = CS.car_box(j, car, "/x", j.k.snapshot().person("Sam Manager"), "sam")
+    assert "Status is blank in Kintone" in html and "id=cameback" in html and "aria-current" not in html
+    assert soldcar.is_sold(car) and "No status" in soldcar.badge(car) and "blank" in soldcar.view_note(car)
+    assert "back in stock" in _act(j, car)
+    raw = next(c for c in _raw(j).cars if c.id == car.id)
+    assert raw.status == IN_STOCK and raw.sold_date is None

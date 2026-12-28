@@ -25,7 +25,7 @@ import httpx
 
 from .config import Config
 from . import purchase
-from .models import Car, Person, Snapshot, Step, is_void
+from .models import NO_STATUS, Car, Person, Snapshot, Step, is_void
 
 GROK_FIELDS = {"purchase_price", "floored_date", "date_we_paid"}
 
@@ -687,6 +687,8 @@ class RealKintone:
             return _d(self._v(r, cf["sold_date"], None)) or _d(self._v(r, sold, None)) or date.min
         rec = max(recs, key=lambda r: (when(r), int(r["$id"]["value"])))  # A98079 has an empty copy dated 1900 (Dec 23)
         car = self._car(rec)
+        if not self._v(rec, cf["status"]):  # blank isn't in stock: OPEN_CAR_QUERY leaves it off every list
+            car.status = NO_STATUS
         car.sold_date = car.sold_date or _d(self._v(rec, sold, None))
         if self.cfg.kintone_steps_app:
             q = f'{self.fm["step"]["car_ref"]} in ("{car.id}")'
