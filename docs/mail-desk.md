@@ -13,7 +13,7 @@ to someone to approve, decide or give feedback (tagging), and it doesn't go away
 - Attachments that aren't an invoice, estimate or statement (gate pass, release form, photos).
 - Every email while Jimmy is in read-only mode (before: dropped).
 - Emails Jimmy handled itself are listed under "Jimmy handled".
-- Invoices, estimates and statements still go to Office > Invoices as before. Texts never go here.
+- Invoices, estimates and statements still go to Office > Invoices as before. A teammate's text goes here only when Jimmy can't do it.
 - A Postmark retry of the same Message-ID is not filed twice.
 
 ## NextGear and Manheim emails, no person needed (Dec 25)
@@ -78,6 +78,12 @@ On the dashboard (Owners, Managers, Billing) or from the person's own list (`/t/
   once `carstatus.py` has it) is changed by Jimmy, in Kintone too, when an owner or manager presses Do it. Sold needs the
   sold date, amount and how it was sold, asked for right there, or pick Pending; with anything missing, or if Kintone
   refuses, nothing else runs. For anyone else it's an ask to one owner or manager. Never done by "Let Jimmy handle these".
+- **Run dates too** (Connor, Dec 28; `jimmy/textrun.py`). A manager's or owner's text like "Please add stock 301458 to 12.29
+  run list" is done right away, with a text back, and never reaches the Inbox. Only a text that says that and nothing else:
+  a condition, a second request or a question goes to a person. No date, a day with no sale or an unknown car gets a reply
+  saying what to send. From an email, or someone who can't change dates, the card's suggestion changes the date itself when an
+  owner or manager ticks it. Never done by "Let Jimmy handle these". Cards for texts Jimmy can't act on now say "Jimmy
+  couldn't do all of this himself" instead of "couldn't fully read it".
 - **An ask goes to one person**: the one named, else whoever holds the role with the fewest open asks (owners last). Pick
   someone else, or all of them, before Do it. Typing "ask the drivers" still asks every driver; the plan names them.
 - **Nobody is asked twice**: a suggestion runs once per email, and an ask still open isn't sent to that person again.

@@ -992,7 +992,12 @@ class Jimmy:
         if not media and p is not None and p.kind == "team" and not for_inbox:
             # "Move stock B96936 to C&H Quality Car Care" (fixloc.py). Not a forwarded email: an arbitration or
             # transport email saying a car "is located at ..." is for the Inbox (Marc, Dec 21)
-            from . import fixloc
+            from . import fixloc, textrun
+            if channel == "sms":  # "Please add stock 301458 to 12.29 run list" (textrun.py)
+                put = textrun.text_run_date(self, snap, p, body)
+                if put is not None:
+                    self.db.log("run_date_text", person=p.name, body=body[:400], reply=put[:400])
+                    return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: {put}", p)
             moved = fixloc.text_move(self, snap, p, body)
             if moved is not None:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: {moved}", p)
@@ -1067,6 +1072,7 @@ class Jimmy:
         items = self._items_for(snap, p)
         done_lines: list[str] = []
         needs_human: list[str] = []
+        why = "Jimmy couldn't do all of this himself"  # often he read it fine but has no way to do it (Connor, Dec 28)
 
         if not media and p.kind == "team":
             from . import askjimmy  # Ask Jimmy by text or email (Prompt Permission people)
@@ -1158,6 +1164,7 @@ class Jimmy:
                 self.db.log("reply_read_failed", person=p.name, error=repr(e)[:300])
                 from .brain import Reading
                 reading = Reading(summary="Jimmy couldn't read this reply", needs_human=True)
+                why = "Jimmy couldn't read it"
             self.db.log("reply_read", person=p.name, summary=reading.summary, needs_human=reading.needs_human,
                         actions=[a.__dict__ for a in reading.actions])
             done_lines += self._apply(snap, p, reading)
@@ -1168,7 +1175,7 @@ class Jimmy:
         if self._not_bills():
             needs_human.append("an attachment that isn't an invoice")
         if needs_human and (channel == "email" or (channel == "sms" and p.kind == "team")) and \
-                self._inbox(snap, p, channel, from_addr, body, "Jimmy couldn't fully read it",
+                self._inbox(snap, p, channel, from_addr, body, why,
                             result="; ".join(done_lines), media=media, text_ok=True) is not None:
             needs_human = []  # on Office > Inbox instead of a text to the manager (inbox.py)
             if not done_lines:

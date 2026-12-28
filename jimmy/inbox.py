@@ -392,7 +392,7 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     if who is None:
         return False
     cars = [c for c in (snap.car(i) for i in r["car_ids"]) if c is not None]
-    if inboxdo.status_of(rd["suggestions"][0]):  # a car's status is always a person's call
+    if inboxdo.status_of(rd["suggestions"][0]) or rd["suggestions"][0].get("kind") == "run_date":  # a car's status or run date is always a person's call
         return False
     acts = clean_actions(j, snap, rd["suggestions"][:1], cars)
     if not acts:
@@ -691,7 +691,17 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car],
                 out.append({"kind": "status", "status": want, "stocks": stocks,
                             "text": f"Mark {', '.join(stocks)} {carstatus.LABELS[want]}"})
             continue
-        if kind == "status":
+        run = inboxdo.run_of(j, a)
+        if run and by is not None and carstatus.can_set(j, by):  # Jimmy does it himself
+            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars}]
+            if stocks:
+                out.append({"kind": "run_date", "run_date": run.isoformat(), "stocks": stocks, "text": inboxdo.run_text(stocks, run)})
+            continue
+        if kind == "run_date":
+            kind = "ask"
+            ps = inboxdo.ranked(j, inboxdo.setters(j, snap), "Manager", by.name if by else "")[:1]
+            text += " Change Target Run Date on the car's page."
+        elif kind == "status":
             kind, a = "ask", {**a, "to_people": [], "to_roles": []}
             ps = inboxdo.ranked(j, inboxdo.setters(j, snap), "Manager", by.name if by else "")[:1]
             text += " Use Status at the top of the car's page."
@@ -720,7 +730,7 @@ def describe(j: "Jimmy", a: dict) -> str:
     cars = f" ({', '.join(a['stocks'])})" if a.get("stocks") else ""
     if a["kind"] == "note":
         return f"Note on the car{'s' if len(a.get('stocks') or []) != 1 else ''}{cars}: \"{a['text']}\""
-    if a["kind"] == "status":
+    if a["kind"] in ("status", "run_date"):
         return f"Jimmy does this himself: {a['text'][:1].lower() + a['text'][1:]}, in Jimmy and Kintone"
     if a["kind"] == "assign":
         return f"Send this email to {', '.join(a['to'])}: \"{a['text']}\" (on their list until they answer)"
@@ -792,7 +802,7 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
     ours = {c.stock.upper(): c for c in snap.cars if c.stock}
     for a in acts:
         acars = [ours[s] for s in a.get("stocks") or [] if s in ours]
-        if a["kind"] == "status":  # done already, before anything else ran (do_status)
+        if a["kind"] in ("status", "run_date"):  # done already, before anything else ran (do)
             done.append(a["done"])
             continue
         if a["kind"] == "assign":
@@ -840,7 +850,7 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
 
 
 def do(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: list[dict]) -> str:
-    """What a person confirmed: car statuses first (inboxdo.py). If one can't be saved nothing else runs, so pressing
+    """What a person confirmed: car statuses and run dates first (inboxdo.py, textrun.py). If one can't be saved nothing else runs, so pressing
     Do it again is safe."""
     for a in acts:
         if a["kind"] == "status":
@@ -848,6 +858,14 @@ def do(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: li
             if not ok:
                 return a["done"][:1].upper() + a["done"][1:]
             a.pop("cars")  # what was typed (the amount) is on the car now, not on the email
+        elif a["kind"] == "run_date":
+            from . import textrun
+            mine = [c for c in snap.cars if (c.stock or "").upper() in {s.upper() for s in a["stocks"]}]
+            ok, said = textrun.put_on(j, snap, mine, date.fromisoformat(a["run_date"]), p.name,
+                                      f"from the {NAME}, card {r['id']}")
+            if not ok:
+                return said
+            a["done"] = said.rstrip(".")
     return run(j, snap, p, r, cars, acts)
 
 
@@ -934,6 +952,12 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
                 why = inboxdo.missing(a)
                 if why:
                     return why
+            if a["kind"] == "run_date":
+                mine = [c.stock for c in inboxdo.cars_of(snap, a, cars)]
+                if not mine or not carstatus.can_set(j, p):
+                    return "Nothing done yet. " + ("Only owners and managers can change a car's run date." if mine else
+                                                   "Tick the car to change.")
+                a = {**a, "stocks": mine}
             acts.append(a)
         return do(j, snap, p, r, cars, acts)
     if what == "file":

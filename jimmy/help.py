@@ -184,6 +184,15 @@ FAQ = [
      "- **On your Jimmy list:** tap **Fix car locations**, then one tap per car (tick several to move them together).\n"
      "- **On the car page:** the **Where it is** box.\n\n"
      "Every move is saved with your name. Our Manheim lot and Manheim Auto Auction are different places."),
+    ("run list run date target run date add car put on run sale auction change text", "How do I put a car on a run list?",
+     "Owners and managers can:\n\n"
+     "- **By text:** text Jimmy the stock number and the sale, like \"Add 4821 to the 12/29 run list\" or \"Move 4821 to the "
+     "1/8 run list\". One text can name several cars. Jimmy changes the Target Run Date and texts back. Don't start it with "
+     "Help, and keep other requests in a separate text.\n"
+     "- **On the car page:** change **Target Run Date**.\n"
+     "- **On the run list:** **Change date** on the car's row.\n\n"
+     "Anyone else's text goes to the Inbox, where an owner or manager can do it with one tick. To take a car off a run with no new "
+     "date, use **Pull a car from this run** on the recon board."),
     ("processing location locations checked in salem wyandotte manheim", "What is a car's processing location?",
      "It's the Glenside location that checked the car in, picked in the **Checked in at** box on the check-in "
      "inspection. It stays with the car, even while it's at a vendor. Parts and in-house work for the car go to "
