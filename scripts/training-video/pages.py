@@ -425,6 +425,34 @@ def registerlist_():
     save("rl_get", pg, desk=True, top=True, hl=["a[href*='register.xlsx']"])
 
 
+def accrual_():
+    """Tuesday 12/15, one car with no purchase price, and November's list kept."""
+    from datetime import date
+
+    from jimmy import accrual as AC
+    money_sample()
+    A_ = "/dashboard/accrual"
+    for i, x in enumerate(j.k.cars):
+        x.color, x.miles, x.source = x.color or ["Silver", "Black", "White", "Blue"][i % 4], x.miles or 41250 + 7311 * i, x.source or "Sample Auction"
+        x.total_recon_cost = 37.5 + 212.25 * (i % 6)
+        x.purchase_price = x.purchase_price or 9400.0 + 650 * i
+        x.purchase = {**(x.purchase or {}), **({"date_we_paid": "2026-12-04"} if i % 4 == 3 else {"floored_date": "2026-12-03"}),
+                      "run_cr_date": f"2026-12-{8 + i % 6:02d}", "checkin_date": f"2026-12-{4 + i % 5:02d}"}
+    nov = [{**r, "in_stock": f"2026-11-{27 - i:02d}", "floored": r["floored"] and f"2026-11-{27 - i:02d}",
+            "paid": r["paid"] and f"2026-11-{27 - i:02d}", "checkin": f"2026-11-{29 - i:02d}", "cr_date": "", "run": "2026-12-04"}
+           for i, r in enumerate(AC.build(j, snap()).rows[3:])]
+    for r in nov:
+        r["days"] = 30 - int(r["in_stock"][-2:])
+    AC.keep(j, AC.Accrual(date(2026, 11, 30), nov, date(2026, 11, 30)))
+    next(x for x in j.k.cars if x.stock == "254903").purchase_price = None
+    pg = get(A_, MARC)
+    save("ac_top", pg, desk=True, top=True, hl=["main > .card table"])
+    save("ac_noprice", pg, desk=True, top=True, hl=["main > .card p:has(b):nth-of-type(2)"])
+    save("ac_cols", pg, desk=True, at=".tw", off=120, hl=[".tw table"])
+    save("ac_get", pg, desk=True, top=True, hl=["a[href*='accrual.csv']"])
+    save("ac_month", get(A_ + "?month=2026-11", MARC), desk=True, at="main > p.noprint:last-of-type", off=300, hl=["main > p.noprint:last-of-type"])
+
+
 def notthere_():
     """Friday's run on Thursday: some cars at the auction, one on a truck, some ready on our lots, some in recon."""
     from jimmy import pulled as PR
@@ -1270,6 +1298,6 @@ def drivers_():
 print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "profit": profit_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_, "manheim": manheim_,
-                "auction": auction_, "registerlist": registerlist_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
+                "auction": auction_, "registerlist": registerlist_, "accrual": accrual_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))

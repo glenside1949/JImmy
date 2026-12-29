@@ -40,6 +40,8 @@ They have a voiceover and captions, so they work with the sound off too.
   (owners and Billing): every car running, a missing price, estimates, the Floor, Mark reviewed, and the real bill coming in.
 - **Manheim payments, day by day** (about 1 minute): jimmy.glensideauto.com/training/manheim. Shown on Office > Manheim payments
   (owners and Billing): the totals, every line by day, searching, day totals, exporting, and adding older files.
+- **The month-end accrual inventory** (about 1 minute): jimmy.glensideauto.com/training/accrual. Shown on Office > Accrual inventory
+  (owners and Billing): the totals, cars with no price, the columns, the CSV and the 11 PM month-end email, and past months.
 - **How Jimmy works for vendors** (about 3.5 minutes): jimmy.glensideauto.com/training/vendors.
   The welcome email, signing the vendor agreement, the first-time tour of their page and text consent, uploading the insurance
   certificate, the vendor's page, sending an estimate with before photos (straight from the phone's camera,

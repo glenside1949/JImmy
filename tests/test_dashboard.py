@@ -480,7 +480,7 @@ def test_auction_people_costs_invoices_show_their_video(site):
     for path, kind in (("/dashboard/auction", "auction"), ("/dashboard/auction/register", "registerlist"), ("/dashboard/auction/missing", "notthere"), ("/dashboard/inventory", "inventory"), ("/dashboard/people", "people"),
                        ("/dashboard/costs", "costspage"), ("/dashboard/bills", "invoices"), ("/dashboard/home", "ownerhome"),
                        ("/dashboard/map", "map"), ("/dashboard/underwater", "underwater"), ("/dashboard/crdrops", "crdrops"), ("/dashboard/crs", "crtracker"), ("/dashboard/carreports", "carreports"),
-                       ("/dashboard/statements", "statements"), ("/dashboard/manheim", "manheim"), ("/dashboard/auction-sheet", "auctionsheet"),
+                       ("/dashboard/statements", "statements"), ("/dashboard/manheim", "manheim"), ("/dashboard/accrual", "accrual"), ("/dashboard/auction-sheet", "auctionsheet"),
                        ("/dashboard/days", "days"), ("/dashboard/locations", "locations"), ("/dashboard/vendors", "scorecard"),
                        ("/dashboard/ask", "ask"), ("/dashboard/reports/builder", "builder"), ("/dashboard/asks", "teamasks"),
                        ("/dashboard/cover", "covering"), ("/dashboard/settings", "settings"), ("/dashboard/consent", "consentpage"),

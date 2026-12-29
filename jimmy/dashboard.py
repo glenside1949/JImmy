@@ -67,7 +67,7 @@ BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logo
                  "/dashboard/inventory",  # saved views (inventory.py)
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
-                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/manheim", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
+                         "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/manheim", "/dashboard/accrual", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
 BILLING_CAR_ACTIONS = ("comment", "answer_ask", "move_car")  # notes on the car page
 BILLING_NO = "Billing can add costs and notes. Ask a manager to change anything else."
 
@@ -94,6 +94,7 @@ MENU = [
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
                 ("/manheim", "Manheim payments", False),  # every payment and charge by day (mhsheet.py, Dec 26); Owners + Billing
+                ("/accrual", "Accrual inventory", False),  # month-end CSV of every car in stock (accrual.py, Dec 28); Owners + Billing
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
                 ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
@@ -600,7 +601,7 @@ def visible(u: User) -> list[tuple[str, list[tuple[str, str, bool]], bool]]:
         keep = [(path, label, own) for path, label, own in items
                 if not (own and not u.owner) and not (path == "/my" and not u.on_sheet)
                 and not (u.billing and path == "/cover")
-                and not (path in ("/statements", "/dealjacket", "/costreview", "/manheim") and not (u.owner or u.billing))
+                and not (path in ("/statements", "/dealjacket", "/costreview", "/manheim", "/accrual") and not (u.owner or u.billing))
                 and not (path == "/titles" and not u.titles)
                 and not (path in ("/ask", "/reports/builder") and not u.prompt)]
         if keep:
@@ -701,7 +702,7 @@ RECOLOR = {"#14365d": "#2b2f36", "#eef4ff": "#f1f2f4", "#e3ecf7": "#eceef1", "#f
 PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": "locations", "/vendors": "scorecard",
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
-               "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview",
+               "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview", "/accrual": "accrual",
                "/auction/missing": "notthere", "/auction/register": "registerlist", "/inventory": "inventory", "/team-scorecard": "teamscore",
                "/settings/roadmap": "roadmap", "/profit": "profit"}
 
@@ -1719,6 +1720,8 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     dealjacket.register(app, j, need, go, edited)
     from . import mhsheet  # Office > Manheim payments: every payment and charge by day (Dec 26)
     mhsheet.register(app, j, need, go, edited)
+    from . import accrual  # Office > Accrual inventory: the month-end CSV, emailed at 11 PM on the last day (Dec 28)
+    accrual.register(app, j, need, go, edited)
     from . import titles  # Office > Titles: do we have the title, for every car in stock and sold (Dec 21)
     titles.register(app, j, need, go, edited)
     from . import carstatus  # Office > Pending & sold: every one followed up weekly (Dec 22)

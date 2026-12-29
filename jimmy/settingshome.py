@@ -106,6 +106,8 @@ GROUPS = [
              "ask jimmy claude cap budget spend prompt permission reports"),
         Item("Daily Manheim and NextGear upload: who", "/dashboard/settings/reports#statements",
              "manheim nextgear upload daily sales remittance floor plan principal payoff billing task"),
+        Item("Month-end accrual inventory: who gets it", "/dashboard/settings/reports#accrual",
+             "month end accrual inventory csv email last day close accounting purchase price recon"),
         Item("CR tracker: when a CR is too old, who gets them done", "/dashboard/settings/reports#crtrack",
              "cr tracker condition report old age days redo new cr run list"),
         Item("Titles: when a missing title goes on the list", "/dashboard/settings/reports#titles",
@@ -435,8 +437,8 @@ def _approvals(j: "Jimmy", snap: Snapshot, here: str) -> str:
 def _reports(j: "Jimmy", snap: Snapshot, here: str) -> str:
     from . import askpage, auctionsheet
     from . import arbintel, crdrop, crtrack, statements, titles
-    from . import auctionresults, profitplan
-    return (auctionsheet.settings_card(j, snap) + auctionresults.settings_card(j, snap) + profitplan.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
+    from . import accrual, auctionresults, profitplan
+    return (auctionsheet.settings_card(j, snap) + auctionresults.settings_card(j, snap) + profitplan.settings_card(j, snap) + accrual.settings_card(j, snap) + askpage.settings_card(j, here, check=False)
             + statements.settings_card(j, snap) + crtrack.settings_card(j, snap) + crdrop.settings_card(j)
             + titles.settings_card(j) + arbintel.settings_card(j))
 

@@ -1026,6 +1026,30 @@ REGISTERLIST = dict(
       vo="That's it. Check it, download it, and send it. Thanks!"),
 ])
 
+ACCRUAL = dict(
+ title="The month-end accrual inventory", tag="Accrual inventory", autopan=True,
+ scenes=[
+ dict(card=True, t="Accrual inventory", s="Every car in stock, at month end",
+      vo="Here's the accrual inventory: every car in stock at the end of the month, for accounting. It takes about a minute."),
+ dict(shot='ac_top', hl=[0], t='Office, then Accrual inventory',
+      c="Every car in stock today, with the total we paid and the total recon. Pending cars aren't on it.",
+      vo="Open Office, then Accrual inventory. It's every car in stock today, with the total we paid for them, and the total recon. Cars that are pending aren't on it."),
+ dict(shot='ac_noprice', hl=[0], t='Cars with no price are named',
+      c='The total leaves them out. Open the car, fill in the purchase price, and it counts.',
+      vo='A car with no purchase price is named in orange, because the total leaves it out. Open the car, fill in the purchase price, and it counts.'),
+ dict(shot='ac_cols', hl=[0], t='The same columns as before',
+      c='Days, dates, the car, cash or floored, purchase price and total recon.',
+      vo='The list has the same columns as the old month end file. Days in stock, the dates, the car, cash or floored, the purchase price, and total recon.'),
+ dict(shot='ac_get', hl=[0], t='11 PM on the last day',
+      c='Jimmy emails the CSV by himself. Need it sooner? Download the CSV, or email it to yourself.',
+      vo='At eleven at night, on the last day of the month, Jimmy emails the file by himself. If you need it sooner, tap Download the CSV, or have it emailed to you.'),
+ dict(shot='ac_month', hl=[0], t='Past months stay here',
+      c="Pick a month end to see that night's list. It doesn't change when cars sell.",
+      vo="Every month's list stays here. Pick a month end to see the list from that night. It doesn't change when cars sell."),
+ dict(card=True, t="It sends itself", s="Office > Accrual inventory",
+      vo="That's the accrual inventory. Fill in any missing prices before the last night of the month, and Jimmy does the rest. Thanks!"),
+])
+
 NOTTHERE = dict(
  title="Not at the auction yet", tag="Not at auction yet", autopan=True,
  scenes=[
