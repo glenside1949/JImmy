@@ -346,17 +346,17 @@ def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
 
 def paid_by_for(d: dict) -> str:
     """How a paid invoice was paid, as a Paid by choice ("" when the paper doesn't say)."""
-    r = d.get("reading") or {}
-    how = r.get("paid_how_set") or r.get("paid_how") or ""
-    return {"card": CREDIT_CARD, "check": CASH, "cash": CASH}.get(how, "")
+    from .bills import paid_how
+    return {"card": CREDIT_CARD, "check": CASH, "cash": CASH}.get(paid_how(d), "")
 
 
 def kind_for(snap: Snapshot, ln: dict) -> str:
-    """The cost type of a filed line: its recon step's type when that's one of ours."""
+    """The cost type of a filed line: its recon step's type when that's one of ours. eBay and Amazon: Parts."""
+    from . import stores
     found = snap.step(ln["step_id"]) if ln.get("step_id") else None
     t = ((found[1].type if found else "") or "").strip().lower()
     t = STEP_KINDS.get(t, t)
-    return next((k for k in TYPES if k.lower() == t), "")
+    return next((k for k in TYPES if k.lower() == t), "Parts" if stores.named(ln.get("vendor_key")) else "")
 
 
 # recon step types that aren't spelled like a cost type
@@ -368,6 +368,7 @@ def from_paid(j: "Jimmy", snap: Snapshot, doc_id: int, by: str) -> int:
     """A paid invoice (bills.paid_state): each filed line becomes a cost line, with the invoice as
     the receipt, when Jimmy knows its type (the recon step's) and how it was paid. The rest wait on
     the Costs page's "Forwarded receipts to add" with Paid by picked. Returns how many were added."""
+    from . import stores
     n = 0
     for ln, d, car in forwarded(j, snap):
         if ln["doc_id"] != doc_id:
@@ -375,9 +376,9 @@ def from_paid(j: "Jimmy", snap: Snapshot, doc_id: int, by: str) -> int:
         kind, paid_by = kind_for(snap, ln), paid_by_for(d)
         if not kind or not paid_by or ln["amount"] is None:
             continue
-        lid, _msg = add(j, car, by, {"kind": kind, "paid_by": paid_by, "paid_to": d["vendor"] or "",
+        lid, _msg = add(j, car, by, {"kind": kind, "paid_by": paid_by, "paid_to": stores.named(d["vendor"]) or d["vendor"] or "",
                                      "amount": str(ln["amount"]), "on": d["doc_date"] or "",
-                                     "note": ((ln["description"] or "") + " (paid invoice)").strip()},
+                                     "note": ((ln["description"] or "") + (" (order)" if stores.named(d["vendor"]) else " (paid invoice)")).strip()},
                         source="paid invoice", receipt_key=d["storage_key"], receipt_type=d["content_type"],
                         bill_line_id=ln["id"])
         n += lid is not None
@@ -554,15 +555,17 @@ def _line_row(j: "Jimmy", x: dict, rbase: str, post: str, hidden: str, car_cell:
 
 def payees(j: "Jimmy", snap: Snapshot) -> list[str]:
     """Paid to suggestions: active vendors from the Vendors list, then stores already used."""
+    from . import stores
     vs = [v.name for v in snap.vendors if v.contact_status != "Inactive" and v.name]
-    seen = {v.lower() for v in vs}
+    shops = [s for s in stores.NAMES if s.lower() not in {v.lower() for v in vs}]
+    seen = {v.lower() for v in vs + shops}
     used = []
     for x in reversed(lines(j)):
         n = (x["paid_to"] or "").strip()
         if n and n.lower() not in seen:
             seen.add(n.lower())
             used.append(n)
-    return sorted(vs, key=str.lower) + sorted(used, key=str.lower)
+    return sorted(vs, key=str.lower) + shops + sorted(used, key=str.lower)
 
 
 def payee_list(j: "Jimmy", snap: Snapshot) -> str:
@@ -752,10 +755,11 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
 def bills_section(j: "Jimmy", bill_page: Any) -> str:
     """Forwarded bills with no stock number or VIN (bills.py, Marc Dec 17), at the top of the Costs
     page so the billing team works one list: open the paper, type the stock number or mark it not ours."""
-    from . import bills
+    from . import bills, stores
     q = bills.billing_queue(j)
     if not q:
         return ""
+    snap = j.k.snapshot()
     today = j.today()
     items = []
     for d in reversed(q):
@@ -768,11 +772,18 @@ def bills_section(j: "Jimmy", bill_page: Any) -> str:
         what = (f"{len(bare)} line{'s' if len(bare) != 1 else ''} with no stock # or VIN: " + "; ".join(
             f"{escape(' '.join(v for v in (x['year'], x['make'], x['model']) if v) or '?')} {_m(x['amount'])}"
             for x in bare[:4]) if ls else "Jimmy couldn't read any cars on it")
+        one = stores.waiting_line(j, d)
+        fits = stores.suggest(snap, one, 4) if one is not None else []
+        pick = ("<div style='margin:10px 0 0'><small class=muted>Tap the car if it's one of these:</small>"
+                f"<form method=post action='{escape(href)}' style='display:flex;gap:8px;flex-wrap:wrap;margin-top:6px'>"
+                f"<input type=hidden name=action value=file><input type=hidden name=line value={one['id']}>"
+                + "".join(f"<button name=car value='{escape(c.id)}'>{escape(c.label)}</button>" for c in fits)
+                + "</form></div>") if fits else ""
         items.append(
             f"<div class=row><div style='display:flex;gap:10px;align-items:flex-start'>{pic}<div>"
             f"<b>{escape(bills._label(d))}</b><br>{what}<br><small class=muted>From {escape(d['sender'] or '?')}, "
             f"{'today' if waited == 0 else f'{waited} day' + ('s' if waited != 1 else '') + ' ago'}.</small></div></div>"
-            f"<p style='margin:12px 0 0;clear:both'><a href='{escape(href)}'><b>Find the car &rarr;</b></a></p></div>")
+            f"{pick}<p style='margin:12px 0 0;clear:both'><a href='{escape(href)}'><b>Find the car &rarr;</b></a></p></div>")
     return (f"<div class=card id=nostock><h3 style='margin-top:0'>Bills with no stock # or VIN ({len(q)})</h3>"
             "<p class=muted>Texted, emailed or uploaded bills where a car has no stock number or VIN written. They're "
             "on every Billing person's list until one of you sorts it: open the paper, type the stock number, or "
