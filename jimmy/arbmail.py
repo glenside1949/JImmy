@@ -54,15 +54,22 @@ def mentions(subject: str, text: str) -> bool:
     return bool(WORDS.search(f"{subject}\n{text}"))
 
 
+_PAPER = re.compile(r"\.(pdf|jpe?g|png|heic)$", re.I)
+
+
 def images_of(j: "Jimmy", r: dict) -> list[tuple[bytes, str]]:
     """The email's or text's pictures and PDFs (a Manheim screenshot shows the VIN and "Arbitration - Buyer Withdrew")."""
+    from . import imagefix
     out = []
     for f in r.get("files") or []:
-        ct = (f.get("ctype") or "").lower()
-        if not f.get("key") or not (ct.startswith("image/") or ct == "application/pdf") or (f.get("size") or 0) > 5_000_000:
+        ct, name = (f.get("ctype") or "").lower(), f.get("name") or ""
+        if not f.get("key") or not (ct.startswith("image/") or ct == "application/pdf" or _PAPER.search(name)) \
+                or (f.get("size") or 0) > 15_000_000:
             continue
         try:
-            out.append((j.photo_store.get(f["key"]), ct))
+            blob, ct = imagefix.fix(j.photo_store.get(f["key"]), ct, name)  # iPhone HEIC -> JPEG, big photos shrunk
+            if ct in ("application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp") and len(blob) <= 5_000_000:
+                out.append((blob, ct))
         except Exception as e:  # noqa: BLE001
             j.db.log("arbmail_file_failed", key=f["key"], error=repr(e)[:200])
         if len(out) >= MAX_IMAGES:
@@ -398,7 +405,7 @@ def handle(j: "Jimmy", snap: Snapshot, eid: int, only_read: bool = False) -> boo
     from . import inbox
     r = inbox.get(j, eid)
     summary = ((r or {}).get("reading") or {}).get("summary") or ""
-    if r is None or r["status"] != inbox.NEW or not mentions(r["subject"] or "", f"{r['body'] or ''}\n{summary}"):
+    if r is None or r["status"] != inbox.NEW or not mentions(r["subject"] or "", f"{r['body'] or ''}\n{summary}\n{r['why'] or ''}"):
         return False
     d = read(j, r["subject"] or "", r["from_name"] or r["from_addr"] or "", r["body"] or "", images_of(j, r))
     if d is None:

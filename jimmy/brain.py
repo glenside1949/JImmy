@@ -97,6 +97,8 @@ class BillReading:
     paid_how: str = ""  # card / check / cash / other, when paid
     handwritten: bool = True  # the charges are written by hand: the name on the pad isn't trusted
     category: str = ""  # what it was for, as a cost type (costs.TYPES)
+    glenside_is: str = ""  # a purchase paper: "buyer" / "seller" (papers.py)
+    expires: str = ""  # a certificate of insurance: YYYY-MM-DD
     doubt: float | None = None  # the total Claude read that OCR couldn't find on the paper (ocr.py)
     paid_why: str = ""  # what on the paper says so ("PAID stamp", "Balance due $0.00", "Visa ****4417")
 
@@ -309,7 +311,8 @@ dollar amount of Glenside's: some readers may not see them. Rule amounts like $8
 BILL_SCHEMA = {
     "type": "object",
     "properties": {
-        "doc_type": {"type": "string", "enum": ["invoice", "estimate", "statement", "vehicle_photo", "other"]},
+        "doc_type": {"type": "string", "enum": ["invoice", "estimate", "statement", "purchase", "title", "condition_report",
+                                              "carfax", "arbitration", "payment", "insurance", "vehicle_photo", "logo", "other"]},
         "vendor": _NS, "doc_number": _NS, "doc_date": _NS, "total": _NN,
         "lines": {"type": "array", "items": {"type": "object", "properties": {
             "year": _NS, "make": _NS, "model": _NS, "car_id": _NS, "amount": _NN, "description": _S,
@@ -326,9 +329,10 @@ BILL_SCHEMA = {
         "paid_why": _S,
         "handwritten": {"type": "boolean"},
         "category": {"type": "string", "enum": ["Transport", "Parts", "Service", "Body", "PDR", "Detail", "Other"]},
+        "glenside_is": {"type": "string", "enum": ["buyer", "seller", ""]}, "expires": _NS,
     },
     "required": ["doc_type", "vendor", "doc_number", "doc_date", "total", "lines", "invoices", "confidence", "notes",
-                 "paid", "paid_how", "paid_why", "handwritten", "category"],
+                 "paid", "paid_how", "paid_why", "handwritten", "category", "glenside_is", "expires"],
     "additionalProperties": False,
 }
 BILL_SYSTEM = """You read paperwork that people forward to Jimmy, the recon assistant at Glenside Auto Sales, a used-car
@@ -337,7 +341,19 @@ Report only what is written. You never approve or judge anything.
 
 - doc_type: invoice (a bill for work done), estimate (a quote before work), statement (a summary of several invoices
   with their numbers, dates and amounts, often with a balance due), vehicle_photo (a picture of a car or car part),
-  or other.
+  or one of the papers below, or other.
+- Papers about a car that are NOT bills for work, parts or hauling. Never call these an invoice:
+  purchase (a buyer's order, bill of sale or auction invoice for the car ITSELF being bought or sold, whatever its
+  heading says), title (a certificate of title, front or back), condition_report (an auction or inspection report of a
+  car's condition), carfax (a vehicle history report), arbitration (an arbitration claim, decision or notice),
+  payment (a receipt, remittance or statement showing money paid TO Glenside for cars it sold, or to NextGear for
+  them), insurance (a vendor's certificate of insurance). An auction or transporter bill for transport, reconditioning
+  or another service on a car is still an invoice. logo: an email signature's logo, icon or banner, with nothing to file.
+  For these papers, lines has one entry per car named: car_id is the full VIN (or the stock number when there's no VIN).
+  amount: for a purchase, that car's own sale price before fees; for every other one, null.
+- glenside_is: on a purchase, whether Glenside is the buyer or the seller; otherwise empty.
+- expires: on a certificate of insurance, the date YYYY-MM-DD its general or garage liability policy expires (the
+  earliest, if there are several); otherwise null. vendor on a certificate is the insured business.
 - vendor: the business name printed on the paper (letterhead, logo, stamp), not Glenside. Handwritten bills are
   often on another business's pad, so this is only what is printed; Jimmy asks the sender who it is really from.
 - doc_number: the invoice or estimate number only if it is labelled or clearly an invoice number. A number at the top
@@ -711,7 +727,8 @@ class ClaudeBrain:
         return [m for m in data.get("matches", []) if str(m.get("stock")) in valid][:5]
 
     def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
-                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None,
+                   images: list[tuple[bytes, str]] | None = None) -> dict:
         """An incoming email that isn't an invoice (jimmy/inbox.py). past = how the team handled this sender's
         earlier emails: Jimmy learns from them."""
         prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
@@ -721,7 +738,10 @@ class ClaudeBrain:
                      f"steps when this email is the same kind:\n{json.dumps(past, default=str)[:6000]}\n\n" if past else "")
                   + f"Email from {sender} ({sender_is}).\nAttachments: {', '.join(files) or 'none'}\n"
                   f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
-        data = self._call([{"type": "text", "text": prompt}], EMAIL_SCHEMA, EMAIL_SYSTEM, effort="low")
+        if images:
+            prompt += "\nIts pictures and PDFs are above. Read them as part of the email: they often say which car and what's needed."
+        data = self._call([self._media_block(b, t) for b, t in images or []] + [{"type": "text", "text": prompt}],
+                          EMAIL_SCHEMA, EMAIL_SYSTEM, effort="low")
         valid = {str(c["stock"]).upper() for c in cars}
         data["cars"] = [m for m in data.get("cars", []) if str(m.get("stock", "")).upper() in valid]
         return data
@@ -788,7 +808,8 @@ def bill_from_dict(data: dict) -> BillReading:
                        paid=data.get("paid") if data.get("paid") in ("paid", "unpaid", "unclear") else "unpaid",
                        paid_how=data.get("paid_how") if data.get("paid_how") in ("card", "check", "cash", "other") else "",
                        paid_why=(data.get("paid_why") or "")[:200],
-                       handwritten=data.get("handwritten") is not False, category=data.get("category") or "")
+                       handwritten=data.get("handwritten") is not False, category=data.get("category") or "",
+                       glenside_is=data.get("glenside_is") or "", expires=str(data.get("expires") or "")[:10])
 
 
 # ---------------------------------------------------------------------------
@@ -799,7 +820,8 @@ class FakeBrain:
     """Good-enough reader for tests: YES, DONE, a date, a stock number."""
 
     def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
-                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None,
+                   images: list[tuple[bytes, str]] | None = None) -> dict:
         """No AI: stock numbers that appear as words, and "pick up" / "not here" means the drivers."""
         t = f"{subject}\n{text}"
         hits = [c for c in cars if re.search(rf"\b{re.escape(str(c['stock']))}\b", t)]

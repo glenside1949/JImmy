@@ -479,13 +479,24 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
     reading: dict = {}
     fn = getattr(j.brain, "read_email", None)
     if fn is not None:
+        from . import arbmail
+        pics = arbmail.images_of(j, r)  # what the pictures and PDFs say, not only their names (Marc, Dec 29)
+
+        def ask(**more: Any) -> dict:
+            return fn(subject=r["subject"] or "", sender=r["from_name"] or r["from_addr"] or "",
+                      sender_is=(f"{r['sender']} ({r['sender_kind']} on our lists)" if r["sender"] else
+                                 "not on our lists"),
+                      text=r["body"] or "", files=[f["name"] for f in r["files"] or []], cars=car_rows(snap),
+                      team=team_rows(j, snap), today=j.today(),
+                      past=lessons(j, history(j, r["sender_key"] or "", skip=eid)), **more) or {}
         try:
-            reading = fn(subject=r["subject"] or "", sender=r["from_name"] or r["from_addr"] or "",
-                         sender_is=(f"{r['sender']} ({r['sender_kind']} on our lists)" if r["sender"] else
-                                    "not on our lists"),
-                         text=r["body"] or "", files=[f["name"] for f in r["files"] or []], cars=car_rows(snap),
-                         team=team_rows(j, snap), today=j.today(),
-                         past=lessons(j, history(j, r["sender_key"] or "", skip=eid))) or {}
+            try:
+                reading = ask(images=pics) if pics else ask()
+            except Exception as e:  # noqa: BLE001  a file Claude can't open: the words still count
+                if not pics:
+                    raise
+                j.db.log("inbox_files_unread", email_id=eid, error=repr(e)[:300])
+                reading = ask()
         except Exception as e:  # noqa: BLE001  Claude down: a person reads it anyway
             j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
             reading = {"summary": "", "error": "Jimmy couldn't read this one. Read it below."}

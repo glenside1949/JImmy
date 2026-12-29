@@ -77,7 +77,8 @@ presses Go live. See docs/read-only.md.
 ## Forwarded invoices and statements
 Text a photo of any invoice, estimate or statement to Jimmy, email it, or upload it under Cars → Invoices. Jimmy
 reads every car on it, files each line to its car (with a copy of the paper on the car page), never files the same
-bill twice, and puts any line he can't match on the sender's list. See [docs/bills.md](docs/bills.md).
+bill twice, and puts any line he can't match on the sender's list. See [docs/bills.md](docs/bills.md)
+and, for every other kind of file, [docs/papers.md](docs/papers.md).
 
 ## Report builder
 Reports → Report builder: tell Jimmy what report you want, when, and PDF or CSV; he emails it to you once or on a

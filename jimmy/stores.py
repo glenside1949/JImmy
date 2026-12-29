@@ -90,12 +90,19 @@ def suggest(snap: Snapshot, ln: dict, limit: int = 6) -> list[Car]:
 
 
 def waiting_line(j: "Jimmy", d: dict) -> dict | None:
-    """The one line of a store's order that still needs its car."""
+    """The one line of a store's order, or of anyone's one-car bill with no stock number or VIN on it, that still
+    needs its car."""
     from . import bills
-    if d.get("status") != "review" or not named(d.get("vendor")):
+    if d.get("status") != "review" or not d.get("vendor"):
         return None
-    left = [x for x in bills.lines(j, doc_id=d["id"]) if x["status"] == "review"]
-    return left[0] if len(left) == 1 else None
+    ls = bills.lines(j, doc_id=d["id"])
+    left = [x for x in ls if x["status"] == "review"]
+    if len(left) != 1:
+        return None
+    if not named(d["vendor"]) and (len(ls) != 1 or left[0]["written_id"] or left[0]["amount"] is None
+                                   or (left[0]["how"] or "").startswith("taken off")):
+        return None
+    return left[0]
 
 
 def question(j: "Jimmy", snap: Snapshot, d: dict) -> str:
@@ -109,7 +116,9 @@ def question(j: "Jimmy", snap: Snapshot, d: dict) -> str:
     return (f"got the {bills._label(d)}{' for a ' + what if what else ''}. Which car is it for? "
             + (f"It could be {' or '.join(f'{c.stock} ({bills._ymm(str(c.year or str()), c.make, c.model)})' for c in cars)}. "
                if cars else "")
-            + "Reply with the stock number and I'll add it to that car as a parts cost.")
+            + "Reply with the stock number and I'll " + ("add it to that car as a parts cost." if named(d["vendor"]) else
+                                                          "add it to that car as a cost." if d["doc_type"] == "invoice" else
+                                                          "file it to that car."))
 
 
 _FILLER = {"it", "its", "it's", "is", "for", "stock", "stk", "vin", "number", "no", "the", "car", "order", "on", "goes", "to"}
@@ -124,8 +133,8 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, text: str, email: str = "") ->
     words = [w for w in re.findall(r"[A-Za-z0-9'-]+", text or "") if w.lower() not in _FILLER]
     if not 1 <= len(words) <= 2 or not all(re.search(r"\d", w) and len(w) >= 4 for w in words):
         return None
-    mine = [d for d in bills.docs(j, sender=p.name) if named(d["vendor"]) and d["source"] in ("sms", "email")]
-    quoted = set(re.findall(r"order #([\w-]+)", re.sub(r"[>\s]+", " ", email or "")))
+    mine = [d for d in bills.docs(j, sender=p.name) if d["vendor"] and d["source"] in ("sms", "email")]
+    quoted = set(re.findall(r"(?:order|invoice|estimate) #([\w-]+)", re.sub(r"[>\s]+", " ", email or "")))
     if quoted:
         about = [d for d in mine if d["doc_number"] in quoted and d["status"] != "duplicate"]
     else:
@@ -141,9 +150,13 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, text: str, email: str = "") ->
         if len(hits) != 1:
             return None
         open_, key = [hits[0][0]], hits[0][1]
+    if len(open_) > 1 and not all(d["doc_number"] for d in open_):
+        return ("which one is that for? " + ", ".join(bills._label(d) for d in open_[:5])
+                + ". Send its picture again with the stock number typed in, or pick the cars on your Jimmy list.")
     if len(open_) > 1:
-        return ("which order is that for? " + ", ".join(bills._label(d) for d in open_[:5])
-                + f". Reply with the last 5 of the order number, then the stock number, like \"{(open_[0]['doc_number'] or '12345')[-5:]} {key}\".")
+        return (f"which {'order' if all(named(d['vendor']) for d in open_) else 'one'} is that for? "
+                + ", ".join(bills._label(d) for d in open_[:5])
+                + f". Reply with the last 5 of its number, then the stock number, like \"{(open_[0]['doc_number'] or '12345')[-5:]} {key}\".")
     d, ln = open_[0], waiting_line(j, open_[0])
     car = bills.find_car(snap, key)
     if car is None:
