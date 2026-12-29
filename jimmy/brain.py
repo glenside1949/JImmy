@@ -340,6 +340,12 @@ Report only what is written. You never approve or judge anything.
 - lines: one per car. Year, make, model as written (fix obvious spelling: "Chevy" stays Chevy, "Savannah" is Savana).
   car_id: the stock number or VIN characters written for that car (often the last 6 of the VIN), exactly as written,
   letters and digits only. amount: that car's charge. description: the work if written.
+- An online order (eBay, Amazon: an order confirmation page, order details, receipt or order email) is an invoice.
+  vendor: the store ("eBay" or "Amazon"), never the seller. doc_number: the order number. total: the order total with
+  shipping and tax. lines: one for the whole order at the order total, or one per vehicle when its items are plainly
+  for different vehicles. make and model: the vehicle the item's title says it fits; year only when the title gives a
+  single year. description: the item's title with the years it fits. An item, part, SKU, seller or tracking number is
+  never the car_id. Lines are never left empty when there is a total: leave the vehicle blank if none is named.
 - Crossed-out writing: use the value written to replace it, set corrected true. Skip a line that is crossed out
   entirely. Leave out page headers, addresses and phone numbers.
 - confidence per line: low when the handwriting of the car_id or amount is hard to read.

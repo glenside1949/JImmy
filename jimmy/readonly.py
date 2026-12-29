@@ -63,7 +63,7 @@ POST_ALLOWED = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logou
                 "/dashboard/emails",  # incoming non-invoice emails: Jimmy's own database (inbox.py)
                 "/dashboard/bills",  # forwarded invoices: kept and matched in Jimmy's own database (bills.py)
                 "/dashboard/checkin-import/upload", "/dashboard/checkin-import/locations")  # old Kintone check-ins: Jimmy's own database (checkinimport.py)
-POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/costreview", "/dashboard/manheim", "/dashboard/dealjacket",  # Manheim payments (mhsheet.py), Deal Jacket Closing: Jimmy's own database (dealjacket.py)
+POST_ALLOWED_PREFIXES = ("/dashboard/ask/", "/dashboard/costreview", "/dashboard/manheim", "/dashboard/accrual", "/dashboard/dealjacket",  # Manheim payments (mhsheet.py), Deal Jacket Closing: Jimmy's own database (dealjacket.py)
                          "/dashboard/carreports",  # Carfax and condition reports: Jimmy's own database (carreports.py)
                          "/dashboard/titles",  # Titles: Jimmy's own database (titles.py)
                          "/dashboard/reports/builder", "/dashboard/bills/",

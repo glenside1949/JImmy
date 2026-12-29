@@ -164,7 +164,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Final invoices", "Vendors send final invoices on the car, by email to jimmy@glensideauto.com, or as a photo text. "
          "Jimmy files each one to its car and, once an owner turns it on, emails it to Bill.com once for payment.",
          "Office > Invoices", "/bills"),
-        ("Forwarded bills", "Forward or text any invoice, estimate or statement. Jimmy asks which vendor, files every car on "
+        ("Forwarded bills", "Forward or text any invoice, estimate or statement, with the stock number in the message. eBay and Amazon orders "
+         "become Parts costs on the car. For the rest Jimmy asks which vendor, files every car on "
          "it to that car (never twice), flags anything over the estimate, and puts lines he can't match on the sender's "
          "list.", "Office > Invoices", "/bills"),
         ("Bills with no stock number or VIN", "A bill with a car that has no stock number or VIN written goes to every "
@@ -173,6 +174,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Paid or not paid", "Jimmy reads whether an invoice is already paid: a PAID stamp, a $0 balance or a card, check or "
          "cash payment. Only unpaid invoices go to Bill.com. Paid ones are added as costs on the car instead. If Jimmy "
          "can't tell, Billing gets a Paid or not? item with two buttons.", "Office > Invoices", "/bills"),
+        ("Accrual inventory", "At 11 PM on the last day of each month Jimmy emails every car in stock or pending as a CSV for accounting. Each month's "
+         "list is kept.", "Office > Accrual inventory", "/accrual"),
         ("Vendor scorecard", "Spend, turnaround against target, cars held, a score and advice for each vendor type, plus vendors who aren't using Jimmy.",
          "Reports > Vendor scorecard", "/vendors"),
         ("Team scorecard", "What our own team got done, by person and day: internal details, check-ins, final checks and cars "

@@ -2,7 +2,7 @@
 
   python -m jimmy.cli run       hourly loop
   python -m jimmy.cli reports   Ask Jimmy scheduled reports that are due, and the Thursday 8 PM
-                                auction sheet email and the auction results email (every 15 minutes)
+                                auction sheet, auction results and month-end accrual inventory emails (every 15 minutes)
   python -m jimmy.cli backup    nightly backup, walkaround clean-up, training videos to YouTube
   python -m jimmy.cli init-db   create tables
   python -m jimmy.cli demo      a simulated week on fake data, prints every message
@@ -31,6 +31,11 @@ def _reports(j) -> int:  # noqa: ANN001
         n += auctionresults.tick(j)  # the results email, once every car from the sale has a result
     except Exception as e:  # noqa: BLE001
         j.db.log("auction_results_failed", error=repr(e)[:500])
+    try:
+        from . import accrual
+        n += accrual.tick(j)  # 11 PM on the last day of the month: the accrual inventory CSV
+    except Exception as e:  # noqa: BLE001
+        j.db.log("accrual_failed", error=repr(e)[:500])
     try:
         from . import profitplan
         n += profitplan.tick(j)  # Monday 7 AM profit recommendations, once an owner turns them on

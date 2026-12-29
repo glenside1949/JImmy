@@ -226,6 +226,11 @@ class Jimmy:
                 kintonecosts.auto(self, snap)
             except Exception as e:  # noqa: BLE001
                 self.db.log("costs_recheck_failed", error=repr(e)[:500])
+            try:  # receipts whose text or email says which car (bills.py)
+                from . import bills
+                bills.recheck(self, snap)
+            except Exception as e:  # noqa: BLE001
+                self.db.log("bills_recheck_failed", error=repr(e)[:500])
             try:  # Manheim / NextGear lines for a VIN Kintone didn't have yet (statements.py)
                 from . import statements
                 statements.recheck(self, snap)
@@ -886,7 +891,8 @@ class Jimmy:
         from . import bills, inbox
         docs = [bills.doc(self, r["doc_id"]) or {} for r in self._bill_results if r.get("doc_id")]
         named = any(ln.get("car_id") for d in docs for ln in (d.get("reading") or {}).get("lines") or [])
-        if not named and inbox.match_cars(snap, f"{em.get('subject') or ''}\n{em.get('text') or body}"):
+        done = bool(docs) and all(d.get("status") == "filed" for d in docs)  # e.g. an order filed by the stock in the email
+        if not named and not done and inbox.match_cars(snap, f"{em.get('subject') or ''}\n{em.get('text') or body}"):
             return self._inbox(snap, p, channel, from_addr, body, "the cars are in the email, not on the paper") is not None
         self._inbox(snap, p, channel, from_addr, body, "bill attached", status="auto",
                     result="The attachment is on Office > Invoices.")
@@ -1009,6 +1015,12 @@ class Jimmy:
                 if handled is not None:
                     return handled
 
+        if forwarded and not any(c == "application/pdf" for _b, c in media):  # eBay's or Amazon's order email itself
+            from . import stores
+            order = stores.order_email(_em, p)
+            if order is not None:
+                media = [(order, "application/pdf")]  # instead of the email's logos
+
         if media and (self.cfg.read_only or p is None) and not (p is not None and p.kind == "vendor"
                                                                   and not self.cfg.read_only):
             # forwarded invoices, estimates and statements (jimmy/bills.py): kept and matched in Jimmy's own
@@ -1027,7 +1039,10 @@ class Jimmy:
         # is the answer
         said = _inbox.first_line(body) if channel == "email" and _em and _inbox.is_reply(_em.get("subject", "")) else body
         if p is not None and not media and body and not for_inbox:  # the answer to "which vendor is this bill from?"
-            from . import bills
+            from . import bills, stores
+            got = stores.answer(self, snap, p, said, (_em.get("text") or "") if channel == "email" else "")
+            if got is not None:  # "301458": the car an eBay or Amazon order is for
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got, p)
             got = bills.answer_vendor(self, snap, p, said, (_em.get("text") or "") if channel == "email" else "")
             if got is not None:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got[:1].upper() + got[1:], p)
@@ -1361,6 +1376,9 @@ class Jimmy:
         """Forwarded invoices, estimates and statements: read, split into cars, file, never twice."""
         from . import bills
         out = []
+        subject = ((getattr(self, "_email", None) or {}).get("subject") or "").strip() if channel == "email" else ""
+        if subject and subject not in body:
+            body = f"{subject}\n{body}"  # the stock number is often the subject
         for blob, ctype in media:
             res = bills.ingest(self, snap, source=channel, blob=blob, ctype=ctype, sender=p, from_addr=from_addr,
                                message=body)

@@ -45,6 +45,7 @@ from fastapi import Request
 from sqlalchemy import JSON, Column, DateTime, Float, Integer, String, Table, Text, insert, select, update
 
 from .db import _row, metadata
+from . import stores
 from .models import BILL_RECEIVED, SOLD, Car, Person, Snapshot
 from .util import fmt_time
 
@@ -186,6 +187,12 @@ def find_vendor(snap: Snapshot, name: str) -> Person | None:
     return None
 
 
+def vendor_names(snap: Snapshot) -> list[str]:
+    """Names to pick from: the Vendors tab and the stores."""
+    have = [v.name for v in snap.vendors]
+    return sorted(have + [s for s in stores.NAMES if not any(stores.named(n) == s for n in have)], key=str.lower)
+
+
 def _money(x: Any) -> str:
     return f"${float(x):,.2f}" if x is not None else "?"
 
@@ -269,7 +276,7 @@ def match_line(snap: Snapshot, ln: "BillLine") -> tuple[Car | None, str, list[st
             and ymm_score(c, ln.year, ln.make, ln.model)[0] >= 3]
     ranked = best(look)[:3]
     if not wid:
-        why = f"no stock number or VIN written for the {desc}"
+        why = "no stock number or VIN written for " + (desc if desc == "this line" else f"the {desc}")
     else:
         why = f"no car with stock or VIN ending {wid}"
     if len(look) == 1:
@@ -277,6 +284,76 @@ def match_line(snap: Snapshot, ln: "BillLine") -> tuple[Car | None, str, list[st
     elif look:
         why += f"; {len(look)} cars could be the {desc}"
     return None, why, [c.id for c in ranked]
+
+
+_QUOTED = re.compile(r"^\W*(?:-+\s*(?:forwarded|original) message|begin forwarded|from:|on .{5,90}wrote:)", re.I | re.M)
+
+
+def said_cars(snap: Snapshot, text: str) -> list[Car]:
+    """Cars whose stock number (or VIN ending) the sender typed in their text or email, in their own words, not in
+    what they forwarded (Marc, Dec 28: "they will text or email stock numbers with receipts attached"). Only whole
+    numbers that are exactly a car's: never prices, years, phone numbers or pieces of an order number."""
+    own = _QUOTED.split(text or "", maxsplit=1)[0]
+    toks = {t.upper() for t in re.findall(r"(?<![\w$.@/-])[A-Za-z0-9]{4,17}(?![\w@/-]|\.\d)", own)
+            if re.search(r"\d", t) and not re.fullmatch(r"(19|20)\d\d", t)}
+    return [c for c in snap.cars if any((c.stock or "").upper() == t or
+                                        (len(t) >= 6 and (c.vin or "").upper().endswith(t)) for t in toks)]
+
+
+def said_car(snap: Snapshot, rd: "BillReading", text: str) -> Car | None:
+    """The one car the sender's message says a one-car paper is for. None when it names several, or when the paper
+    plainly shows another car (a person picks)."""
+    cars = said_cars(snap, text)
+    if len(cars) != 1 or len(rd.lines) > 1:
+        return None
+    ln = rd.lines[0] if rd.lines else None
+    if ln is not None and (ymm_score(cars[0], ln.year, "", "")[1] or not stores.make_fits(cars[0], ln.make)):
+        return None
+    return cars[0]
+
+
+def _with_subject(j: "Jimmy", d: dict) -> str:
+    """The message, with the email's subject for papers kept before Dec 29 (only the body was kept then). The
+    subject is on the Inbox's copy of the same email."""
+    msg = d["message"] or ""
+    if d["source"] != "email" or d["ts"] is None:
+        return msg
+    from . import inbox
+    subs = {r["subject"] for r in inbox.rows(j) if r["subject"] and r["ts"] is not None
+            and (r["from_addr"] or "").lower() == (d["from_addr"] or "").lower()
+            and abs((r["ts"].replace(tzinfo=None) - d["ts"].replace(tzinfo=None)).total_seconds()) < 180}
+    return f"{subs.pop()}\n{msg}" if len(subs) == 1 else msg
+
+
+def recheck(j: "Jimmy", snap: Snapshot) -> int:
+    """Papers still waiting for one car whose message already says which: file them (the ones that came in before
+    Jimmy read the message, or before the car was in Kintone). Returns how many."""
+    from .brain import bill_from_dict
+    n = 0
+    for d in docs(j, status="review"):
+        msg = _with_subject(j, d)
+        if not msg.strip() or not said_cars(snap, msg):
+            continue
+        ls = lines(j, doc_id=d["id"])
+        if len(ls) > 1 or (ls and (ls[0]["status"] != "review" or ls[0]["resolved_by"]
+                                   or (ls[0]["how"] or "").startswith("taken off"))):
+            continue  # several cars, or a person already worked on it
+        rd = bill_from_dict(dict(d["reading"] or {}))
+        if stores.named(d["vendor"]):
+            stores.tidy(rd)
+        car = said_car(snap, rd, msg)
+        if car is None or (ls and ls[0]["amount"] is None) or (not ls and d["total"] is None):
+            continue
+        if ls and ls[0]["written_id"]:
+            other = match_line(snap, rd.lines[0])[0] if rd.lines else None
+            if other is not None and other.id != car.id:
+                continue
+        lid = ls[0]["id"] if ls else _ins(j, bill_lines, doc_id=d["id"], n=1, amount=d["total"], corrected=0,
+                                          description="the whole paper", confidence="high", status="review",
+                                          vendor_key=d["vendor_key"], doc_type=d["doc_type"])
+        _file(j, snap, d, next(iter(lines(j, id=lid))), car, "Jimmy", "the stock number typed in the message")
+        n += lines(j, id=lid)[0]["status"] == "filed"
+    return n
 
 
 # ---- intake -----------------------------------------------------------------------------
@@ -348,17 +425,25 @@ def paid_state(d: dict) -> str:
     r = d.get("reading") or {}
     if d.get("doc_type") != "invoice":
         return "unpaid"
+    if not r.get("paid_set") and stores.named(d.get("vendor")):
+        return "paid"  # eBay, Amazon: paid at checkout (stores.py)
     return r.get("paid_set") or r.get("paid") or "unpaid"
+
+
+def paid_how(d: dict) -> str:
+    """card / check / cash / other, or "" when nobody knows. A store's order is on a card unless it says otherwise."""
+    r = d.get("reading") or {}
+    return r.get("paid_how_set") or r.get("paid_how") or ("card" if stores.named(d.get("vendor")) else "")
 
 
 def paid_words(d: dict) -> str:
     """'Paid by card (Visa ending 4417), marked by Bev Billing' / 'Not paid' / 'Paid? Jimmy can't tell (...)'."""
     r = d.get("reading") or {}
     st = paid_state(d)
-    why = r.get("paid_why") or ""
+    why = r.get("paid_why") or (stores.WHY_PAID if stores.named(d.get("vendor")) else "")
     by = f", marked by {r['paid_set_by']}" if r.get("paid_set") and r.get("paid_set_by") else ""
     if st == "paid":
-        how = PAID_HOW.get(r.get("paid_how_set") or r.get("paid_how") or "", "")
+        how = PAID_HOW.get(paid_how(d), "")
         return f"Already paid{' ' + how if how else ''}" + (f" ({why})" if why and not by else "") + by
     if st == "unclear":
         return "Paid or not? Jimmy can't tell" + (f" ({why})" if why else "")
@@ -441,6 +526,8 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
     j.db.log("bill_read", person=who, sha256=sha, doc_type=rd.doc_type, vendor=rd.vendor, number=rd.doc_number,
              total=rd.total, lines=len(rd.lines), confidence=rd.confidence, notes=rd.notes, paid=rd.paid,
              paid_how=rd.paid_how or None, paid_why=rd.paid_why or None)
+    if stores.named(rd.vendor):
+        stores.tidy(rd)
     lines_total = round(sum(ln.amount or 0 for ln in rd.lines), 2)
     doc_vals = dict(base, storage_key=key, doc_type=rd.doc_type if rd.doc_type in BILL_KINDS else "other",
                     vendor=None, vendor_key=None, doc_number=rd.doc_number,
@@ -459,7 +546,9 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
     # Who the bill is from. Marc (Dec 14): handwritten bills are often on another business's pad
     # (Jimmy Shine wrote on Mahorsky Group paper), so the letterhead is never trusted: Jimmy asks.
     # A vendor sending its own bill is the vendor; an upload or Bill.com names it.
-    vname = sender.name if sender is not None and sender.kind == "vendor" else (vendor or "").strip()
+    # An eBay or Amazon order is never someone else's pad: the store on it is the store (Marc, Dec 28).
+    vname = sender.name if sender is not None and sender.kind == "vendor" else \
+        ((vendor or "").strip() or stores.named(rd.vendor))
     did = _ins(j, bill_docs, **doc_vals, status="need_vendor", note="; ".join(notes) or None)
     if not vname:
         assigned = who_fixes(j, snap, sender, [], "")
@@ -541,6 +630,14 @@ def answer_vendor(j: "Jimmy", snap: Snapshot, p: Person, text: str, email: str =
     if did is None:
         return None
     d = doc(j, did)
+    cars = said_cars(snap, t)
+    if cars:  # "NAPA 301458", or just the stock number: kept with the paper, never read as a vendor's name
+        _upd(j, bill_docs, did, message=f"{t}\n{d['message'] or ''}"[:2000])
+        keys = {k.upper() for c in cars for k in (c.stock, c.vin, (c.vin or "")[-6:]) if k}
+        t = " ".join(w for w in t.split() if w.strip(".,#:;()").upper() not in keys)
+        t = re.sub(r"\b(stock|stk|vin|for|car)\b|[#:]", " ", t, flags=re.I).strip(" ,.-")
+        if not re.search(r"[a-z]{2}", t, re.I):
+            return f"got it, that's for {cars[0].label if len(cars) == 1 else f'{len(cars)} cars'}. Which vendor is the {d['doc_type']} from?"
     printed = (d.get("reading") or {}).get("vendor") or ""
     if re.fullmatch(r"(yes|y|yep|yeah|correct|right)\W*", t, re.I):
         guess = find_vendor(snap, printed) if printed else None
@@ -578,10 +675,13 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
     sender = snap.person(d["sender"]) if d["sender_kind"] in ("team", "vendor") else None
     who = d["sender"]
     on_list = find_vendor(snap, vname)
-    vname = on_list.name if on_list else vname
+    store = stores.named(vname)
+    vname = on_list.name if on_list else store or vname
+    if store:
+        stores.tidy(rd)
     vk = vendor_key(vname)
     notes = [d["note"]] if d["note"] else []
-    if not on_list:
+    if not on_list and not store:
         notes.append(f"{vname} isn't on the Vendors tab")
     _upd(j, bill_docs, did, vendor=vname, vendor_key=vk)
     j.db.log("bill_vendor_set", person=by, actor=by, doc_id=did, vendor=vname,
@@ -619,6 +719,9 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
     _upd(j, bill_docs, did, status="review")
     filed, review, cars = 0, 0, []
     hint = snap.car(d["car_hint"]) if d.get("car_hint") else None
+    said = said_cars(snap, d["message"] or "")
+    from_card = hint is not None
+    hint = hint or said_car(snap, rd, d["message"] or "")
     if hint is not None and len(rd.lines) <= 1:  # sent from a car's card: a one-car paper is for that car
         from .brain import BillLine
         if not rd.lines:
@@ -629,7 +732,7 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
     else:
         hint = None
     for n, ln in enumerate(rd.lines, 1):
-        res = _file_line(j, snap, did, n, ln, vk, kind, sender, who, notes, hint=hint)
+        res = _file_line(j, snap, did, n, ln, vk, kind, sender, who, notes, hint=hint, from_card=from_card, said=said)
         filed += res == "filed"
         review += res in ("review", "duplicate")
         if res == "filed":
@@ -675,13 +778,18 @@ def finish(j: "Jimmy", snap: Snapshot, did: int, vname: str, by: str) -> dict:
     sent = billcom.maybe_forward(j, did, by, snap)
     if sent and sender is not None and sender.kind == "team":
         reply += " " + sent
-    if kind == "invoice" and rd.paid == "paid":
+    asking = stores.question(j, snap, doc(j, did)) if store and review else ""
+    if asking:
+        return {"doc_id": did, "status": status, "filed": filed, "review": review, "assigned_to": assigned,
+                "reply": asking}
+    state = paid_state(doc(j, did))
+    if kind == "invoice" and state == "paid":
         from . import costs
         added = costs.from_paid(j, snap, did, by)
         if sender is not None and sender.kind == "team":
             reply += " It's marked paid, so it won't go to Bill.com" + (
                 f"; added as {added} cost line{'s' if added != 1 else ''}." if added else ".")
-    elif kind == "invoice" and rd.paid == "unclear":
+    elif kind == "invoice" and state == "unclear":
         j.db.log("bill_paid_unclear", person=who, doc_id=did, why=rd.paid_why or None)
         if sender is not None and sender.kind == "team":
             reply += " I can't tell if it's paid, so it waits for billing before going to Bill.com."
@@ -713,15 +821,26 @@ def _paper_duplicate(j: "Jimmy", rd: "BillReading", vk: str, skip: int = 0) -> d
     return None
 
 
+def d_vendor(j: "Jimmy", did: int) -> str:
+    return (doc(j, did) or {}).get("vendor") or ""
+
+
 def _file_line(j: "Jimmy", snap: Snapshot, did: int, n: int, ln: "BillLine", vk: str, doc_type: str,
-               sender: Person | None, who: str, notes: list[str], hint: Car | None = None) -> str:
+               sender: Person | None, who: str, notes: list[str], hint: Car | None = None,
+               from_card: bool = True, said: list[Car] | None = None) -> str:
     car, how, suggest = match_line(snap, ln)
     if hint is not None:  # sent from this car's card; a different car's stock or VIN written on it -> a person
         if car is not None and car.id != hint.id:
-            car, how, suggest = None, f"sent on {hint.label}'s card, but the paper says {car.label}", [hint.id, car.id]
+            car, how, suggest = None, (f"sent on {hint.label}'s card" if from_card else f"the message says {hint.label}") \
+                + f", but the paper says {car.label}", [hint.id, car.id]
         else:
-            car, how, suggest = hint, "sent on this car's card", []
+            car, how, suggest = hint, ("sent on this car's card" if from_card else "the stock number typed in the message"), []
             ln.confidence = "high"
+    if car is None and not ln.car_id and stores.named(d_vendor(j, did)):
+        suggest = [c.id for c in stores.suggest(snap, vars(ln))] or suggest
+    if car is None and said and n == 1:  # the message names several cars, or one the paper doesn't agree with
+        how += "; the message names " + " and ".join(c.label for c in said[:3])
+        suggest = list(dict.fromkeys([c.id for c in said[:3]] + (suggest or [])))
     vals = dict(doc_id=did, n=n, year=ln.year, make=ln.make, model=ln.model, written_id=ln.car_id,
                 amount=ln.amount, description=ln.description, corrected=int(ln.corrected),
                 confidence=ln.confidence, vendor_key=vk, doc_type=doc_type)
@@ -767,7 +886,8 @@ def _attach(j: "Jimmy", snap: Snapshot, line_id: int, car: Car, sender: Person |
     flags: list[str] = []
     if d["doc_type"] == "invoice":
         if s is None:
-            flags.append("no_step")
+            if not stores.named(d["vendor"]):  # a store never has a step
+                flags.append("no_step")
         else:
             if s.approved_estimate is not None and (ln["amount"] or 0) > s.approved_estimate + 0.5:
                 flags.append(f"over_estimate:{(ln['amount'] or 0) - s.approved_estimate:.2f}")
@@ -808,9 +928,12 @@ def statement_check(j: "Jimmy", d: dict) -> list[dict]:
 
 def _label(d: dict) -> str:
     kind = d["doc_type"] if d["doc_type"] in BILL_KINDS else "paper"
+    store = stores.named(d["vendor"])
+    if store and kind == "invoice":
+        kind = "order"
     if not d["vendor"]:
         return (f"{kind.capitalize()}, vendor not named yet" + (f" ({_money(d['total'])})" if d["total"] is not None else ""))
-    return (f"{d['vendor']} {kind}" + (f" #{d['doc_number']}" if d["doc_number"] else "")
+    return (f"{store or d['vendor']} {kind}" + (f" #{d['doc_number']}" if d["doc_number"] else "")
             + (f" ({_money(d['total'])})" if d["total"] is not None else ""))
 
 
@@ -861,6 +984,20 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
         j.db.log("bill_line_action", person=p.name, actor=p.name, doc_id=doc_id, action="vendor",
                  fields={"vendor": form.get("vendor", "")[:200]})
         return set_vendor(j, snap, p, doc_id, form.get("vendor", ""))
+    if form.get("action") in ("file_total", "skip_total"):  # no line could be read: the whole paper is one line
+        if d["status"] != "review" or lines(j, doc_id=doc_id):
+            return "That paper already has its lines."
+        from .costs import _money as amount_of
+        amt = amount_of(form.get("amount")) if form.get("amount") else d["total"]
+        if form["action"] == "file_total":
+            if find_car(snap, form.get("stock", "")) is None:
+                return "No single car has that stock number or VIN ending. Nothing filed."
+            if amt is None:
+                return "Type the amount."
+        new = _ins(j, bill_lines, doc_id=doc_id, n=1, amount=amt, description="the whole paper", corrected=0,
+                   confidence="high", vendor_key=d["vendor_key"], doc_type=d["doc_type"], status="review",
+                   how="no line could be read")
+        form = {**form, "line": str(new), "action": form["action"].split("_")[0]}
     try:
         lid = int(form.get("line", ""))
     except ValueError:
@@ -878,16 +1015,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
             car = car or find_car(snap, form.get("stock", ""))
             if car is None:
                 return "No single car has that stock number or VIN ending. Nothing filed."
-            twin = _line_twin(j, car.id, ln["vendor_key"], ln["amount"], doc_id)
-            if twin is not None and form.get("anyway") != "1":
-                _upd(j, bill_lines, lid, car_id=car.id, status="duplicate", suggest=[car.id],
-                     how=f"{car.label} already has {_money(ln['amount'])} from this vendor (paper #{twin['doc_id']})")
-                return (f"{car.label} already has {_money(ln['amount'])} from this vendor. "
-                        "Press File anyway if it really is a second bill.")
-            _upd(j, bill_lines, lid, car_id=car.id, status="filed", how=f"picked by {p.name}",
-                 resolved_by=p.name, resolved_ts=j.now())
-            _attach(j, snap, lid, car, None, p.name)
-            msg = f"Line {ln['n']} filed to {car.label}."
+            return _file(j, snap, d, ln, car, p.name, f"picked by {p.name}", anyway=form.get("anyway") == "1")
         elif action == "skip":
             _upd(j, bill_lines, lid, status="ignored", how=(form.get("why") or "not one of our cars")[:300],
                  resolved_by=p.name, resolved_ts=j.now())
@@ -904,16 +1032,35 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, doc_id: int, form: dict[str, str]
             return "Unknown action."
     finally:
         j._in_reply_to = None
+    return msg + _sorted(j, snap, doc_id, p.name)
+
+
+def _file(j: "Jimmy", snap: Snapshot, d: dict, ln: dict, car: Car, by: str, how: str, anyway: bool = False) -> str:
+    """Put a waiting line on its car, unless the car already has the same bill."""
+    twin = _line_twin(j, car.id, ln["vendor_key"], ln["amount"], d["id"])
+    if twin is not None and not anyway:
+        _upd(j, bill_lines, ln["id"], car_id=car.id, status="duplicate", suggest=[car.id],
+             how=f"{car.label} already has {_money(ln['amount'])} from this vendor (paper #{twin['doc_id']})")
+        return (f"{car.label} already has {_money(ln['amount'])} from this vendor. "
+                "Press File anyway if it really is a second bill.")
+    _upd(j, bill_lines, ln["id"], car_id=car.id, status="filed", how=how, resolved_by=by, resolved_ts=j.now())
+    _attach(j, snap, ln["id"], car, None, by)
+    return f"Line {ln['n']} filed to {car.label}." + _sorted(j, snap, d["id"], by, filed=True)
+
+
+def _sorted(j: "Jimmy", snap: Snapshot, doc_id: int, by: str, filed: bool = False) -> str:
+    """After a line is filed or left off: is the paper finished, does it go to Bill.com, is it a cost?"""
+    msg = ""
     left = [x for x in lines(j, doc_id=doc_id) if x["status"] in ("review", "duplicate")]
     if not left:
         _upd(j, bill_docs, doc_id, status="filed")
-        j.db.log("bill_doc_done", person=p.name, doc_id=doc_id, by=p.name)
+        j.db.log("bill_doc_done", person=by, doc_id=doc_id, by=by)
         msg += " Every line is sorted. Thanks!"
     from . import billcom  # a possible duplicate sorted out: the invoice may go to Bill.com now
-    sent = billcom.maybe_forward(j, doc_id, p.name, snap)
-    if action == "file" and paid_state(doc(j, doc_id)) == "paid":
+    sent = billcom.maybe_forward(j, doc_id, by, snap)
+    if filed and paid_state(doc(j, doc_id)) == "paid":
         from . import costs
-        if costs.from_paid(j, snap, doc_id, p.name):
+        if costs.from_paid(j, snap, doc_id, by):
             msg += " It's paid, so it's added as a cost."
     return msg + (" " + sent if sent else "")
 
@@ -1080,7 +1227,7 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
     h.append(billcom.doc_card(j, d, post_to, hidden, can_send))
     printed = (d.get("reading") or {}).get("vendor") or ""
     if d["status"] == "need_vendor":
-        opts = "".join(f"<option value='{escape(v.name)}'>" for v in sorted(snap.vendors, key=lambda v: v.name.lower()))
+        opts = "".join(f"<option value='{escape(n)}'>" for n in vendor_names(snap))
         h.append("<div class=card style='border-left:4px solid #c62828'><b>Which vendor is this from?</b> "
                  + (f"The paper says <b>{escape(printed)}</b>, but people write on other businesses' pads, so Jimmy "
                     "doesn't go by the letterhead. " if printed else "")
@@ -1112,6 +1259,16 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
                                    for i, x in enumerate(rl, 1)) + "</table>")
         elif not ls:
             right.append("<p>No lines read from this paper.</p>")
+            if d["status"] == "review":
+                right.append(f"<p>Type the car it's for and the whole amount goes on it.</p>"
+                             f"<form method=post action='{escape(post_to)}' class=fix>{hidden}"
+                             "<input type=hidden name=action value=file_total>"
+                             "<input type=text name=stock list=cstcars required placeholder='Stock or VIN end' autocomplete=off>"
+                             f"<input type=text name=amount inputmode=decimal required placeholder='Amount' "
+                             f"value='{'' if d['total'] is None else format(d['total'], '.2f')}'><button>File</button></form>"
+                             f"<form method=post action='{escape(post_to)}' class=fix>{hidden}"
+                             "<input type=hidden name=action value=skip_total>"
+                             "<button class=sec>Not our car / skip</button></form>")
         else:
             right.append("<table class=bl><tr><th>#</th><th>On the paper</th><th>Amount</th><th>Car</th></tr>")
         for x in ls:
@@ -1137,13 +1294,15 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
             elif x["status"] in ("review", "duplicate"):
                 cell.append(f"<br><small>{escape(x['how'] or '')}</small>")
                 sug = [snap.car(c) for c in (x["suggest"] or [])]
+                if stores.named(d["vendor"]) and not x["written_id"]:
+                    sug += [c for c in stores.suggest(snap, x) if c not in sug]
                 btns = "".join(
                     f"<button name=car value='{escape(c.id)}'>{escape(c.label)}</button>" for c in sug if c)
                 anyway = "<input type=hidden name=anyway value=1>" if x["status"] == "duplicate" else ""
                 cell.append(f"<form method=post action='{escape(post_to)}' class=fix>{hidden}{anyway}"
                             f"<input type=hidden name=line value={x['id']}><input type=hidden name=action value=file>"
                             + (btns.replace("<button", "<button title='File to this car'") if btns else "")
-                            + "<input type=text name=stock placeholder='Stock or VIN end' autocomplete=off>"
+                            + "<input type=text name=stock list=cstcars placeholder='Stock or VIN end' autocomplete=off>"
                             + ("<button>File anyway</button>" if x["status"] == "duplicate" else "<button>File</button>")
                             + "</form>"
                             f"<form method=post action='{escape(post_to)}' class=fix>{hidden}"
@@ -1156,6 +1315,9 @@ def doc_page_body(j: "Jimmy", snap: Snapshot, d: dict, post_to: str, file_url: s
             tot = sum(x["amount"] or 0 for x in ls)
             right.append(f"<tr><td></td><td><b>Lines total</b></td><td><b>{_money(tot)}</b></td><td>"
                          + (f"Paper says {_money(d['total'])}" if d["total"] is not None else "") + "</td></tr></table>")
+    if d["status"] == "review":  # type a model or a stock number and pick the car
+        from .costs import car_list
+        h.append(car_list(snap))
     h.append(f"<div class=two><div class='card paper'>{img}</div><div class=card>{''.join(right)}</div></div>")
     return "".join(h)
 
@@ -1179,7 +1341,7 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
              "<form method=post action='/dashboard/bills' enctype='multipart/form-data' class=fix style='margin-top:8px'>"
              "<input type=file name=file accept='image/*,application/pdf' multiple required>"
              "<input type=text name=vendor list=upvendors required placeholder='Which vendor is it from?' style='width:240px'>"
-             f"<datalist id=upvendors>{''.join(f'<option value={chr(39)}{escape(v.name)}{chr(39)}>' for v in sorted(snap.vendors, key=lambda v: v.name.lower()))}</datalist>"
+             f"<datalist id=upvendors>{''.join(f'<option value={chr(39)}{escape(n)}{chr(39)}>' for n in vendor_names(snap))}</datalist>"
              "<input type=text name=note placeholder='Note (optional)' style='width:200px'>"
              "<button>Send to Jimmy</button></form></div>")
 

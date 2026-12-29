@@ -9,9 +9,24 @@ Marc (Dec 14): "we get people texting us images with invoices, emails with invoi
 - **Vendors: "Send final invoice" on the car's card** on their Jimmy page (photo or PDF). It's tied to that car and that vendor, so Jimmy doesn't ask which vendor; a one-car paper is filed to that car even with no stock number written (a different car's stock or VIN written on it goes to a person). The card stays on their page until the invoice is in. Same duplicate checks and Bill.com send as everything else.
 - **Bill.com (later):** call `bills.ingest(j, snap, source="billcom", blob=..., ctype=...)` with the bill's file. Same reading, matching and duplicate checks.
 
-**Jimmy always asks which vendor it's from** (Marc, Dec 14: Jimmy Shine wrote its bill on a Mahorsky Group pad, so the letterhead is never trusted). The reply to the text or email says what the paper is ("Got the invoice ($2,925.00, 9 cars). Which vendor is it from? The paper says Mahorsky Group, but that may be someone else's pad.") and nothing is filed until it's answered. Answer any of three ways: reply with the name (or YES when the printed name is one of our vendors), on the "Which vendor is this invoice from?" card at the top of the sender's list, or on the paper's page. The upload form asks for the vendor up front. Not asked: a vendor sending its own bill (the sender is the vendor) and Bill.com (names the vendor). A name not on the Vendors tab is accepted and noted on the paper. The question waits 48 hours for a text answer; after that the card and the page still work. In read-only mode the text is held like every reply, so the card and Office > Invoices are where it gets answered.
+**Jimmy asks which vendor it's from**, except for eBay and Amazon orders (Marc, Dec 14: Jimmy Shine wrote its bill on a Mahorsky Group pad, so the letterhead is never trusted). The reply to the text or email says what the paper is ("Got the invoice ($2,925.00, 9 cars). Which vendor is it from? The paper says Mahorsky Group, but that may be someone else's pad.") and nothing is filed until it's answered. Answer any of three ways: reply with the name (or YES when the printed name is one of our vendors), on the "Which vendor is this invoice from?" card at the top of the sender's list, or on the paper's page. The upload form asks for the vendor up front. Not asked: a vendor sending its own bill (the sender is the vendor) and Bill.com (names the vendor). A name not on the Vendors tab is accepted and noted on the paper. The question waits 48 hours for a text answer; after that the card and the page still work. In read-only mode the text is held like every reply, so the card and Office > Invoices are where it gets answered.
 
 Anyone can forward: team members, vendors, and unknown numbers (an unknown sender's paper is kept, Marc gets an alert, and anything Jimmy can't match goes to the owner Jimmy escalates to).
+
+## The stock number typed with it (Marc, Dec 28)
+"They will text or email stock numbers with receipts attached." The stock number (or VIN ending) typed in the text, or in the email's subject or body, is the car. Any vendor's receipt; `bills.said_cars`.
+- Only the sender's own words count, not the email they forwarded, and only a whole number that is exactly one of our cars'. Prices, years, phone numbers and pieces of order numbers don't count.
+- It's for a one-car paper. Two stock numbers, or a paper that shows another make, year or stock number: a person picks, with those cars offered first.
+- "NAPA 301458" also works as the answer to "Which vendor is it from?".
+- Papers already waiting are checked again on every sync (`bills.recheck`), so ones kept before this change file themselves if their message or subject says the car. A line a person took off a car is left alone.
+- A paper with no lines read now has a box for the car and the amount, and a Not our car button.
+
+## eBay and Amazon (Marc, Dec 28)
+"We need to add eBay and Amazon as a parts vendor." Code: `jimmy/stores.py`. They are stores, not on the Vendors tab, so they never get texts, a welcome email, the agreement or insurance reminders.
+- Jimmy doesn't ask which vendor: the store's name on its own order page is the store.
+- Orders count as already paid by credit card, so they never go to Bill.com. Once the car is known, the order is a **Parts** cost on it, at the order total, with the order as the receipt. Billing can still press "It's not paid".
+- No stock number sent: Jimmy asks the sender for it, and a reply with the number files it. Billing also sees it on the Costs page, with a button for each car it could fit (same make and model, a year the part fits, not sold).
+- eBay's or Amazon's own order email, forwarded with nothing attached, is kept as a PDF and read the same way. Refunds, offers, shipping notes with no total and emails with several orders go to the Inbox.
 
 ## What Jimmy does
 1. Keeps the original file (B2, `bills/<yyyy-mm>/<sha256>.<ext>`) and its SHA-256.
