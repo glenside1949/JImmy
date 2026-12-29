@@ -95,6 +95,8 @@ class BillReading:
     # it forward to Bill.com for payment." unpaid (nothing says it was paid) / paid / unclear
     paid: str = "unpaid"
     paid_how: str = ""  # card / check / cash / other, when paid
+    handwritten: bool = True  # the charges are written by hand: the name on the pad isn't trusted
+    category: str = ""  # what it was for, as a cost type (costs.TYPES)
     paid_why: str = ""  # what on the paper says so ("PAID stamp", "Balance due $0.00", "Visa ****4417")
 
 
@@ -321,9 +323,11 @@ BILL_SCHEMA = {
         "paid": {"type": "string", "enum": ["unpaid", "paid", "unclear"]},
         "paid_how": {"type": "string", "enum": ["card", "check", "cash", "other", ""]},
         "paid_why": _S,
+        "handwritten": {"type": "boolean"},
+        "category": {"type": "string", "enum": ["Transport", "Parts", "Service", "Body", "PDR", "Detail", "Other"]},
     },
     "required": ["doc_type", "vendor", "doc_number", "doc_date", "total", "lines", "invoices", "confidence", "notes",
-                 "paid", "paid_how", "paid_why"],
+                 "paid", "paid_how", "paid_why", "handwritten", "category"],
     "additionalProperties": False,
 }
 BILL_SYSTEM = """You read paperwork that people forward to Jimmy, the recon assistant at Glenside Auto Sales, a used-car
@@ -359,7 +363,11 @@ Report only what is written. You never approve or judge anything.
   statements: unpaid.
 - paid_how: card, check, cash or other when paid shows how; otherwise empty.
 - paid_why: when paid or unclear, the few words on the paper that say so (e.g. "PAID stamp 12/16", "Balance due
-  $0.00", "Visa ending 4417"); otherwise empty."""
+  $0.00", "Visa ending 4417"); otherwise empty.
+- handwritten: true when the charges are written by hand (on a pad, form or blank paper), or you can't tell. false when
+  they are printed or typed: a store receipt, a computer invoice, a web page.
+- category: what the money was for. Parts (parts, tires, fluids, keys), Service (mechanical work, inspections,
+  alignment), Body (body and paint), PDR (dent removal), Detail (cleaning), Transport (towing, hauling), else Other."""
 
 
 PAYMENTS_SCHEMA = _obj(
@@ -775,7 +783,8 @@ def bill_from_dict(data: dict) -> BillReading:
                        confidence=data.get("confidence") or "high", notes=data.get("notes") or "",
                        paid=data.get("paid") if data.get("paid") in ("paid", "unpaid", "unclear") else "unpaid",
                        paid_how=data.get("paid_how") if data.get("paid_how") in ("card", "check", "cash", "other") else "",
-                       paid_why=(data.get("paid_why") or "")[:200])
+                       paid_why=(data.get("paid_why") or "")[:200],
+                       handwritten=data.get("handwritten") is not False, category=data.get("category") or "")
 
 
 # ---------------------------------------------------------------------------

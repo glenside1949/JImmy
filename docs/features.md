@@ -131,7 +131,7 @@ For cars that aren't what we thought we were buying.
 ### Small recon costs (Dec 17)
 - **Every little cost goes in Jimmy** from Fri Dec 18: credit card receipts, parts runs, small services. Type, paid by (credit card, vendor bill, cash or check), paid to, amount, date, what it was for and the receipt.
 - **Where:** the car page's Costs card, the Costs page (Office > Costs, or the Costs link on your list) for a stack of receipts, or forwarded receipts waiting on the Costs page.
-- **Type the stock number with the receipt** (in the text, or the email's subject or body) and Jimmy puts it on that car. eBay and Amazon orders become Parts costs paid by credit card. If there's no stock number, Jimmy asks for it.
+- **Type the stock number with the receipt** (in the text, or the email's subject or body) and Jimmy adds its total to that car as a cost, with the vendor picked. He asks only when he can't read the amount or the vendor, or the bill is handwritten. eBay and Amazon orders become Parts costs paid by credit card. If there's no stock number, Jimmy asks for it.
 - **Who:** Owners, Admins, Managers and Billing. Vendors never see costs.
 - Nothing is erased: a wrong line is voided with who, when and why. Possible duplicates are marked. Totals show per Kintone Vehicle Costing box, and a monthly CSV matches the credit card statement.
 

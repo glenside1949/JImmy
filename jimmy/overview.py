@@ -164,8 +164,8 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
         ("Final invoices", "Vendors send final invoices on the car, by email to jimmy@glensideauto.com, or as a photo text. "
          "Jimmy files each one to its car and, once an owner turns it on, emails it to Bill.com once for payment.",
          "Office > Invoices", "/bills"),
-        ("Forwarded bills", "Forward or text any invoice, estimate or statement, with the stock number in the message. eBay and Amazon orders "
-         "become Parts costs on the car. For the rest Jimmy asks which vendor, files every car on "
+        ("Forwarded bills", "Forward or text any invoice, estimate or statement, with the stock number in the message. The total "
+         "becomes a cost on the car, with the vendor picked. If it's handwritten Jimmy asks which vendor. He files every car on "
          "it to that car (never twice), flags anything over the estimate, and puts lines he can't match on the sender's "
          "list.", "Office > Invoices", "/bills"),
         ("Bills with no stock number or VIN", "A bill with a car that has no stock number or VIN written goes to every "

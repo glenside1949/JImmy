@@ -48,7 +48,7 @@ from html import escape
 from typing import TYPE_CHECKING, Any
 
 from fastapi import Request
-from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select
+from sqlalchemy import Column, DateTime, Float, Integer, String, Table, Text, insert, select, update
 
 from .db import _row, metadata
 from .models import Car, Snapshot
@@ -328,7 +328,7 @@ def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
     step and no cost line made from them yet: (bill line, paper, car). Invoices already paid
     are listed even with a recon step: they don't go to Bill.com, so this is where they're costed."""
     from . import bills
-    used = {x["bill_line_id"] for x in lines(j) if x["bill_line_id"]}
+    used = {x["bill_line_id"] for x in lines(j) if x["bill_line_id"] and x["void_why"] != MOVED}
     first = start(j)
     out = []
     for ln in bills.lines(j, status="filed"):
@@ -350,13 +350,24 @@ def paid_by_for(d: dict) -> str:
     return {"card": CREDIT_CARD, "check": CASH, "cash": CASH}.get(paid_how(d), "")
 
 
-def kind_for(snap: Snapshot, ln: dict) -> str:
-    """The cost type of a filed line: its recon step's type when that's one of ours. eBay and Amazon: Parts."""
-    from . import stores
+def kind_for(snap: Snapshot, ln: dict, d: dict | None = None) -> str:
+    """The cost type of a filed line: its recon step's type, else Parts for eBay and Amazon, else the one kind of work
+    that vendor does, else what the receipt says it was for (d)."""
+    from . import bills, stores
+
+    def of(t: str) -> str:
+        t = (t or "").strip().lower()
+        t = STEP_KINDS.get(t, t)
+        return next((k for k in TYPES if k.lower() == t), "")
     found = snap.step(ln["step_id"]) if ln.get("step_id") else None
-    t = ((found[1].type if found else "") or "").strip().lower()
-    t = STEP_KINDS.get(t, t)
-    return next((k for k in TYPES if k.lower() == t), "Parts" if stores.named(ln.get("vendor_key")) else "")
+    kind = of(found[1].type) if found else ""
+    if kind or stores.named(ln.get("vendor_key")):
+        return kind or "Parts"
+    if d is None:
+        return ""
+    v = bills.find_vendor(snap, d.get("vendor") or "")
+    does = {of(t) for t in v.step_types} if v else set()
+    return (does.pop() if len(does) == 1 else "") or of((d.get("reading") or {}).get("category") or "")
 
 
 # recon step types that aren't spelled like a cost type
@@ -364,25 +375,97 @@ STEP_KINDS = {"bodyshop": "body", "body shop": "body", "mechanical": "service", 
               "shipping": "transport", "detailing": "detail"}
 
 
-def from_paid(j: "Jimmy", snap: Snapshot, doc_id: int, by: str) -> int:
-    """A paid invoice (bills.paid_state): each filed line becomes a cost line, with the invoice as
-    the receipt, when Jimmy knows its type (the recon step's) and how it was paid. The rest wait on
-    the Costs page's "Forwarded receipts to add" with Paid by picked. Returns how many were added."""
-    from . import stores
-    n = 0
-    for ln, d, car in forwarded(j, snap):
-        if ln["doc_id"] != doc_id:
+MOVED = "The receipt was taken off this car"  # voided, and may be added again on the right one
+AUTO_FROM = date(2026, 12, 29)  # receipts kept from this day on are added even if they were filed before this code
+
+
+def of_doc(j: "Jimmy", doc_id: int) -> list[dict]:
+    """Live cost lines made from this paper."""
+    from . import bills
+    ids = {x["id"] for x in bills.lines(j, doc_id=doc_id)}
+    return [x for x in _lines(j) if x["status"] == "active" and x["bill_line_id"] in ids]
+
+
+def _pay(d: dict) -> tuple[str, str]:
+    """(Paid by, note) for an invoice's cost line. Not paid, or not sure yet: a vendor bill."""
+    from . import bills
+    if bills.paid_state(d) != "paid":
+        return VENDOR_BILL, ""
+    how = paid_by_for(d)
+    return (how, "") if how else (CREDIT_CARD, "receipt doesn't say how it was paid, so Jimmy put credit card")
+
+
+def from_doc(j: "Jimmy", snap: Snapshot, doc_id: int, by: str) -> str:
+    """Every invoice or receipt filed to a car becomes a cost on it: the amount, the vendor, the type and how it was
+    paid, with the paper as the receipt (Marc, Dec 29: "I don't want Jimmy just to file it to the car. I want the
+    number of the receipt added as a cost and the vendor selected"). Never twice: one cost per line, and not when the
+    same amount is already typed on the car (that one waits on the Costs page). Returns what was added, in words."""
+    from . import bills, stores
+    d = bills.doc(j, doc_id)
+    if d is None or d["doc_type"] != "invoice" or not d["vendor"] or local(j.cfg, d["ts"]).date() < start(j):
+        return ""
+    used = {x["bill_line_id"] for x in _lines(j) if x["bill_line_id"] and x["void_why"] != MOVED}
+    added, held, one = [], [], ""
+    for ln in bills.lines(j, doc_id=doc_id, status="filed"):
+        car = snap.car(ln["car_id"] or "")
+        kind = kind_for(snap, ln, d)
+        if ln["id"] in used or car is None or not ln["amount"] or not kind:
             continue
-        kind, paid_by = kind_for(snap, ln), paid_by_for(d)
-        if not kind or not paid_by or ln["amount"] is None:
+        typed = next((x for x in lines(j, car.id, live=True) if not x["bill_line_id"]
+                      and abs((x["amount"] or 0) - ln["amount"]) < 0.005), None)
+        if typed is not None:
+            held.append(f"{car.stock} already has a {_m(ln['amount'])} cost, so I didn't add it again. "
+                        "If it's a different one, add it on the Costs page.")
             continue
-        lid, _msg = add(j, car, by, {"kind": kind, "paid_by": paid_by, "paid_to": stores.named(d["vendor"]) or d["vendor"] or "",
-                                     "amount": str(ln["amount"]), "on": d["doc_date"] or "",
-                                     "note": ((ln["description"] or "") + (" (order)" if stores.named(d["vendor"]) else " (paid invoice)")).strip()},
-                        source="paid invoice", receipt_key=d["storage_key"], receipt_type=d["content_type"],
+        paid_by, why = _pay(d)
+        vendor = stores.named(d["vendor"]) or d["vendor"]
+        note = "; ".join(x for x in (ln["description"], why) if x)
+        lid, _msg = add(j, car, by, {"kind": kind, "paid_by": paid_by, "paid_to": vendor, "amount": str(ln["amount"]),
+                                     "on": d["doc_date"] or "", "note": note},
+                        source="receipt", receipt_key=d["storage_key"], receipt_type=d["content_type"],
                         bill_line_id=ln["id"])
-        n += lid is not None
-    return n
+        if lid is not None:
+            added.append(f"{_m(ln['amount'])} to {car.stock}")
+            one = f"{kind if kind == 'PDR' else kind.lower()}, {vendor}, {paid_by.lower()}"
+    if not added:
+        return " ".join(held)
+    if len(added) == 1:
+        what = f"a cost: {added[0]}, {one}"
+    else:
+        what = f"{len(added)} costs: {', '.join(added[:6])}" + (f" and {len(added) - 6} more" if len(added) > 6 else "")
+    return " ".join([f"Added {what}."] + held)
+
+
+def paid_changed(j: "Jimmy", d: dict, by: str) -> None:
+    """A person said whether it's paid: the cost already made from it moves to the right box."""
+    want = _pay(d)[0]
+    for x in of_doc(j, d["id"]):
+        if x["paid_by"] != want:
+            with j.db.engine.begin() as c:
+                c.execute(update(cost_lines).where(cost_lines.c.id == x["id"]).values(paid_by=want))
+            j.db.log("cost_paid_by_changed", car_id=x["car_id"], person=by, actor=by, cost=x["id"], old=x["paid_by"], new=want)
+
+
+def take_off(j: "Jimmy", bill_line: int, by: str) -> None:
+    """The receipt was on the wrong car: its cost comes off too."""
+    for x in _lines(j):
+        if x["bill_line_id"] == bill_line and x["status"] == "active":
+            void(j, x["id"], by, MOVED)
+
+
+def catch_up(j: "Jimmy", snap: Snapshot) -> None:
+    """Receipts filed to a car with no cost yet (kept before this was built, or the car came later)."""
+    from . import bills
+    for d in bills.docs(j, doc_type="invoice", status=["filed", "review"]):
+        if d["ts"] is not None and local(j.cfg, d["ts"]).date() >= AUTO_FROM:
+            from_doc(j, snap, d["id"], "Jimmy")
+
+
+def step_ids(j: "Jimmy") -> set[str]:
+    """Recon steps whose bill is already a cost line, so the step's estimate isn't counted on top."""
+    from . import bills
+    used = {x["bill_line_id"] for x in lines(j) if x["status"] == "active" and x["bill_line_id"]}
+    return {x["step_id"] for x in bills.lines(j, status="filed") if x["id"] in used and x["step_id"]} if used else set()
 
 
 def from_bill(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
@@ -673,8 +756,8 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
     head = (f"<div class=card><p style='margin:0'><b>Costs from {fmt_date(start(j))} on are entered here, not in "
             "Kintone.</b> Each line goes in one Kintone Vehicle Costing box: credit card buys in Credit Card, the rest "
-            "in their type's box. Receipts texted to (717) 899-9707 or emailed to jimmy@glensideauto.com show up below "
-            "to add with one tap.</p></div>")
+            "in their type's box. Receipts texted to (717) 899-9707 or emailed to jimmy@glensideauto.com with the "
+            "stock number are added by Jimmy.</p></div>")
     entry = f"<div class=card><h3 style='margin-top:0'>Add costs</h3>{grid_html(j, snap, post, hidden, today)}</div>"
     fw = forwarded(j, snap)
     sec_fw = ""
@@ -686,7 +769,7 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
             ps = _b.paid_state(d)
             paid = ps == "paid"
             pb = ((paid_by_for(d) or CASH) if paid else VENDOR_BILL if d["doc_type"] == "invoice" else CREDIT_CARD)
-            kd = kind_for(snap, ln)
+            kd = kind_for(snap, ln, d)
             pic = (f"<a href='{escape(img)}'><img class=rc src='{escape(img)}'></a>"
                    if img and (d["content_type"] or "").startswith("image/") else (f"<a href='{escape(img)}'>PDF</a>" if img else ""))
             items.append(
@@ -700,8 +783,8 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                 f"<select name=kind required>{_opts(TYPES, kd, blank='Type')}</select> "
                 f"<select name=paid_by>{_opts(PAID_BY, pb)}</select> <button>Add as a cost</button></form></div>")
         sec_fw = (f"<div class=card><h3 style='margin-top:0'>Forwarded receipts to add ({len(fw)})</h3>"
-                  "<p class=muted>Sent to Jimmy since the cutoff and filed to a car: receipts that aren't part of a vendor's recon "
-                  "step, and invoices already paid (those don't go to Bill.com).</p>"
+                  "<p class=muted>Sent to Jimmy since the cutoff and filed to a car: the ones Jimmy didn't add himself, "
+                  "because the type isn't clear, the car already has a cost for the same amount, or they came before Dec 29.</p>"
                   + "".join(items) + "</div>")
     um = unmatched(j)
     sec_um = ""
