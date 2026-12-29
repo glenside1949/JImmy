@@ -493,7 +493,17 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
         dates = sorted(s["sale_date"] for s in parsed)
         msg = (f"Manheim {name}: {len(parsed)} sales from {_d(dates[0])} to {_d(dates[-1])}. "
                f"{added} new, {changed} updated, {len(parsed) - added - changed} unchanged.")
-        return msg + (" Arbitration: " + "; ".join(notes) + "." if notes else "")
+        msg += " Arbitration: " + "; ".join(notes) + "." if notes else ""
+        before = len(dealjacket.unmatched(j))
+        n = dealjacket.sync_manheim(j, snap)
+        msg += f" {n} sold cars added to {dealjacket.TITLE}." if n else ""
+        here = {(s["vin"], s["sale_ts"]) for s in parsed}
+        off = sum(1 for m in dealjacket.off_list(j) if (m["vin"], m["sale_ts"]) in here)
+        msg += f" {off} older sales Manheim already paid aren't on it, so they don't show as money due." if off else ""
+        after = len(dealjacket.unmatched(j))
+        if before > after:
+            msg += f" {before - after} waiting payment{'s' if before - after != 1 else ''} sorted, {after} still need a car."
+        return msg
     n, current = load_nextgear(j, snap, fid, run, units)
     with j.db.engine.begin() as c:
         c.execute(update(stmt_files).where(stmt_files.c.id == fid).values(added=n))
