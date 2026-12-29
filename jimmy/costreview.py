@@ -153,7 +153,7 @@ def _step_kind(t: str) -> str:
     return next((k for k in C.TYPES if k.lower() == t), "Other")
 
 
-def _step_work(j: "Jimmy", car: Car, boxes: dict[str, float]) -> list[dict]:
+def _step_work(j: "Jimmy", car: Car, boxes: dict[str, float], billed: set[str] = frozenset()) -> list[dict]:
     """Vendor work on the car's recon steps with a price. "due" = no bill for it is in the costs as far as Jimmy knows."""
     out = []
     first = C.start(j)
@@ -164,7 +164,7 @@ def _step_work(j: "Jimmy", car: Car, boxes: dict[str, float]) -> list[dict]:
             amt = s.approved_estimate if s.approved_estimate is not None else s.invoice_amount
         else:
             continue
-        if not amt:
+        if not amt or s.id in billed:  # its bill is a cost line already (costs.from_doc)
             continue
         kind = _step_kind(s.type)
         due = s.is_open or (s.completed is not None and s.completed >= first and not boxes.get(kind))
@@ -193,6 +193,7 @@ def figures(j: "Jimmy", snap: Snapshot, cars: list[Car], codes: dict[str, str] |
     live = _by_car([x for x in C.lines(j) if x["status"] == "active" and x["car_id"]])
     pending = {r["car"].id: [x for x in r["boxes"] if x["what"] in ("new", "changed")] for r in kintonecosts.plan(j, snap)}
     saved = _by_car(_rows(j, select(cost_estimates).order_by(cost_estimates.c.id)))
+    billed = C.step_ids(j)
     out: dict[str, Fig] = {}
     for car in cars:
         d = car.details or {}
@@ -242,7 +243,7 @@ def figures(j: "Jimmy", snap: Snapshot, cars: list[Car], codes: dict[str, str] |
         if k and not (off and round(off["amount"] or 0, 2) == round(k, 2)):
             f.ests.append({"key": KINTONE, "kind": "Other", "amount": round(k, 2), "note": "Estimates in Kintone",
                            "by": "Kintone", "billed": None})
-        for w in _step_work(j, car, f.boxes):
+        for w in _step_work(j, car, f.boxes, billed):
             r = last.get(w["key"])
             if r and r["status"] in ("active", "billed"):
                 continue  # already counted above, or its bill is in

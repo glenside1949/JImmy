@@ -153,7 +153,7 @@ def test_stuck_receipts_file_themselves(j):
     assert "file_total" in bills.doc_page_body(j, snap, d, "/x", "/f", lambda c: "")
     assert "No single car" in bills.act(j, snap, p, none, {"action": "file_total", "stock": "zzz9"})
     assert not bills.lines(j, doc_id=none)
-    assert "added as a cost" in bills.act(j, snap, p, none, {"action": "file_total", "stock": "4790"})
+    assert "Added a cost: $40.00" in bills.act(j, snap, p, none, {"action": "file_total", "stock": "4790"})
 
 
 def test_wrong_car_is_not_put_back(j):

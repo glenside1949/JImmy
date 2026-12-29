@@ -1043,6 +1043,9 @@ class Jimmy:
             got = stores.answer(self, snap, p, said, (_em.get("text") or "") if channel == "email" else "")
             if got is not None:  # "301458": the car an eBay or Amazon order is for
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got, p)
+            got = bills.answer_amount(self, snap, p, said)
+            if got is not None:  # "$84.17": the amount Jimmy couldn't read on a receipt
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: {got}", p)
             got = bills.answer_vendor(self, snap, p, said, (_em.get("text") or "") if channel == "email" else "")
             if got is not None:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got[:1].upper() + got[1:], p)
