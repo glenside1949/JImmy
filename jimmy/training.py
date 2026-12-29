@@ -230,6 +230,12 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "short": "Manheim payments", "length": "1¼ min", "who": "Glenside's owners and billing office",
                 "ask": "Questions? Ask your manager, or text Jimmy HELP and your question.",
                 "covers": "Every Manheim payment and charge by day, searching for a car, amount or date, day totals, exporting, and adding older files."},
+    # Marc, Dec 28: the month-end inventory for accruals (accrual.py)
+    "accrual": {"label": "Accrual inventory", "for": "For owners and billing", "title": "The month-end accrual inventory",
+                "short": "Accrual inventory", "length": "1¼ min", "who": "Glenside's owners and billing office",
+                "ask": "Questions? Text Jimmy HELP and your question.",
+                "covers": "The list of every car in stock or pending that Jimmy emails at 11 PM on the last day of the month: the totals, cars with no price, "
+                          "the CSV, and past months."},
     'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
            "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
            "ask": 'Questions? Text Jimmy HELP and your question.',
@@ -753,6 +759,13 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Export CSV or Print', "You get what's on the screen, after your search."),
         ('It fills itself in', "Manheim's nightly email adds new days. Upload older Payment History files here, in any order. Nothing counts twice."),
     ],
+    'accrual': [
+        ('Office, then Accrual inventory', "Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost."),
+        ('Cars with no price are named', 'The total leaves them out. Open the car, fill in the purchase price, and it counts.'),
+        ('The same columns as before', 'Days, dates, the car, cash or floored, purchase price and total recon. The new last column says in stock or pending.'),
+        ('11 PM on the last day', 'Jimmy emails the CSV by himself. Need it sooner? Download the CSV, or email it to yourself.'),
+        ('Past months stay here', "Pick a month end to see that night's list. It doesn't change when cars sell."),
+    ],
     'auctionsheet': [
         ('Reports, then Auction sheet', 'The same cars as the auction list: every car whose Target Run Date is this sale. Jimmy emails it, with the PDF, at 8 PM the night before the sale.'),
         ('Every car, every number', 'Run #, days in stock, CR, the car, source and buyer, paid, ARB, recon, estimates, principal, Floor and title status.'),
@@ -989,7 +1002,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     """The "Training videos" box at the top of the Help page: poster cards that open the video.
     Team members also get the car process video, and people who enter costs (Billing) the billing video.
     both=True (dashboard) shows them all, with the vendor video, to send to new vendors."""
-    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "manheim", "maildesk", *MONEY,
+    kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "manheim", "accrual", "maildesk", *MONEY,
               "vendors", "vendors-email"] if both else
              [kind_for(p, j)] + (["team"] if kind_for(p) == "drivers" else [])
              + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "auction", "notthere"]))
@@ -1012,7 +1025,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
         if salearb.handles(j, p):
             kinds.append("salesarb")
         if carmoney.can_see(j, p):
-            kinds += ["carmoney", "costreview"]
+            kinds += ["carmoney", "costreview", "accrual"]
         if titles.can_see(j, p):
             kinds.append("titles")
         if dealjacket.can_see(j, p):
