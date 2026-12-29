@@ -1031,9 +1031,9 @@ ACCRUAL = dict(
  scenes=[
  dict(card=True, t="Accrual inventory", s="Every car in stock or pending, at month end",
       vo="Here's the accrual inventory: every car in stock or pending at the end of the month, for accounting. It takes about a minute."),
- dict(shot='ac_top', hl=[0], t='Office, then Accrual inventory',
+ dict(shot='ac_top', hl=[0], t='Reports, then Accrual inventory',
       c="Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost.",
-      vo="Open Office, then Accrual inventory. It's every car in stock or pending today, with what we paid, the recon, and the two together: inventory at cost. Annville cars are left out."),
+      vo="Open Reports, then Accrual inventory. It's every car in stock or pending today, with what we paid, the recon, and the two together: inventory at cost. Annville cars are left out."),
  dict(shot='ac_noprice', hl=[0], t='Cars with no price are named',
       c='The total leaves them out. Open the car, fill in the purchase price, and it counts.',
       vo='A car with no purchase price is named in orange, because the total leaves it out. Open the car, fill in the purchase price, and it counts.'),
@@ -1046,7 +1046,7 @@ ACCRUAL = dict(
  dict(shot='ac_month', hl=[0], t='Past months stay here',
       c="Pick a month end to see that night's list. It doesn't change when cars sell.",
       vo="Every month's list stays here. Pick a month end to see the list from that night. It doesn't change when cars sell."),
- dict(card=True, t="It sends itself", s="Office > Accrual inventory",
+ dict(card=True, t="It sends itself", s="Reports > Accrual inventory",
       vo="That's the accrual inventory. Fill in any missing prices before the last night of the month, and Jimmy does the rest. Thanks!"),
 ])
 

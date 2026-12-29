@@ -94,7 +94,6 @@ MENU = [
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
                 ("/manheim", "Manheim payments", False),  # every payment and charge by day (mhsheet.py, Dec 26); Owners + Billing
-                ("/accrual", "Accrual inventory", False),  # month-end CSV of every car in stock or pending (accrual.py, Dec 28); Owners + Billing
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
                 ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)
@@ -102,6 +101,7 @@ MENU = [
                  ("/auction-results", "Auction results", True),  # what sold, Floor and profit (auctionresults.py, Dec 22)
                  ("/profit", "Profit recommendations", True),  # weekly, with follow-up (profitplan.py, Dec 25)
                  ("/days", "Where the days go", False),
+                 ("/accrual", "Accrual inventory", False),  # month-end CSV of every car in stock or pending (accrual.py, Dec 28); Owners + Billing; moved from Office (Marc, Dec 28)
                  ("/locations", "Locations", False),
                  ("/pulled", "Pulled from run", False),  # every week's pulled cars; this week's are on the board (pulled.py)
                  ("/vendors", "Vendor scorecard", False),
@@ -1720,7 +1720,7 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     dealjacket.register(app, j, need, go, edited)
     from . import mhsheet  # Office > Manheim payments: every payment and charge by day (Dec 26)
     mhsheet.register(app, j, need, go, edited)
-    from . import accrual  # Office > Accrual inventory: the month-end CSV, emailed at 11 PM on the last day (Dec 28)
+    from . import accrual  # Reports > Accrual inventory: the month-end CSV, emailed at 11 PM on the last day (Dec 28)
     accrual.register(app, j, need, go, edited)
     from . import titles  # Office > Titles: do we have the title, for every car in stock and sold (Dec 21)
     titles.register(app, j, need, go, edited)

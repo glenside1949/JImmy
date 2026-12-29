@@ -3,7 +3,7 @@
 Marc, Dec 28: "an email with a CSV of the inventory for accrual purposes. Like the attached" (his 11/30/26 list), then "It's just
 the month end accrual inventory. I will do the month end later", and "It need to be sent at 11:00 pm EST in csv format and
 include all the fields like in my file". Code: `jimmy/accrual.py`, table `month_lists`.
-Page: **Office > Accrual inventory** (`/dashboard/accrual`), Owners and Billing.
+Page: **Reports > Accrual inventory** (`/dashboard/accrual`), Owners and Billing.
 
 **When:** 11 PM Eastern on the last day of each month, from 12/31/2026, by the 15-minute reports cron. The list is saved at that
 moment. If nothing could run that hour, it's made at the first chance in the next 5 days, and the email says which day it shows.
