@@ -156,7 +156,7 @@ class KintoneStore(Protocol):
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None: ...
     def update_car(self, car_id: str, changes: dict[str, Any]) -> None: ...
     def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
-                   clear_sale: bool = False) -> None: ...
+                   clear_sale: bool = False, sold_to: str = "") -> None: ...
     def update_person(self, person: Person, changes: dict[str, Any]) -> None: ...
     def add_message_log(self, row: dict[str, Any]) -> None: ...
     def add_date_change(self, row: dict[str, Any]) -> None: ...
@@ -229,9 +229,9 @@ class FakeKintone:
         self.writes.append(("car", car_id, dict(changes)))
 
     def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
-                   clear_sale: bool = False) -> None:
+                   clear_sale: bool = False, sold_to: str = "") -> None:
         self.update_car(car_id, {"status": status, **({"sold_date": sold_date, "sold_price": sold_price}
-                                                      if sold_date or clear_sale else {})})
+                                                      if sold_date or clear_sale else {}), **({"sold_to": sold_to} if sold_to else {})})
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         for p in self.vendors + self.team:
@@ -926,7 +926,7 @@ class RealKintone:
             self._put(self.cfg.kintone_car_app, car_id, rec)
 
     def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
-                   clear_sale: bool = False) -> None:
+                   clear_sale: bool = False, sold_to: str = "") -> None:
         """The car's own Status, Sold Date and Sold Price, in one write: all of them or none (carstatus.py). The Sold
         Date goes to the field sold_records reads, so a car marked sold in Jimmy is found there."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
@@ -942,7 +942,16 @@ class RealKintone:
                 raise KintoneError("Jimmy can't find a Sold Price field it can fill in")
             rec[items.get("sold_on") or cf["sold_date"]] = {"value": self._enc(sold_date)}
             rec[price] = {"value": "" if sold_price is None else f"{sold_price:.2f}"}
+            code = self.sold_to_code() if sold_to else ""
+            choice = next((o for o in self.form_options.get(code, [sold_to]) if o.strip().lower() == sold_to.lower()), "")
+            if code and choice:  # one Kintone has: it refuses the whole write over a choice it doesn't know
+                rec[code] = {"value": choice}
         self._put(self.cfg.kintone_car_app, car_id, rec)
+
+    def sold_to_code(self) -> str:
+        """The "Sold To" field (Manheim, OVE ...), when it's one Jimmy can type in."""
+        return next((c for c, name in self.labels().items() if name.strip().lower() == "sold to"
+                     and self.form_types.get(c) in ("SINGLE_LINE_TEXT", "DROP_DOWN", "RADIO_BUTTON")), "")
 
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None:
         rec = self._encode("step", changes)

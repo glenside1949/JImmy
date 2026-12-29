@@ -145,15 +145,17 @@ def _amount(text: str) -> float | None:
 
 
 def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ymm: str, old: str, new: str,
-               sold_date: str = "", sold_price: str = "", how: str = "", note: str = "", came_back: bool = False) -> tuple[bool, str]:
+               sold_date: str = "", sold_price: str = "", how: str = "", note: str = "", came_back: bool = False,
+               by_file: bool = False, sold_to: str = "") -> tuple[bool, str]:
     """Write the status to Kintone, then log it. Returns (saved?, message). came_back: an undone sale (cameback.py),
-    so the old sold date and price are cleared whoever put them there."""
+    so the old sold date and price are cleared whoever put them there. by_file: Manheim's Sales file says so (marksold.py),
+    not a person; it may also fill in what's missing on a car that is already Sold."""
     from .titles import _vin
-    if not can_set(j, p):
+    if not by_file and not can_set(j, p):
         return False, "Only owners and managers can change a car's status."
     if new not in LABELS:
         return False, "Pick In stock, Pending, Sold or Voided."
-    if new == old:
+    if new == old and not by_file:
         return False, f"Stock {stock} is already {LABELS[new]}."
     if j.cfg.read_only:
         return False, "Not saved: Jimmy is in read-only mode, so it can't change Kintone."
@@ -182,7 +184,7 @@ def set_status(j: "Jimmy", p: "Person", *, car_id: str, vin: str, stock: str, ym
     kept = ""
     try:
         try:
-            _store(j).set_status(car_id, new, when, price, clear_sale=clear)
+            _store(j).set_status(car_id, new, when, price, clear_sale=clear, **({"sold_to": sold_to} if sold_to else {}))
         except Exception as e:  # noqa: BLE001  (the car is back either way: the status alone, and say what's left)
             if not came_back:
                 raise

@@ -19,6 +19,26 @@ tells them apart by their columns. Code: `jimmy/statements.py`.
 - Arbitration status: `Buyer withdrew` = undone sale (`statement_undone_sale` event), `Buyer bought` = buyer kept it
   (`statement_arbitration`). Lists on the page: Pay off NextGear, Manheim unpaid, Manheim arbitrations.
 
+## One upload marks the cars sold (Dec 29)
+
+Rob asked whether he can stop typing each sale into Kintone at 2 PM; Marc: "Yes", have it ready for the January 8 sale. Code:
+`jimmy/marksold.py`, tests `tests/test_marksold.py`.
+
+- After the file is filed, each car on it goes to SOLD in Kintone with **Sold Date** and **Sold Price** (the file's Sale price, before
+  fees), and **Sold To** (Manheim, or OVE) when that's blank and the field has that choice. Checked first on December: all 61 sales on both a
+  Kintone export and the Manheim files had the same date and amount.
+- **Export after the sale is over**, evening OVE sales included; a sale that isn't on the file yet is marked by the next one.
+- **Old files change nothing**: only sales from January 1, 2027 on (`START`) and at most 14 days old (`DAYS`).
+- Only a car In stock or Pending, matched by whole VIN, and only the VIN's newest sale. A resale is its own sale.
+- **Undone**: "Buyer withdrew", or a Sales ARB claim that says so, is never marked. "In progress" and "Buyer bought" are sales. A sale
+  undone after it was marked still needs the **Car came back** form.
+- **What a person typed wins**: a car already Sold isn't changed; a blank date or price is filled in; a different price is listed.
+- **Each sale is used once**: a car put back in stock stays there though later files still list the sale.
+- **Listed on the page with the reason**, never guessed: VIN not in Kintone, two open cars with one VIN, Voided or blank status, no price,
+  bought after the sale, still Sold from an earlier sale. **Check again** retries them.
+- Whoever may upload (Owners, Billing) sets it off; the car's history says "Jimmy (Manheim file from ...)". Nobody is texted. Off in read-only
+  mode. After 3 refusals in a row Jimmy stops asking Kintone; Check again picks it up.
+
 ## NextGear: the Exportable Inventory (Excel)
 
 - Each report is kept; the newest Date Run is "current".

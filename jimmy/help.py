@@ -115,6 +115,8 @@ FAQ = [
      "Open the car. **Status** is at the top of the page: **In stock**, **Pending** (sold, waiting on payment), **Sold** or **Voided** (our purchase was undone). "
      "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
      "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
+     "Sold at the auction? You don't have to do each car: after the sale, upload Manheim's Sales export under "
+     "**Office > Auction & NextGear** and Jimmy marks them Sold in Kintone with the date and price.\n\n"
      "The car then leaves the recon board and goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
      "title is in. If a pending sale falls through, put it back in stock from that list.\n\n"
      "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
@@ -226,7 +228,8 @@ FAQ = [
      "why it's moving. The car goes to that run list, its unfinished steps get new due dates planned back from the new sale, "
      "and its old Run # is cleared."),
     ("no sale no-sale didn't sell unsold next week target run date move all", "What do I do with the cars that didn't sell?",
-     "Owners and managers: first mark the sold cars **Sold** or **Pending** on their car pages. Then open the **Run list** and tap "
+     "Owners and managers: first upload Manheim's Sales export under **Office > Auction & NextGear**, which marks the sold cars **Sold** "
+     "(or mark them on their car pages). Then open the **Run list** and tap "
      "**Move the ones that didn't sell to the next sale** at the top (from noon on sale day). Check the list, untick any car that "
      "shouldn't move, and tap **Move**. The cars go to the next sale in Jimmy and Kintone, and **Undo** puts them back."),
     ("cost review estimate floor sale day before auction sheet reviewed", "How do I do the cost review before a sale?",
