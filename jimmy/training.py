@@ -232,9 +232,9 @@ VIDEOS: dict[str, dict[str, str]] = {
                 "covers": "Every Manheim payment and charge by day, searching for a car, amount or date, day totals, exporting, and adding older files."},
     # Marc, Dec 28: the month-end inventory for accruals (accrual.py)
     "accrual": {"label": "Accrual inventory", "for": "For owners and billing", "title": "The month-end accrual inventory",
-                "short": "Accrual inventory", "length": "1 min", "who": "Glenside's owners and billing office",
+                "short": "Accrual inventory", "length": "1¼ min", "who": "Glenside's owners and billing office",
                 "ask": "Questions? Text Jimmy HELP and your question.",
-                "covers": "The list of every car in stock that Jimmy emails at 11 PM on the last day of the month: the totals, cars with no price, "
+                "covers": "The list of every car in stock or pending that Jimmy emails at 11 PM on the last day of the month: the totals, cars with no price, "
                           "the CSV, and past months."},
     'auctionsheet': {"label": 'Auction sheet', "for": 'For owners', "title": 'The auction sheet',
            "short": 'Auction sheet', "length": '1 min', "who": "Glenside's owners",
@@ -760,9 +760,9 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('It fills itself in', "Manheim's nightly email adds new days. Upload older Payment History files here, in any order. Nothing counts twice."),
     ],
     'accrual': [
-        ('Office, then Accrual inventory', "Every car in stock today, with the total we paid and the total recon. Pending cars aren't on it."),
+        ('Office, then Accrual inventory', "Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost."),
         ('Cars with no price are named', 'The total leaves them out. Open the car, fill in the purchase price, and it counts.'),
-        ('The same columns as before', 'Days, dates, the car, cash or floored, purchase price and total recon.'),
+        ('The same columns as before', 'Days, dates, the car, cash or floored, purchase price and total recon. The new last column says in stock or pending.'),
         ('11 PM on the last day', 'Jimmy emails the CSV by himself. Need it sooner? Download the CSV, or email it to yourself.'),
         ('Past months stay here', "Pick a month end to see that night's list. It doesn't change when cars sell."),
     ],

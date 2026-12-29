@@ -94,7 +94,7 @@ MENU = [
                 ("/costreview", "Cost review", False),  # the day before each sale (costreview.py, Dec 21); Owners + Billing
                 ("/statements", "Auction & NextGear", False),
                 ("/manheim", "Manheim payments", False),  # every payment and charge by day (mhsheet.py, Dec 26); Owners + Billing
-                ("/accrual", "Accrual inventory", False),  # month-end CSV of every car in stock (accrual.py, Dec 28); Owners + Billing
+                ("/accrual", "Accrual inventory", False),  # month-end CSV of every car in stock or pending (accrual.py, Dec 28); Owners + Billing
                 ("/titles", "Titles", False),  # Owners + the Titles role only (titles.py, Dec 21)
                 ("/pendingsold", "Pending & sold", False),  # weekly follow-up until paid and titled (carstatus.py, Dec 22)
                 ("/dealjacket", "Deal Jacket Closing", False)]),  # Owners + Billing only (statements.py, dealjacket.py)

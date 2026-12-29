@@ -8,11 +8,14 @@ Page: **Office > Accrual inventory** (`/dashboard/accrual`), Owners and Billing.
 **When:** 11 PM Eastern on the last day of each month, from 12/31/2026, by the 15-minute reports cron. The list is saved at that
 moment. If nothing could run that hour, it's made at the first chance in the next 5 days, and the email says which day it shows.
 
-**Which cars:** In stock only. None of the cars on Marc's Dec 21 Owed export that sold before 11/30 is on his 11/30 list, so
-sold cars waiting on money (Pending) are left out.
+**Which cars:** In stock and Pending, without Annville's (source, purchase type or buyer is Annville), as Marc's month-end close
+runbook says (Dec 28: "Match the runbook"). The email and page name the Annville cars left out. His 11/30 list seems to have had no
+Pending cars, so December's total has cars November's didn't.
 
-**The CSV:** `MM-DD-YY Accrual Inventory.csv`, his 18 columns in his order, newest first, with the PURCHASE PRICE total after the
-last column (one empty column between) on the first car's line, where his file has it.
+**The CSV:** `MM-DD-YY Accrual Inventory.csv`, his 18 columns in his order, newest first, then STATUS (IN STOCK or PENDING), with the
+PURCHASE PRICE total on the first car's line in the same column his file has it.
+- That total is purchase price only, like his file's. The runbook's inventory at cost is purchase price plus recon: the email and
+  page show purchase price, recon and inventory at cost on their own lines, and the split between In stock and Pending.
 - Purchase price, CASH / FLOORED, Date Floored and Date We Paid: the car's Purchase and floor plan card (`carmoney.py`).
 - Total Recon: the Cost review's costs, because costs have gone in Jimmy and not Kintone since Dec 18.
 - Check In Date: Kintone's, else Jimmy's check-in inspection. RUN DATE: Target Run Date, on the moved day in a holiday week.

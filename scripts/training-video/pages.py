@@ -432,6 +432,8 @@ def accrual_():
     from jimmy import accrual as AC
     money_sample()
     A_ = "/dashboard/accrual"
+    for x in j.k.cars[5:7]:
+        x.status = "PENDING"
     for i, x in enumerate(j.k.cars):
         x.color, x.miles, x.source = x.color or ["Silver", "Black", "White", "Blue"][i % 4], x.miles or 41250 + 7311 * i, x.source or "Sample Auction"
         x.total_recon_cost = 37.5 + 212.25 * (i % 6)

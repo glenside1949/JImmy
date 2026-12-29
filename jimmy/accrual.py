@@ -1,11 +1,13 @@
-"""Office > Accrual inventory: every car in stock on the last day of the month, as a CSV, emailed by itself (Marc,
+"""Office > Accrual inventory: every car in stock or pending on the last day of the month, as a CSV, emailed by itself (Marc,
 Dec 28: "an email with a CSV of the inventory for accrual purposes. Like the attached", with his 11/30/26 list; then
 "It's just the month end accrual inventory. I will do the month end later").
 
-* Marc's 18 columns, names and order, newest in stock first, and the total of PURCHASE PRICE on the first line, past
-  the last heading with one empty column between, all as in his file.
-* Cars: Kintone Status IN STOCK only. None of the cars on his Dec 21 "Owed" export that were sold before 11/30 is on his
-  11/30 list, so a sold car waiting on its money (PENDING) isn't inventory here.
+* Marc's 18 columns, names and order, newest in stock first, then STATUS, then the total of PURCHASE PRICE on the first
+  line, in the same column as in his file (STATUS took the empty one before it).
+* Cars: Kintone Status IN STOCK or PENDING, without Annville's (source, purchase type or buyer), as his month-end close
+  runbook says (Marc, Dec 28: "Match the runbook"). What was left out is counted and named, so a wrong one shows.
+* Inventory at cost in the runbook is purchase price plus recon. The email and page show it next to the purchase price
+  total, because the total on the CSV is purchase price only, like his file's.
 * Purchase price, Cash or Floored and the dates are the Purchase and floor plan card's (carmoney.py). Total Recon is the
   Cost review's (costreview.figures): costs have gone in Jimmy, not Kintone, since Dec 18, so Kintone's own total is short.
 * When: the last day of the month at 11 PM, so the day's purchases, sales and costs are in. The list is kept
@@ -24,7 +26,7 @@ import csv
 import io
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
@@ -33,12 +35,12 @@ from fastapi import Request
 from sqlalchemy import Column, DateTime, Integer, String, Table, Text, insert, select
 
 from .db import _row, metadata
-from .models import IN_STOCK
+from .models import IN_STOCK, PENDING
 from .util import local
 
 if TYPE_CHECKING:  # pragma: no cover
     from .engine import Jimmy
-    from .models import Snapshot
+    from .models import Car, Snapshot
 
 PATH = "/dashboard/accrual"
 TITLE = "Accrual inventory"
@@ -54,7 +56,7 @@ COLUMNS = [("days", "Days", "n"), ("in_stock", "IN STOCK", "d"), ("year", "YEAR"
            ("model", "MODEL & TRIM", ""), ("vin", "VIN", ""), ("stock", "STOCK", ""), ("miles", "Miles", "n"),
            ("color", "Color", ""), ("source", "Source", ""), ("ptype", "PURCHASE TYPE", ""), ("floored", "Date Floored", "d"),
            ("paid", "Date We Paid", "d"), ("checkin", "Check In Date", "d"), ("run", "RUN DATE", "d"), ("cr_date", "CR Date", "d"),
-           ("price", "PURCHASE PRICE", "$"), ("recon", "Total Recon", "$")]
+           ("price", "PURCHASE PRICE", "$"), ("recon", "Total Recon", "$"), ("status", "STATUS", "")]
 
 month_lists = Table(
     "month_lists", metadata,
@@ -64,6 +66,7 @@ month_lists = Table(
     Column("ts", DateTime(timezone=True), nullable=False),
     Column("cars", Integer),
     Column("rows", Text),  # JSON: one object per car, keys as in COLUMNS, plus id
+    Column("left_out", Text),  # JSON: the stock numbers of Annville cars that aren't on it
 )
 
 
@@ -72,6 +75,7 @@ class Accrual:
     asof: date  # the day it shows
     rows: list[dict[str, Any]]
     month_end: date | None = None  # a month's kept list; None = today's inventory
+    left_out: list[str] = field(default_factory=list)  # Annville cars, by stock number
 
     @property
     def day(self) -> date:
@@ -84,6 +88,11 @@ class Accrual:
     @property
     def recon(self) -> float:
         return round(sum(r["recon"] or 0 for r in self.rows), 2)
+
+    @property
+    def cost(self) -> float:
+        """Inventory at cost, as the month-end close counts it: purchase price plus recon."""
+        return round(self.total + self.recon, 2)
 
     @property
     def no_price(self) -> list[dict]:
@@ -102,13 +111,23 @@ def month_end(d: date) -> date:
     return (d.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)
 
 
+def annville(c: "Car") -> bool:
+    """Source, purchase type or buyer is Annville: not Glenside's inventory (the runbook). Marc's Kintone has them with both
+    Source and PURCHASE TYPE = ANNVILLE."""
+    said = [c.source, c.buyer, (c.purchase or {}).get("purchase_kind")]
+    said += [v for k, v in (c.details or {}).items() if re.search(r"source|buyer|sold_to|purchase_type", k, re.I)]
+    return any("annville" in str(v or "").lower() for v in said)
+
+
 # ---- the list --------------------------------------------------------------------------------------
 def build(j: "Jimmy", snap: "Snapshot", end: date | None = None) -> Accrual:
-    """The cars in stock now. end = the month end it is for: Days count to it, and cars bought after it are left out."""
+    """The cars in stock and pending now. end = the month end it is for: Days count to it, and cars bought after it are left out."""
     from . import auctionsheet, carmoney, costreview, crtrack, inspections, salecal
     asof = j.today()
     to = end or asof
-    cars = [c for c in snap.cars if c.status == IN_STOCK and not (c.purchase_date and c.purchase_date > to)]
+    cars = [c for c in snap.cars if c.status in (IN_STOCK, PENDING) and not (c.purchase_date and c.purchase_date > to)]
+    left_out = sorted(c.stock or (c.vin or "")[-6:] for c in cars if annville(c))
+    cars = [c for c in cars if not annville(c)]
     money, figs = carmoney.all_values(j, cars), costreview.figures(j, snap, cars)
     tracker, checks = crtrack.Tracker(j), inspections.latest(j)
 
@@ -127,8 +146,8 @@ def build(j: "Jimmy", snap: "Snapshot", end: date | None = None) -> Accrual:
             "floored": iso(m["date_floored"]), "paid": iso(m["date_paid"]),
             "checkin": iso((c.purchase or {}).get("checkin_date")) or (iso(local(j.cfg, check["ts"]).date()) if check else ""),
             "run": iso(salecal.effective(c.target_sale, j)), "cr_date": iso(tracker.row(c).on),
-            "price": m["purchase_price"] or None, "recon": figs[c.id].cost})
-    return Accrual(asof, rows, end)
+            "price": m["purchase_price"] or None, "recon": figs[c.id].cost, "status": c.status})
+    return Accrual(asof, rows, end, left_out)
 
 
 def kept(j: "Jimmy", snap: "Snapshot", end: date) -> Accrual | None:
@@ -138,7 +157,7 @@ def kept(j: "Jimmy", snap: "Snapshot", end: date) -> Accrual | None:
         r = c.execute(select(month_lists).where(month_lists.c.month == f"{end:%Y-%m}").order_by(month_lists.c.id).limit(1)).first()
     if r is None:
         return None
-    acc = Accrual(date.fromisoformat(r.asof), json.loads(r.rows), end)
+    acc = Accrual(date.fromisoformat(r.asof), json.loads(r.rows), end, json.loads(r.left_out or "[]"))
     blank = {x["id"] for x in acc.no_price}
     if blank:
         now = carmoney.all_values(j, [c for c in snap.cars if c.id in blank])
@@ -150,7 +169,7 @@ def kept(j: "Jimmy", snap: "Snapshot", end: date) -> Accrual | None:
 def keep(j: "Jimmy", acc: Accrual) -> None:
     with j.db.engine.begin() as c:
         c.execute(insert(month_lists).values(month=f"{acc.day:%Y-%m}", asof=acc.asof.isoformat(), ts=j.now(), cars=len(acc.rows),
-                                             rows=json.dumps(acc.rows)))
+                                             rows=json.dumps(acc.rows), left_out=json.dumps(acc.left_out)))
     j.db.log("accrual_kept", month=f"{acc.day:%Y-%m}", asof=acc.asof.isoformat(), cars=len(acc.rows))
 
 
@@ -183,7 +202,7 @@ def to_csv(acc: Accrual) -> str:
     w = csv.writer(b)
     w.writerow([label for _k, label, _t in COLUMNS])
     for i, r in enumerate(acc.rows):
-        w.writerow([text(kind, r[k]) for k, _l, kind in COLUMNS] + (["", f"${acc.total:,.2f}"] if i == 0 else []))
+        w.writerow([text(kind, r[k]) for k, _l, kind in COLUMNS] + ([f"${acc.total:,.2f}"] if i == 0 else []))
     return b.getvalue()
 
 
@@ -205,18 +224,22 @@ def _us(d: date) -> str:
 
 def facts(acc: Accrual) -> list[tuple[str, str]]:
     n = {k: [r for r in acc.rows if r["ptype"] == k] for k in ("FLOORED", "CASH", "")}
+    st = {k: [r for r in acc.rows if r["status"] == k] for k in (IN_STOCK, PENDING)}
 
     def line(rows: list[dict]) -> str:
         return f"{len(rows)} car{'' if len(rows) == 1 else 's'}, ${sum(r['price'] or 0 for r in rows):,.2f}"
-    return [("Cars in stock", str(len(acc.rows))), ("Total purchase price", f"${acc.total:,.2f}"), ("Total recon", f"${acc.recon:,.2f}"),
-            ("Floored", line(n["FLOORED"])), ("Cash", line(n["CASH"]))] + ([("Cash or floored not known", line(n[""]))] if n[""] else [])
+    return [("Cars", str(len(acc.rows))), ("Purchase price (the total on the CSV)", f"${acc.total:,.2f}"), ("Recon", f"${acc.recon:,.2f}"),
+            ("Inventory at cost (purchase price plus recon)", f"${acc.cost:,.2f}"),
+            ("In stock, purchase price", line(st[IN_STOCK])), ("Pending, purchase price", line(st[PENDING])),
+            ("Floored", line(n["FLOORED"])), ("Cash", line(n["CASH"]))] + ([("Cash or floored not known", line(n[""]))] if n[""] else []) + (
+                [("Annville cars left out", f"{len(acc.left_out)}: {', '.join(acc.left_out)}")] if acc.left_out else [])
 
 
 def warnings(acc: Accrual) -> list[str]:
     out = []
     if acc.late:
-        out.append(f"This shows the cars in stock on {_us(acc.asof)}, not {_us(acc.day)}: Jimmy couldn't make the list that night. "
-                   "Cars sold in between aren't on it.")
+        out.append(f"This shows the cars as they were on {_us(acc.asof)}, not {_us(acc.day)}: Jimmy couldn't make the list that night. "
+                   "Cars sold and paid in between aren't on it.")
     if acc.no_price:
         n = len(acc.no_price)
         out.append(f"{n} car{' has' if n == 1 else 's have'} no purchase price, so the total leaves {'it' if n == 1 else 'them'} out: "
@@ -228,7 +251,7 @@ def email(j: "Jimmy", acc: Accrual) -> tuple[str, str, str]:
     """(subject, text, html)"""
     base = (j.cfg.public_base_url or "").rstrip("/")
     link = f"{base}{PATH}" + (f"?month={acc.day:%Y-%m}" if acc.month_end else "") if base and "localhost" not in base else ""
-    subject = f"Accrual inventory {_us(acc.day)}: {len(acc.rows)} cars, ${acc.total:,.2f}"
+    subject = f"Accrual inventory {_us(acc.day)}: {len(acc.rows)} cars, ${acc.total:,.2f} purchase price"
     f, w = facts(acc), warnings(acc)
     body = (f"Accrual inventory for {_us(acc.day)}. The CSV is attached.\n\n" + "\n".join(f"{a}: {b}" for a, b in f)
             + "".join(f"\n\n{x}" for x in w) + (f"\n\nOpen it in Jimmy: {link}" if link else "") + "\n\nJimmy\nGlenside Auto Sales · Since 1949!")
@@ -307,7 +330,7 @@ def body(j: "Jimmy", snap: "Snapshot", acc: Accrual, msg: str = "") -> str:
             else "The month-end email is off. Jimmy still keeps each month's list here.")
     chips = [(PATH, "Today", not acc.month_end)] + [(f"{PATH}?month={m:%Y-%m}", _us(m), acc.month_end == m) for m in months(j)]
     out = [f"<p class=flash>{escape(msg)}</p>" if msg else "",
-           f"<div class=card><p style='margin-top:0;font-size:17px'><b>{'Month end ' + _us(acc.day) if acc.month_end else 'In stock today, ' + _us(acc.asof)}</b></p>"
+           f"<div class=card><p style='margin-top:0;font-size:17px'><b>{'Month end ' + _us(acc.day) if acc.month_end else 'Today, ' + _us(acc.asof)}</b></p>"
            "<table>" + "".join(f"<tr><td>{escape(a)}</td><td style='text-align:right'><b>{escape(b)}</b></td></tr>" for a, b in facts(acc)) + "</table>"
            + "".join(f"<p style='color:#a15c00'><b>{escape(x)}</b></p>" for x in warnings(acc))
            + f"<p><a class=btn href='{PATH}.csv{q}'>Download the CSV</a></p>"
@@ -316,7 +339,7 @@ def body(j: "Jimmy", snap: "Snapshot", acc: Accrual, msg: str = "") -> str:
            f"<p class=muted style='margin-bottom:0'>{escape(when)} <a href='/dashboard/settings/reports#accrual'>Settings</a></p></div>",
            "<p class=noprint>" + " · ".join(f"<b>{t}</b>" if on else f"<a href='{h}'>{t}</a>" for h, t, on in chips) + "</p>"]
     if not acc.rows:
-        return "".join(out) + "<p>No cars in stock.</p>"
+        return "".join(out) + "<p>No cars.</p>"
     paths = {c.id: carpage.path(j.cfg, c) for c in snap.cars}
 
     def cell(k: str, kind: str, r: dict) -> str:
@@ -333,7 +356,7 @@ def body(j: "Jimmy", snap: "Snapshot", acc: Accrual, msg: str = "") -> str:
 
 def settings_card(j: "Jimmy", snap: "Snapshot") -> str:
     return ("<div class=card id=accrual><h3 style='margin-top:0'>Month-end accrual inventory</h3>"
-            "<p class=muted>At 11 PM on the last day of each month: every car in stock as a CSV, with what we paid and total recon. "
+            "<p class=muted>At 11 PM on the last day of each month: every car in stock or pending (not Annville) as a CSV, with what we paid and total recon. "
             f"<a href='{PATH}'>See it now</a>.</p>"
             f"<form method=post action='{PATH}'><label><input type=checkbox name=on value=1{' checked' if is_on(j) else ''}> "
             "Send it every month</label><p><b>Send to</b> (it shows purchase prices; put a comma between addresses) "
@@ -381,7 +404,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     @app.get(PATH, response_class=HTMLResponse)
     def accrual_get(req: Request, month: str = "", msg: str = "") -> str:
         snap, u = who(req)
-        return adapt(j, page(TITLE, "Glenside Auto Sales · every car in stock, what we paid and total recon", body(j, snap, pick(snap, month), msg)),
+        return adapt(j, page(TITLE, "Glenside Auto Sales · every car in stock or pending, what we paid and total recon", body(j, snap, pick(snap, month), msg)),
                      u, "/accrual")
 
     @app.get(PATH + ".csv")

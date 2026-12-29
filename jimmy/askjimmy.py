@@ -131,7 +131,7 @@ NOTES = {
                       "note, added_by, status active/removed/billed (filter status='active'). ref 'kintone' or 'step:...' with a "
                       "status other than active = that Kintone or vendor estimate no longer counts",
     "month_lists": "month-end accrual inventory (jimmy/accrual.py): month YYYY-MM, asof, cars (how many), rows = JSON list of every car in "
-                   "stock at 11 PM that day (stock, vin, days, ptype, price = purchase price, recon). First row per month wins",
+                   "stock or pending at 11 PM that day, without Annville cars (status, stock, vin, days, ptype, price = purchase price, recon). First row per month wins",
     "cost_reviews": "Cost review ticks: car_id, sale (date), reviewed 1/0, floor when ticked, by, ts. Newest row per car and "
                     "sale wins. Floor = purchase price - ARB credit + costs + estimates",
     "profit_recs": "Jimmy's weekly profit recommendations (jimmy/profitplan.py): title, first_week, last_week, status (new, doing, not now, "
