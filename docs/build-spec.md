@@ -58,6 +58,7 @@ Jimmy is written in **Python 3.13**. His web pages are plain HTML built by the s
 | httpx, requests | Talk to Kintone, Twilio and Postmark | Standard web-request libraries |
 | pypdf | Finds the VIN inside a PDF whose file name has none | Pure Python, no cost per file |
 | google-auth | Signs in to the Jimmy Lists sheet | Google's official library |
+| rapidocr, onnxruntime | Second reading of a receipt's total, on our own server | Free, and the models come with the package |
 | boto3 | Uploads backups and photos to Backblaze (it speaks the Amazon S3 format) | The standard S3 library |
 | ReportLab | Builds the PDF reports and the auction sheet | Mature, free PDF maker |
 | sqlglot | Checks every Ask Jimmy lookup is read-only before it runs | Catches anything that could change data |
