@@ -280,7 +280,7 @@ def _inspections(j: "Jimmy", car: "Car", ids: list[str], s: list, missing: list)
             bad = [(lbl, r["results"].get(k) or {}) for k, lbl in I.CATEGORIES if (r["results"].get(k) or {}).get("result") == "fail"]
             ok = [lbl for k, lbl in I.CATEGORIES if (r["results"].get(k) or {}).get("result") == "pass"]
             lines.append(f"{_day(local(j.cfg, r['ts']).date())} by {r['inspector'] or '?'}: {r['outcome']}")
-            lines += [f"Failed {lbl}: {_clean(v.get('details')) or 'no details typed'}" for lbl, v in bad]
+            lines += [f"Failed {lbl}: {_clean(v.get('details')) or 'no details typed'}" for lbl, c in bad for v in I.problems(c)]
             if ok:
                 lines.append("Passed: " + ", ".join(ok))
             if _clean(r.get("notes")):
