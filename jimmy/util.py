@@ -124,7 +124,7 @@ if(num){s=s.replace(/,/g,'').replace(/[^0-9.]/g,'');el.value=s}else{el.value=bef
 el.dispatchEvent(new Event('input',{bubbles:true}))};
 r.onend=function(){b.classList.remove('on');live=null};r.onerror=r.onend;live=r;b.classList.add('on');r.start()}}
 function scan(){document.querySelectorAll('input,textarea').forEach(add)}
-if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',scan);else scan()})();</script>"""
+if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',scan);else scan();document.addEventListener('jimmy:added',scan)})();</script>"""
 
 
 # Bottom of every page (Marc, Dec 10).
