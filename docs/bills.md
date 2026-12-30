@@ -80,7 +80,9 @@ Forwarded bills are still read and kept (Jimmy's own database only). Nothing is 
 - Unmatched lines go to whoever sent the paper if they're on the Team tab (Marc: "possibly whoever uploaded it").
 - The to-do sits at the top of the list, like a teammate's @ask.
 - Staff who forward a bill see it and its amounts even though staff normally see no prices.
-- Estimates forwarded by the team are filed to the car as papers; they don't start an approval (vendors' own estimates still do).
+- Estimates forwarded by the team go for approval like the vendor's own (Marc, Dec 29), unless the step already has an approved estimate or the same amount is already in.
+- An estimate and the invoice for the same amount aren't duplicates of each other.
+- Files that aren't bills: docs/papers.md.
 
 
 ## Paid or not (Marc, Dec 17)
