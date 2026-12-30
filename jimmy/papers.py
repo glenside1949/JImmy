@@ -35,6 +35,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 FOR_A_CAR = {"title": "title", "purchase": "buyer's order", "condition_report": "condition report", "carfax": "Carfax"}
 WHY = {"arbitration": "an arbitration paper is attached", "payment": "a payment paper is attached",
+       "check": "a photo of a check is attached",
        "insurance": "an insurance certificate is attached", "purchase": "a car purchase or sale paper is attached",
        "title": "a title is attached", "condition_report": "a condition report is attached", "carfax": "a Carfax is attached"}
 ASK_KEY = "paper_car_q:"  # + the sender -> {"docs": [ids], "at", "eid"}: papers waiting for a stock number
