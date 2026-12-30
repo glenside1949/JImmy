@@ -760,7 +760,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('It fills itself in', "Manheim's nightly email adds new days. Upload older Payment History files here, in any order. Nothing counts twice."),
     ],
     'accrual': [
-        ('Office, then Accrual inventory', "Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost."),
+        ('Reports, then Accrual inventory', "Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost."),
         ('Cars with no price are named', 'The total leaves them out. Open the car, fill in the purchase price, and it counts.'),
         ('The same columns as before', 'Days, dates, the car, cash or floored, purchase price and total recon. The new last column says in stock or pending.'),
         ('11 PM on the last day', 'Jimmy emails the CSV by himself. Need it sooner? Download the CSV, or email it to yourself.'),

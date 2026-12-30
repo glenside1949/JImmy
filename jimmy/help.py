@@ -212,7 +212,7 @@ FAQ = [
      "**Download the Excel file** and email it to the auction. It's due Wednesday for a Friday sale. Pulled cars are left off."),
     ("month end accrual inventory csv accounting last day email", "Where is the month-end inventory for accruals?",
      "Jimmy emails it at 11 PM on the last day of each month: every car in stock or pending, but not Annville cars, with what we paid and total recon, as a CSV. "
-     "Owners and Billing can open **Office > Accrual inventory** any day to see it or tap **Download the CSV**. Past months stay "
+     "Owners and Billing can open **Reports > Accrual inventory** any day to see it or tap **Download the CSV**. Past months stay "
      "there. Cars with no purchase price are named, because the total leaves them out."),
     ("not at auction yet missing needs a ride", "Which cars aren't at the auction yet?",
      "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
