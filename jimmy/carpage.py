@@ -268,8 +268,12 @@ def vehicle_details(j: "Jimmy", car: Car, viewer: Any) -> str:
         rows.append((label, v))
     rows.sort(key=lambda x: x[0].lower())
     kv = "".join(f"<b>{escape(k)}</b><span>{escape(v)}</span>" for k, v in rows)
+    from . import addcar  # change any field on the record (Marc, Dec 30: no more Kintone)
+    edit = ""
+    if viewer is not None and addcar.may_edit(j, viewer):
+        edit = f"<p><a href='/dashboard{escape(path(j.cfg, car), quote=True)}/fields'>Edit vehicle fields</a></p>"
     return (f"<details class=card><summary style='cursor:pointer;font-weight:600'>All vehicle details ({len(rows)})"
-            f"</summary><div class=kv style='margin-top:10px'>{kv}</div></details>")
+            f"</summary>{edit}<div class=kv style='margin-top:10px'>{kv}</div></details>")
 
 
 def edit_box(j: "Jimmy", car: Car, base: str, viewer: Any, me: str) -> str:

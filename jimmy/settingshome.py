@@ -75,6 +75,8 @@ GROUPS = [
     Group("connections", "Kintone & Jimmy Lists", "car", "Where Jimmy reads cars and lists from, and the Go live switch.", [
         Item("Kintone and messages: live or read-only", "/dashboard/settings/connections#kintone",
              "kintone go live read-only read only write send texts emails switch"),
+        Item("Move off Kintone", "/dashboard/settings/kintone-move",
+             "kintone cancel stop using switch copy car records history attachments files comments go back"),
         Item("Jimmy Lists sheet", "/dashboard/settings/connections#sheet",
              "google sheet vendors team locations price book step templates goals share test connection key"),
         Item("Inventory fields (MMR, purchase price, miles)", "/dashboard/settings/connections#fields",
@@ -221,7 +223,7 @@ def status(j: "Jimmy", snap: Snapshot, key: str, u: "User", here: str = "") -> t
         if getattr(j, "kintone_raw", None) is None:
             return "warn", "Practice mode: sample cars, not Kintone · " + sheet
         if not _kintone_ok(j, snap):
-            return "bad", "Kintone cars aren't loading · " + sheet
+            return "bad", "Cars aren't loading · " + sheet
         mode = ("warn", "Read-only, not live yet") if j.cfg.read_only else ("ok", "Live")
         return _worst(mode[0], lvl), f"{mode[1]} · {sheet}"
     if key == "vendors":
