@@ -862,8 +862,8 @@ class RealKintone:
         return out
 
     def sold_records(self, since: date) -> list[dict]:
-        """Cars sold since a date, for the Titles page (titles.py): they've left OPEN_CAR_QUERY, so snapshot() never
-        has them. Read only. Only the few fields Titles shows are asked for."""
+        """Cars sold since a date, for the Titles page (titles.py) and payments for older sales (paymatch.py): they've left
+        OPEN_CAR_QUERY, so snapshot() never has them. Read only. Only the few fields those show are asked for."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
         items = self._items()
         sold = items.get("sold_on") or cf["sold_date"]
@@ -872,7 +872,7 @@ class RealKintone:
         for k in ("color", "buyer"):  # only a field the cars in stock are known to have (search.py, titles.py)
             if self.used.get(k):
                 ident[k] = self.used[k]
-        keep = {k: c for k, c in items.items() if k in purchase.TITLE_KEYS}
+        keep = {k: c for k, c in items.items() if k in purchase.TITLE_KEYS or k == "sold_price"}
         fields = sorted({"$id", sold, *ident.values(), *keep.values()})
         query = f'{sold} >= "{since.isoformat()}" and status {self._left()}'
         recs = self.recent.get((self.cfg.kintone_domain, self.cfg.kintone_car_app, query, tuple(fields)),

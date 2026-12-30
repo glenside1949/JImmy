@@ -261,11 +261,52 @@ def _came_back(j: "Jimmy", vin: str, sold: str) -> bool:
                and day and -3 <= (d - day).days <= 45 for r in salearb.rows(j, vin))
 
 
+def kintone_sold(j: "Jimmy", days: list[str]) -> tuple[dict[str, list[dict]], str]:
+    """(VIN -> its sales in Kintone since the earliest of these days, why Kintone couldn't be read). Manheim's Sales export only
+    goes back about a month (Marc, Dec 30: "Ok only goes back to 12/1 in the Manheim portal"), and Kintone has every sale typed in:
+    Net Sold For is the price less the auction's fees, what Manheim pays. Read only. A car that came back in stock isn't here,
+    and one sold twice has only its newest sale."""
+    from . import dealjacket as D
+    from .titles import SOLD_DAYS
+    raw = getattr(j, "kintone_raw", None)
+    if raw is None or not hasattr(raw, "sold_records"):
+        return {}, ""
+    first = min((d for x in days if (d := D._date(x))), default=j.today())
+    since = min(j.today() - timedelta(days=SOLD_DAYS), first - timedelta(days=7))  # mostly the Titles page's own read, kept for minutes
+    try:
+        recs = raw.sold_records(since)
+    except Exception as e:  # noqa: BLE001  (Kintone down: the payments wait, the page still works)
+        return {}, f"{e.__class__.__name__}: {e}"[:300]
+    out: dict[str, list[dict]] = {}
+    for r in recs:
+        vin, p = D._vin(r["vin"]), r["purchase"]
+        if len(vin) < 11 or not D._date(r["sold_date"] or ""):
+            continue
+        out.setdefault(vin, []).append({
+            "vin": vin, "car_id": r["car_id"], "stock": r["stock"], "sold_date": r["sold_date"],
+            "ymm": " ".join(x for x in (r["year"], r["make"], r["model"]) if x), "source": r.get("source") or "",
+            "buyer": r.get("buyer") or "", "purchase_type": str(p.get("purchase_kind") or ""),
+            "price": D._num(p.get("sold_price")), "due": D._num(p.get("net_sold"))})
+    return out, ""
+
+
+def _day_of(p: dict) -> str:
+    return p.get("invoice_date") or p["paid_date"] or ""
+
+
+def _near(a: str | None, b: str | None, days: int = 6) -> bool:
+    from .dealjacket import _date
+    x, y = _date(a or ""), _date(b or "")
+    return bool(x and y) and abs((x - y).days) <= days
+
+
 def retry(j: "Jimmy", snap: Snapshot, by: str = "Jimmy", filed: set[str] | None = None) -> list[dict]:
     """Payments still waiting for a car, tried again now that more sales may be in (Marc, Dec 29: "We have 45 payments
     from Manheim not matched to a car. How can we clear them?"). Runs whenever sales are synced.
     * An older sale Manheim had already paid (dealjacket.paid_before) goes on the list only when the waiting money pays
       it in full, so it comes in closed, never as money due.
+    * A sale on no Manheim file is looked up in Kintone's sold cars: same VIN, invoiced around the day it sold, and the money
+      is its Net Sold For.
     * A sale the buyer undid is never made to look sold and paid: its payment is kept as other money. While its
       arbitration is open, or Kintone has the car in stock, the payment waits for a person.
     * A credit too small to be a car's price, and a refund that names an old invoice and no car, are other money.
@@ -282,6 +323,9 @@ def retry(j: "Jimmy", snap: Snapshot, by: str = "Jimmy", filed: set[str] | None 
     if not waiting() and not filed:
         return []
     done: list[dict] = []
+    first = waiting()
+    dates(j, first)
+    kin = kintone_sold(j, [_day_of(p) for p in first])[0] if first else {}  # read before the lock: it can take seconds
     with _RETRY:  # two pages opened at once must not both add the same sale
         wait = waiting()
         vins = ({p["vin"] for p in wait} | (filed or set())) - {""}
@@ -364,7 +408,21 @@ def retry(j: "Jimmy", snap: Snapshot, by: str = "Jimmy", filed: set[str] | None 
                     for p in got:
                         put(p, s)
                     finish(got, s["id"])
-            prices = [_price_due(m) for m in off.get(vin, [])] + [s["expected"] or 0 for s in listed.get(vin, [])]
+            on_file = [m["sale_date"] for m in off.get(vin, [])] + [s["sold_date"] for s in listed.get(vin, [])]
+            typed = [k for k in kin.get(vin, []) if k["due"] and not any(_near(k["sold_date"], d) for d in on_file)]
+            for k in typed:
+                got = _fit([p for p in ps if usable(p, k["sold_date"], set())], k["due"])
+                if not got:
+                    continue
+                if _came_back(j, vin, k["sold_date"]):
+                    for p in got:
+                        other(p, UNDONE_SALE)
+                elif car is None or car.status == SOLD:
+                    s = D.sale(j, D.add_sold(j, car, k))
+                    for p in got:
+                        put(p, s)
+                    finish(got, s["id"])
+            prices = [_price_due(m) for m in off.get(vin, [])] + [s["expected"] or 0 for s in listed.get(vin, [])] + [k["due"] for k in typed]
             rest = [p for p in ps if not p.get("sorted")]
             for p in rest:
                 if not prices and p["invoice"] and sum(x["amount"] for x in rest if x["invoice"] == p["invoice"]) > NOT_A_PRICE:
@@ -387,6 +445,7 @@ def dates(j: "Jimmy", ps: list[dict]) -> None:
         p["invoice"], p["invoice_date"] = key[1], inv.get((*key, p["vin"])) or ""
 
 
+PORTAL_DAYS = 28  # how far back Manheim's Sales export goes (on Dec 30 it started at Dec 1)
 OUR_SALES = "Manheim Pennsylvania"  # where all our cars are sold (every sale on the December files)
 
 
@@ -402,10 +461,18 @@ def groups(j: "Jimmy", un: list[dict]) -> list[dict]:
         for m in statements.sales(j):
             sold.setdefault(m["vin"], []).append(m)
             days.add(D._date(m["sale_date"]))
-    out: dict[str, list[dict]] = {k: [] for k in ("away", "none", "back", "price", "other", "load")}  # the long one last
+    look = [p for p in un if (p["reference"] or "").startswith("Manheim payment ") and p["vin"]]
+    kin, down = kintone_sold(j, [_day_of(p) for p in look]) if look else ({}, "")
+    out: dict[str, list[dict]] = {k: [] for k in ("away", "undone", "none", "back", "price", "other", "load", "old")}  # the long one last
     for p in un:
         inv = D._date(p["invoice_date"])
         mine = [m for m in sold.get(p["vin"] or "-", []) if not p["paid_date"] or m["sale_date"] <= p["paid_date"]]
+        typed = sorted(kin.get(p["vin"] or "-", []), key=lambda k: k["sold_date"], reverse=True)
+        there = next((k for k in typed if _near(k["sold_date"], _day_of(p) if inv else "")), None)
+        shown = there or next(iter(typed), None)
+        if shown and not mine:
+            amt = f"{D._m(shown['due'])} after fees" if shown["due"] else D._m(shown["price"]) if shown["price"] else "no price"
+            p["kintone"] = f"Kintone: {shown['stock']} sold {D._d(D._date(shown['sold_date']))}, {amt}"
         place = re.search(r"Manheim [A-Z][\w ]+$", p["description"] or "")
         if not (p["reference"] or "").startswith("Manheim payment ") or not p["vin"]:
             k = "other"
@@ -414,10 +481,16 @@ def groups(j: "Jimmy", un: list[dict]) -> list[dict]:
             k = "back" if "progress" in (m["arb_status"] or "").lower() or _fit([p], _price_due(m)) else "price"
         elif place and place.group() != OUR_SALES:
             k = "away"
+        elif there:
+            k = "back" if there["due"] and _fit([p], there["due"]) else "price"
+        elif inv and _came_back(j, p["vin"], p["invoice_date"]):
+            k = "undone"
         elif inv and any(abs((d - inv).days) <= 3 for d in days if d):
             k = "none"
-        else:
+        elif (D._date(_day_of(p)) or j.today()) >= j.today() - timedelta(days=PORTAL_DAYS):
             k = "load"
+        else:
+            k = "old"
         out[k].append(p)
     inv = min((p["invoice_date"] for p in out["load"] if p["invoice_date"]), default="")
     start = f" from {D._d(D._date(inv) - timedelta(days=7))} to today" if inv else ""
@@ -426,13 +499,19 @@ def groups(j: "Jimmy", un: list[dict]) -> list[dict]:
                  "already paid don't come in as money due."),
         "back": ("Car came back, or its arbitration is open", "These wait so the car doesn't look sold and paid. Upload a new "
                  "Sales export once the arbitration is decided."),
-        "price": ("The car's sale is in Jimmy, but the amount is different", "Look at each one: Match if it's for that sale."),
+        "price": ("The car's sale is in Jimmy or Kintone, but the amount is different", "Look at each one: type its stock number and "
+                  "press Match if it's for that sale."),
+        "undone": ("The car came back after that sale", "Sales ARB says the buyer gave it back, so this isn't money for a sale that stands."),
+        "old": ("Older sale Jimmy can't find", "Manheim's Sales export only goes back about a month, so Jimmy looks for these in "
+                + ("Kintone. Kintone couldn't be read just now: open this page again later." if down else
+                   "Kintone's sold cars. None was sold around the day on Manheim's invoice. Check the car's Sold Date in Kintone, "
+                   "or type its stock number and press Match.")),
         "away": ("Probably refunds on cars we bought", f"Paid through another Manheim location. Our cars are sold at {OUR_SALES}."),
         "none": ("No sale of this car on the Sales files", "The files cover those days and the car isn't on them, so this is "
                  "probably not sale money."),
         "other": ("Other papers", "Type the stock number or VIN."),
     }
-    return [{"key": k, "title": text[k][0], "help": text[k][1], "lines": ps, "bulk": k in ("away", "none")} for k, ps in out.items() if ps]
+    return [{"key": k, "title": text[k][0], "help": text[k][1], "lines": ps, "bulk": k in ("away", "none", "undone")} for k, ps in out.items() if ps]
 
 
 def _price_due(m: dict) -> float:
@@ -462,7 +541,7 @@ def small_charge(j: "Jimmy", sale_id: int) -> None:
     """Manheim paid the sale less a small charge its Sales export doesn't list: what it paid is what was due."""
     from . import dealjacket as D
     s = D.sale(j, sale_id)
-    if s is None or s["origin"] != "manheim" or not 0.004 < s["owed"] <= SMALL or s["received"] < 0.9 * (s["expected"] or 0):
+    if s is None or s["origin"] not in ("manheim", "sold") or not 0.004 < s["owed"] <= SMALL or s["received"] < 0.9 * (s["expected"] or 0):
         return
     note = f"Manheim kept {D._m(s['owed'])} more in charges; expected {D._m(s['expected'])} -> {D._m(s['received'])}"
     with j.db.engine.begin() as c:

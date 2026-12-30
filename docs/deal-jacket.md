@@ -92,9 +92,14 @@ An old sale Manheim still shows UNPAID is real money due and is added.
   that name an old invoice instead of a VIN ("INV...REFNO...").
 - **What's left** is for a person: Match (also finds older sales by VIN), Not sale money (ours, but not what a car sold for),
   or Not ours.
-- **Grouped by what clears them**: sale not in Jimmy yet (with the dates to export), car came back, amount is different,
+- **Older than Manheim's Sales export goes back** (Dec 30: the portal only reached Dec 1): Jimmy looks the car up in
+  Kintone's sold cars, read only. Same VIN, sold within 6 days of the date on Manheim's invoice, and the money is its Net Sold
+  For (within $100): the sale goes on the list, already closed (`origin` = sold). A different amount waits for a person, with
+  Kintone's sale shown on the line. Kintone keeps only a car's newest sale, so the first payment on a car that came back and
+  sold again is grouped as undone when Sales ARB says the buyer withdrew.
+- **Grouped by what clears them**: sale not in Jimmy yet (with the dates to export), older sale Jimmy can't find, car came back, amount is different,
   probably refunds on cars we bought (another Manheim location; ours all sell at Manheim Pennsylvania), and no sale of that
-  car on the files. The last two have one button for the whole group; "Not sale money" lines have Put back.
+  car on the files. The last two, and undone sales, have one button for the whole group; "Not sale money" lines have Put back.
 
 ## Manheim's daily payment activity email (Dec 25)
 The email lists a date, words and an amount, with no VIN; the cars are behind links to account.manheim.com, which Jimmy
