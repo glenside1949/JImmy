@@ -18,6 +18,7 @@ Code: `jimmy/carstatus.py`. Tests: `tests/test_carstatus.py`.
 * The Jimmy API token needs edit permission on all three fields, and the drop-down needs the choices IN STOCK, PENDING, SOLD and VOIDED.
 * Sold: the car leaves the board, run list and vendors' lists, and its open driver moves are cancelled. Pending: the car
   leaves the recon board (Marc, Dec 26; it still shows on the run list if it's on a run), and an open drive to the auction is cancelled.
+* Auction sales don't need this by hand: the Manheim Sales file marks them (Dec 29, `jimmy/marksold.py`, docs/statements.md).
 * "Sold", "pending" or "voided" typed as a location (car page, Fix car locations, text) is refused.
 
 ## Office > Pending & sold

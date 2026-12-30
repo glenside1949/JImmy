@@ -1241,6 +1241,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     """Dashboard: Office > Deal Jacket Closing (Owners and Billing)."""
     from fastapi import HTTPException
+    from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import HTMLResponse, Response
 
     from .dashboard import adapt, page
@@ -1268,7 +1269,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             if k == "file" and hasattr(v, "read"):
                 blob = await v.read()
                 if blob:
-                    msgs.append(upload(j, snap, u.name, v.filename or "file", blob))
+                    msgs.append(await run_in_threadpool(upload, j, snap, u.name, v.filename or "file", blob))
         edited(u, "dealjacket", {"action": "upload", "files": str(len(msgs))}, req)
         return go("/dashboard/dealjacket", " ".join(msgs) or "Pick a file first.")
 

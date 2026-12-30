@@ -26,6 +26,8 @@ NextGear: the "Exportable Inventory" export (Excel)
   Kintone is sold (or isn't in Kintone at all) is on the "Pay off NextGear" list, with its Manheim sale and whether
   Manheim has paid us.
 
+Cars marked Sold: the same upload sets each sold car's Status, Sold Date and Sold Price in Kintone (marksold.py).
+
 Daily task: Monday to Friday, "Upload today's Manheim and NextGear files" is on the uploader's list (Settings >
 Auction sheet & Ask Jimmy > Daily upload; default: everyone with the Billing role) until the Manheim sales, Manheim
 Payment History (Marc, Dec 22: "a process, not a one time thing"; paymatch.py) and NextGear inventory are in or
@@ -493,6 +495,8 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
         dates = sorted(s["sale_date"] for s in parsed)
         msg = (f"Manheim {name}: {len(parsed)} sales from {_d(dates[0])} to {_d(dates[-1])}. "
                f"{added} new, {changed} updated, {len(parsed) - added - changed} unchanged.")
+        from . import marksold
+        msg += " " + marksold.after_upload(j, by)  # early on: the page shows the start of a long message
         msg += " Arbitration: " + "; ".join(notes) + "." if notes else ""
         before = len(dealjacket.unmatched(j))
         n = dealjacket.sync_manheim(j, snap)
@@ -532,6 +536,7 @@ def _carcell(carlink: Any, car: Car | None, vin: str, ymm: str = "") -> str:
 
 
 def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any, owner: bool = False) -> str:
+    from . import marksold
     recheck(j, snap)
     cars = {c.id: c for c in snap.cars}
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
@@ -548,7 +553,8 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any, owner: boo
     since += (f"<p class=warn style='margin:0 0 10px'>Still needed today: {escape(_and(left))}.</p>" if left else "")
     up = (f"<div class='card stm'>{since}<form method=post action=/dashboard/statements/upload "
           "enctype=multipart/form-data><p><input type=file name=file multiple accept='.csv,.xlsx'> "
-          "<button>Upload</button></p><p class=muted style='margin:0'>Manheim: the Sales export (CSV). NextGear: the "
+          "<button>Upload</button></p><p class=muted style='margin:0'>Manheim: the Sales export (CSV). It also marks the cars on it Sold in "
+          f"Kintone, with the date and price (sales from the last {marksold.DAYS} days). NextGear: the "
           "Exportable Inventory (Excel). Payments: Manheim's Payment History (Excel or CSV) and NextGear's Disbursement Detail (Excel) go to "
           "<a href='/dashboard/dealjacket'>Deal Jacket Closing</a>, each on its car, and every Manheim line to <a href='/dashboard/manheim'>Manheim payments</a>. Several at once is fine; Jimmy tells them apart. The same file twice is refused, "
           "and a sale already in Jimmy is updated, never added twice.</p></form></div>")
@@ -610,7 +616,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, carlink: Any, owner: boo
         f"{', ' + str(f['changed']) + ' updated' if f['changed'] else ''}</td></tr>" for f in fs)
     sec_fs = (f"<h2>Uploaded files</h2><div class='card stm'><table><tr><th>When</th><th>From</th><th>File</th>"
               f"<th class=num>Rows</th><th>Result</th></tr>{rows}</table></div>" if fs else "")
-    return f"<style>{CSS}</style>{fl}{up}{sec_pay}{sec_unpaid}{sec_arb}{sec_fs}"
+    return f"<style>{CSS}</style>{fl}{up}{marksold.section(j, snap, carlink)}{sec_pay}{sec_unpaid}{sec_arb}{sec_fs}"
 
 
 def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
@@ -647,6 +653,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     """Dashboard: Office > Auction & NextGear (Owners and Billing)."""
     from fastapi import HTTPException
+    from fastapi.concurrency import run_in_threadpool  # marking a big sale takes a while: the site keeps answering
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
     from . import carpage
@@ -675,9 +682,17 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             if k == "file" and hasattr(v, "read"):
                 blob = await v.read()
                 if blob:
-                    msgs.append(upload(j, snap, u.name, v.filename or "file", blob))
+                    msgs.append(await run_in_threadpool(upload, j, snap, u.name, v.filename or "file", blob))
         edited(u, "statements", {"action": "upload", "files": str(len(msgs))}, req)
         return go("/dashboard/statements", " ".join(msgs) or "Pick a file first.")
+
+    @app.post("/dashboard/statements/marksold")
+    def st_marksold(req: Request) -> Response:
+        from . import marksold
+        _snap, u = who(req)
+        msg = marksold.after_upload(j, u.name)
+        edited(u, "statements", {"action": "check sold again"}, req)
+        return go("/dashboard/statements", msg)
 
     @app.post("/dashboard/statements/allow")
     async def st_allow(req: Request) -> Response:
