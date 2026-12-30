@@ -25,3 +25,7 @@ Price - Purchase Price - $1,382, but Jimmy reads Kintone's field and never works
 
 **Checked:** all 288 cells of Marc's 12/22 spreadsheet, plus its averages and totals, fed through the same code. The live Kintone
 read (`RealKintone.sale_cars`) is only tested against a stand-in.
+
+## Training video
+
+`/training/auctionresults` (2½ minutes), shown at the top of the page and in the owners' Help. Remake it with `scripts/training-video/pages.py auctionresults`.
