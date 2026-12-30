@@ -133,6 +133,8 @@ def blocker(j: "Jimmy", d: dict, force: bool = False) -> str:
         return "Already paid, so it doesn't go to Bill.com."
     if paid == "unclear":
         return "Jimmy can't tell if it's paid: waiting for billing to say Paid or Not paid."
+    if d.get("total") is None and (d.get("reading") or {}).get("doubt"):
+        return "Waiting for someone to check the amount."
     if d["status"] == "duplicate":
         return f"Duplicate of paper #{d['dup_of']}." if d.get("dup_of") else "Duplicate."
     if d["status"] not in ("filed", "review"):
@@ -142,6 +144,8 @@ def blocker(j: "Jimmy", d: dict, force: bool = False) -> str:
         return "A line is a possible duplicate: waiting for a person to file or skip it."
     if ls and all(x["status"] == "ignored" for x in ls):
         return "Every line was left off our cars."
+    if not force and (d.get("reading") or {}).get("old_file") and sent_for(j, d) is None:  # oldfiles.py (Marc, Dec 30)
+        return "It's an older bill, so it may be paid already. Press Send to Bill.com if it still has to be paid."
     if not force and d.get("doc_number") and d.get("vendor_key"):
         other = [s for s in sends(j, vendor_key=d["vendor_key"], doc_number=d["doc_number"])
                  if s["status"] == "sent" and s["doc_id"] != d["id"]]

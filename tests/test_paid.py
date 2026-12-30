@@ -38,7 +38,7 @@ def test_paid_by_card_is_not_sent_and_becomes_a_credit_card_cost(make):
     assert kind == "Body"  # step type BodyShop
     if kind:  # the recon step's type is a cost type: added straight away, the invoice as the receipt
         assert cl and cl[0]["paid_by"] == costs.CREDIT_CARD and cl[0]["amount"] == 325.0 and cl[0]["receipt_key"]
-        assert "added as 1 cost line" in r[0]
+        assert "Added a cost: $325.00 to 4821, body, Sample Body Shop, credit card" in r[0]
     else:  # otherwise it waits on the Costs page with Credit card picked
         fw = costs.forwarded(j, snap)
         assert [ln["doc_id"] for ln, _d, _c in fw] == [d["id"]]

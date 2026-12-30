@@ -9,7 +9,7 @@ Marc (Dec 14): "we get people texting us images with invoices, emails with invoi
 - **Vendors: "Send final invoice" on the car's card** on their Jimmy page (photo or PDF). It's tied to that car and that vendor, so Jimmy doesn't ask which vendor; a one-car paper is filed to that car even with no stock number written (a different car's stock or VIN written on it goes to a person). The card stays on their page until the invoice is in. Same duplicate checks and Bill.com send as everything else.
 - **Bill.com (later):** call `bills.ingest(j, snap, source="billcom", blob=..., ctype=...)` with the bill's file. Same reading, matching and duplicate checks.
 
-**Jimmy asks which vendor it's from**, except for eBay and Amazon orders (Marc, Dec 14: Jimmy Shine wrote its bill on a Mahorsky Group pad, so the letterhead is never trusted). The reply to the text or email says what the paper is ("Got the invoice ($2,925.00, 9 cars). Which vendor is it from? The paper says Mahorsky Group, but that may be someone else's pad.") and nothing is filed until it's answered. Answer any of three ways: reply with the name (or YES when the printed name is one of our vendors), on the "Which vendor is this invoice from?" card at the top of the sender's list, or on the paper's page. The upload form asks for the vendor up front. Not asked: a vendor sending its own bill (the sender is the vendor) and Bill.com (names the vendor). A name not on the Vendors tab is accepted and noted on the paper. The question waits 48 hours for a text answer; after that the card and the page still work. In read-only mode the text is held like every reply, so the card and Office > Invoices are where it gets answered.
+**Jimmy asks which vendor it's from** when it's handwritten or has no name he can read (Marc, Dec 14: Jimmy Shine wrote its bill on a Mahorsky Group pad, so the letterhead is never trusted). The reply to the text or email says what the paper is ("Got the invoice ($2,925.00, 9 cars). Which vendor is it from? The paper says Mahorsky Group, but that may be someone else's pad.") and nothing is filed until it's answered. Answer any of three ways: reply with the name (or YES when the printed name is one of our vendors), on the "Which vendor is this invoice from?" card at the top of the sender's list, or on the paper's page. The upload form asks for the vendor up front. Not asked: a vendor sending its own bill (the sender is the vendor) and Bill.com (names the vendor). A name not on the Vendors tab is accepted and noted on the paper. The question waits 48 hours for a text answer; after that the card and the page still work. In read-only mode the text is held like every reply, so the card and Office > Invoices are where it gets answered.
 
 Anyone can forward: team members, vendors, and unknown numbers (an unknown sender's paper is kept, Marc gets an alert, and anything Jimmy can't match goes to the owner Jimmy escalates to).
 
@@ -20,6 +20,17 @@ Anyone can forward: team members, vendors, and unknown numbers (an unknown sende
 - "NAPA 301458" also works as the answer to "Which vendor is it from?".
 - Papers already waiting are checked again on every sync (`bills.recheck`), so ones kept before this change file themselves if their message or subject says the car. A line a person took off a car is left alone.
 - A paper with no lines read now has a box for the car and the amount, and a Not our car button.
+
+## The receipt becomes a cost, with the vendor picked (Marc, Dec 29)
+"I don't want Jimmy just to file it to the car. I want the number of the receipt added as a cost and the vendor selected." Code: `costs.from_doc`, `bills.vendor_shown`. Any invoice or receipt filed to a car, paid or not.
+- **Amount:** the receipt's total, tax included. Can't be read: Jimmy asks the sender, and a reply like "$84.17" adds it. The paper's page has an Amount box too.
+- **Two readers (Marc, Dec 29: "AI and OCR ... ideally a combination"):** Claude reads the receipt, then OCR (`jimmy/ocr.py`, runs on our own server) reads it separately. On a printed receipt the total has to be one of the amounts OCR found. If not, Claude looks again with OCR's text; if they still disagree, no cost is added and nothing goes to Bill.com until the sender (or Billing on the paper's page) gives the amount. Handwriting, and pictures OCR finds no amounts on, go by Claude alone. Each check is logged as `receipt_ocr`.
+- **Vendor:** the one typed in the message, else the name on a printed receipt from a team member (matched to the Vendors tab when it's there). Jimmy still asks when the bill is handwritten (it may be someone else's pad), no name can be read, or the sender isn't on our lists.
+- **Type:** the vendor's recon step on the car, else the one kind of work that vendor does, else what the receipt says it was for.
+- **Paid by:** what the receipt shows. Paid, but it doesn't say how: credit card, with a note on the cost. Not paid: Vendor bill, and it goes to Bill.com as before. Billing changing Paid / Not paid moves the cost to the right box.
+- **Never twice:** one cost per line. If the car already has a typed cost for the same amount, Jimmy doesn't add it and says so; it waits on the Costs page. "Wrong car" takes the cost off; a cost a person voided stays off.
+- **Cost review:** a step whose bill is already a cost no longer counts its estimate on top.
+- Receipts from Dec 29 on are caught up on every sync. Older ones wait on the Costs page.
 
 ## eBay and Amazon (Marc, Dec 28)
 "We need to add eBay and Amazon as a parts vendor." Code: `jimmy/stores.py`. They are stores, not on the Vendors tab, so they never get texts, a welcome email, the agreement or insurance reminders.
@@ -69,7 +80,9 @@ Forwarded bills are still read and kept (Jimmy's own database only). Nothing is 
 - Unmatched lines go to whoever sent the paper if they're on the Team tab (Marc: "possibly whoever uploaded it").
 - The to-do sits at the top of the list, like a teammate's @ask.
 - Staff who forward a bill see it and its amounts even though staff normally see no prices.
-- Estimates forwarded by the team are filed to the car as papers; they don't start an approval (vendors' own estimates still do).
+- Estimates forwarded by the team go for approval like the vendor's own (Marc, Dec 29), unless the step already has an approved estimate or the same amount is already in.
+- An estimate and the invoice for the same amount aren't duplicates of each other.
+- Files that aren't bills: docs/papers.md.
 
 
 ## Paid or not (Marc, Dec 17)
@@ -78,6 +91,6 @@ Forwarded bills are still read and kept (Jimmy's own database only). Nothing is 
 
 - Jimmy reads it off the paper: a PAID stamp or "paid" written on it, a balance due of $0.00, a payment line (card, check, cash) or a store receipt means **paid**. A bill that asks for money, or says nothing about payment, is **not paid** (a normal bill). Mixed signals, like a PAID stamp with a balance still due or a deposit only, mean **can't tell**.
 - **Not paid:** goes to Bill.com as before.
-- **Paid:** never goes to Bill.com. Each car line becomes a cost line, with the invoice as the receipt, when Jimmy knows the type (from the vendor's recon step) and how it was paid. Paid by card goes in Credit card; check or cash goes in Cash / check. Otherwise it waits on the Costs page under "Forwarded receipts to add" with Paid by already picked.
+- **Paid:** never goes to Bill.com. Each car line becomes a cost line, with the invoice as the receipt. Paid by card goes in Credit card; check or cash goes in Cash / check. Otherwise it waits on the Costs page under "Forwarded receipts to add" with Paid by already picked.
 - **Can't tell:** held. Everyone with the Billing role gets a "Paid or not?" card with two buttons: "Not paid: send to Bill.com" or "Already paid". If nobody has Billing, the card goes to whoever has the paper, else the escalation owner.
 - Billing, managers and owners can change it on the paper's page ("It's already paid" / "It's not paid"). A person's answer always wins over Jimmy's reading, and it's logged (bill_paid_set). Papers from before this change count as not paid.

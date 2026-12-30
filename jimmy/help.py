@@ -85,9 +85,9 @@ FAQ = [
      "- **Text** a photo or screenshot of it to Jimmy at (717) 899-9707.\n"
      "- **Email** it to jimmy@glensideauto.com with the PDF or photo attached.\n"
      "- **Dashboard** (owners, managers and Billing): Office > Invoices > upload.\n\n"
-     "**Type the stock number with it**, in the text or in the email's subject or body. It goes on that car.\n\n"
+     "**Type the stock number with it**, in the text or in the email's subject or body. Jimmy adds the receipt's total to that car as a cost, with the vendor picked.\n\n"
      "Then:\n\n"
-     "1. **Jimmy asks which vendor it's from** (the paper may be someone else's pad), except eBay and Amazon orders, which he adds to the car as a Parts cost paid by credit card. Nothing is filed until it's named.\n"
+     "1. **Jimmy asks which vendor it's from** when the bill is handwritten (the paper may be someone else's pad) or he can't read the name. eBay and Amazon orders he adds to the car as a Parts cost paid by credit card. Nothing is filed until it's named.\n"
      "2. **Each car on it is filed to that car** by stock number or VIN, never twice.\n"
      "3. **No stock number or VIN on a car?** The paper goes on every Billing person's list (\"No stock # or VIN\") "
      "and at the top of Office > Costs. Open it, type the stock number, or leave the line off if it isn't ours. "
@@ -115,6 +115,8 @@ FAQ = [
      "Open the car. **Status** is at the top of the page: **In stock**, **Pending** (sold, waiting on payment), **Sold** or **Voided** (our purchase was undone). "
      "Owners and managers can change it, and Jimmy changes it in Kintone too. Sold needs the sold date and the "
      "sold amount; if you don't have both, mark it Pending. Don't type Sold as the location.\n\n"
+     "Sold at the auction? You don't have to do each car: after the sale, upload Manheim's Sales export under "
+     "**Office > Auction & NextGear** and Jimmy marks them Sold in Kintone with the date and price.\n\n"
      "The car then leaves the recon board and goes on **Office > Pending & sold**, where someone follows up on it every week until it's paid and the "
      "title is in. If a pending sale falls through, put it back in stock from that list.\n\n"
      "A sold car keeps its page for good, with its history, photos, videos, costs and notes. Find it with **search** by "
@@ -154,7 +156,7 @@ FAQ = [
      "disappears. Lost the link? Ask a manager to resend it."),
     ("inspection check-in final", "How do I do a check-in or final inspection?",
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
-     "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). At check-in every Fail also needs who does it and a due date, unless the car may go back. Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
+     "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). At check-in every Fail also needs who does it and a due date, unless the car may go back. Two separate problems in one area (loud exhaust and a bad transmission)? Tap Add another problem under it: each gets its own vendor, due date and step. Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
      "a recon step. A passing final inspection also needs the walkaround video (a failed one can be saved without it): tap **Record or pick walkaround video**, "
      "pick the video, and once it says **Kept on this phone** you can save the check and go to the next car while it sends. "
      "Keep Jimmy open with the screen on until the bar at the bottom says it's sent; if you lock the phone or leave Jimmy, it carries on "
@@ -212,7 +214,7 @@ FAQ = [
      "**Download the Excel file** and email it to the auction. It's due Wednesday for a Friday sale. Pulled cars are left off."),
     ("month end accrual inventory csv accounting last day email", "Where is the month-end inventory for accruals?",
      "Jimmy emails it at 11 PM on the last day of each month: every car in stock or pending, but not Annville cars, with what we paid and total recon, as a CSV. "
-     "Owners and Billing can open **Office > Accrual inventory** any day to see it or tap **Download the CSV**. Past months stay "
+     "Owners and Billing can open **Reports > Accrual inventory** any day to see it or tap **Download the CSV**. Past months stay "
      "there. Cars with no purchase price are named, because the total leaves them out."),
     ("not at auction yet missing needs a ride", "Which cars aren't at the auction yet?",
      "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
@@ -226,7 +228,8 @@ FAQ = [
      "why it's moving. The car goes to that run list, its unfinished steps get new due dates planned back from the new sale, "
      "and its old Run # is cleared."),
     ("no sale no-sale didn't sell unsold next week target run date move all", "What do I do with the cars that didn't sell?",
-     "Owners and managers: first mark the sold cars **Sold** or **Pending** on their car pages. Then open the **Run list** and tap "
+     "Owners and managers: first upload Manheim's Sales export under **Office > Auction & NextGear**, which marks the sold cars **Sold** "
+     "(or mark them on their car pages). Then open the **Run list** and tap "
      "**Move the ones that didn't sell to the next sale** at the top (from noon on sale day). Check the list, untick any car that "
      "shouldn't move, and tap **Move**. The cars go to the next sale in Jimmy and Kintone, and **Undo** puts them back."),
     ("cost review estimate floor sale day before auction sheet reviewed", "How do I do the cost review before a sale?",

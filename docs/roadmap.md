@@ -16,7 +16,40 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
   `### Notes for the build` doesn't.
 - `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
 
-Updated: December 27, 2026
+Updated: December 30, 2026
+
+## Replace Kintone with Jimmy
+
+- Status: Partly built
+- When: Switch planned for the week of January 4, 2027. Cancel Kintone after the January 8 sale and once every file is copied.
+- Asked by: Marc, Dec 30
+- In short: Cars are entered and changed in Jimmy, Jimmy keeps the car records himself, and the Kintone account goes away.
+- Who uses it: Owners, managers and billing add cars. Owners and managers change them. Owners make the switch.
+- See it: Settings home, Move off Kintone = /settings; Cars > Add a car = /inventory/add
+- Public line: New cars are typed straight into Jimmy instead of Kintone.
+
+### How it works
+
+1. An owner presses Start copying. Jimmy copies every car out of Kintone, sold ones too, with the attached files and comments, and keeps the copy current.
+2. Jimmy compares every car in stock and pending with Kintone, field by field, and lists anything that differs.
+3. When everything matches, everyone stops typing in Kintone and an owner presses Switch to Jimmy. Jimmy checks once more first.
+4. Every page keeps working as before: car pages, history, run list, sales, titles and reports.
+5. If something is wrong, an owner can go back to Kintone.
+6. The page says when it's safe to cancel Kintone.
+
+### Built so far
+
+- Add a car, Edit vehicle fields, the copy, the check, the switch, going back, and all car records in the nightly backup.
+
+### Still to decide
+
+- What, besides people, still fills in Kintone. The Grok sync writes Purchase Price, Floored Date and Date We Paid, and has to send those to Jimmy instead.
+- Whether any Kintone app other than Inventory is in use. Those aren't copied.
+
+### Notes for the build
+
+- Details: `docs/kintone-replacement.md`. Code: `jimmy/carbook.py`, `jimmy/carcopy.py`, `jimmy/addcar.py`, `jimmy/calcfields.py`.
+- Left: change the word Kintone on Jimmy's other pages, and the training videos for the new pages.
 
 ## Jimmy learns from his results
 

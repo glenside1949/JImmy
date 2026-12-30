@@ -395,7 +395,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
     'process': [
         ('New cars wait for a check-in', 'Every newly stocked car shows on the list of whoever has Check In / Final Check at its location. Tap Start check-in inspection.'),
         ('New: find a car on your list', 'Type a stock number, part of the VIN, a color or a model, and your list shows only those cars. Run list, next to it, opens every car on the next sale.'),
-        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Every Fail also needs who does it and a due date before you can save. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people."),
+        ('Pass or Fail, eight areas', "Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Every Fail also needs who does it and a due date before you can save. Two separate problems in one area? Tap Add another problem, and each gets its own vendor and due date. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people."),
         ("Where it's checked in counts", 'Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.'),
         ('New: pick the sale at check-in', 'Target Run Date is required. Pick the sale the car is aimed at. No date is only for a car you flag for arbitration or a major mechanical issue.'),
         ('Not what we bought? Arbitrate it', 'Tick Arbitrate this car and say why: frame or flood damage, engine, miles, title, or anything announced wrong. The reason is required. Add photos or a short video as proof.'),
@@ -778,7 +778,7 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('It fills itself in', "Manheim's nightly email adds new days. Upload older Payment History files here, in any order. Nothing counts twice."),
     ],
     'accrual': [
-        ('Office, then Accrual inventory', "Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost."),
+        ('Reports, then Accrual inventory', "Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost."),
         ('Cars with no price are named', 'The total leaves them out. Open the car, fill in the purchase price, and it counts.'),
         ('The same columns as before', 'Days, dates, the car, cash or floored, purchase price and total recon. The new last column says in stock or pending.'),
         ('11 PM on the last day', 'Jimmy emails the CSV by himself. Need it sooner? Download the CSV, or email it to yourself.'),

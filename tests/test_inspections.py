@@ -544,3 +544,96 @@ def test_our_own_people_count_and_see_it_right_away(make):
     who = snap.person(j.dept_doer(snap, st, snap.car(cid)))
     assert st.due == date(2026, 12, 17) and not st.vendor
     assert f"step:{st.id}" in [t.id for t in todo.tasks_for(j, snap, who)]  # not hidden until the day before
+
+
+def _two_mechanical(shop2, **extra):
+    """Loud exhaust for one shop, a bad transmission for another (Marc's inspector, Dec 29)."""
+    return _form(["mechanical"], d_mechanical="Loud exhaust", v_mechanical="Bucks Glass Co", due_mechanical="2026-12-16",
+                 **{"d_mechanical_3": "Transmission slips", "v_mechanical_3": shop2, "due_mechanical_3": "2026-12-17", **extra})
+
+
+def test_two_problems_in_one_category_are_two_jobs(make):
+    from jimmy import arbintel, knownissues
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ivy, shop2 = snap.person("Ivy Inspector"), snap.vendors[0].name
+    before = len(j.sms.sent)
+    ok, msg = I.save(j, snap, snap.car(cid), ivy, I.CHECKIN, _two_mechanical(shop2),
+                     {"p_mechanical": [PIC], "p_mechanical_3": [PIC, PIC]})
+    assert ok and "2 recon steps added" in msg and "Bucks Glass Co" in msg and shop2 in msg
+    car = j.k.snapshot().car(cid)
+    steps = {s.vendor: s for s in car.open_steps() if s.type == "Mechanical"}
+    a, b = steps["Bucks Glass Co"], steps[shop2]
+    assert (a.due, b.due) == (date(2026, 12, 16), date(2026, 12, 17))
+    assert "Loud exhaust" in a.notes and "Transmission" not in a.notes
+    assert "Transmission slips" in b.notes and "exhaust" not in b.notes
+    # each shop gets its own photos and its own text with its own date
+    assert (len(j.db.photos(step_id=a.id)), len(j.db.photos(step_id=b.id))) == (1, 2)
+    texts = [t for _, t in j.sms.sent[before:] if "is assigned to you" in t]
+    assert len(texts) == 2 and any("12/16" in t for t in texts) and any("12/17" in t for t in texts)
+    # the car page shows both, each with its photos; the car's one line says so
+    page = carpage.render(j, j.k.snapshot(), car, "/car/x/y", ivy, "m")
+    assert "Loud exhaust" in page and "Mechanical (problem 2)" in page and "Transmission slips" in page
+    row = I.all_rows(j, cid)[0]
+    assert {k: len(v) for k, v in I._photos_for(j, car, row).items()} == {"mechanical": 1, "mechanical_2": 2}
+    saved = next(e for e in j.db.events("inspection_saved"))["data"]
+    assert saved["results"]["mechanical"]["more"][0]["step_id"] == b.id
+    # both are known issues at the final check, each of the Mechanical category
+    known = [i for i in knownissues.issues(j, car) if i["key"].startswith("chk:")]
+    assert [i["text"] for i in known] == ["Loud exhaust", "Transmission slips"]
+    assert len({i["key"] for i in known}) == 2 and {knownissues.category(i) for i in known} == {"mechanical"}
+    secs: list = []
+    arbintel._inspections(j, car, [cid], secs, [])
+    assert "Failed Mechanical: Transmission slips" in secs[0]["lines"]
+
+
+def test_a_second_problem_follows_the_same_rules(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    shop2 = snap.vendors[0].name
+
+    def go(files=None, **x):
+        return I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _two_mechanical(shop2, **x), files or {})
+    for x, why in (({"d_mechanical_3": " "}, "Mechanical problem 2: say what failed"),
+                   ({"v_mechanical_3": ""}, "Mechanical problem 2: pick who does it"),
+                   ({"v_mechanical_3": I.LEAVE}, "Mechanical problem 2: pick who does it"),
+                   ({"due_mechanical_3": ""}, "Mechanical problem 2: pick a due date"),
+                   ({"due_mechanical_3": "2026-12-01"}, "Mechanical problem 2: that due date has passed")):
+        ok, msg = go(**x)
+        assert not ok and why in msg, msg
+    # Glass needs a photo of each problem
+    ok, msg = go({"p_glass": [PIC]}, r_glass="fail", d_glass="Chip", v_glass=shop2, due_glass="2026-12-17",
+                 d_glass_2="Door glass", v_glass_2=shop2, due_glass_2="2026-12-17")
+    assert not ok and "Glass problem 2: add a photo" in msg and "Glass: add" not in msg
+    assert not I.all_rows(j, cid)
+    # marked Pass after all: what was typed under it doesn't count
+    ok, msg = go(r_mechanical="pass")
+    assert ok and not j.k.snapshot().car(cid).open_steps()
+
+
+def test_two_problems_for_one_shop_and_a_car_that_may_go_back(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN, _two_mechanical("Bucks Glass Co"), {})
+    assert ok, msg
+    assert sorted(s.due for s in j.k.snapshot().car(cid).open_steps()) == [date(2026, 12, 16), date(2026, 12, 17)]
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    ok, msg = I.save(j, snap, snap.car(cid), snap.person("Ivy Inspector"), I.CHECKIN,
+                     _two_mechanical("", due_mechanical_3="", major_mech="1"), {})
+    assert ok, msg
+    assert len(j.k.snapshot().car(cid).open_steps()) == 2
+    assert any("MAJOR MECHANICAL" in b and "Loud exhaust / Transmission slips" in b for _, b in j.sms.sent)
+
+
+def test_only_the_check_in_form_offers_another_problem(make):
+    j = make()
+    cid = _new_car(j)
+    snap = j.k.snapshot()
+    f = I.form_html(j, snap, snap.car(cid), I.CHECKIN, "/x/inspect", "m")
+    assert f.count("+ Add another") == len(I.CATEGORIES) and "name=v_mechanical___N__" in f and f.count("name=major_mech") == 1
+    assert "Add another" not in I.form_html(j, snap, snap.car(cid), I.FINAL, "/x/inspect", "m")

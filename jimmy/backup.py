@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import gzip
+import io
 import json
 import os
 from datetime import datetime
@@ -23,7 +24,9 @@ def _dump(obj: Any) -> bytes:
 def kintone_export(k: Any, cfg: Config) -> dict[str, Any]:
     if hasattr(k, "_get_all"):  # RealKintone: raw records of every app, all statuses
         out = {}
-        for name in ("car", "steps", "vendors", "team", "settings", "message_log", "date_log"):
+        from . import carbook
+        cars = () if (k_db := getattr(k, "db", None)) is not None and carbook.in_jimmy(k_db) else ("car",)  # Jimmy's own car records are in inventory.jsonl
+        for name in (*cars, "steps", "vendors", "team", "settings", "message_log", "date_log"):
             app = getattr(cfg, f"kintone_{name}_app", "")
             if app:
                 out[name] = k._get_all(app)
@@ -35,7 +38,8 @@ def kintone_export(k: Any, cfg: Config) -> dict[str, Any]:
 
 
 # copies of Kintone (in kintone.json) and tables already written above
-_SKIP_TABLES = {"events", "messages", "transport_jobs", "cars_current", "steps_current", "people_current"}
+_SKIP_TABLES = {"events", "messages", "transport_jobs", "cars_current", "steps_current", "people_current",
+                "inv_records", "inv_values"}  # the car records: inventory.jsonl
 
 
 def jimmy_tables(db: DB) -> dict[str, list[dict]]:
@@ -49,6 +53,35 @@ def jimmy_tables(db: DB) -> dict[str, list[dict]]:
                 continue
             out[t.name] = [dict(r._mapping) for r in c.execute(select(t))]
     return out
+
+
+def inventory_dump(db: DB) -> tuple[bytes, int]:
+    """Every car record Jimmy keeps (carbook.py), sold ones too, one per line: written a few hundred at a time, because
+    26,000 of them don't fit in memory together."""
+    from sqlalchemy import select
+
+    from .carbook import CHUNK, inv_records as t
+    buf, n, last = io.BytesIO(), 0, -1
+    with gzip.GzipFile(fileobj=buf, mode="wb") as z:
+        while True:
+            with db.engine.connect() as c:
+                rows = c.execute(select(t).where(t.c.id > last).order_by(t.c.id).limit(CHUNK)).all()
+            if not rows:
+                break
+            for r in rows:
+                z.write(json.dumps(dict(r._mapping), default=_json_default).encode() + b"\n")
+            n, last = n + len(rows), rows[-1].id
+    return buf.getvalue(), n
+
+
+def _readable(name: str, blob: bytes, cars: int) -> None:
+    if not name.endswith(".jsonl.gz"):
+        json.loads(gzip.decompress(blob))
+        return
+    with gzip.GzipFile(fileobj=io.BytesIO(blob)) as z:
+        n = sum(1 for line in z if json.loads(line)["record"])
+    if n != cars:
+        raise RuntimeError(f"backup file {name} has {n} car records, not {cars}")
 
 
 def run_backup(cfg: Config, db: DB, k: Any, now: datetime | None = None, uploader: Any = None) -> list[str]:
@@ -65,6 +98,9 @@ def run_backup(cfg: Config, db: DB, k: Any, now: datetime | None = None, uploade
         # team asks and notes, forwarded bills, inspections, photo records, Ask Jimmy reports
         f"{day}/jimmy-db.json.gz": _dump(jimmy_tables(db)),
     }
+    inv, n_inv = inventory_dump(db)
+    if n_inv:
+        files[f"{day}/inventory.jsonl.gz"] = inv
     written = []
     for name, blob in files.items():
         path = os.path.join(cfg.backup_local_dir, name)
@@ -82,11 +118,12 @@ def run_backup(cfg: Config, db: DB, k: Any, now: datetime | None = None, uploade
                 back = up.get(f"jimmy/{name}")
                 if back != blob:
                     raise RuntimeError(f"backup file jimmy/{name} reads back different from what was uploaded")
-                json.loads(gzip.decompress(back))
+                _readable(name, back, n_inv)
             verified = True
     if new_events:
         db.put("backup_last_event_id", str(new_events[-1]["id"]))
     db.log("backup_done", files=list(files), events=len(new_events), uploaded=bool(up), verified=verified,
+           car_records=n_inv,
            bytes=sum(len(b) for b in files.values()))
     return written
 

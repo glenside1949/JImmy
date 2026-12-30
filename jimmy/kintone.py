@@ -156,7 +156,7 @@ class KintoneStore(Protocol):
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None: ...
     def update_car(self, car_id: str, changes: dict[str, Any]) -> None: ...
     def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
-                   clear_sale: bool = False) -> None: ...
+                   clear_sale: bool = False, sold_to: str = "") -> None: ...
     def update_person(self, person: Person, changes: dict[str, Any]) -> None: ...
     def add_message_log(self, row: dict[str, Any]) -> None: ...
     def add_date_change(self, row: dict[str, Any]) -> None: ...
@@ -229,9 +229,50 @@ class FakeKintone:
         self.writes.append(("car", car_id, dict(changes)))
 
     def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
-                   clear_sale: bool = False) -> None:
+                   clear_sale: bool = False, sold_to: str = "") -> None:
         self.update_car(car_id, {"status": status, **({"sold_date": sold_date, "sold_price": sold_price}
-                                                      if sold_date or clear_sale else {})})
+                                                      if sold_date or clear_sale else {}), **({"sold_to": sold_to} if sold_to else {})})
+
+    # what Add a car and Edit all fields use (addcar.py), over a made-up form
+    FORM = {"stock": ("Stock Number", "SINGLE_LINE_TEXT"), "vin": ("VIN", "SINGLE_LINE_TEXT"), "year": ("Year", "SINGLE_LINE_TEXT"),
+            "make": ("Make", "SINGLE_LINE_TEXT"), "model": ("Model", "SINGLE_LINE_TEXT"), "color": ("Color", "SINGLE_LINE_TEXT"),
+            "miles": ("Miles", "NUMBER"), "source": ("Source", "SINGLE_LINE_TEXT"), "buyer": ("Buyer", "SINGLE_LINE_TEXT"),
+            "purchase_price": ("Purchase Price", "NUMBER"), "purchase_date": ("In Stock", "DATE"), "status": ("Status", "DROP_DOWN")}
+
+    def code_of(self, name: str) -> str:
+        return FIELD_MAP["car"].get(name, name)
+
+    def form_fields(self) -> dict[str, dict]:
+        out = {self.code_of(n): {"code": self.code_of(n), "label": lbl, "type": t} for n, (lbl, t) in self.FORM.items()}
+        out["status"]["options"] = {o: {"label": o, "index": str(i)} for i, o in enumerate(("IN STOCK", "PENDING", "SOLD"))}
+        out["Keys"] = {"code": "Keys", "label": "Keys", "type": "NUMBER"}
+        out["Notes"] = {"code": "Notes", "label": "Notes", "type": "MULTI_LINE_TEXT"}
+        return out
+
+    def raw_fields(self, car_id: str) -> dict[str, Any]:
+        c = next(c for c in self.cars if c.id == car_id)
+        out = dict(c.details or {})
+        for n in self.FORM:
+            v = getattr(c, n)
+            out[self.code_of(n)] = "" if v is None else v.isoformat() if isinstance(v, date) else str(v)
+        return out
+
+    def write_fields(self, car_id: str, values: dict[str, Any]) -> None:
+        c = next(c for c in self.cars if c.id == car_id)
+        names = {self.code_of(n): n for n in self.FORM}
+        for code, v in values.items():
+            n = names.get(code)
+            if n is None:
+                c.details = {**(c.details or {}), code: v}
+            else:
+                setattr(c, n, _d(v) if n == "purchase_date" else _int(v) if n == "miles" else _money(v) if n == "purchase_price" else v)
+        self.writes.append(("car", car_id, dict(values)))
+
+    def add_car(self, values: dict[str, Any]) -> str:
+        cid = f"new{len(self.cars) + 1}"
+        self.cars.append(Car(id=cid, stock="", vin=""))
+        self.write_fields(cid, values)
+        return cid
 
     def update_person(self, person: Person, changes: dict[str, Any]) -> None:
         for p in self.vendors + self.team:
@@ -383,6 +424,7 @@ class RealKintone:
         self.codes: list[str] = []  # every field code on an Inventory record (Owner settings shows them)
         self.sample: dict[str, str] = {}  # one example value per code, so the owner can tell fields apart
         self._labels: dict[str, str] | None = None
+        self.form_props: dict[str, dict] = {}  # the form as Kintone describes it, field code -> its settings (from labels())
         self.form_codes: list[str] = []  # every field on the Inventory app's form (from labels())
         self.form_error = ""  # why the form's field list couldn't be read, shown on Owner settings
         self.probe_error = ""  # why the one-record field probe failed (probe_fields)
@@ -434,6 +476,7 @@ class RealKintone:
                 if r.status_code < 400:
                     props = r.json().get("properties", {})
                     self._labels = {c: str(f.get("label", "")) for c, f in props.items()}
+                    self.form_props = props
                     self.form_types = {c: str(f.get("type", "")) for c, f in props.items()}
                     self.form_options = {c: list(f["options"]) for c, f in props.items() if isinstance(f.get("options"), dict)}
                     self.form_codes = sorted(c for c, f in props.items() if f.get("type") not in self.SKIP_TYPES)
@@ -464,9 +507,11 @@ class RealKintone:
     def _read_all(self, app: str, query: str = "", fields: list[str] | None = None) -> list[dict]:
         only = {f"fields[{i}]": c for i, c in enumerate(fields or [])}
         out: list[dict] = []
-        offset = 0
+        offset, last = 0, 0
         while True:
             q = f"{query} order by $id asc limit 500 offset {offset}".strip()
+            if last:  # Kintone refuses an offset over 10,000: go on from the last record number
+                q = (f"({query}) and " if query else "") + f"$id > {last} order by $id asc limit 500"
             try:
                 r = self.http.get("/k/v1/records.json", params={"app": app, "query": q, **only})
             except httpx.HTTPError as e:
@@ -478,6 +523,8 @@ class RealKintone:
             if len(recs) < 500:
                 return out
             offset += 500
+            if offset > 10_000 and "$id" in recs[-1]:
+                last = int(recs[-1]["$id"]["value"])
 
     def _put(self, app: str, rec_id: str, record: dict, revision: str | None = None) -> None:
         self._wrote(app, rec_id)
@@ -925,8 +972,31 @@ class RealKintone:
         if rec:
             self._put(self.cfg.kintone_car_app, car_id, rec)
 
+    def code_of(self, name: str) -> str:
+        """The field code of a car detail ("stock", "vin", "miles"...), as the last read found it."""
+        cf = {**self.fm["car"], **CAR_OVERRIDES}
+        return self.used.get(name) or getattr(self.cfg, "field_picks", {}).get(name) or cf.get(name, name)
+
+    def form_fields(self) -> dict[str, dict]:
+        self.labels()
+        return self.form_props
+
+    def write_fields(self, car_id: str, values: dict[str, Any]) -> None:
+        """Fields by their own code, as a person typed them on Edit all fields (addcar.py). All saved, or none."""
+        self._put(self.cfg.kintone_car_app, car_id, {c: {"value": self._enc(v)} for c, v in values.items()})
+
+    def add_car(self, values: dict[str, Any]) -> str:
+        """A new Inventory record, by field code (addcar.py). Returns its number."""
+        return self._post(self.cfg.kintone_car_app, {c: {"value": self._enc(v)} for c, v in values.items()})
+
+    def raw_fields(self, car_id: str) -> dict[str, Any]:
+        """One record as it's kept: field code -> value."""
+        r = self.http.get("/k/v1/record.json", params={"app": self.cfg.kintone_car_app, "id": car_id})
+        _check(r, f"reading record {car_id}")
+        return {c: f.get("value") for c, f in r.json()["record"].items() if isinstance(f, dict) and not c.startswith("$")}
+
     def set_status(self, car_id: str, status: str, sold_date: date | None = None, sold_price: float | None = None,
-                   clear_sale: bool = False) -> None:
+                   clear_sale: bool = False, sold_to: str = "") -> None:
         """The car's own Status, Sold Date and Sold Price, in one write: all of them or none (carstatus.py). The Sold
         Date goes to the field sold_records reads, so a car marked sold in Jimmy is found there."""
         cf = {**self.fm["car"], **CAR_OVERRIDES}
@@ -942,7 +1012,16 @@ class RealKintone:
                 raise KintoneError("Jimmy can't find a Sold Price field it can fill in")
             rec[items.get("sold_on") or cf["sold_date"]] = {"value": self._enc(sold_date)}
             rec[price] = {"value": "" if sold_price is None else f"{sold_price:.2f}"}
+            code = self.sold_to_code() if sold_to else ""
+            choice = next((o for o in self.form_options.get(code, [sold_to]) if o.strip().lower() == sold_to.lower()), "")
+            if code and choice:  # one Kintone has: it refuses the whole write over a choice it doesn't know
+                rec[code] = {"value": choice}
         self._put(self.cfg.kintone_car_app, car_id, rec)
+
+    def sold_to_code(self) -> str:
+        """The "Sold To" field (Manheim, OVE ...), when it's one Jimmy can type in."""
+        return next((c for c, name in self.labels().items() if name.strip().lower() == "sold to"
+                     and self.form_types.get(c) in ("SINGLE_LINE_TEXT", "DROP_DOWN", "RADIO_BUTTON")), "")
 
     def update_step(self, step_id: str, changes: dict[str, Any]) -> None:
         rec = self._encode("step", changes)

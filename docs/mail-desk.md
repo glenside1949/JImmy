@@ -62,6 +62,14 @@ cost, make an arbitration claim or go to Bill.com by themselves. An attached bil
 "It's a bill: put it on Invoices". Emails are known by their Message-ID, so nothing comes in twice, live or
 uploaded; emails Jimmy sent, spam, trash and drafts are left out and counted. Code: `jimmy/inboximport.py`.
 
+**Costs** (Connor, Dec 30): type "add a $250 transport cost to Y23254, paid by check to Dokagc LLC, attach IMG_1995.jpeg" and Jimmy adds
+a real cost with the picture. The type, how it was paid, who to, amount, date and picture are boxes to fix before Do it. Jimmy also
+suggests one himself for a check or receipt he read. Never when the car already has that amount or the picture is already on a cost.
+Owners, managers and Billing only; for anyone else it's an ask to Billing. "Put it on Invoices" works too. `jimmy/inboxcost.py`.
+
+**Old files** (owners, bottom of the page): photos and PDFs from before Dec 30, read again. Jimmy shows what he would do
+with each, and one button adds the ticked ones. See docs/papers.md.
+
 ## What Jimmy does
 Claude reads each email once: summary, the real sender of a forward, which of our cars (VIN and "stock #" matches
 are found without Claude), cars mentioned that aren't ours, urgent or not, and up to 3 suggested asks. Urgent emails

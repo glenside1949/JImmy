@@ -162,8 +162,9 @@ def issues(j: "Jimmy", car: "Car", rows: list[dict] | None = None) -> list[dict]
             v = r["results"].get(k) or {}
             if v.get("result") == "fail":
                 major = " (major mechanical)" if k == "mechanical" and r.get("major_mech") else ""
-                add(f"{'chk' if r['kind'] == I.CHECKIN else 'fin'}:{r['id']}:{k}", f"{tag} {when} · {label}{major}",
-                    v.get("details") or label, went(v))
+                for n, x in enumerate(I.problems(v), 1):  # several problems in one category: each its own issue
+                    add(f"{'chk' if r['kind'] == I.CHECKIN else 'fin'}:{r['id']}:{f'{n}:' if n > 1 else ''}{k}",
+                        f"{tag} {when} · {label}{major}", x.get("details") or label, went(x))
         if r["kind"] == I.CHECKIN and (r.get("notes") or "").strip():
             add(f"chknote:{r['id']}", f"Check-in {when} · Inventory Review Notes", r["notes"])
     if not jimmy_checkin and car.checkin_inspection and "fail" in car.checkin_inspection.lower():

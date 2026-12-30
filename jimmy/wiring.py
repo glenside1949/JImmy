@@ -30,7 +30,8 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
         k = FakeKintone.from_file(os.environ.get("JIMMY_FAKE_DATA", FIXTURE))
         sms, email, brain = FakeSms(), FakeEmail(), FakeBrain()
     else:
-        k = RealKintone(cfg)
+        from .carbook import Client
+        k = RealKintone(cfg, client=Client(cfg, db))  # Kintone, or Jimmy's own car records after the switch (carbook.py)
         raw = k
         sms, email = TwilioSms(cfg), PostmarkEmail(cfg)
         try:
@@ -47,6 +48,8 @@ def build(cfg: Config | None = None, fake: bool | None = None) -> Jimmy:
     except Exception as e:  # noqa: BLE001  (photo storage not set up right: keep photos on the server for now)
         startup_problems.append(f"photo storage (BACKUP_* settings): {e.__class__.__name__}: {e}"[:300])
         store = LocalPhotoStore(cfg)
+    if raw is not None:
+        raw.http.files = store
     # Kintone gets only the fields on cfg.kintone_car_fields / kintone_step_fields;
     # the rest stays in Jimmy's database (jimmy/lean.py).
     k = LeanStore(cfg, db, k, files=store)

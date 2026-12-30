@@ -295,6 +295,26 @@ def may_go_back(form: dict[str, str]) -> bool:
     return form.get("arb") == "1" or (form.get("r_mechanical") == "fail" and form.get("major_mech") == "1")
 
 
+def slots(form: dict[str, str], key: str, kind: str = CHECKIN) -> list[str]:
+    """The problems written under one failed category, by the ending of their form fields: 'mechanical', then
+    'mechanical_2', 'mechanical_3'... Loud exhaust and a bad transmission are two jobs for two shops (Marc's
+    inspector, Dec 29), so at check-in each has its own details, photos, vendor and due date."""
+    if form.get(f"r_{key}") != "fail":
+        return []
+    more = sorted({int(m[1]) for f in form if (m := re.fullmatch(rf"d_{key}_(\d{{1,3}})", f))}) if kind == CHECKIN else []
+    return [key] + [f"{key}_{n}" for n in more]
+
+
+def named_slots(form: dict[str, str], key: str, kind: str = CHECKIN) -> list[tuple[str, str]]:
+    """(slot, what to call it): 'Mechanical', 'Mechanical problem 2'."""
+    return [(s, LABEL[key] if i == 1 else f"{LABEL[key]} problem {i}") for i, s in enumerate(slots(form, key, kind), 1)]
+
+
+def problems(v: dict) -> list[dict]:
+    """Every problem saved under one category's result (the first is the result itself)."""
+    return [v, *(v.get("more") or [])]
+
+
 def due_date(form: dict[str, str], key: str) -> date | None:
     """The due date picked for one Fail."""
     try:
@@ -309,9 +329,7 @@ def _who_when(j: "Jimmy", form: dict[str, str]) -> list[str]:
     errs = []
     snap = None
     back = may_go_back(form)
-    for key, label in CATEGORIES:
-        if form.get(f"r_{key}") != "fail":
-            continue
+    for key, label in [x for k, _ in CATEGORIES for x in named_slots(form, k)]:
         who = form.get(f"v_{key}", "")
         if not back:
             if who not in ("", LEAVE, DEPT) and not who.startswith(roles.INHOUSE):
@@ -397,10 +415,11 @@ def validate(j: "Jimmy", kind: str, form: dict[str, str], files: dict[str, list]
         if r not in ("pass", "fail"):
             errs.append(f"{label}: pick Pass or Fail")
         elif r == "fail":
-            if not form.get(f"d_{key}", "").strip():
-                errs.append(f"{label}: say what failed")
-            if not absent and key in PHOTO_REQUIRED and not files.get(f"p_{key}"):
-                errs.append(f"{label}: add a photo (or tick 'The car isn't here')")
+            for slot, name in named_slots(form, key, kind):
+                if not form.get(f"d_{slot}", "").strip():
+                    errs.append(f"{name}: say what failed" + (" (or remove it)" if slot != key else ""))
+                if not absent and key in PHOTO_REQUIRED and not files.get(f"p_{slot}"):
+                    errs.append(f"{name}: add a photo (or tick 'The car isn't here')")
     if kind == CHECKIN:
         errs += _who_when(j, form)
     if form.get("parts") not in ("Yes", "No"):
@@ -511,6 +530,12 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
     waits = bool(video_uid) and vdetails is None and not fails
     results = {k: {"result": form.get(f"r_{k}"), "details": form.get(f"d_{k}", "").strip()[:2000],
                    "vendor": "", "photos": 0, "step_id": ""} for k, _ in CATEGORIES}
+    # each problem by its slot; a category's second and later problems are kept under its result's "more"
+    found: dict[str, dict] = {k: results[k] for k in results}
+    for k in fails:
+        for slot in slots(form, k, kind)[1:]:
+            found[slot] = {"details": form.get(f"d_{slot}", "").strip()[:2000], "vendor": "", "photos": 0, "step_id": ""}
+            results[k].setdefault("more", []).append(found[slot])
     with j.db.engine.begin() as c:
         iid = c.execute(insert(inspections).values(
             ts=j.now(), car_id=car.id, kind=kind, inspector=p.name, outcome="fail" if fails else W.SENDING if waits else "pass",
@@ -538,17 +563,22 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
             write_car(j, car, {"target_sale": picked}, p.name, "set at the check-in inspection")
     # each Fail becomes a recon step (several Fails of one kind of work share one step)
     tag = "Check-in" if kind == CHECKIN else "Final check"
-    # at check-in each Fail names who does it, so the same work for two shops is two steps
-    groups: dict[tuple[str, str], list[str]] = {}
+    # at check-in each Fail names who does it, so the same work for two shops is two steps; a problem added
+    # under the same category is always its own step (Dec 29)
+    groups: dict[tuple[str, str, str], list[str]] = {}
+    label: dict[str, str] = {}
     for k in fails:
-        groups.setdefault((step_type(j, k), form.get(f"v_{k}", "") if kind == CHECKIN else ""), []).append(k)
+        for slot in slots(form, k, kind):
+            label[slot] = LABEL[k]
+            groups.setdefault((step_type(j, k), form.get(f"v_{slot}", "") if kind == CHECKIN else "",
+                               slot if slot != k else ""), []).append(slot)
     taken: set[str] = set()
     manager = _recon_manager(j, snap, p)
     made: list[str] = []
     to_vendor: list[str] = []  # steps with a vendor picked on the form: sent to them once everything is saved
-    for (typ, _who), keys in groups.items():
+    for (typ, _who, _slot), keys in groups.items():
         note = f"{tag} {fmt_date(j.today())} ({p.name}): " + " / ".join(
-            f"{LABEL[k]}: {results[k]['details']}" for k in keys)
+            f"{label[k]}: {found[k]['details']}" for k in keys)
         pick = next((form.get(f"v_{k}", "") for k in keys if form.get(f"v_{k}", "") not in ("",)), "")
         pick = "" if pick in (LEAVE, DEPT) else pick
         due = min((d for d in (due_date(form, k) for k in keys) if d), default=None) if kind == CHECKIN else None
@@ -581,6 +611,7 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
             sid = j.k.add_step(car.id, {"type": typ, "vendor": pick, "owner": owner, "notes": note,
                                         "status": NOT_SCHEDULED, **({"due": due} if due else {})})
             made.append(sid)
+            taken.add(sid)
             if pick:
                 to_vendor.append(sid)
             if inhouse:  # given to one in-house person by name (jimmy/roles.py)
@@ -589,9 +620,9 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
                      source=f"{kind}_inspection", inspection=iid, notes=note,
                      due=due.isoformat() if due else "")
         for k in keys:
-            results[k].update(vendor=pick, step_id=sid)
+            found[k].update(vendor=pick, step_id=sid)
             if kind == CHECKIN and due_date(form, k):
-                results[k]["due"] = due_date(form, k).isoformat()
+                found[k]["due"] = due_date(form, k).isoformat()
     if form.get("parts") == "Yes":
         which = form.get("parts_notes", "").strip()[:2000] or form.get("notes", "").strip()
         parts_note = f"Parts needed ({tag.lower()} {fmt_date(j.today())}, {p.name})" + (f": {which}" if which else "")
@@ -611,14 +642,14 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
 
     # photos: kept with the step they became (so the vendor sees them) or with the inspection
     n_photos = 0
-    for k, _ in CATEGORIES:
+    for k, name in [x for c, _ in CATEGORIES for x in (named_slots(form, c, kind) or [(c, LABEL[c])])]:
         for i, (blob, ctype) in enumerate(files.get(f"p_{k}", [])[:MAX_PHOTOS]):
-            sid = results[k]["step_id"] or f"insp{iid}:{k}"
-            key = P.key_for(car.stock, LABEL[k].replace(" ", ""), f"insp{iid}", kind, i + 1, ctype)
+            sid = found[k]["step_id"] or f"insp{iid}:{k}"
+            key = P.key_for(car.stock, name.replace(" ", ""), f"insp{iid}", kind, i + 1, ctype)
             j.photo_store.put(key, blob, ctype)
             j.db.add_photo(car_id=car.id, step_id=sid, phase=kind, storage_key=key, content_type=ctype,
                            size=len(blob), from_person=p.name)
-            results[k]["photos"] += 1
+            found[k]["photos"] += 1
             n_photos += 1
     with j.db.engine.begin() as c:
         c.execute(inspections.update().where(inspections.c.id == iid).values(results=json.dumps(results)))
@@ -638,7 +669,8 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
 
     # one-line result (and the video) on the car; Kintone gets them once the fields exist there
     summary = (f"Passed all {len(CATEGORIES)}" if not fails else
-               f"{len(fails)} Fail{'s' if len(fails) != 1 else ''}: {', '.join(LABEL[k] for k in fails)}")
+               f"{len(fails)} Fail{'s' if len(fails) != 1 else ''}: " + ", ".join(
+                   LABEL[k] + (f" ({len(problems(results[k]))} problems)" if results[k].get("more") else "") for k in fails))
     if n_dis:
         summary += f"; {n_dis} known issue{'s' if n_dis != 1 else ''} to disclose"
     summary += f" ({fmt_date(j.today())}, {p.name})"
@@ -670,7 +702,7 @@ def _save(j: "Jimmy", snap: Snapshot, car: Car, p: Person, kind: str, form: dict
                                          photos=files.get(arbitration.PHOTO_FIELD, []),
                                          video_uid=form.get(arbitration.VIDEO_FIELD, ""))
     if major:
-        _tell_buyer(j, snap2, car2, p, results["mechanical"]["details"])
+        _tell_buyer(j, snap2, car2, p, " / ".join(x["details"] for x in problems(results["mechanical"])))
     told = knownissues.alert(j, snap2, car2, p, marked, manager) if n_dis else []
     if car2.status == IN_STOCK:  # plan the new steps back from the Target Run Date now, not at the next run
         j._friday_target(car2, snap2)
@@ -798,6 +830,9 @@ border-radius:8px;padding:8px 12px;font-size:15px;cursor:pointer;background:#fff
 font-size:15px;font-family:inherit;padding:7px;border:1px solid #ccd;border-radius:6px}.insp .rule{color:#c62828;font-weight:600;
 font-size:13px;margin:4px 0 8px}.insp .note{font-size:12px;color:#666}.insp .vend{background:#fff;border:1px solid #f0c8c4}
 .insp .due{font-size:16px;padding:7px;border:1px solid #f0c8c4;border-radius:6px;background:#fff}.insp .duew{color:#a15c00}
+.insp .prob+.prob,.insp .more .prob{border-top:2px solid #f0c8c4;margin-top:12px;padding-top:8px}.insp .ph{display:flex;
+justify-content:space-between;align-items:center;font-size:15px}.insp .ph button,.insp .addp{border:1px solid #c62828;background:#fff;color:#c62828;
+border-radius:8px;font-size:14px;padding:7px 10px;cursor:pointer}.insp .addp{display:block;width:100%;margin-top:12px;font-size:15px;padding:10px}
 .insp .miss{border:2px solid #c62828}
 .insp button.save{width:100%;font-size:17px;padding:12px;margin-top:12px}.ires td{font-size:13px}
 .ires .pass{color:#2e7d32;font-weight:600}.ires .fail{color:#c62828;font-weight:600}.yt{display:flex;gap:10px;align-items:center;margin:6px 0}
@@ -816,16 +851,24 @@ f.querySelectorAll('.due').forEach(function(d){var late=cut&&d.value&&d.value>cu
 d.parentNode.querySelector('.duew').textContent=late?'That is after '+cut.slice(5).replace('-','/').replace(/\\b0/g,'')+', when this car has to be done to make its sale.':''});
 f.querySelectorAll('.vend.miss').forEach(function(v){if(v.value&&v.value!='__manager__')v.classList.remove('miss')})}
 f.addEventListener('change',paint);paint();
+function count(ic){var ps=ic.querySelectorAll('.prob');ps.forEach(function(p,i){p.dataset.n=i?ic.dataset.label+' problem '+(i+1):ic.dataset.label;
+var t=p.querySelector('.ph b');if(t)t.textContent=p.dataset.n});var a=ic.querySelector('.addp');if(a)a.style.display=ps.length<6?'block':'none'}
+f.querySelectorAll('.ic').forEach(function(ic){if(ic.dataset.label)count(ic);var a=ic.querySelector('.addp'),n=1;if(!a)return;
+a.addEventListener('click',function(){n++;var d=document.createElement('div');d.innerHTML=ic.querySelector('template').innerHTML.replace(/__N__/g,n);
+var p=d.firstElementChild;ic.querySelector('.more').appendChild(p);count(ic);
+p.querySelector('.ph button').addEventListener('click',function(){p.remove();count(ic)});
+document.dispatchEvent(new Event('jimmy:added'));p.scrollIntoView({behavior:'smooth',block:'center'})})});
 function goback(){var a=f.querySelector('input[name=arb]'),m=f.querySelector('input[name=major_mech]'),r=f.querySelector('input[name=r_mechanical][value=fail]');
 return !!((a&&a.checked)||(m&&m.checked&&r&&r.checked))}
 f.addEventListener('submit',function(e){var bad=[],abs=f.querySelector('input[name=car_absent]').checked;
-f.querySelectorAll('.ic').forEach(function(ic){var n=ic.dataset.label;if(!n)return;var v=(ic.querySelector('input[type=radio]:checked')||{}).value;
+f.querySelectorAll('.ic').forEach(function(ic){var n=ic.dataset.label,ph=ic.dataset.photo;if(!n)return;var v=(ic.querySelector('input[type=radio]:checked')||{}).value;
 if(!v){bad.push(n+': pick Pass or Fail');return}if(v!='fail')return;
-if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed');
-if(!abs&&ic.dataset.photo&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo');
+ic.querySelectorAll('.prob').forEach(function(ic,i){n=ic.dataset.n;
+if(!ic.querySelector('textarea').value.trim())bad.push(n+': say what failed'+(i?' (or remove it)':''));
+if(!abs&&ph&&!ic.querySelector('input[type=file]').files.length)bad.push(n+': add a photo');
 var du=ic.querySelector('.due'),ve=ic.querySelector('.vend');if(du){var bk=goback(),nv=!bk&&(!ve.value||ve.value=='__manager__'),nd=du.value?du.value<du.dataset.min:!bk;
 ve.classList.toggle('miss',nv);du.classList.toggle('miss',nd);
-if(nv)bad.push(n+': pick who does it');if(nd)bad.push(n+(du.value?': that due date has passed':': pick a due date'))}});
+if(nv)bad.push(n+': pick who does it');if(nd)bad.push(n+(du.value?': that due date has passed':': pick a due date'))}})});
 if(!f.querySelector('input[name=parts]:checked'))bad.push('Parts: pick Yes or No');
 var ab=f.querySelector('input[name=arb]');if(ab&&ab.checked&&!f.querySelector('textarea[name=arb_reason]').value.trim())bad.push('Arbitration: say why we are arbitrating it');
 var rd=f.querySelector('select[name=run_date]');
@@ -882,25 +925,38 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
                  "It goes on the car page and the auction list.</div>")
     for key, label in CATEGORIES:
         pick, opts = vendor_choices(j, snap, car, key, kind)
-        sel = ("<option value='' disabled selected>Pick who does it</option>" if kind == CHECKIN and not pick else "") + \
-            "".join(f"<option value='{escape(v)}'{' selected' if v == pick else ''}>{escape(lbl)}</option>"
-                    for v, lbl in opts)
+        blank = "<option value='' disabled selected>Pick who does it</option>"
         rest = other_vendors(snap, opts)
-        if rest:
-            sel += "<optgroup label='Other vendors'>" + "".join(f"<option>{escape(n)}</option>" for n in rest) + "</optgroup>"
+        others = ("<optgroup label='Other vendors'>" + "".join(f"<option>{escape(n)}</option>" for n in rest) + "</optgroup>"
+                  if rest else "")
+
+        def choices(chosen: str) -> str:
+            return (blank if kind == CHECKIN and not chosen else "") + "".join(
+                f"<option value='{escape(v)}'{' selected' if v == chosen else ''}>{escape(lbl)}</option>" for v, lbl in opts) + others
         typ = step_type(j, key)
+
+        def problem(slot: str, chosen: str) -> str:
+            """One problem's boxes. The first comes with the category; the rest are added with the button."""
+            first = slot == key
+            return ("<div class=prob>" + ("" if first else "<div class=ph><b></b><button type=button>Remove</button></div>")
+                    + f"<label>{escape(label)} details</label>"
+                    f"<textarea name=d_{slot} rows=2 placeholder='What failed (type or tap the mic)'></textarea>"
+                    f"<label>{escape(label)} photos{' (required)' if key in PHOTO_REQUIRED else ' (optional)'}</label>"
+                    f"<input type=file name=p_{slot} accept='image/*' multiple>"
+                    + ("<label class='lb majr' style='font-weight:400;color:#c62828'><input type=checkbox name=major_mech "
+                       "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>"
+                       if first and key == "mechanical" else "")
+                    + f"<label>Who does this ({escape(typ)} step){' (required)' if kind == CHECKIN else ''}</label>"
+                    f"<select class=vend name=v_{slot}>{choices(chosen)}</select>"
+                    + (f"<label>Due date (required)</label><input type=date class=due name=due_{slot} data-min='{j.today().isoformat()}'>"
+                       "<div class='note duew'></div>" if kind == CHECKIN else "") + "</div>")
         h.append(f"<div class=ic data-label='{escape(label)}'{' data-photo=1' if key in PHOTO_REQUIRED else ''}><div class=ich><b>{escape(label)}</b><span class=pf>"
                  + _radio(f"r_{key}", "pass", "Pass") + _radio(f"r_{key}", "fail", "Fail") + "</span></div>"
-                 f"<div class=icf><label>{escape(label)} details</label>"
-                 f"<textarea name=d_{key} rows=2 placeholder='What failed (type or tap the mic)'></textarea>"
-                 f"<label>{escape(label)} photos{' (required)' if key in PHOTO_REQUIRED else ' (optional)'}</label><input type=file name=p_{key} accept='image/*' multiple>")
-        if key == "mechanical":
-            h.append("<label class='lb majr' style='font-weight:400;color:#c62828'><input type=checkbox name=major_mech "
-                     "value=1 style='width:auto'> Major issue: tell the buyer so they can decide whether to return it</label>")
-        h.append(f"<label>Who does this ({escape(typ)} step){' (required)' if kind == CHECKIN else ''}</label>"
-                 f"<select class=vend name=v_{key}>{sel}</select>"
-                 + (f"<label>Due date (required)</label><input type=date class=due name=due_{key} data-min='{j.today().isoformat()}'>"
-                    "<div class='note duew'></div>" if kind == CHECKIN else "") + "</div></div>")
+                 f"<div class=icf>{problem(key, pick)}"
+                 # another, separate problem in the same category, for another shop (Marc's inspector, Dec 29)
+                 + (f"<div class=more></div><template>{problem(key + '___N__', '')}</template>"
+                    f"<button type=button class=addp>+ Add another {escape(label)} problem</button>" if kind == CHECKIN else "")
+                 + "</div></div>")
     if kind == FINAL:
         h.append(knownissues.question(j, car))
     if kind == CHECKIN:  # Marc, Dec 15: flag cars that aren't what we thought we were buying
@@ -926,12 +982,15 @@ def form_html(j: "Jimmy", snap: Snapshot, car: Car, kind: str, action: str, me: 
 
 
 def _photos_for(j: "Jimmy", car: Car, r: dict) -> dict[str, list[dict]]:
+    """A saved inspection's photos by problem: 'mechanical', 'mechanical_2' (its second problem)..."""
     out: dict[str, list[dict]] = {}
+    names = {k if i == 1 else f"{k}_{i}": LABEL.get(k, k).replace(" ", "") + ("" if i == 1 else f"problem{i}")
+             for k, v in r["results"].items() for i, _ in enumerate(problems(v), 1)}
     for ph in j.db.photos(car_id=car.id):
         if ph["phase"] != r["kind"]:
             continue
-        for k in r["results"]:
-            if f"/{LABEL.get(k, k).replace(' ', '')}-insp{r['id']}/" in ph["storage_key"]:
+        for k, name in names.items():
+            if f"/{name}-insp{r['id']}/" in ph["storage_key"]:
                 out.setdefault(k, []).append(ph)
     return out
 
@@ -940,19 +999,21 @@ def result_html(j: "Jimmy", car: Car, r: dict, base: str, when: Any) -> str:
     pics = _photos_for(j, car, r)
     rows = []
     for k, label in CATEGORIES:
-        v = r["results"].get(k, {})
-        res = v.get("result", "")
-        extra = escape(v.get("details", ""))
-        if res == "fail" and v.get("vendor"):
-            extra += f" <span class=note>→ step for {escape(v['vendor'])}</span>"
-        elif res == "fail" and v.get("step_id"):
-            extra += " <span class=note>→ step added</span>"
-        if res == "fail" and v.get("due"):
-            extra += f" <span class=note>due {fmt_date(date.fromisoformat(v['due']))}</span>"
-        imgs = "".join(f"<a href='{base}/photo/{ph['id']}'><img src='{base}/photo/{ph['id']}'></a>"
-                       for ph in pics.get(k, []))
-        rows.append(f"<tr><td>{escape(label)}</td><td class={escape(res)}>{escape(res.capitalize())}</td>"
-                    f"<td>{extra}{'<div class=pics>' + imgs + '</div>' if imgs else ''}</td></tr>")
+        cat = r["results"].get(k, {})
+        res = cat.get("result", "")
+        for i, v in enumerate(problems(cat), 1):
+            extra = escape(v.get("details", ""))
+            if res == "fail" and v.get("vendor"):
+                extra += f" <span class=note>→ step for {escape(v['vendor'])}</span>"
+            elif res == "fail" and v.get("step_id"):
+                extra += " <span class=note>→ step added</span>"
+            if res == "fail" and v.get("due"):
+                extra += f" <span class=note>due {fmt_date(date.fromisoformat(v['due']))}</span>"
+            imgs = "".join(f"<a href='{base}/photo/{ph['id']}'><img src='{base}/photo/{ph['id']}'></a>"
+                           for ph in pics.get(k if i == 1 else f"{k}_{i}", []))
+            rows.append(f"<tr><td>{escape(label)}{f' (problem {i})' if i > 1 else ''}</td>"
+                        f"<td class={escape(res)}>{escape(res.capitalize())}</td>"
+                        f"<td>{extra}{'<div class=pics>' + imgs + '</div>' if imgs else ''}</td></tr>")
     cls, word = {"pass": ("pass", "Passed"), "fail": ("fail", "Failed"), "sending": ("note", "Waiting for its video"),
                  "replaced": ("note", "Replaced by a newer check")}.get(r["outcome"], ("note", r["outcome"]))
     head = (f"<div class=t>{NAMES[r['kind']]}: <span class={cls}>{word}</span></div>"

@@ -95,6 +95,11 @@ class BillReading:
     # it forward to Bill.com for payment." unpaid (nothing says it was paid) / paid / unclear
     paid: str = "unpaid"
     paid_how: str = ""  # card / check / cash / other, when paid
+    handwritten: bool = True  # the charges are written by hand: the name on the pad isn't trusted
+    category: str = ""  # what it was for, as a cost type (costs.TYPES)
+    glenside_is: str = ""  # a purchase paper: "buyer" / "seller" (papers.py)
+    expires: str = ""  # a certificate of insurance: YYYY-MM-DD
+    doubt: float | None = None  # the total Claude read that OCR couldn't find on the paper (ocr.py)
     paid_why: str = ""  # what on the paper says so ("PAID stamp", "Balance due $0.00", "Visa ****4417")
 
 
@@ -306,7 +311,8 @@ dollar amount of Glenside's: some readers may not see them. Rule amounts like $8
 BILL_SCHEMA = {
     "type": "object",
     "properties": {
-        "doc_type": {"type": "string", "enum": ["invoice", "estimate", "statement", "vehicle_photo", "other"]},
+        "doc_type": {"type": "string", "enum": ["invoice", "estimate", "statement", "purchase", "title", "condition_report",
+                                              "carfax", "arbitration", "payment", "check", "insurance", "vehicle_photo", "logo", "other"]},
         "vendor": _NS, "doc_number": _NS, "doc_date": _NS, "total": _NN,
         "lines": {"type": "array", "items": {"type": "object", "properties": {
             "year": _NS, "make": _NS, "model": _NS, "car_id": _NS, "amount": _NN, "description": _S,
@@ -321,9 +327,12 @@ BILL_SCHEMA = {
         "paid": {"type": "string", "enum": ["unpaid", "paid", "unclear"]},
         "paid_how": {"type": "string", "enum": ["card", "check", "cash", "other", ""]},
         "paid_why": _S,
+        "handwritten": {"type": "boolean"},
+        "category": {"type": "string", "enum": ["Transport", "Parts", "Service", "Body", "PDR", "Detail", "Other"]},
+        "glenside_is": {"type": "string", "enum": ["buyer", "seller", ""]}, "expires": _NS,
     },
     "required": ["doc_type", "vendor", "doc_number", "doc_date", "total", "lines", "invoices", "confidence", "notes",
-                 "paid", "paid_how", "paid_why"],
+                 "paid", "paid_how", "paid_why", "handwritten", "category", "glenside_is", "expires"],
     "additionalProperties": False,
 }
 BILL_SYSTEM = """You read paperwork that people forward to Jimmy, the recon assistant at Glenside Auto Sales, a used-car
@@ -332,7 +341,24 @@ Report only what is written. You never approve or judge anything.
 
 - doc_type: invoice (a bill for work done), estimate (a quote before work), statement (a summary of several invoices
   with their numbers, dates and amounts, often with a balance due), vehicle_photo (a picture of a car or car part),
-  or other.
+  or one of the papers below, or other.
+- Papers about a car that are NOT bills for work, parts or hauling. Never call these an invoice:
+  purchase (a buyer's order, bill of sale or auction invoice for the car ITSELF being bought or sold, whatever its
+  heading says), title (a certificate of title, front or back), condition_report (an auction or inspection report of a
+  car's condition), carfax (a vehicle history report), arbitration (an arbitration claim, decision or notice),
+  payment (a receipt, remittance or statement showing money paid TO Glenside for cars it sold, or to NextGear for
+  them), insurance (a vendor's certificate of insurance). An auction or transporter bill for transport, reconditioning
+  or another service on a car is still an invoice. check: a check Glenside wrote to someone else (its front, or a stub
+  or carbon copy of it), whatever it paid for. A check made out TO Glenside is payment. logo: an email signature's logo, icon or banner, with nothing to file.
+  For these papers, lines has one entry per car named: car_id is the full VIN (or the stock number when there's no VIN).
+  amount: for a purchase, that car's own sale price before fees; for every other one, null.
+- On a check: vendor is who it's made out to (Pay to the order of), never Glenside or the bank. total: the amount, only
+  when the figures and the words agree, else null. doc_date: its date. doc_number: the check number. handwritten true, paid
+  "paid", paid_how "check". lines: only a car written on it, usually none. category: what the memo or the sender's message
+  says it was for ("Transport X1" is Transport); Other when neither says. confidence low when the payee or amount is hard to read.
+- glenside_is: on a purchase, whether Glenside is the buyer or the seller; otherwise empty.
+- expires: on a certificate of insurance, the date YYYY-MM-DD its general or garage liability policy expires (the
+  earliest, if there are several); otherwise null. vendor on a certificate is the insured business.
 - vendor: the business name printed on the paper (letterhead, logo, stamp), not Glenside. Handwritten bills are
   often on another business's pad, so this is only what is printed; Jimmy asks the sender who it is really from.
 - doc_number: the invoice or estimate number only if it is labelled or clearly an invoice number. A number at the top
@@ -359,7 +385,11 @@ Report only what is written. You never approve or judge anything.
   statements: unpaid.
 - paid_how: card, check, cash or other when paid shows how; otherwise empty.
 - paid_why: when paid or unclear, the few words on the paper that say so (e.g. "PAID stamp 12/16", "Balance due
-  $0.00", "Visa ending 4417"); otherwise empty."""
+  $0.00", "Visa ending 4417"); otherwise empty.
+- handwritten: true when the charges are written by hand (on a pad, form or blank paper), or you can't tell. false when
+  they are printed or typed: a store receipt, a computer invoice, a web page.
+- category: what the money was for. Parts (parts, tires, fluids, keys), Service (mechanical work, inspections,
+  alignment), Body (body and paint), PDR (dent removal), Detail (cleaning), Transport (towing, hauling), else Other."""
 
 
 PAYMENTS_SCHEMA = _obj(
@@ -418,7 +448,7 @@ Rules:
 - unmatched: cars the email mentions that you could not match to exactly one car on our list (as written).
 - urgent: true only when something is time-critical today (a car must be moved or picked up today, cars missing for a
   sale, a deadline today or tomorrow). urgent_why: a few words, or "".
-- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Three kinds:
+- suggestions: at most 3 concrete next steps Jimmy could do for a person who ticks them. Four kinds:
   kind "status": Jimmy changes the car's own status himself, in Jimmy and Kintone. Use it, never an ask, when the
   message says a car was sold, sold and waiting on payment, or should come out of inventory: status = "SOLD" (sold,
   also sold retail), "PENDING" (sold, not paid yet) or "VOIDED" (Glenside's purchase was undone: arbitrated back or
@@ -427,6 +457,12 @@ Rules:
   add, put or move a car to a sale's run list or run date and gives the day: run_date = that sale day as YYYY-MM-DD,
   stocks = the cars. Leave to_people and to_roles empty. label like "Put 301458 on the 12/29 run list". In every other
   kind run_date = "". No day given, or only taking a car off a run: that's an ask to a Manager.
+  kind "cost": Jimmy adds a cost to one car himself. Use it, never an ask, when a picture or the words show
+  money Glenside paid or owes for work, parts or transport on a car we own (a check, a receipt), with the amount.
+  cost_type, paid_by ("Cash / check" for a check or cash, "Credit card", or "Vendor bill" when it isn't paid yet), paid_to
+  (who got the money), amount (a number), on (the date on it, YYYY-MM-DD), file (the attachment's name that shows it,
+  exactly as listed), stocks = the one car. Leave a field "" (amount null) when it isn't written: never guess it.
+  In every other kind these are "" and null.
   kind "ask": status = "". It goes to the top of ONE person's to-do list with one text: to_people = one name from the
   team list when you know who does it, otherwise to_roles = one role name from the team list (e.g. "Driver" for moving
   or picking up cars); Jimmy picks one person with that role. text = what they should do, written to them, naming the
@@ -435,7 +471,7 @@ Rules:
 - If you are shown how the team handled earlier emails from this sender, learn from it: when this email is the same
   kind, suggest what they did (same people or roles, same kind of ask, same wording style), first.
 - One message can ask for several things ("this was arbed, take it out of inventory, and send a bill for $200 for
-  the transporter"): make ONE suggestion PER task, each to the role that does it (Billing for charges and bills), so
+  the transporter"): make ONE suggestion PER task, each to the role that does it (Billing for charges with no amount or picture), so
   none gets lost. An arbitration itself is put on Purchase ARB / Sales ARB separately: don't make a suggestion for
   recording it, only for the other tasks.
 - Never invent cars, people or roles. Never suggest paying, approving or buying anything."""
@@ -452,12 +488,15 @@ EMAIL_SCHEMA = {
         "urgent": {"type": "boolean"},
         "urgent_why": {"type": "string"},
         "suggestions": {"type": "array", "items": {"type": "object", "properties": {
-            "kind": {"type": "string", "enum": ["ask", "status", "run_date"]}, "run_date": {"type": "string"},
+            "kind": {"type": "string", "enum": ["ask", "status", "run_date", "cost"]}, "run_date": {"type": "string"},
             "status": {"type": "string", "enum": ["SOLD", "PENDING", "VOIDED", ""]},
             "label": {"type": "string"}, "to_people": {"type": "array", "items": {"type": "string"}},
             "to_roles": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"},
+            "cost_type": {"type": "string", "enum": ["Transport", "Parts", "Service", "Body", "PDR", "Detail", "Other", ""]},
+            "paid_by": {"type": "string", "enum": ["Credit card", "Vendor bill", "Cash / check", ""]},
+            "paid_to": {"type": "string"}, "amount": _NN, "on": {"type": "string"}, "file": {"type": "string"},
             "due": {"type": "string"}, "stocks": {"type": "array", "items": {"type": "string"}}},
-            "required": ["kind", "status", "run_date", "label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+            "required": ["kind", "cost_type", "paid_by", "paid_to", "amount", "on", "file", "status", "run_date", "label", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
     },
     "required": ["summary", "original_from", "about_our_cars", "cars", "unmatched", "urgent", "urgent_why",
                  "suggestions"],
@@ -518,13 +557,21 @@ ARB_SCHEMA = {
     "additionalProperties": False,
 }
 PLAN_SYSTEM = """A Glenside Auto Sales staff member checked an incoming email about some cars and typed what Jimmy should
-do about it. Turn their words into actions Jimmy can take. Jimmy can only do five things:
+do about it. Turn their words into actions Jimmy can take. Jimmy can only do seven things:
 - kind "status": change the cars' own status himself, in Jimmy and Kintone ("mark it sold", "remove it from inventory,
   it sold retail", "it's pending", "void it"). status = "SOLD", "PENDING" or "VOIDED" (our purchase was undone).
   Never an ask for this. text = what changes, in a few words.
 - kind "run_date": put the cars on a sale's run list himself, by changing their Target Run Date ("put it on the 12/29
   run", "move it to the January 8 sale"). run_date = that day as YYYY-MM-DD, "" in every other kind. Never an ask for
   this. No day given: return no action and ask which sale in question. text = what changes, in a few words.
+- kind "cost": add a cost to one car himself ("create a cost", "add $250 transport to 301458", "put this
+  receipt on the car"). Never a note or an ask for this. One action per cost and car.
+  cost_type, paid_by ("Cash / check" for a check or cash, "Credit card", or "Vendor bill" when it isn't paid yet), paid_to
+  (who got the money), amount (a number), on (the date on it, YYYY-MM-DD), file (the attachment's name that shows it,
+  exactly as listed), stocks = the one car. Leave a field "" (amount null) when it isn't typed or in the email: never guess it.
+  In every other kind these are "" and null.
+- kind "invoice": put the attached papers on Office > Invoices, when they say to put or file it as an invoice or bill.
+  text = "Put it on Invoices".
 - kind "ask": put a to-do at the TOP of people's lists, with one text to each. to_people = names from the team list
   (first names are fine), to_roles = role names from the team list ("the drivers" = Driver).
   everyone = true only when they want the whole group ("the drivers", "everyone in Billing"); false = Jimmy picks one
@@ -563,15 +610,18 @@ PLAN_SCHEMA = {
     "type": "object",
     "properties": {
         "actions": {"type": "array", "items": {"type": "object", "properties": {
-            "kind": {"type": "string", "enum": ["status", "run_date", "ask", "note", "assign"]},
+            "kind": {"type": "string", "enum": ["status", "run_date", "cost", "invoice", "ask", "note", "assign"]},
             "run_date": {"type": "string"},
             "status": {"type": "string", "enum": ["SOLD", "PENDING", "VOIDED", ""]},
             "everyone": {"type": "boolean"},
             "to_people": {"type": "array", "items": {"type": "string"}},
             "to_roles": {"type": "array", "items": {"type": "string"}},
             "text": {"type": "string"}, "due": {"type": "string"},
+            "cost_type": {"type": "string", "enum": ["Transport", "Parts", "Service", "Body", "PDR", "Detail", "Other", ""]},
+            "paid_by": {"type": "string", "enum": ["Credit card", "Vendor bill", "Cash / check", ""]},
+            "paid_to": {"type": "string"}, "amount": _NN, "on": {"type": "string"}, "file": {"type": "string"},
             "stocks": {"type": "array", "items": {"type": "string"}}},
-            "required": ["kind", "status", "run_date", "everyone", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
+            "required": ["kind", "cost_type", "paid_by", "paid_to", "amount", "on", "file", "status", "run_date", "everyone", "to_people", "to_roles", "text", "due", "stocks"], "additionalProperties": False}},
         "question": {"type": "string"},
     },
     "required": ["actions", "question"],
@@ -641,9 +691,12 @@ class ClaudeBrain:
                           CLASSIFY_SCHEMA, "You sort images sent to a car dealer's recon team.")
         return data["kind"]
 
-    def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
+    def read_bill(self, blob: bytes, media_type: str, hint: str = "", ocr: str = "") -> BillReading:
         """Every car, amount and number on a forwarded invoice, estimate or statement."""
         text = "Read this document." + (f" The person who sent it wrote: <message>{hint[:500]}</message>" if hint else "")
+        if ocr:  # the second look (ocr.py)
+            text += (" An OCR program read the same page, below. It makes mistakes too: check every digit of the total "
+                     f"against the picture and report what the picture shows. <ocr>{ocr[:6000]}</ocr>")
         data = self._call([self._media_block(blob, media_type), {"type": "text", "text": text}],
                           BILL_SCHEMA, BILL_SYSTEM, effort="high")
         return bill_from_dict(data)
@@ -699,7 +752,8 @@ class ClaudeBrain:
         return [m for m in data.get("matches", []) if str(m.get("stock")) in valid][:5]
 
     def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
-                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None,
+                   images: list[tuple[bytes, str]] | None = None) -> dict:
         """An incoming email that isn't an invoice (jimmy/inbox.py). past = how the team handled this sender's
         earlier emails: Jimmy learns from them."""
         prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\n"
@@ -709,7 +763,10 @@ class ClaudeBrain:
                      f"steps when this email is the same kind:\n{json.dumps(past, default=str)[:6000]}\n\n" if past else "")
                   + f"Email from {sender} ({sender_is}).\nAttachments: {', '.join(files) or 'none'}\n"
                   f"<subject>{subject[:500]}</subject>\n<email>\n{text[:20000]}\n</email>")
-        data = self._call([{"type": "text", "text": prompt}], EMAIL_SCHEMA, EMAIL_SYSTEM, effort="low")
+        if images:
+            prompt += "\nIts pictures and PDFs are above, in the order of the attachment list. Read them as part of the email: they often say which car and what's needed."
+        data = self._call([self._media_block(b, t) for b, t in images or []] + [{"type": "text", "text": prompt}],
+                          EMAIL_SCHEMA, EMAIL_SYSTEM, effort="low")
         valid = {str(c["stock"]).upper() for c in cars}
         data["cars"] = [m for m in data.get("cars", []) if str(m.get("stock", "")).upper() in valid]
         return data
@@ -723,11 +780,11 @@ class ClaudeBrain:
         return self._call([{"type": "text", "text": prompt}], CHAIN_SCHEMA, CHAIN_SYSTEM, effort="low")
 
     def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
-                   team: list[dict], today: date) -> dict:
+                   team: list[dict], today: date, files: list[str] | None = None) -> dict:
         """What a staff member typed under an incoming email -> asks and notes (jimmy/inbox.py)."""
         prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nThe person typing: {by}\n"
                   f"Team (name, roles):\n{json.dumps(team)}\n\nCars this email is about: {json.dumps(cars)}\n\n"
-                  f"Email subject: {subject[:300]}\nJimmy's summary: {summary[:600]}\n<email>\n{text[:6000]}\n</email>\n\n"
+                  f"Attachments: {', '.join(files or []) or 'none'}\nEmail subject: {subject[:300]}\nJimmy's summary: {summary[:600]}\n<email>\n{text[:6000]}\n</email>\n\n"
                   f"<instruction>\n{instruction[:2000]}\n</instruction>")
         return self._call([{"type": "text", "text": prompt}], PLAN_SCHEMA, PLAN_SYSTEM, effort="low")
 
@@ -775,7 +832,9 @@ def bill_from_dict(data: dict) -> BillReading:
                        confidence=data.get("confidence") or "high", notes=data.get("notes") or "",
                        paid=data.get("paid") if data.get("paid") in ("paid", "unpaid", "unclear") else "unpaid",
                        paid_how=data.get("paid_how") if data.get("paid_how") in ("card", "check", "cash", "other") else "",
-                       paid_why=(data.get("paid_why") or "")[:200])
+                       paid_why=(data.get("paid_why") or "")[:200],
+                       handwritten=data.get("handwritten") is not False, category=data.get("category") or "",
+                       glenside_is=data.get("glenside_is") or "", expires=str(data.get("expires") or "")[:10])
 
 
 # ---------------------------------------------------------------------------
@@ -786,7 +845,8 @@ class FakeBrain:
     """Good-enough reader for tests: YES, DONE, a date, a stock number."""
 
     def read_email(self, *, subject: str, sender: str, sender_is: str, text: str, files: list[str],
-                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None) -> dict:
+                   cars: list[dict], team: list[dict], today: date, past: list[dict] | None = None,
+                   images: list[tuple[bytes, str]] | None = None) -> dict:
         """No AI: stock numbers that appear as words, and "pick up" / "not here" means the drivers."""
         t = f"{subject}\n{text}"
         hits = [c for c in cars if re.search(rf"\b{re.escape(str(c['stock']))}\b", t)]
@@ -857,7 +917,7 @@ class FakeBrain:
                 "summary": subject or text[:120], "sure": side != "unsure" and bool(vin or st)}
 
     def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
-                   team: list[dict], today: date) -> dict:
+                   team: list[dict], today: date, files: list[str] | None = None) -> dict:
         low = instruction.lower()
         acts = []
         names = [p["name"] for p in team if p["name"].split()[0].lower() in re.findall(r"[a-z]+", low)]
@@ -865,6 +925,17 @@ class FakeBrain:
         if re.search(r"\bmark\b.*\bsold\b", low):
             acts.append({"kind": "status", "status": "SOLD", "to_people": [], "to_roles": [], "text": instruction,
                          "due": "", "stocks": []})
+        cost = re.search(r"cost.*amount = \$([\d.]+)", instruction, re.I)
+        if cost:  # "Type = Transport, Paid By = check, Paid to = X, Amount = $250, Receipt date = 12/29. Attach IMG.jpeg"
+            def g(k: str) -> str:
+                m = re.search(rf"{k} = ([^,]+)", instruction, re.I)
+                return m.group(1).strip() if m else ""
+            on = re.search(r"date = (\d+)/(\d+)", instruction, re.I)
+            acts.append({"kind": "cost", "cost_type": g("Type"), "paid_by": g("Paid By"), "paid_to": g("Paid to"), "text": "",
+                         "amount": float(cost.group(1).rstrip(".")), "stocks": [],
+                         "on": date(today.year, int(on.group(1)), int(on.group(2))).isoformat() if on else "",
+                         "file": next((f for f in files or [] if f.lower() in low), "")})
+            names = []
         if names or roles:
             acts.append({"kind": "ask", "to_people": names, "to_roles": roles, "everyone": "drivers" in low,
                          "text": instruction, "due": "today",
@@ -962,7 +1033,7 @@ class FakeBrain:
             return json.loads(txt.split("PAYMENTS", 1)[1])
         return {"source": "other", "doc_date": None, "reference": None, "lines": [], "notes": "nothing readable"}
 
-    def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
+    def read_bill(self, blob: bytes, media_type: str, hint: str = "", ocr: str = "") -> BillReading:
         """Test documents are plain text: a JSON BillReading after BILLSHEET, or the
         old one-car INVOICE text ("INVOICE stock 4800 TOTAL $1,150.00")."""
         txt = blob.decode(errors="ignore")

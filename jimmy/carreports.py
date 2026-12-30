@@ -606,7 +606,7 @@ def _read(j: "Jimmy", drive: Any, r: dict) -> dict:
     try:
         if (r["size"] or 0) > MAX_BYTES:
             return {"error": f"The file is too big to read ({r['size'] / 1048576:.0f} MB). Save a smaller PDF.", "final": True}
-        blob = drive.download(r["drive_id"])
+        blob = j.photo_store.get(r["storage_key"]) if r["drive_id"].startswith(SENT) else drive.download(r["drive_id"])
         if b"%PDF" not in blob[:1024]:
             return {"error": "This isn't a PDF Jimmy can open.", "final": True}
         key = f"car-reports/{hashlib.sha256(blob).hexdigest()[:32]}.pdf"
@@ -616,6 +616,45 @@ def _read(j: "Jimmy", drive: Any, r: dict) -> dict:
         return {"reading": fn(blob, "application/pdf", usage), "key": key, "usage": usage}
     except Exception as e:  # noqa: BLE001
         return {"error": f"{e.__class__.__name__}: {e}"[:380]}
+
+
+SENT = "sent:"  # + sha: a report someone texted or emailed (papers.py), not a file in Drive
+
+
+def take(j: "Jimmy", snap: "Snapshot", car: "Car", kind: str, blob: bytes, name: str) -> tuple[bool, str]:
+    """A report someone sent Jimmy, read and applied the same way as one in the Drive folder. (done, in words);
+    not done = a person has to look, and why."""
+    if find_car(_active(snap), car.vin) is None:
+        return False, f"{car.stock} isn't in stock"
+    what = "Carfax" if kind == CARFAX else "condition report"
+    md5, sha = hashlib.md5(blob, usedforsecurity=False).hexdigest(), hashlib.sha256(blob).hexdigest()
+    mine = rows(j, car_reports.c.car_id == car.id, car_reports.c.kind == kind)
+    if any(r["md5"] == md5 and r["status"] in (READ, REPLACED) for r in mine):
+        return True, f"{car.stock} already has this {what}."
+    if kind == CR and has(car, CR):  # it may be the one for our sale: never swapped for the one we bought it on
+        return False, f"{car.stock} already has a condition report"
+    key, did = f"car-reports/{sha[:32]}.pdf", f"{SENT}{sha}"
+    j.photo_store.put(key, blob, "application/pdf")
+    old = rows(j, car_reports.c.drive_id == did)
+    vals = dict(kind=kind, name=name[:400], modified=j.now(), size=len(blob), md5=md5, status=NEW, tries=0, vin=car.vin.upper(),
+                car_id=car.id, storage_key=key)
+    if old:
+        _set(j, old[0]["id"], **vals)
+    else:
+        with j.db.engine.begin() as c:
+            c.execute(insert(car_reports).values(ts=j.now(), drive_id=did, **vals))
+    r = rows(j, car_reports.c.drive_id == did)[0]
+    if spent(j) >= cap(j):
+        return True, f"Kept the {what} for {car.stock}. This month's reading limit is used up, so Jimmy reads it later."
+    if not _keep(j, car, r, _read(j, None, r)):
+        return False, f"Jimmy couldn't read the {what} for {car.stock}"
+    if get(j, r["id"])["status"] == WRONG:
+        return True, f"The {what} is for a different VIN than {car.stock}, so nothing was filled in. It's on Carfax & CRs to check."
+    for x in mine:
+        if x["status"] == READ and x["id"] != r["id"]:
+            _set(j, x["id"], status=REPLACED)
+    _rebuild(j, car.id)
+    return True, f"Read the {what} and put it on {car.stock}."
 
 
 def _keep(j: "Jimmy", car: "Car", r: dict, got: dict) -> bool:
@@ -980,8 +1019,9 @@ def render(j: "Jimmy", snap: "Snapshot", viewer: Any = None, flash: str = "") ->
     def file_cell(r: dict) -> str:
         nm = escape(r["name"])
         link = f"<a class=fn href='/dashboard/carreports/file/{r['id']}' target=_blank>{nm}</a>" if r["storage_key"] else \
+            f"<b class=fn>{nm}</b>" if r["drive_id"].startswith(SENT) else \
             f"<a class=fn href='https://drive.google.com/file/d/{escape(r['drive_id'], quote=True)}/view' target=_blank rel=noopener>{nm}</a>"
-        return f"{link}<br><small>In the folder {_when(j, r['modified'])}</small>"
+        return f"{link}<br><small>{'Sent to Jimmy' if r['drive_id'].startswith(SENT) else 'In the folder'} {_when(j, r['modified'])}</small>"
 
     def form(r: dict, inner: str) -> str:
         return (f"<form class=act method=post action='/dashboard/carreports'><input type=hidden name=id value={r['id']}>{inner}</form>")

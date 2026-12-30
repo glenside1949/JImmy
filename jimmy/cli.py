@@ -84,6 +84,11 @@ def main(argv: list[str]) -> int:
             hourly(j)
         except Exception as e:  # noqa: BLE001
             j.db.log("safety_check_failed", error=repr(e)[:300])
+        try:  # files sent in before Jimmy could read every kind (jimmy/oldfiles.py); last, as it can take minutes
+            from .oldfiles import hourly as old_hourly
+            print(old_hourly(j))
+        except Exception as e:  # noqa: BLE001
+            j.db.log("old_files_failed", error=repr(e)[:400])
         print(f"sent={r.sent} writes={r.kintone_writes} errors={len(r.errors)} halted={r.halted} {r.skipped}")
         for e in r.errors:
             print(f"ERROR: {e}", flush=True)
@@ -95,6 +100,11 @@ def main(argv: list[str]) -> int:
     if cmd == "reports":
         j = build()
         print(f"reports sent={_reports(j)}")
+        try:  # copying the car records out of Kintone, once an owner starts it (jimmy/carcopy.py)
+            from .carcopy import tick
+            print(f"car copy: {tick(j)}")
+        except Exception as e:  # noqa: BLE001
+            j.db.log("car_copy_failed", error=repr(e)[:400])
         return 0
     if cmd == "backup":
         j = build()

@@ -69,6 +69,7 @@ TITLE = "Deal Jacket Closing"
 MAX_BYTES = 25 * 1024 * 1024
 SAME_PAYMENT_DAYS = 7
 SAME_SALE_DAYS = 10  # a Manheim sale within 10 days of a sale already on the list (same VIN) is that sale
+OLD_DAYS = 14  # a sale that was already paid and this old when its file came in isn't money to follow (Marc, Dec 29)
 RESALE_DAYS = 3  # after an undone sale, a sale more than 3 days later is the car sold again (weekly sales)
 KINDS = ("ETF", "Check", "Manheim", "NextGear", "Other")
 
@@ -454,8 +455,39 @@ def _due(m: dict) -> float | None:
     return None if m["sell_fee"] is None else round((m["sale_price"] or 0) - m["sell_fee"], 2)
 
 
+def paid_before(m: dict) -> bool:
+    """Manheim had already paid this sale, more than OLD_DAYS after it ran, when its Sales file first came in: a year of
+    old sales must not turn into money due. It's put on the list only when a payment is waiting for it (paymatch.retry).
+    An old sale Manheim still shows UNPAID (title held up) is real money due and is always added."""
+    seen = m.get("first_seen")
+    sold = _date(m["sale_date"])
+    return bool(seen and sold) and m["invoice_status"] == "PAID" and (seen.date() - sold).days > OLD_DAYS
+
+
+def add_manheim(j: "Jimmy", car: Car | None, m: dict) -> int:
+    expected = _due(m) or round(m["sale_price"] or 0, 2)
+    with j.db.engine.begin() as c:
+        sid = c.execute(insert(dj_sales).values(
+            vin=m["vin"], stock=car.stock if car else "", car_id=car.id if car else "", ymm=m["ymm"],
+            purchase_type="", source=car.source if car else "", buyer=car.buyer if car else "",
+            sold_date=m["sale_date"], sold_price=m["sale_price"], expected=expected, origin="manheim",
+            manheim_ts=m["sale_ts"], status="open", created=j.now(), updated=j.now())).inserted_primary_key[0]
+    j.db.log("deal_jacket_added", car_id=car.id if car else None, sale=sid, vin=m["vin"], sale_date=m["sale_date"],
+             expected=expected, origin="manheim")
+    return sid
+
+
+def off_list(j: "Jimmy") -> list[dict]:
+    """Manheim sales that stand but aren't on this list: Manheim had paid them before their file came in."""
+    from . import statements
+    with j.db.engine.begin() as c:
+        have = {(r.vin, r.manheim_ts) for r in c.execute(select(dj_sales.c.vin, dj_sales.c.manheim_ts))}
+    return [m for m in statements.sales(j) if m["arb_status"] != statements.UNDONE and (m["vin"], m["sale_ts"]) not in have]
+
+
 def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
-    """Add Manheim sales that aren't on the list; an undone sale ("Buyer withdrew") leaves the list owing nothing."""
+    """Add Manheim sales that aren't on the list; an undone sale ("Buyer withdrew") leaves the list owing nothing. Then
+    payments still waiting for a car are tried again."""
     from . import statements
     try:
         ms = statements.sales(j)
@@ -464,11 +496,18 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
     with j.db.engine.begin() as c:
         have = [_row(r) for r in c.execute(select(dj_sales))]
     n = 0
+    cars: dict[str, Car] = {}
+    for x in snap.cars:
+        cars.setdefault(_vin(x.vin), x)
+    known = {(r["vin"], r["manheim_ts"]): r for r in reversed(have) if r["manheim_ts"]}
+    loose = [r for r in have if not r["manheim_ts"]]  # from Kintone's list, not paired with a Manheim sale yet
     for m in sorted(ms, key=lambda x: x["sale_ts"]):
-        car = next((c for c in snap.cars if _vin(c.vin) == m["vin"]), None)
-        old = next((r for r in have if r["manheim_ts"] == m["sale_ts"] and r["vin"] == m["vin"]), None) \
-            or _same_sale([r for r in have if not r["manheim_ts"] and not _nearer(r, m, ms)], m["vin"],
-                          car.stock if car else "", m["sale_date"])
+        car = cars.get(m["vin"])
+        old = known.get((m["vin"], m["sale_ts"]))
+        if old is None:
+            st = _stock(car.stock) if car else ""
+            old = _same_sale([r for r in loose if not r["manheim_ts"] and (r["vin"] == m["vin"] or (st and _stock(r["stock"]) == st))
+                              and not _nearer(r, m, ms)], m["vin"], car.stock if car else "", m["sale_date"])
         if m["arb_status"] == statements.UNDONE:
             if old and old["status"] != "undone":
                 with j.db.engine.begin() as c:
@@ -491,19 +530,12 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
                 with j.db.engine.begin() as c:
                     c.execute(update(dj_sales).where(dj_sales.c.id == old["id"]).values(expected=due, updated=j.now()))
             continue
-        expected = _due(m) or round(m["sale_price"] or 0, 2)
-        with j.db.engine.begin() as c:
-            sid = c.execute(insert(dj_sales).values(
-                vin=m["vin"], stock=car.stock if car else "", car_id=car.id if car else "", ymm=m["ymm"],
-                purchase_type="", source=car.source if car else "", buyer=car.buyer if car else "",
-                sold_date=m["sale_date"], sold_price=m["sale_price"], expected=expected, origin="manheim",
-                manheim_ts=m["sale_ts"], status="open", created=j.now(), updated=j.now())).inserted_primary_key[0]
-        have.append({"id": sid, "vin": m["vin"], "stock": car.stock if car else "", "sold_date": m["sale_date"],
-                     "manheim_ts": m["sale_ts"], "status": "open", "car_id": car.id if car else ""})
-        j.db.log("deal_jacket_added", car_id=car.id if car else None, sale=sid, vin=m["vin"], sale_date=m["sale_date"],
-                 expected=expected, origin="manheim")
+        if paid_before(m):
+            continue
+        add_manheim(j, car, m)
         n += 1
     from . import paymatch
+    paymatch.retry(j, snap)
     paymatch.settle_floored(j)  # Manheim paid NextGear for the floored ones (Marc, Dec 22)
     return n
 
@@ -791,9 +823,7 @@ def upload(j: "Jimmy", snap: Snapshot, by: str, filename: str, blob: bytes) -> s
                 "Nothing changed.")
     kind = statements.kind_of(name, blob)
     if kind == "manheim":
-        msg = statements.upload(j, snap, by, name, blob)
-        n = sync_manheim(j, snap)
-        return msg + (f" {n} sold cars added to {TITLE}." if n else "")
+        return statements.upload(j, snap, by, name, blob)
     if kind == "nextgear":
         try:
             _run, units = statements.parse_nextgear(blob)
@@ -926,6 +956,12 @@ def match_line(j: "Jimmy", snap: Snapshot, pay_id: int, by: str, which: str) -> 
     """A receipt line that needed a car: match it (stock or VIN), or mark it Not ours."""
     with j.db.engine.begin() as c:
         p = c.execute(select(dj_payments).where(dj_payments.c.id == pay_id)).first()
+    if (p is not None and p.sale_id is None and p.status == "arb" and p.voided_by and which.strip().lower() == "put back"):
+        with j.db.engine.begin() as c:
+            c.execute(update(dj_payments).where(dj_payments.c.id == pay_id).values(
+                status="active", note="", voided_by=None, voided_at=None))
+        j.db.log("deal_jacket_put_back_line", actor=by, person=by, payment=pay_id, vin=p.vin)
+        return "Put back under Needs a car."
     if p is None or p.sale_id is not None or p.status != "active":
         return "That line is already sorted."
     if which.strip().lower() in ("not ours", "notours"):
@@ -934,9 +970,21 @@ def match_line(j: "Jimmy", snap: Snapshot, pay_id: int, by: str, which: str) -> 
                 status="notours", voided_by=by, voided_at=j.now()))
         j.db.log("deal_jacket_not_ours", actor=by, person=by, payment=pay_id)
         return "Marked Not ours."
+    if which.strip().lower() == "not sale money":  # ours, but not what a car sold for: a refund on a car we bought, say
+        with j.db.engine.begin() as c:
+            c.execute(update(dj_payments).where(dj_payments.c.id == pay_id).values(
+                status="arb", note="Not sale money", voided_by=by, voided_at=j.now()))
+        j.db.log("deal_jacket_other_money", actor=by, person=by, payment=pay_id, vin=p.vin, why="Not sale money")
+        return "Kept under Not sale money."
     s = _match(j, which, which, p.paid_date or "")
+    if s is None:  # an older sale Manheim had already paid isn't on the list until a payment needs it
+        v = _vin(which)
+        old = [m for m in off_list(j) if len(v) >= 6 and m["vin"].endswith(v) and m["sale_date"] <= (p.paid_date or "9")]
+        if len({m["vin"] for m in old}) == 1:
+            m = max(old, key=lambda m: m["sale_ts"])
+            s = sale(j, add_manheim(j, find_car(snap, m["vin"], ""), m))
     if s is None:
-        return f"No sold car on the list matches {which!r}. Bring the car in from the Kintone list first."
+        return f"No sold car on the list matches {which!r}. Upload the Manheim Sales file with its sale first."
     with j.db.engine.begin() as c:
         c.execute(update(dj_payments).where(dj_payments.c.id == pay_id).values(sale_id=s["id"]))
     j.db.log("deal_jacket_matched", actor=by, person=by, payment=pay_id, sale=s["id"], car_id=s["car_id"] or None)
@@ -1035,15 +1083,30 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
     sec_un = ""
     un = unmatched(j)
     if un:
-        rows = "".join(
-            f"<tr><td>{escape(p['stock'] or '')}{' · ' if p['stock'] and p['vin'] else ''}{escape(p['vin'] or '')}"
-            f"<br><small>{escape(p['description'] or '')}</small></td><td>{_d(p['paid_date'])}<br><small>"
-            f"{escape(p['kind'])} {escape(p['reference'] or '')}</small></td><td class=num>{_m(p['amount'])}</td>"
-            f"<td><form method=post action=/dashboard/dealjacket/line/{p['id']} style='margin:0'>"
-            f"<input type=text name=which placeholder='stock or VIN' size=12> <button>Match</button> "
-            f"<button name=which value='not ours'>Not ours</button></form></td></tr>" for p in un)
+        gs = paymatch.groups(j, un)
+
+        def lines(ps: list[dict]) -> str:
+            return "".join(
+                f"<tr><td>{escape(p['stock'] or '')}{' · ' if p['stock'] and p['vin'] else ''}{escape(p['vin'] or '')}"
+                f"<br><small>{escape(p['description'] or '')}</small></td><td>{_d(p['paid_date'])}<br><small>"
+                f"{escape(p['kind'])} {escape(p['reference'] or '')}</small></td><td class=num>{_m(p['amount'])}</td>"
+                f"<td><form method=post action=/dashboard/dealjacket/line/{p['id']} style='margin:0'>"
+                f"<input type=text name=which placeholder='stock or VIN' size=12> <button>Match</button> "
+                f"<button name=which value='not sale money'>Not sale money</button> "
+                f"<button name=which value='not ours'>Not ours</button></form></td></tr>" for p in ps)
+
+        def band(g: dict) -> str:
+            n = len(g["lines"])
+            every = (f"<form method=post action=/dashboard/dealjacket/lines style='margin:6px 0 0'><input type=hidden name=ids value='"
+                     f"{','.join(str(p['id']) for p in g['lines'])}'><button>Keep all {n} as Not sale money</button></form>"
+                     if g["bulk"] and n > 1 else "")
+            return (f"<tr style='background:#eef0f3'><th colspan=4>{escape(g['title'])} ({n}, {_m(sum(p['amount'] or 0 for p in g['lines']))})"
+                    f"<br><small>{escape(g['help'])}</small>{every}</th></tr>")
+        rows = "".join(band(g) + lines(g["lines"]) for g in gs)
+        load = next((g for g in gs if g["key"] == "load"), None)
+        first = f"<p><b>{len(load['lines'])} are for sales not in Jimmy yet.</b> {escape(load['help'])}</p>" if load else ""
         sec_un = (f"<h2>Needs a car ({len(un)})</h2><div class='card dj'><p class=muted style='margin-top:0'>Payment lines "
-                  "Jimmy couldn't match to a sold car on the list. Type the stock number or VIN.</p><table><tr><th>On the "
+                  "Jimmy couldn't match to a sold car, grouped by what clears them. Not sale money = ours, but not what a car sold for (a refund on a car we bought).</p>" + first + "<table><tr><th>On the "
                   f"paper</th><th>Paid</th><th class=num>Amount</th><th></th></tr>{rows}</table></div>")
     qq = _norm(q)
     pool = {"open": opn, "closed": [s for s in every if s["status"] == "closed"],
@@ -1178,6 +1241,7 @@ def car_section(j: "Jimmy", car: Car, viewer: Any) -> str:
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     """Dashboard: Office > Deal Jacket Closing (Owners and Billing)."""
     from fastapi import HTTPException
+    from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import HTMLResponse, Response
 
     from .dashboard import adapt, page
@@ -1205,9 +1269,18 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
             if k == "file" and hasattr(v, "read"):
                 blob = await v.read()
                 if blob:
-                    msgs.append(upload(j, snap, u.name, v.filename or "file", blob))
+                    msgs.append(await run_in_threadpool(upload, j, snap, u.name, v.filename or "file", blob))
         edited(u, "dealjacket", {"action": "upload", "files": str(len(msgs))}, req)
         return go("/dashboard/dealjacket", " ".join(msgs) or "Pick a file first.")
+
+    @app.post("/dashboard/dealjacket/lines")
+    async def dj_lines(req: Request) -> Response:
+        """A whole group under Needs a car kept as Not sale money. Each can be put back from that list."""
+        snap, u = who(req)
+        ids = [int(x) for x in str((await req.form()).get("ids", "")).split(",") if x.strip().isdigit()]
+        edited(u, "dealjacket", {"action": "not sale money", "lines": str(len(ids))}, req)
+        n = sum(match_line(j, snap, i, u.name, "not sale money").startswith("Kept") for i in ids)
+        return go("/dashboard/dealjacket", f"{n} payment{'s' if n != 1 else ''} kept under Not sale money.")
 
     @app.post("/dashboard/dealjacket/line/{pid}")
     async def dj_line(req: Request, pid: int) -> Response:

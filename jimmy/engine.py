@@ -881,6 +881,11 @@ class Jimmy:
     def _not_bills(self) -> bool:
         return any(r.get("status") == "not_a_bill" for r in getattr(self, "_bill_results", []))
 
+    def _paper_why(self) -> str:
+        from . import papers
+        return next((papers.WHY[r["doc_type"]] for r in self._bill_results
+                     if r.get("status") == "not_a_bill" and r.get("doc_type") in papers.WHY), "attachment isn't an invoice")
+
     def _bill_email(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str) -> bool:
         """An email whose attachment went to Invoices is listed in the Inbox too, so no email is invisible. It's
         there to check (True) when the email names cars the paper doesn't (Kevin, Dec 22: a photo of the check, and
@@ -889,13 +894,16 @@ class Jimmy:
         if channel != "email" or not em:
             return False
         from . import bills, inbox
-        docs = [bills.doc(self, r["doc_id"]) or {} for r in self._bill_results if r.get("doc_id")]
+        docs = [bills.doc(self, r["doc_id"]) or {} for r in self._bill_results if r.get("doc_id") and r["status"] != "logo"]
         named = any(ln.get("car_id") for d in docs for ln in (d.get("reading") or {}).get("lines") or [])
-        done = bool(docs) and all(d.get("status") == "filed" for d in docs)  # e.g. an order filed by the stock in the email
+        done = bool(docs) and all(d.get("status") in ("filed", "applied") for d in docs)  # e.g. an order filed by the stock in the email
         if not named and not done and inbox.match_cars(snap, f"{em.get('subject') or ''}\n{em.get('text') or body}"):
             return self._inbox(snap, p, channel, from_addr, body, "the cars are in the email, not on the paper") is not None
-        self._inbox(snap, p, channel, from_addr, body, "bill attached", status="auto",
-                    result="The attachment is on Office > Invoices.")
+        did = [r["reply"] for r in self._bill_results if r["status"] == "applied"]
+        if any(r["status"] not in ("applied", "logo") for r in self._bill_results):
+            did.append("The attachment is on Office > Invoices.")
+        self._inbox(snap, p, channel, from_addr, body, "paper read and applied" if len(did) and docs and
+                    all(d.get("status") == "applied" for d in docs) else "bill attached", status="auto", result=" ".join(did))
         return False
 
     def _handle_inbound(self, channel: str, from_addr: str, body: str,
@@ -1020,6 +1028,14 @@ class Jimmy:
             order = stores.order_email(_em, p)
             if order is not None:
                 media = [(order, "application/pdf")]  # instead of the email's logos
+        reports: list[str] = []
+        if channel == "email" and _em and p is not None and p.kind == "team":
+            from . import papers  # spreadsheets, Word files and attached emails (Marc, Dec 29: every file read and applied)
+            reports, more = papers.open_files(self, snap, p, _em)
+            media = media + more
+            if reports and not media:
+                self._inbox(snap, p, channel, from_addr, body, "report read and applied", status="auto", result=" ".join(reports))
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: got it. " + " ".join(reports), p)
 
         if media and (self.cfg.read_only or p is None) and not (p is not None and p.kind == "vendor"
                                                                   and not self.cfg.read_only):
@@ -1027,22 +1043,32 @@ class Jimmy:
             # database, so this works in read-only mode and from people not on the lists yet
             lines = self._bills_intake(snap, p, channel, from_addr, body, media)
             if self._not_bills():  # a photo or paper that isn't a bill: a person looks (inbox.py)
-                self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice")
+                eid = self._inbox(snap, p, channel, from_addr, body, self._paper_why())
+                if eid is not None and p is not None:
+                    from . import papers
+                    papers.in_inbox(self, p, eid, self._bill_results)
             else:
                 self._bill_email(snap, p, channel, from_addr, body)
             if p is None and not (channel == "email" and all(r.get("status") == "not_a_bill"
                                                              for r in self._bill_results)):
                 self.alert(f"bill from unknown sender {from_addr}: " + " / ".join(lines)[:300])
+            lines = reports + lines
             return self._reply_raw(channel, from_addr, p.name if p else from_addr, f"{T.SIGN}: " + " ".join(lines), p) \
                 if p is not None else []
         # an emailed answer has a signature under it ("Napa", then Kevin's name and phone, Dec 22): the first line
         # is the answer
         said = _inbox.first_line(body) if channel == "email" and _em and _inbox.is_reply(_em.get("subject", "")) else body
         if p is not None and not media and body and not for_inbox:  # the answer to "which vendor is this bill from?"
-            from . import bills, stores
+            from . import bills, papers, stores
+            got = papers.answer(self, snap, p, said)
+            if got is not None:  # "301458": the car a title or report is for
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: {got}", p)
             got = stores.answer(self, snap, p, said, (_em.get("text") or "") if channel == "email" else "")
             if got is not None:  # "301458": the car an eBay or Amazon order is for
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got, p)
+            got = bills.answer_amount(self, snap, p, said)
+            if got is not None:  # "$84.17": the amount Jimmy couldn't read on a receipt
+                return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: {got}", p)
             got = bills.answer_vendor(self, snap, p, said, (_em.get("text") or "") if channel == "email" else "")
             if got is not None:
                 return self._reply_raw(channel, from_addr, p.name, f"{T.SIGN}: " + got[:1].upper() + got[1:], p)
@@ -1119,18 +1145,19 @@ class Jimmy:
         car_photos: list[tuple[bytes, str]] = []
         est_docs: list[tuple[bytes, str]] = []
         if media and p.kind == "team":  # a team member forwarding paperwork (jimmy/bills.py)
-            got = self._bills_intake(snap, p, channel, from_addr, body, media)
+            got = reports + self._bills_intake(snap, p, channel, from_addr, body, media)
             if self._not_bills():  # a screenshot or paper that isn't a bill, maybe with tasks: a person looks
                 keep = [m for m, r in zip(media, self._bill_results) if r.get("status") == "not_a_bill"] or media
-                eid = self._inbox(snap, p, channel, from_addr, body, "attachment isn't an invoice", media=keep,
+                eid = self._inbox(snap, p, channel, from_addr, body, self._paper_why(), media=keep,
                                   text_ok=True)
                 if eid is not None:
-                    from . import inbox
+                    from . import inbox, papers
+                    papers.in_inbox(self, p, eid, self._bill_results)
                     row = inbox.get(self, eid) or {}
                     got = [x for x in got if "doesn't look like an invoice" not in x]
                     if (row.get("reading") or {}).get("arb_done"):
                         got.append(row["result"] + " It's in the Inbox for someone to check off.")
-                    else:
+                    elif not all(r.get("asked") for r in self._bill_results if r["status"] == "not_a_bill"):
                         got.append("It's in the Inbox for the office to check.")
             elif self._bill_email(snap, p, channel, from_addr, body):
                 got.append("Your email is in the Inbox for the office to check.")
@@ -1374,8 +1401,8 @@ class Jimmy:
     def _bills_intake(self, snap: Snapshot, p: Person | None, channel: str, from_addr: str, body: str,
                       media: list[tuple[bytes, str]], vendor_reply: bool = False) -> list[str]:
         """Forwarded invoices, estimates and statements: read, split into cars, file, never twice."""
-        from . import bills
-        out = []
+        from . import bills, papers
+        out: list[str] = []
         subject = ((getattr(self, "_email", None) or {}).get("subject") or "").strip() if channel == "email" else ""
         if subject and subject not in body:
             body = f"{subject}\n{body}"  # the stock number is often the subject
@@ -1384,6 +1411,7 @@ class Jimmy:
                                message=body)
             if not hasattr(self, "_bill_results"):
                 self._bill_results = []
+            papers.take(self, snap, p, res)  # a title, a report, a payment: do what it says (Marc, Dec 29)
             self._bill_results.append(res)
             if vendor_reply and res["status"] == "filed" and res["filed"] == 1:
                 ln = next(iter(bills.lines(self, doc_id=res["doc_id"], status="filed")), None)
@@ -1397,7 +1425,11 @@ class Jimmy:
                     out.append(line)
                     continue
             out.append(res["reply"][:1].upper() + res["reply"][1:])
-        return out
+        if len(out) == len(media) > 1 and any(r.get("doc_type") != "logo" for r in self._bill_results):
+            for i, r in enumerate(self._bill_results[-len(media):]):  # the signature's logos next to a real paper
+                if r["status"] == "not_a_bill" and r.get("doc_type") == "logo":
+                    r["status"], out[i] = "logo", ""
+        return [x for x in out if x]
 
     def _handle_invoice(self, snap: Snapshot, p: Person, items: list[dict], blob: bytes, ctype: str) -> str:
         waiting = [i for i in items if i["bill_status"] in (BILL_AWAITING, BILL_NONE)]
