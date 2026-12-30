@@ -116,6 +116,24 @@ def test_every_kind_of_result(make, clock):
     assert res.on_run == 12 + 8
 
 
+def test_sold_at_a_later_sale_counts_there_only(make, clock):
+    """Dec 30: the LaCrosse no-saled on 12/22 and sold on 12/29, and the 12/22 page counted it as sold too."""
+    clock.set(2026, 12, 30, 10)
+    j = make()
+    setup(j)
+    stay(j, "lacrosse")
+    stay(j, "ove")
+    ar.keep_run(j, j.k.snapshot(), SALE)
+    later = {c.id: c for c in kintone(j).cars}
+    for cid, day in (("lacrosse", date(2026, 12, 29)), ("ove", date(2026, 12, 23))):  # OVE: sold the day after, still this sale's
+        later[cid].status, later[cid].sold_date, later[cid].target_sale = SOLD, day, day
+        later[cid].details["SoldPrice"] = "9500"
+    res = ar.build(j, j.k.snapshot(), SALE)
+    assert {u["id"]: u["why"] for u in res.unsold} == {"lacrosse": "No-sale, sold Tue 12/29"}
+    assert "ove" in {r["id"] for r in res.sold} and len(res.sold) == 13
+    assert "lacrosse" in {r["id"] for r in ar.build(j, j.k.snapshot(), date(2026, 12, 29)).sold}
+
+
 def test_waits_for_every_car_then_sends_once(make, clock):
     clock.set(2026, 12, 22, 11)
     j = make()

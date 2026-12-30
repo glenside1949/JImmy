@@ -12,6 +12,8 @@ date, sold price and purchase price; Pending; no-sale (Kintone's N/S date is thi
 to another sale. If some cars never get one, it goes out at 10 AM the day after the sale and names them. When the rest come in
 within 7 days, one complete copy follows. Never more than two emails a sale.
 
+A car that sold at a later sale is a no-sale here ("No-sale, sold Tue 12/29") and counts only in the sale it sold at. One sold between the two sales (OVE) still counts here.
+
 **Missing cars:** from 3 PM on sale day they are one item on the list of the owner who follows up pending and sold cars (no
 texts). The page has a No-sale button per car and one for all the rest. A car Manheim's Sales file says sold is never swept up by
 that button. The marks stay in Jimmy; Kintone's N/S isn't changed.
