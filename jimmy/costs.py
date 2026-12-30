@@ -735,8 +735,25 @@ def grid_html(j: "Jimmy", snap: Snapshot, post: str, hidden: str, today: date) -
             "have yet is saved on the No match yet list.</span></form>")
 
 
+def car_lines(j: "Jimmy", snap: Snapshot, key: str) -> list[dict]:
+    """Every cost of one car by stock number or VIN, newest first, sold cars too (Marc, Dec 30: he had to void a cost on
+    a car sold a week before, and the page only lists the newest 60). Lines keep the stock number they were entered under."""
+    from . import soldcar
+    k = (key or "").strip().upper()
+    if not k:
+        return []
+    ls = lines(j)
+    car = find_car(snap, k)
+    ids = {car.id} if car else set()
+    if not car and len(k) >= 6 and (sold := soldcar.lookup(j, k)):
+        ids.add(sold["car_id"])
+    if not ids:  # Kintone doesn't have it, or can't be read: the stock number on the lines
+        ids = {x["car_id"] for x in ls if x["car_id"] and (x["written_car"] or "").upper() == k}
+    return [x for x in reversed(ls) if (x["car_id"] in ids if x["car_id"] else (x["written_car"] or "").upper() == k)]
+
+
 def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, carlink: Any, csv_link: str,
-                flash: str = "", month: str = "", bill_file: Any = None, bill_page: Any = None) -> str:
+                flash: str = "", month: str = "", bill_file: Any = None, bill_page: Any = None, find: str = "") -> str:
     today = j.today()
     month = month if re.match(r"^\d{4}-\d{2}$", month or "") else today.strftime("%Y-%m")
     recheck(j, snap)  # a car added in Kintone since the last run picks up its costs now
@@ -749,7 +766,7 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                 tag = "no match yet" if x["status"] == "active" else "no match, voided"
                 return (f"<td><b>{escape(x['written_car'] or '?')}</b><br><small style='color:#c62828'>{tag}"
                         "</small></td>")
-            return f"<td><b>{escape(x['car_id'])}</b></td>"
+            return f"<td><b>{escape(x['written_car'] or x['car_id'])}</b><br><small>not in stock</small></td>"  # sold or voided
         return (f"<td><a href='{escape(carlink(c))}#costs'><b>{escape(c.stock or c.vin[-6:])}</b></a><br>"
                 f"<small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>")
 
@@ -758,6 +775,22 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
             "Kintone.</b> Each line goes in one Kintone Vehicle Costing box: credit card buys in Credit Card, the rest "
             "in their type's box. Receipts texted to (717) 899-9707 or emailed to jimmy@glensideauto.com with the "
             "stock number are added by Jimmy.</p></div>")
+    find = (find or "").strip().upper()[:64]
+    got = car_lines(j, snap, find)
+    sec_find = ("<div class=card id=find><h3 style='margin-top:0'>Find a car's costs</h3>"
+                f"<form method=get action='{escape(post)}#find'><input name=find value='{escape(find)}' autocomplete=off required "
+                "placeholder='Stock # or VIN, sold cars too' style='width:230px;max-width:100%'> <button>Find</button></form>")
+    if find and not got:
+        sec_find += f"<p>No costs in Jimmy for \"{escape(find)}\".</p>"
+    elif find:
+        live = [x for x in got if x["status"] == "active"]
+        back = hidden + f"<input type=hidden name=find value='{escape(find)}'>"
+        sec_find += (f"<p><b>{_m(sum(x['amount'] or 0 for x in live))}</b> in {len(live)} line(s). To take one off, tap Void and say why.</p>"
+                     "<div style='overflow-x:auto'><table><tr><th>Car</th><th>Date</th><th>Type</th><th>Paid</th><th class=num>Amount</th>"
+                     "<th>For</th><th>Receipt</th><th></th></tr>"
+                     + "".join(_line_row(j, x, rbase, post, back, carcell(x)).replace(f"id=c{x['id']} ", "", 1) for x in got)
+                     + "</table></div>")
+    sec_find += "</div>"
     entry = f"<div class=card><h3 style='margin-top:0'>Add costs</h3>{grid_html(j, snap, post, hidden, today)}</div>"
     fw = forwarded(j, snap)
     sec_fw = ""
@@ -832,7 +865,7 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                  f"<p class=muted><a href='?month={prev}#month'>&larr; {date(int(prev[:4]), int(prev[5:]), 1):%B}</a>"
                  + (f" · <a href='?month={nxt}#month'>{date(int(nxt[:4]), int(nxt[5:]), 1):%B} &rarr;</a>"
                     if nxt <= today.strftime("%Y-%m") else "") + "</p></div>")
-    return f"<style>{CSS}</style><div class=cst>{fl}{head}{sec_um}{entry}{sec_fw}{sec_recent}{sec_month}</div>"
+    return f"<style>{CSS}</style><div class=cst>{fl}{head}{sec_find}{sec_um}{entry}{sec_fw}{sec_recent}{sec_month}</div>"
 
 
 def bills_section(j: "Jimmy", bill_page: Any) -> str:
@@ -900,6 +933,12 @@ def _file_response(j: "Jimmy", x: dict | None) -> Any:
     return Response(j.photo_store.get(x["receipt_key"]), media_type=x["receipt_type"] or "image/jpeg")
 
 
+def _back(form: dict[str, str]) -> str:
+    """After a void from a car's search: back to the same search."""
+    from urllib.parse import quote
+    return f"?find={quote(form['find'].strip()[:64])}" if (form.get("find") or "").strip() else ""
+
+
 def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     """Dashboard: Office > Costs (owners and managers)."""
     from fastapi.responses import HTMLResponse, Response
@@ -907,20 +946,20 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     from . import carpage
     from .dashboard import adapt, page
 
-    def body(snap: Snapshot, msg: str, month: str) -> str:
+    def body(snap: Snapshot, msg: str, month: str, find: str) -> str:
         return render_body(j, snap, "/dashboard/costs", "", "/dashboard/costs/receipt",
                            lambda c: carpage.path(j.cfg, c), "/dashboard/costs.csv", msg, month,
-                           lambda d: f"/dashboard/bills/{d['id']}/file", lambda d: f"/dashboard/bills/{d['id']}")
+                           lambda d: f"/dashboard/bills/{d['id']}/file", lambda d: f"/dashboard/bills/{d['id']}", find)
 
     @app.get("/dashboard/costs", response_class=HTMLResponse)
-    def costs_get(req: Request, msg: str = "", month: str = "") -> str:
+    def costs_get(req: Request, msg: str = "", month: str = "", find: str = "") -> str:
         snap, u = need(req)
         top = ("<div class=card><p style='margin:0'><a href='/dashboard/costs/kintone'><b>Bring over Kintone costs</b></a>"
                " · the Vehicle Costing boxes from before the cutoff, for cars in stock or pending</p></div>"
                if getattr(u, "owner", False) else "")
         from . import training
         top = training.page_link("costspage") + top
-        return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", top + body(snap, msg, month)),
+        return adapt(j, page("Costs", "Glenside Auto Sales · small recon costs and receipts", top + body(snap, msg, month, find)),
                      u, "/costs")
 
     @app.post("/dashboard/costs")
@@ -928,7 +967,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         snap, u = need(req)
         form, files = await _form_files(req)
         edited(u, "costs", form, req)
-        return go("/dashboard/costs", act(j, snap, u.person, form, files))
+        return go(f"/dashboard/costs{_back(form)}", act(j, snap, u.person, form, files))
 
     @app.get("/dashboard/costs/receipt/{lid}")
     def costs_receipt(req: Request, lid: int) -> Response:
@@ -964,12 +1003,12 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         return snap, p
 
     @app.get("/t/{c}/costs", response_class=HTMLResponse)
-    def staff_costs(c: str, msg: str = "", month: str = "") -> str:
+    def staff_costs(c: str, msg: str = "", month: str = "", find: str = "") -> str:
         snap, p = who(c)
         j.db.log("page_opened", person=p.name, page="costs")
         body = render_body(j, snap, f"/t/{c}/costs", "", f"/t/{c}/costs/receipt",
                            lambda car: carpage.path(j.cfg, car) + f"?me={c}", f"/t/{c}/costs.csv", msg, month,
-                           lambda d: f"/t/{c}/costs/bill/{d['id']}", lambda d: f"/t/{c}/bills/{d['id']}")
+                           lambda d: f"/t/{c}/costs/bill/{d['id']}", lambda d: f"/t/{c}/bills/{d['id']}", find)
         return page("Costs", f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", body)
 
     @app.post("/t/{c}/costs")
@@ -979,7 +1018,8 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         j.db.log("page_action", person=p.name, page="costs", action=form.get("action", ""),
                  fields={k: v for k, v in form.items() if k != "me"})
         msg = act(j, snap, p, form, files)
-        return RedirectResponse(f"/t/{c}/costs?msg={quote(msg[:600])}", status_code=303)
+        back = _back(form)
+        return RedirectResponse(f"/t/{c}/costs{back or '?'}{'&' if back else ''}msg={quote(msg[:600])}", status_code=303)
 
     @app.get("/t/{c}/costs/receipt/{lid}")
     def staff_receipt(c: str, lid: int) -> Response:

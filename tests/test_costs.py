@@ -143,6 +143,36 @@ def test_dashboard_costs_page(site):  # noqa: F811
     assert csv.status_code == 200 and "4821" in csv.text
 
 
+def test_find_a_sold_cars_costs_and_void_one(site):  # noqa: F811
+    """Marc, Dec 30: a cost on a car sold a week before had fallen off the newest 60 and couldn't be voided anywhere."""
+    from datetime import date
+
+    from jimmy.models import SOLD
+    j, c, _ = site
+    car, other = _car(j), next(x for x in j.k.snapshot().cars if x.stock and x.stock != "4821")
+    f = {"kind": "Service", "paid_by": C.VENDOR_BILL, "paid_to": "Sipple", "on": "2026-12-21"}
+    keep, _m = C.add(j, car, "Bea", {**f, "amount": "521.25"})
+    extra, _m = C.add(j, car, "Bea", {**f, "amount": "2333"})
+    for i in range(65):
+        C.add(j, other, "Bea", {**f, "amount": str(10 + i)})
+    raw = getattr(j.k, "inner", j.k)
+    sold = next(x for x in raw.cars if x.id == car.id)
+    sold.status, sold.sold_date = SOLD, date(2026, 12, 22)
+    sign_in(j, c, "boss@example.com")
+    assert "$2,333.00" not in c.get("/dashboard/costs").text
+    for key in ("4821", car.vin.lower()):
+        page = c.get(f"/dashboard/costs?find={key}").text
+        got = page.split("id=find>")[1].split("Add costs</h3>")[0]
+        assert "$2,333.00" in got and "$521.25" in got and "$2,854.25" in got and "$10.00" not in got and got.count("Void it") == 2
+    r = c.post("/dashboard/costs", data={"action": "void", "id": extra, "why": "duplicate", "find": "4821"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/dashboard/costs?find=4821&msg=Voided")
+    page = c.get(r.headers["location"]).text
+    assert "Voided by" in page and "duplicate" in page
+    assert C.get(j, extra)["status"] == "void" and C.get(j, keep)["status"] == "active" and C.total(j, car.id) == 521.25
+    assert "No costs in Jimmy" in c.get("/dashboard/costs?find=ZZ9999").text
+    assert "<script>" not in c.get("/dashboard/costs?find=<script>").text.split("id=find>")[1].split("Add costs")[0]
+
+
 def test_forwarded_receipt_becomes_a_cost_once(make):
     j = make()
     from datetime import datetime, timezone
