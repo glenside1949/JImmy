@@ -6,50 +6,50 @@ Here's the accrual inventory: every car in stock or pending at the end of the mo
 00:00:06.698 --> 00:00:08.222
 It takes about a minute.
 
-00:00:09.322 --> 00:00:11.933
-Open Office, then Accrual inventory.
+00:00:09.322 --> 00:00:11.986
+Open Reports, then Accrual inventory.
 
-00:00:11.933 --> 00:00:20.057
+00:00:11.986 --> 00:00:20.050
 It's every car in stock or pending today, with what we paid, the recon, and the two together: inventory at cost.
 
-00:00:20.057 --> 00:00:22.015
+00:00:20.050 --> 00:00:21.994
 Annville cars are left out.
 
-00:00:23.115 --> 00:00:28.489
+00:00:23.094 --> 00:00:28.467
 A car with no purchase price is named in orange, because the total leaves it out.
 
-00:00:28.489 --> 00:00:32.203
+00:00:28.467 --> 00:00:32.182
 Open the car, fill in the purchase price, and it counts.
 
-00:00:33.303 --> 00:00:37.358
+00:00:33.282 --> 00:00:37.337
 The list has the same columns as the old month end file.
 
-00:00:37.358 --> 00:00:43.730
+00:00:37.337 --> 00:00:43.709
 Days in stock, the dates, the car, cash or floored, the purchase price, and total recon.
 
-00:00:43.730 --> 00:00:48.002
+00:00:43.709 --> 00:00:47.981
 The new last column says if the car is in stock or pending.
 
-00:00:49.102 --> 00:00:54.920
+00:00:49.081 --> 00:00:54.899
 At eleven at night, on the last day of the month, Jimmy emails the file by himself.
 
-00:00:54.920 --> 00:00:59.897
+00:00:54.899 --> 00:00:59.875
 If you need it sooner, tap Download the CSV, or have it emailed to you.
 
-00:01:00.997 --> 00:01:02.802
+00:01:00.975 --> 00:01:02.781
 Every month's list stays here.
 
-00:01:02.802 --> 00:01:05.752
+00:01:02.781 --> 00:01:05.730
 Pick a month end to see the list from that night.
 
-00:01:05.752 --> 00:01:07.738
+00:01:05.730 --> 00:01:07.717
 It doesn't change when cars sell.
 
-00:01:08.838 --> 00:01:10.608
+00:01:08.817 --> 00:01:10.587
 That's the accrual inventory.
 
-00:01:10.608 --> 00:01:15.920
+00:01:10.587 --> 00:01:15.899
 Fill in any missing prices before the last night of the month, and Jimmy does the rest.
 
-00:01:15.920 --> 00:01:16.347
+00:01:15.899 --> 00:01:16.326
 Thanks!

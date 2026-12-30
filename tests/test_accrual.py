@@ -160,6 +160,16 @@ def test_pages(site):  # noqa: F811
     assert A.recipients(j, j.k.snapshot()) == ["books@example.com"] and A.is_on(j)
 
 
+def test_it_is_under_reports_for_owners_and_billing():
+    from types import SimpleNamespace as NS
+
+    from jimmy.dashboard import visible
+    for owner, billing in ((True, False), (False, True), (False, False)):
+        u = NS(owner=owner, billing=billing, arb_only=False, on_sheet=True, titles=False, prompt=False)
+        where = [name for name, items, _one in visible(u) if any(p == "/accrual" for p, _l, _o in items)]
+        assert where == (["Reports"] if owner or billing else [])
+
+
 def test_managers_never_see_it(site):  # noqa: F811
     j, c, roles = site
     mgr = roles.get("manager")

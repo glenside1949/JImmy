@@ -187,7 +187,7 @@ PROCESS = dict(
       c="Type a stock number, part of the VIN, a color or a model, and your list shows only those cars. Run list, next to it, opens every car on the next sale.",
       vo="Here's something new at the top of your list. Type a stock number, part of the vin, a color or a model, and your list shows only those cars. Tap Find to search every car we have. And next to it, Run list opens all the cars on the next sale, in one tap."),
  dict(shot="p_checkin_form", hl=[0, 1], pan=(900, 1500), t="Pass or Fail, eight areas",
-      c="Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Every Fail also needs who does it and a due date before you can save. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people.",
+      c="Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here; other photos are optional. Every Fail also needs who does it and a due date before you can save. Two separate problems in one area? Tap Add another problem, and each gets its own vendor and due date. Parts needed? Tap Yes and say which parts. Any phone photo works, iPhone too. Jimmy fills in his vendor pick for each Fail. Change it to any vendor, or to one of our in-house people.",
       vo="The form starts with what the buyer knew at purchase, like the light and the condition report. Then mark each of the eight areas Pass or Fail. Every Fail needs details. Body Damage, PDR, Glass and Wheels also need a photo, unless the car isn't here, and the other photos are optional. If it needs parts, tap Yes and say which parts, so they go on the Parts task. Take the photos right from the phone's camera, iPhone photos included. Jimmy shrinks them, so they upload fast. Now here's what's new. Every Fail also needs two more things before you can save: who does the work, and a due date. Jimmy fills in his vendor pick. You can change it to any of our vendors, or give the job to one of our own in-house people. Then pick the due date. If you miss one, Jimmy shows you which. Only a car that may go back can be saved without them."),
  dict(shot="p_checkin_loc", hl=[0], pan=(950, 1000), t="Where it's checked in counts",
       c="Checked in at starts on where the car is. That location processes the car from now on, even at a vendor, and gets the credit on Reports > Locations.",
@@ -1031,9 +1031,9 @@ ACCRUAL = dict(
  scenes=[
  dict(card=True, t="Accrual inventory", s="Every car in stock or pending, at month end",
       vo="Here's the accrual inventory: every car in stock or pending at the end of the month, for accounting. It takes about a minute."),
- dict(shot='ac_top', hl=[0], t='Office, then Accrual inventory',
+ dict(shot='ac_top', hl=[0], t='Reports, then Accrual inventory',
       c="Every car in stock or pending today, with what we paid, the recon, and both together: inventory at cost.",
-      vo="Open Office, then Accrual inventory. It's every car in stock or pending today, with what we paid, the recon, and the two together: inventory at cost. Annville cars are left out."),
+      vo="Open Reports, then Accrual inventory. It's every car in stock or pending today, with what we paid, the recon, and the two together: inventory at cost. Annville cars are left out."),
  dict(shot='ac_noprice', hl=[0], t='Cars with no price are named',
       c='The total leaves them out. Open the car, fill in the purchase price, and it counts.',
       vo='A car with no purchase price is named in orange, because the total leaves it out. Open the car, fill in the purchase price, and it counts.'),
@@ -1046,7 +1046,7 @@ ACCRUAL = dict(
  dict(shot='ac_month', hl=[0], t='Past months stay here',
       c="Pick a month end to see that night's list. It doesn't change when cars sell.",
       vo="Every month's list stays here. Pick a month end to see the list from that night. It doesn't change when cars sell."),
- dict(card=True, t="It sends itself", s="Office > Accrual inventory",
+ dict(card=True, t="It sends itself", s="Reports > Accrual inventory",
       vo="That's the accrual inventory. Fill in any missing prices before the last night of the month, and Jimmy does the rest. Thanks!"),
 ])
 

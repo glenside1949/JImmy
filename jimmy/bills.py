@@ -531,7 +531,8 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
     key = store_key(sha, ctype, now)
     j.photo_store.put(key, blob, ctype)
     try:
-        rd = j.brain.read_bill(blob, ctype, message)
+        from . import ocr
+        rd = ocr.check(j, j.brain.read_bill(blob, ctype, message), blob, ctype, message)
     except Exception as e:  # noqa: BLE001  a failed read still keeps the file, for a person
         j.db.log("bill_read_failed", person=who, error=repr(e)[:300])
         from .brain import BillReading
@@ -541,7 +542,7 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
                "doc_date": rd.doc_date.isoformat() if rd.doc_date else None, "total": rd.total,
                "lines": [ln.__dict__ for ln in rd.lines], "invoices": rd.invoices, "confidence": rd.confidence,
                "notes": rd.notes, "paid": rd.paid, "paid_how": rd.paid_how, "paid_why": rd.paid_why,
-               "handwritten": rd.handwritten, "category": rd.category}
+               "handwritten": rd.handwritten, "category": rd.category, "doubt": rd.doubt}
     j.db.log("bill_read", person=who, sha256=sha, doc_type=rd.doc_type, vendor=rd.vendor, number=rd.doc_number,
              total=rd.total, lines=len(rd.lines), confidence=rd.confidence, notes=rd.notes, paid=rd.paid,
              paid_how=rd.paid_how or None, paid_why=rd.paid_why or None)
@@ -599,7 +600,9 @@ def amount_question(j: "Jimmy", snap: Snapshot, d: dict) -> str:
     if car is None or ls[0]["status"] != "review" or ls[0]["amount"] is not None:
         return ""
     j.db.put(AMOUNT_KEY + d["sender"].lower(), json.dumps({"doc": d["id"], "car": car.id, "at": j.now().isoformat()}))
-    return (f"got the {_label(d)} for {car.label}, but I can't read the amount. Reply with it, like $84.17, and I'll "
+    doubt = (d["reading"] or {}).get("doubt")
+    why = f"I'm not sure of the amount. It looks like {_money(doubt)}, but please check it" if doubt else "I can't read the amount"
+    return (f"got the {_label(d)} for {car.label}, but {why}. Reply with it, like $84.17, and I'll "
             "add it as a cost.")
 
 
