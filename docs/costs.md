@@ -12,6 +12,7 @@ Car, Type (Transport, Parts, Service, Body, PDR, Detail, Other), Paid by (Credit
 
 - **Car page > Costs > Add a cost.** People who can edit costs, opening the car from their own list.
 - **Costs page:** dashboard Office > Costs, or the "Costs" link at the bottom of the person's own list (`/t/<code>/costs`). Six-row quick entry for a stack of receipts. A receipt for several cars: one row per car, attach it once, tick "same receipt as the row above".
+- **Find a car's costs (Dec 30):** at the top of the Costs page, type a stock number or VIN to see every cost on that car, sold cars too, and void one. The Latest costs list only goes back 60 lines, and a sold car's page is view only.
 - **By text or email:** a receipt sent with the stock number becomes a cost by itself, vendor picked (docs/bills.md, Dec 29).
 - **Forwarded receipts Jimmy didn't add himself:** anything texted to (717) 899-9707 or emailed to jimmy@glensideauto.com since the cutoff, filed to a car and not part of a vendor's recon step, is listed on the Costs page with one button to add it as a cost.
 
