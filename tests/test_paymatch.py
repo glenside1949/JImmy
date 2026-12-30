@@ -160,3 +160,142 @@ def test_pages_and_daily_upload(site):
     assert OLD[-6:] not in one and FLOOR[-6:] in one
     assert "Paid to us (Manheim)" in P.car_rows(j, CASH, [_by(j)[CASH]["id"]])
     assert "when we bought it" in P.car_rows(j, BOUGHT, [])
+
+
+# ---- payments waiting for a car (Marc, Dec 29: "We have 45 payments from Manheim not matched to a car") ------------
+A, B, C, E, F, G, H = (f"1FTMF1EF0DFD1000{n}" for n in range(1, 8))
+MAR, NOV = "2026/03/13 02:00:00 PM", "2026/11/13 02:00:00 PM"
+
+
+def _dep(n, inv, vin, amt, day=datetime(2026, 3, 13)):
+    return (str(n), "Deposit - ACH", str(inv), day, vin, None, -amt)
+
+
+def test_a_year_of_sales_clears_waiting_payments_and_adds_no_money_due(make):
+    from jimmy import titles
+    j = make()
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 14005.0), _dep(2, 902, B, 13955.0), _dep(3, 903, C, 200.0), _dep(4, 904, E, 9000.0),
+                           _dep(5, 905, G, 14005.0)))
+    assert len(D.unmatched(j)) == 4  # $200 can't be what a car sold for: other money
+    n_titles = len(titles.rows(j, j.k.snapshot())[0])
+    msg = S.upload(j, j.k.snapshot(), "Bev Billing", "year.csv", (
+        HEAD + _sale(A, MAR) + _sale(B, MAR) + _sale(C, MAR) + _sale(E, MAR) + _sale(F, MAR) + _sale(H, MAR, fee="")
+        + _sale(OLD, NOV, "15100.0", "310.0", "-14740.0", "UNPAID", "Absent")).encode())
+    assert "1 sold cars added" in msg and "4 older sales Manheim already paid aren't on it" in msg, msg
+    assert "2 waiting payments sorted, 2 still need a car" in msg, msg
+    by = _by(j)
+    assert set(by) == {A, B, OLD}  # the two the money pays in full, and the one Manheim still owes
+    assert by[A]["status"] == by[B]["status"] == "closed" and by[A]["owed"] == by[B]["owed"] == 0  # B: a $50 charge kept
+    assert by[OLD]["status"] == "open" and [t["day"] for t in P.open_sales(j)] == ["2026-11-13"]
+    left = D.unmatched(j)
+    assert {p["vin"] for p in left} == {E, G}  # $9,000 isn't what E sold for; G's sale isn't in any file
+    assert len(titles.rows(j, j.k.snapshot())[0]) == n_titles + 1  # only the unpaid one is a title to chase
+    # by hand: Match finds the older sale by VIN
+    pid = next(p["id"] for p in left if p["vin"] == E)
+    assert "Matched" in D.match_line(j, j.k.snapshot(), pid, "Bev Billing", E) and _by(j)[E]["owed"] == 5005.0
+    # nothing moves when it runs again
+    was = len(D.sales(j))
+    D.sync_manheim(j, j.k.snapshot())
+    assert len(D.sales(j)) == was and len(D.unmatched(j)) == 1
+
+
+def test_sales_first_then_the_payments(make):
+    j = make()
+    S.upload(j, j.k.snapshot(), "Bev Billing", "year.csv", (HEAD + _sale(A, MAR) + _sale(B, MAR)).encode())
+    assert D.sales(j) == [] and P.open_sales(j) == []
+    msg = _up(j, "h.xlsx", _hist(_dep(1, 901, A, 14005.0), _dep(5, 905, G, 14005.0)))
+    assert "1 matched to a sale, 1 deal jackets now at $0, 1 need a car" in msg, msg
+    assert set(_by(j)) == {A}
+
+
+def test_retry_never_counts_money_twice(make):
+    j = make()
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 14005.0)))
+    k = "Stock Number,VIN,Sold Date,Sold Price,Owed\nZ1," + A + ",03/13/2026,14300,0\n"
+    _up(j, "k.csv", k.encode())  # Kintone: paid before Jimmy
+    D.sync_manheim(j, j.k.snapshot())
+    assert len(D.unmatched(j)) == 1 and _by(j)[A]["owed"] == 0  # the same money may be counted already: a person looks
+
+
+def test_recent_paid_sale_is_still_followed(make, clock):
+    clock.set(2026, 12, 22, 10)
+    j = make()
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (HEAD + _sale(CASH)).encode())
+    assert _by(j)[CASH]["status"] == "open"  # Manheim says paid; the payment report hasn't shown it yet
+    clock.set(2027, 2, 1, 10)  # much later it's still there: what counts is how old it was when the file came in
+    D.sync_manheim(j, j.k.snapshot())
+    assert _by(j)[CASH]["status"] == "open"
+
+
+def _other(j):
+    from sqlalchemy import select
+    with j.db.engine.begin() as c:
+        return {(p.vin, p.amount): p.note for p in c.execute(select(D.dj_payments).where(D.dj_payments.c.status == "arb"))}
+
+
+def test_one_car_paid_in_parts_and_a_line_that_isnt_its_price(make):
+    """Marc's list, Dec 29: a Yukon paid in three lines; a Sierra paid in full by one, with another line beside it."""
+    j = make()
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 5000.0), _dep(2, 901, A, 300.0), _dep(3, 901, A, 8705.0),
+                           _dep(4, 902, B, 6500.0), _dep(5, 902, B, 13955.0)))
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (HEAD + _sale(A, MAR) + _sale(B, MAR)).encode())
+    by = _by(j)
+    assert by[A]["received"] == 14005.0 and by[B]["received"] == 13955.0 and D.unmatched(j) == []
+    assert _other(j) == {(B, 6500.0): P.NOT_SALE}
+
+
+def test_parts_that_come_days_apart_on_a_listed_sale(make):
+    j = make()
+    _loaded(j)
+    _up(j, "h1.xlsx", _hist(_dep(1, 901, CASH, 5000.0, datetime(2026, 12, 18))))
+    assert _by(j)[CASH]["received"] == 0  # alone it doesn't look like the car's price
+    _up(j, "h2.xlsx", _hist(_dep(2, 901, CASH, 9005.0, datetime(2026, 12, 18))))
+    assert _by(j)[CASH]["owed"] == 0 and _by(j)[CASH]["status"] == "closed" and _other(j) == {}
+
+
+def test_a_car_that_came_back_never_looks_sold_and_paid(make):
+    from jimmy import salearb
+    j = make()
+    _up(j, "h.xlsx", _hist(*(_dep(n, 900 + n, v, 14005.0) for n, v in enumerate((A, B, C), 1))))
+    salearb.put(j, C, {"outcome": salearb.WITHDREW, "sale_on": "2026-03-13"}, "Jimmy")
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (
+        HEAD + _sale(A, MAR, arb="Buyer withdrew") + _sale(B, MAR, arb="In progress") + _sale(C, MAR)).encode())
+    assert D.sales(j) == []
+    assert [p["vin"] for p in D.unmatched(j)] == [B]  # still in arbitration: waits
+    assert _other(j) == {(A, 14005.0): P.UNDONE_SALE, (C, 14005.0): P.UNDONE_SALE}
+
+
+def test_refunds_with_no_car_and_not_sale_money(make):
+    j = make()
+    ref = "INV109375935REFNO10419DATE30OCT2"
+    _up(j, "h.xlsx", _hist(("7", "Deposit - ACH", "Receipt - 10419", None, ref, None, -95.0),
+                           ("7", "Check Received", "", None, ref, None, -95.0), _dep(1, 901, A, 30735.0)))
+    (p,) = D.unmatched(j)
+    assert p["vin"] == A and _other(j) == {(ref, 95.0): P.NO_CAR}
+    assert "Not sale money" in D.match_line(j, j.k.snapshot(), p["id"], "Bev Billing", "not sale money")
+    D.sync_manheim(j, j.k.snapshot())
+    assert D.unmatched(j) == [] and (A, 30735.0) in _other(j)
+
+
+def test_what_is_left_is_grouped_and_cleared_together(site):
+    j, client, roles = site
+    away = lambda n, vin: ("Debit " + str(n), "Debit Applied", f"39{n}", datetime(2026, 3, 13), vin, None, -9000.0)  # noqa: E731
+    rows = _book([["Payment History"], ["Payment Date", "Account #", "Account Name", "Payment #", "Type of Payment", "Invoice #",
+                  "Invoice Date", "Location", "VIN", "Year", "Make", "Model", "Trim", "Charges", "Credits", "Title Status", None]] + [
+        [datetime(2026, 3, 20), "5048500", "G", n, t, i, d, loc, v, "2013", "Ford", "F-150", "STX", c, cr, "", None]
+        for (n, t, i, d, v, c, cr), loc in ((away(1, A), "MANHEIM MARYLAND"), (away(2, B), "MANHEIM PHILADELPHIA"),
+                                            (_dep(3, 903, C, 14005.0), "MANHEIM PENNSYLVANIA"))])
+    _up(j, "h.xlsx", rows)
+    got = {g["key"]: g for g in P.groups(j, D.unmatched(j))}
+    assert {k: len(g["lines"]) for k, g in got.items()} == {"load": 1, "away": 2}
+    assert "from 3/6/2026 to today" in got["load"]["help"] and got["away"]["bulk"] and not got["load"]["bulk"]
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (HEAD + _sale(E, MAR)).encode())  # that day's file, without C
+    assert {g["key"] for g in P.groups(j, D.unmatched(j))} == {"none", "away"}
+    sign_in(j, client, roles["owner"].email)
+    html = client.get("/dashboard/dealjacket").text
+    assert "Keep all 2 as Not sale money" in html
+    ids = ",".join(str(p["id"]) for p in got["away"]["lines"])
+    client.post("/dashboard/dealjacket/lines", data={"ids": ids})
+    assert [p["vin"] for p in D.unmatched(j)] == [C]
+    client.post(f"/dashboard/dealjacket/line/{ids.split(',')[0]}", data={"which": "put back"})
+    assert {p["vin"] for p in D.unmatched(j)} == {A, C}

@@ -77,6 +77,25 @@ car is due its full price, because the fee isn't on the file. "Left over" is an 
 
 A payment on both the Payment History and the remittance report has the same payment # and invoice #, so it counts once.
 
+## Older sales and payments waiting for a car (Dec 29)
+
+Marc: "We have 45 payments from Manheim not matched to a car. How can we clear them?" Every time sales are loaded, the
+payments under "Needs a car" are tried again. A sale Manheim already showed PAID, more than 14 days after it ran, when its
+file first came in is not added as money due. It goes on the list only when waiting money pays it (within $100), so it
+arrives closed. So a whole year of sales can be uploaded: no money due, tiles or Titles to-dos come from the paid ones.
+An old sale Manheim still shows UNPAID is real money due and is added.
+
+- **Paid in parts**: lines for one car are added up ("Debit Applied" parts too), and only the ones that make up the price count.
+- **Sales that were undone** (Buyer withdrew on the Sales file, or Sales ARB says the car came back): the payment is kept as
+  other money and the car never looks sold and paid. Arbitration still open, or the car in stock in Kintone: it waits.
+- **Other money**, cleared with no file: credits of $1,000 or less (price adjustments, mostly on cars we bought), and lines
+  that name an old invoice instead of a VIN ("INV...REFNO...").
+- **What's left** is for a person: Match (also finds older sales by VIN), Not sale money (ours, but not what a car sold for),
+  or Not ours.
+- **Grouped by what clears them**: sale not in Jimmy yet (with the dates to export), car came back, amount is different,
+  probably refunds on cars we bought (another Manheim location; ours all sell at Manheim Pennsylvania), and no sale of that
+  car on the files. The last two have one button for the whole group; "Not sale money" lines have Put back.
+
 ## Manheim's daily payment activity email (Dec 25)
 The email lists a date, words and an amount, with no VIN; the cars are behind links to account.manheim.com, which Jimmy
 does not open (`jimmy/mhmail.py`). So:

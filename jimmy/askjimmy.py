@@ -116,7 +116,8 @@ NOTES = {
     "dj_sales": "Deal Jacket Closing: one row per sale of a car we SOLD. stock, vin, car_id, sold_date, sold_price, "
                 "expected (what we should be paid = sold price - auction fees), unapplied (NextGear unapplied funds), "
                 "title_in, status open (still owed) / closed (owed $0) / undone (buyer withdrew) / void. Owed = expected - "
-                "sum(dj_payments.amount where status='active')",
+                "sum(dj_payments.amount where status='active'). A sale Manheim had already paid when its old Sales file was "
+                "uploaded isn't here: count cars sold from manheim_sales",
     "dj_payments": "payments received for dj_sales (sale_id; NULL = a receipt line not matched to a car yet): paid_date, "
                    "amount, unapplied, kind (Manheim, NextGear, ETF, Check, Kintone = paid before Jimmy, Other), reference, "
                    "file_id, status active/void/notours, or money that is NOT a sale's: arb (other Manheim credit), out (we paid "
