@@ -171,7 +171,7 @@ def _person(snap: "Snapshot", r: dict) -> "Person | None":
 
 def read_some(j: "Jimmy", most: int) -> int:
     """Read the next files. Changes nothing but this list."""
-    from . import bills, ocr
+    from . import bills, inboxcost, ocr
     snap = j.k.snapshot()
     todo: list[dict] = []
     for r in rows(j, old_files.c.status == FOUND):
@@ -200,7 +200,10 @@ def read_some(j: "Jimmy", most: int) -> int:
                 _set(j, r["id"], tries=tries, **({"status": PERSON, "read_ts": j.now(), "what": "Jimmy couldn't read it."}
                                                  if tries >= TRIES else {}))
                 continue
-            _set(j, r["id"], tries=tries, read_ts=j.now(), reading=bills.reading_of(rd), doc_type=rd.doc_type)
+            check = {"check": True} if rd.doc_type == "check" else {}
+            if check and inboxcost.plain(rd):  # a check we wrote for work on a car is a bill that's paid
+                inboxcost.as_invoice(rd)
+            _set(j, r["id"], tries=tries, read_ts=j.now(), reading={**bills.reading_of(rd), **check}, doc_type=rd.doc_type)
             _judge_and_set(j, snap, get(j, r["id"]))
     return len(todo)
 
@@ -211,12 +214,39 @@ def _judge_and_set(j: "Jimmy", snap: "Snapshot", r: dict) -> None:
     except Exception as e:  # noqa: BLE001
         j.db.log("old_file_judge_failed", old_file=r["id"], error=repr(e)[:300])
         status, what = PERSON, "Jimmy wasn't sure what to do with it."
+    if status == PERSON and _suggest(j, snap, r):
+        what += " The cost is filled in on its Inbox card, ready to check."
     _set(j, r["id"], status=status, what=what)
+
+
+def _suggest(j: "Jimmy", snap: "Snapshot", r: dict) -> bool:
+    """A check or paid receipt that needs a person: the cost, filled in on its open Inbox card (inboxcost.py)."""
+    from . import inbox, inboxcost
+    from .brain import bill_from_dict
+    rd = bill_from_dict(dict(r["reading"] or {}))
+    if rd.doc_type not in ("invoice", "check") or r["doc_id"] and not (r["reading"] or {}).get("check") or _dated(j, rd.doc_date, r["ts"]):
+        return False
+    done = False
+    for eid in r["inbox_ids"] or []:
+        e = inbox.get(j, eid)
+        if e is not None and e["status"] == inbox.JOINED and e["chain"]:
+            e = inbox.get(j, e["chain"])
+        if e is None or e["status"] != inbox.NEW or e["done_acts"]:
+            continue
+        cars = [c for c in (snap.car(i) for i in e["car_ids"] or []) if c is not None]
+        a = inboxcost.offer(j, snap, rd, r["name"] or "", cars[0] if len(cars) == 1 else None)
+        had = (e["reading"] or {}).get("suggestions") or []
+        new = inboxcost.with_offer(had, a)
+        if a is not None:
+            done = True
+        if new is not had:
+            inbox._upd(j, e["id"], reading={**(e["reading"] or {}), "suggestions": new})
+    return done
 
 
 def judge(j: "Jimmy", snap: "Snapshot", r: dict) -> tuple[str, str]:
     """(status, in words). Only looks: nothing is written."""
-    from . import agreement, bills, carmoney, carreports, papers
+    from . import agreement, bills, carmoney, carreports, costs, papers
     from .brain import bill_from_dict
     d = bills.doc(j, r["doc_id"]) if r["doc_id"] else None
     if d is not None and d["status"] in ("filed", "review"):
@@ -226,6 +256,8 @@ def judge(j: "Jimmy", snap: "Snapshot", r: dict) -> tuple[str, str]:
     p = _person(snap, r)
     if p is None:
         return PERSON, "It came from someone who isn't on our lists."
+    if any(r["sha256"][:24] in (x["receipt_key"] or "") for x in costs.lines(j, live=True)):  # added from the Inbox or by hand
+        return DUP, "That picture is already on a cost."
     rd = bill_from_dict(dict(r["reading"] or {}))
     kind = rd.doc_type
     if kind == "invoice":
@@ -240,6 +272,8 @@ def judge(j: "Jimmy", snap: "Snapshot", r: dict) -> tuple[str, str]:
         return PERSON, "A vendor's statement. Statements never become costs."
     if kind == "payment":
         return PERSON, "A payment paper. Jimmy doesn't put old payments on a sale: the daily Manheim and NextGear files may already have it."
+    if kind == "check":
+        return PERSON, "A check, but who it's to, how much or what it was for isn't clear."
     if kind == "arbitration":
         return PERSON, "An arbitration paper."
     if kind == "insurance":

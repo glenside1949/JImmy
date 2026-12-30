@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import Request
 from sqlalchemy import JSON, Column, DateTime, Integer, String, Table, Text, insert, select, update
 
-from . import carstatus, inboxdo
+from . import carstatus, costs, inboxdo
 from . import templates as T
 from .db import _row, metadata
 from .models import Car, Person, Snapshot
@@ -392,7 +392,7 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     if who is None:
         return False
     cars = [c for c in (snap.car(i) for i in r["car_ids"]) if c is not None]
-    if inboxdo.status_of(rd["suggestions"][0]) or rd["suggestions"][0].get("kind") == "run_date":  # a car's status or run date is always a person's call
+    if inboxdo.status_of(rd["suggestions"][0]) or rd["suggestions"][0].get("kind") in ("run_date", "cost"):  # a car's status or run date, and money, are always a person's call
         return False
     acts = clean_actions(j, snap, rd["suggestions"][:1], cars)
     if not acts:
@@ -507,6 +507,8 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
             how.setdefault(c.id, (m.get("why") or "Jimmy's read")[:200])
     reading["suggestions"] = [s for s in (reading.get("suggestions") or []) if isinstance(s, dict)][:4]
     ids = [c.id for c in snap.cars if c.id in how]
+    from . import inboxcost
+    reading["suggestions"] = inboxcost.offers(j, snap, r, reading["suggestions"], ids)  # a check becomes a cost to confirm
     _upd(j, eid, reading=reading, car_ids=ids, car_how=how)
     j.db.log("inbox_read", email_id=eid, summary=(reading.get("summary") or "")[:300], cars=ids,
              urgent=bool(reading.get("urgent")), suggestions=len(reading["suggestions"]))
@@ -689,6 +691,18 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car],
             continue
         kind = a.get("kind") or "ask"
         stocks = [str(s).upper() for s in (a.get("stocks") or []) if str(s).upper() in ours] or [c.stock for c in cars]
+        if kind == "cost":
+            from . import inboxcost
+            a = inboxcost.tidy(j, snap, a, stocks, a.get("files") or [])
+            if by is not None and costs.can_edit_costs(j, by):
+                out.append(a)
+                continue
+            a = inboxcost.as_ask(a)
+            kind = "ask"
+        if kind == "invoice":
+            if by is not None and can_check(j, by):
+                out.append({"kind": "invoice", "text": "Put it on Invoices", "stocks": stocks})
+            continue
         text = _short(str(a.get("text") or ""), 600)
         if not text:
             continue
@@ -741,6 +755,11 @@ def describe(j: "Jimmy", a: dict) -> str:
     cars = f" ({', '.join(a['stocks'])})" if a.get("stocks") else ""
     if a["kind"] == "note":
         return f"Note on the car{'s' if len(a.get('stocks') or []) != 1 else ''}{cars}: \"{a['text']}\""
+    if a["kind"] == "invoice":
+        return "Put the attached papers on Office > Invoices"
+    if a["kind"] == "cost":
+        from . import inboxcost
+        return inboxcost.words(a)
     if a["kind"] in ("status", "run_date"):
         return f"Jimmy does this himself: {a['text'][:1].lower() + a['text'][1:]}, in Jimmy and Kintone"
     if a["kind"] == "assign":
@@ -760,14 +779,16 @@ def plan(j: "Jimmy", snap: Snapshot, p: Person, r: dict, prompt: str, cars: list
         ms = inboxchain.messages(j, r)[-6:]  # every message on the card, the newest ones when it's long
         text = r["body"] or "" if len(ms) == 1 else "\n\n".join(
             f"--- {m['sender'] or m['from_name'] or m['from_addr']}: {m['subject'] or ''}\n{(m['body'] or '')[:950]}" for m in ms)
-        got = fn(instruction=prompt, by=p.name, subject=r["subject"] or "", text=text,
+        from . import inboxcost
+        names = [f.get("name") or "" for f in inboxcost.files(j, r)]
+        got = fn(files=names, instruction=prompt, by=p.name, subject=r["subject"] or "", text=text,
                  summary=(r["reading"] or {}).get("summary") or "",
                  cars=[{"stock": c.stock, "car": c.label} for c in cars], team=team_rows(j, snap),
                  today=j.today()) or {}
     except Exception as e:  # noqa: BLE001
         j.db.log("inbox_plan_failed", email_id=r["id"], error=repr(e)[:300])
         return [], "Jimmy couldn't read that just now. Try again, or tick a suggestion."
-    acts = clean_actions(j, snap, got.get("actions") or [], cars, by=p)
+    acts = clean_actions(j, snap, [{**a, "files": names} for a in got.get("actions") or [] if isinstance(a, dict)], cars, by=p)
     return acts, str(got.get("question") or "")
 
 
@@ -813,7 +834,7 @@ def run(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: l
     ours = {c.stock.upper(): c for c in snap.cars if c.stock}
     for a in acts:
         acars = [ours[s] for s in a.get("stocks") or [] if s in ours]
-        if a["kind"] in ("status", "run_date"):  # done already, before anything else ran (do)
+        if a["kind"] in ("status", "run_date", "cost", "invoice"):  # done already, before anything else ran (do)
             done.append(a["done"])
             continue
         if a["kind"] == "assign":
@@ -877,6 +898,16 @@ def do(j: "Jimmy", snap: Snapshot, p: Person, r: dict, cars: list[Car], acts: li
             if not ok:
                 return said
             a["done"] = said.rstrip(".")
+        elif a["kind"] == "invoice":
+            a["done"] = to_bills(j, snap, p, r).split(" See Office")[0].rstrip(".")
+        elif a["kind"] == "cost":
+            from . import inboxcost
+            ok, a["done"] = inboxcost.apply(j, snap, p, r, a)
+            if not ok:
+                return a["done"]
+            for k in ("amount", "label"):  # it's on the Costs page now, not on the email
+                a.pop(k, None)
+            a["text"] = a["done"]
     return run(j, snap, p, r, cars, acts)
 
 
@@ -961,6 +992,14 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
                                                    "Tick the car to change.")
                 a = {**inboxdo.from_form(form, f"p{i}", a["status"], mine), **({"s": a["s"]} if "s" in a else {})}
                 why = inboxdo.missing(a)
+                if why:
+                    return why
+            if a["kind"] == "cost":
+                from . import inboxcost
+                if not costs.can_edit_costs(j, p):
+                    return "Nothing done yet. Only owners, managers and Billing can add a cost."
+                a = inboxcost.from_form(form, f"p{i}", a, cars)
+                why = inboxcost.missing(j, snap, r, a)
                 if why:
                     return why
             if a["kind"] == "run_date":
@@ -1267,15 +1306,20 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     sug_html = ""
     if sugs:
         ran = {a.get("s") for a in r["done_acts"] or []}
-        items = [inboxdo.suggestion_html(j, snap, i, sg, cars, viewer, _due_words(j, sg.get("due")))
+        from . import inboxcost
+        names = [f.get("name") or "" for f in inboxcost.files(j, r)] if any(s.get("kind") == "cost" for s in sugs) else []
+        items = [inboxdo.suggestion_html(j, snap, i, sg, cars, viewer, _due_words(j, sg.get("due")), names)
                  for i, sg in enumerate(sugs) if i not in ran and not sg.get("gone")]
         sug_html = f"<div class=sug><b>Jimmy suggests</b> (tick to do it):{''.join(items)}</div>" if items else ""
     asked = list(dict.fromkeys(a["to_person"].split()[0] for a in open_asks(j, r) if a["status"] == "open"))
     if r["plan"]:
+        from . import inboxcost
+        names = [f.get("name") or "" for f in inboxcost.files(j, r)]
         lis = "".join(f"<div class=sg><label><input type=checkbox name=p{i} value=1 checked> {escape(describe(j, a))}</label>"
                       + (inboxdo.status_html(j, f"p{i}", a["status"], inboxdo.cars_of(snap, a, cars),
                                              f"{r['prompt'] or ''} {r['subject'] or ''} {r['body'] or ''}", a.get("cars"))
-                         if a["kind"] == "status" and carstatus.can_set(j, viewer) else "") + "</div>" for i, a in enumerate(r["plan"]))
+                         if a["kind"] == "status" and carstatus.can_set(j, viewer) else
+                         inboxcost.html(f"p{i}", a, names) if a["kind"] == "cost" else "") + "</div>" for i, a in enumerate(r["plan"]))
         main = (f"<div class=plan><b>Jimmy will:</b> <small class=muted>(you typed: \"{escape(r['prompt'] or '')}\")</small>"
                 f"{lis}<p class=muted style='margin:4px 0 0;font-size:13px'>Plus a note on each ticked car.</p>"
                 "<div class=btns><button name=action value=confirm>Do it</button>"
@@ -1283,7 +1327,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     else:
         main = (f"{sug_html}<p style='margin:8px 0 4px'><b>Tell Jimmy what to do</b></p><textarea name=prompt rows=2 "
                 "placeholder=\"These cars aren't at the auction. Send an alert to the drivers and move it to the top of "
-                "our list. Or: send it to Rob to approve.\"></textarea>"
+                "our list. Or: add a $250 transport cost, paid by check to ABC Towing. Or: send it to Rob to approve.\"></textarea>"
                 "<div class=btns><button name=action value=do>Do it</button>"
                 + ("<button class=sec name=action value=file>Just file it to the cars</button>"
                    + ("" if r["done_acts"] else "<button class=sec name=action value=dismiss>Not about our cars</button>")

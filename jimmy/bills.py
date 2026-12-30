@@ -537,6 +537,16 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
         first = same[0]
         if first["status"] in ("not_a_bill", "review") and said_cars(snap, message):  # sent again, now with its car
             _upd(j, bill_docs, first["id"], message=(message or "")[:2000])
+            if first["status"] == "not_a_bill" and (first["reading"] or {}).get("doc_type") == "check" and kind == "team":
+                from . import inboxcost
+                from .brain import bill_from_dict
+                rd = bill_from_dict(dict(first["reading"]))
+                car_ = inboxcost.one_car(snap, rd, message) if inboxcost.plain(rd) else None
+                if car_ is not None and not inboxcost.on_car(j, car_, rd.total):
+                    inboxcost.as_invoice(rd)
+                    _upd(j, bill_docs, first["id"], doc_type="invoice", doc_number=rd.doc_number, status="need_vendor",
+                         reading={**reading_of(rd), "check": True})
+                    return finish(j, snap, first["id"], rd.vendor, who)
             if first["status"] == "not_a_bill":
                 return {"doc_id": first["id"], "status": "not_a_bill", "filed": 0, "review": 0, "assigned_to": "",
                         "doc_type": (first["reading"] or {}).get("doc_type") or "other",
@@ -565,7 +575,13 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
         from .brain import BillReading
         rd = BillReading(doc_type="invoice", confidence="low", notes=f"Jimmy couldn't read it ({e.__class__.__name__})",
                          paid="unclear", paid_why="Jimmy couldn't read it")
-    reading = reading_of(rd)
+    check = rd.doc_type == "check"
+    if check and sender is not None and sender.kind == "team":  # a check we wrote, plainly for one car: a cost (inboxcost.py)
+        from . import inboxcost
+        car_ = inboxcost.one_car(snap, rd, message) if inboxcost.plain(rd) else None
+        if car_ is not None and not inboxcost.on_car(j, car_, rd.total):
+            inboxcost.as_invoice(rd)
+    reading = {**reading_of(rd), **({"check": True} if check else {})}
     j.db.log("bill_read", person=who, sha256=sha, doc_type=rd.doc_type, vendor=rd.vendor, number=rd.doc_number,
              total=rd.total, lines=len(rd.lines), confidence=rd.confidence, notes=rd.notes, paid=rd.paid,
              paid_how=rd.paid_how or None, paid_why=rd.paid_why or None)
@@ -1062,7 +1078,7 @@ def can_see(j: "Jimmy", p: Person, d: dict, snap: Snapshot | None = None) -> boo
     """Managers and owners; whoever sent it or has it on their list; the manager of a step it's billed to."""
     if p.kind != "team":
         return False
-    if (d["reading"] or {}).get("doc_type") in ("purchase", "payment"):  # what we paid or were paid for a car
+    if (d["reading"] or {}).get("doc_type") in ("purchase", "payment", "check"):  # what we paid or were paid for a car
         from . import carmoney
         return p.name == d["sender"] or carmoney.can_see(j, p)
     if p.role.lower() in ("owner", "manager") or p.name in (d["assigned_to"], d["sender"]) \
@@ -1523,7 +1539,7 @@ def inbox_body(j: "Jimmy", snap: Snapshot, flash: str = "") -> str:
                      + (f"<br><small>Missing: {escape(', '.join(miss[:8]))}</small>" if miss else "") + "</td></tr>")
         h.append("</table></div>")
     rest = [d for d in ds if d["status"] not in ("review", "need_vendor", "statement", "not_a_bill")
-            and (d["reading"] or {}).get("doc_type") not in ("purchase", "payment")][:60]
+            and (d["reading"] or {}).get("doc_type") not in ("purchase", "payment", "check")][:60]
     h.append("<h2>Everything received</h2><div class=card>"
              + ("<table class=bl><tr><th>Paper</th><th>Cars</th><th>Status</th></tr>" + "".join(row(d) for d in rest)
                 + "</table>" if rest else "Nothing yet.") + "</div>")
@@ -1622,7 +1638,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     def money_ok(u: Any, d: dict | None) -> bool:
         """What we paid or were paid for a car is for Owners and Billing, like the car page's card."""
         from . import carmoney
-        return d is not None and ((d["reading"] or {}).get("doc_type") not in ("purchase", "payment") or u.owner
+        return d is not None and ((d["reading"] or {}).get("doc_type") not in ("purchase", "payment", "check") or u.owner
                                   or u.name == d["sender"] or carmoney.can_see(j, u.person))
 
     @app.get("/dashboard/bills", response_class=HTMLResponse)

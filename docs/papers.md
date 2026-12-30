@@ -11,6 +11,7 @@ Marc (Dec 29): "All files sent in to Jimmy via text or email should be read and 
 | Title | The car's Title box. Doesn't change the title status |
 | Condition report, Carfax (PDF) | Read into the car like one in the Drive folder. A second condition report goes to a person: it may be the one for our sale |
 | Payment receipt or remittance | Deal Jacket Closing, when an owner or Billing sends it |
+| Photo of a check Glenside wrote | With the stock number typed or written, and the payee, amount and what it was for clear: a cost on the car, paid by check. Otherwise the Inbox card has the cost filled in, ready to confirm. A check to Glenside is a payment paper |
 | Manheim or NextGear report (Excel, CSV) by email | Filed like its upload page, when an owner or Billing sends it |
 | Insurance certificate | The vendor's insurance and expiry date. A vendor can only send its own |
 | Arbitration paper | Sales ARB or Purchase ARB through the Inbox (docs/mail-desk.md) |

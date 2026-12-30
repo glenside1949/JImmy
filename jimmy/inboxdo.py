@@ -201,8 +201,13 @@ def status_html(j: "Jimmy", pre: str, want: str, cars: list[Car], text: str,
 
 
 def suggestion_html(j: "Jimmy", snap: Snapshot, i: int, sg: dict, cars: list[Car], viewer: Person | None,
-                    due: str) -> str:
+                    due: str, names: list[str] | None = None) -> str:
     """One suggestion: the box to tick, and whether Jimmy does it or who he asks."""
+    if sg.get("kind") == "cost":
+        from . import costs, inboxcost
+        if costs.can_edit_costs(j, viewer):
+            return inboxcost.suggestion_html(i, sg, names or [])
+        sg = {**inboxcost.as_ask(sg), "label": sg.get("label")}
     label = escape(sg.get("label") or sg.get("text") or "")
     box = f"<label><input type=checkbox name=s{i} value=1> {label}</label>"
     want, mine = status_of(sg), cars_of(snap, sg, cars)
@@ -238,6 +243,16 @@ def picked(j: "Jimmy", snap: Snapshot, p: Person, r: dict, form: dict[str, str],
             again = True
             continue
         any_new = True
+        if sg.get("kind") == "cost":
+            from . import costs, inboxcost
+            if costs.can_edit_costs(j, p):
+                a = inboxcost.from_form(form, f"s{i}", sg, cars)
+                why = inboxcost.missing(j, snap, r, a)
+                if why:
+                    return [], why, False
+                out.append({**a, "s": i})
+                continue
+            sg = inboxcost.as_ask(sg)
         want = status_of(sg)
         if want and carstatus.can_set(j, p) and cars_of(snap, sg, [c for c in (snap.car(x) for x in r["car_ids"] or []) if c]):
             mine = cars_of(snap, sg, cars)
