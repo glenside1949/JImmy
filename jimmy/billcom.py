@@ -133,6 +133,8 @@ def blocker(j: "Jimmy", d: dict, force: bool = False) -> str:
         return "Already paid, so it doesn't go to Bill.com."
     if paid == "unclear":
         return "Jimmy can't tell if it's paid: waiting for billing to say Paid or Not paid."
+    if d.get("total") is None and (d.get("reading") or {}).get("doubt"):
+        return "Waiting for someone to check the amount."
     if d["status"] == "duplicate":
         return f"Duplicate of paper #{d['dup_of']}." if d.get("dup_of") else "Duplicate."
     if d["status"] not in ("filed", "review"):

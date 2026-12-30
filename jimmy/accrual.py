@@ -1,4 +1,4 @@
-"""Office > Accrual inventory: every car in stock or pending on the last day of the month, as a CSV, emailed by itself (Marc,
+"""Reports > Accrual inventory: every car in stock or pending on the last day of the month, as a CSV, emailed by itself (Marc,
 Dec 28: "an email with a CSV of the inventory for accrual purposes. Like the attached", with his 11/30/26 list; then
 "It's just the month end accrual inventory. I will do the month end later").
 

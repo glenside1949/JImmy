@@ -97,6 +97,7 @@ class BillReading:
     paid_how: str = ""  # card / check / cash / other, when paid
     handwritten: bool = True  # the charges are written by hand: the name on the pad isn't trusted
     category: str = ""  # what it was for, as a cost type (costs.TYPES)
+    doubt: float | None = None  # the total Claude read that OCR couldn't find on the paper (ocr.py)
     paid_why: str = ""  # what on the paper says so ("PAID stamp", "Balance due $0.00", "Visa ****4417")
 
 
@@ -649,9 +650,12 @@ class ClaudeBrain:
                           CLASSIFY_SCHEMA, "You sort images sent to a car dealer's recon team.")
         return data["kind"]
 
-    def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
+    def read_bill(self, blob: bytes, media_type: str, hint: str = "", ocr: str = "") -> BillReading:
         """Every car, amount and number on a forwarded invoice, estimate or statement."""
         text = "Read this document." + (f" The person who sent it wrote: <message>{hint[:500]}</message>" if hint else "")
+        if ocr:  # the second look (ocr.py)
+            text += (" An OCR program read the same page, below. It makes mistakes too: check every digit of the total "
+                     f"against the picture and report what the picture shows. <ocr>{ocr[:6000]}</ocr>")
         data = self._call([self._media_block(blob, media_type), {"type": "text", "text": text}],
                           BILL_SCHEMA, BILL_SYSTEM, effort="high")
         return bill_from_dict(data)
@@ -971,7 +975,7 @@ class FakeBrain:
             return json.loads(txt.split("PAYMENTS", 1)[1])
         return {"source": "other", "doc_date": None, "reference": None, "lines": [], "notes": "nothing readable"}
 
-    def read_bill(self, blob: bytes, media_type: str, hint: str = "") -> BillReading:
+    def read_bill(self, blob: bytes, media_type: str, hint: str = "", ocr: str = "") -> BillReading:
         """Test documents are plain text: a JSON BillReading after BILLSHEET, or the
         old one-car INVOICE text ("INVOICE stock 4800 TOTAL $1,150.00")."""
         txt = blob.decode(errors="ignore")

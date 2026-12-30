@@ -156,7 +156,7 @@ FAQ = [
      "disappears. Lost the link? Ask a manager to resend it."),
     ("inspection check-in final", "How do I do a check-in or final inspection?",
      "Cars waiting for you are on your to-do page. Tap its **Start** button to open the form on the car page. "
-     "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). At check-in every Fail also needs who does it and a due date, unless the car may go back. Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
+     "Mark each area Pass or Fail; every Fail needs details (type or use the mic), and Body Damage, PDR, Glass and Wheels Fails also need a photo (others optional). At check-in every Fail also needs who does it and a due date, unless the car may go back. Two separate problems in one area (loud exhaust and a bad transmission)? Tap Add another problem under it: each gets its own vendor, due date and step. Parts needed? Tap Yes and say which parts; it goes on the Parts task. Each Fail becomes "
      "a recon step. A passing final inspection also needs the walkaround video (a failed one can be saved without it): tap **Record or pick walkaround video**, "
      "pick the video, and once it says **Kept on this phone** you can save the check and go to the next car while it sends. "
      "Keep Jimmy open with the screen on until the bar at the bottom says it's sent; if you lock the phone or leave Jimmy, it carries on "
@@ -214,7 +214,7 @@ FAQ = [
      "**Download the Excel file** and email it to the auction. It's due Wednesday for a Friday sale. Pulled cars are left off."),
     ("month end accrual inventory csv accounting last day email", "Where is the month-end inventory for accruals?",
      "Jimmy emails it at 11 PM on the last day of each month: every car in stock or pending, but not Annville cars, with what we paid and total recon, as a CSV. "
-     "Owners and Billing can open **Office > Accrual inventory** any day to see it or tap **Download the CSV**. Past months stay "
+     "Owners and Billing can open **Reports > Accrual inventory** any day to see it or tap **Download the CSV**. Past months stay "
      "there. Cars with no purchase price are named, because the total leaves them out."),
     ("not at auction yet missing needs a ride", "Which cars aren't at the auction yet?",
      "Open **Office > Not at auction yet**, or the link at the bottom of your own Jimmy list. The big number is how many cars "
