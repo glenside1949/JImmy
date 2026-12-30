@@ -1508,7 +1508,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
                  viewer=u.person if u.person.kind == "team" else None)
         if u.owner:
             from . import inboximport
-            b += inboximport.card()
+            from . import oldfiles
+            b += oldfiles.card(j) + inboximport.card()
         return adapt(j, page(NAME, f"Glenside Auto Sales · emails and texts about our cars · {count_new(j)} to check", b),
                      u, "/emails")
 
@@ -1525,6 +1526,8 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
 
     from . import inboximport  # an owner brings in old emails from a mailbox file
     inboximport.register(app, j, need, go, edited)
+    from . import oldfiles  # files from before Dec 30, read again
+    oldfiles.register(app, j, need, go, edited)
 
     @app.get("/dashboard/emails/{eid}/file/{i}")
     def ib_file(req: Request, eid: int, i: int) -> Response:

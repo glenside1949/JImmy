@@ -62,6 +62,9 @@ cost, make an arbitration claim or go to Bill.com by themselves. An attached bil
 "It's a bill: put it on Invoices". Emails are known by their Message-ID, so nothing comes in twice, live or
 uploaded; emails Jimmy sent, spam, trash and drafts are left out and counted. Code: `jimmy/inboximport.py`.
 
+**Old files** (owners, bottom of the page): photos and PDFs from before Dec 30, read again. Jimmy shows what he would do
+with each, and one button adds the ticked ones. See docs/papers.md.
+
 ## What Jimmy does
 Claude reads each email once: summary, the real sender of a forward, which of our cars (VIN and "stock #" matches
 are found without Claude), cars mentioned that aren't ours, urgent or not, and up to 3 suggested asks. Urgent emails

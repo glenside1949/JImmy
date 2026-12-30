@@ -508,6 +508,16 @@ def costs_of(j: "Jimmy", did: int) -> bool:
     return any(x["status"] == "active" for x in costs.of_doc(j, did))
 
 
+def reading_of(rd: "BillReading") -> dict:
+    """What Claude read, as it is kept with the paper (brain.bill_from_dict reads it back)."""
+    return {"doc_type": rd.doc_type, "vendor": rd.vendor, "doc_number": rd.doc_number,
+            "doc_date": rd.doc_date.isoformat() if rd.doc_date else None, "total": rd.total,
+            "lines": [ln.__dict__ for ln in rd.lines], "invoices": rd.invoices, "confidence": rd.confidence,
+            "notes": rd.notes, "paid": rd.paid, "paid_how": rd.paid_how, "paid_why": rd.paid_why,
+            "handwritten": rd.handwritten, "category": rd.category, "doubt": rd.doubt,
+            "glenside_is": rd.glenside_is, "expires": rd.expires}
+
+
 def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, sender: Person | None = None,
            from_addr: str = "", message: str = "", by: str = "", vendor: str = "", car: Car | None = None) -> dict:
     """One forwarded document, start to finish (or up to "which vendor is it from?"). Returns
@@ -555,12 +565,7 @@ def ingest(j: "Jimmy", snap: Snapshot, *, source: str, blob: bytes, ctype: str, 
         from .brain import BillReading
         rd = BillReading(doc_type="invoice", confidence="low", notes=f"Jimmy couldn't read it ({e.__class__.__name__})",
                          paid="unclear", paid_why="Jimmy couldn't read it")
-    reading = {"doc_type": rd.doc_type, "vendor": rd.vendor, "doc_number": rd.doc_number,
-               "doc_date": rd.doc_date.isoformat() if rd.doc_date else None, "total": rd.total,
-               "lines": [ln.__dict__ for ln in rd.lines], "invoices": rd.invoices, "confidence": rd.confidence,
-               "notes": rd.notes, "paid": rd.paid, "paid_how": rd.paid_how, "paid_why": rd.paid_why,
-               "handwritten": rd.handwritten, "category": rd.category, "doubt": rd.doubt,
-               "glenside_is": rd.glenside_is, "expires": rd.expires}
+    reading = reading_of(rd)
     j.db.log("bill_read", person=who, sha256=sha, doc_type=rd.doc_type, vendor=rd.vendor, number=rd.doc_number,
              total=rd.total, lines=len(rd.lines), confidence=rd.confidence, notes=rd.notes, paid=rd.paid,
              paid_how=rd.paid_how or None, paid_why=rd.paid_why or None)
