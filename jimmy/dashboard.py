@@ -64,7 +64,7 @@ ROLES = ("owner", "manager", "billing")  # who may sign in (jimmy/roles.py SIGN_
 # Billing (Marc, Dec 17): sees everything, edits only costs and notes. POSTs a Billing person may make:
 BILLING_POSTS = ("/dashboard/login", "/dashboard/login/verify", "/dashboard/logout", "/dashboard/ask", "/dashboard/help",
                  "/dashboard/act", "/dashboard/asks", "/dashboard/locations/fix",
-                 "/dashboard/inventory",  # saved views (inventory.py)
+                 "/dashboard/inventory", "/dashboard/inventory/add",  # saved views (inventory.py), a new car (addcar.py)
                  "/dashboard/auction/missing")  # anyone may fix a car's location
 BILLING_POST_PREFIXES = ("/dashboard/costs", "/dashboard/ask/", "/dashboard/bills", "/dashboard/statements",
                          "/dashboard/emails", "/dashboard/dealjacket", "/dashboard/manheim", "/dashboard/accrual", "/dashboard/titles", "/dashboard/pendingsold", "/dashboard/costreview")  # emails: check incoming non-invoice emails (inbox.py)  # bills: match lines, upload
@@ -81,6 +81,7 @@ MENU = [
     ("Home", [("/home", "Owner home", True)]),
     # Marc, Dec 21: Cars holds only the board, Map and Fix locations; the rest is under Office. Dec 22: Inventory too.
     ("Cars", [("", "Recon board", False), ("/inventory", "Inventory", False),  # sort by any field, saved views (inventory.py)
+              ("/inventory/add", "Add a car", False),  # cars are entered here, not in Kintone (addcar.py, Marc Dec 30)
               ("/map", "Map", False), ("/locations/fix", "Fix locations", False)]),
     ("Office", [("/auction", "Auction list", False),
                 ("/auction/register", "Register run list", False),  # Rob's list for the auction (registerlist.py, Dec 28)
@@ -1700,6 +1701,10 @@ def register(app: "FastAPI", j: "Jimmy") -> None:
     fixloc.register(app, j, need, edited)
     from . import inventory  # Cars > Inventory: every car, any field as a column, saved views (Dec 22)
     inventory.register(app, j, need, go, edited)
+    from . import addcar  # Cars > Add a car, and Edit vehicle fields on a car's page (Dec 30)
+    addcar.register(app, j, need, go, edited)
+    from . import carcopy  # Settings > Move off Kintone (Dec 30)
+    carcopy.register(app, j, need, go, edited)
     from . import listout  # Export CSV and Print on every list: the History log line (Dec 23)
     listout.register(app, j, current)
     from . import registerlist  # Office > Register run list: the cars we tell the auction we're running (Dec 28)

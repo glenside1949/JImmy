@@ -95,6 +95,11 @@ def main(argv: list[str]) -> int:
     if cmd == "reports":
         j = build()
         print(f"reports sent={_reports(j)}")
+        try:  # copying the car records out of Kintone, once an owner starts it (jimmy/carcopy.py)
+            from .carcopy import tick
+            print(f"car copy: {tick(j)}")
+        except Exception as e:  # noqa: BLE001
+            j.db.log("car_copy_failed", error=repr(e)[:400])
         return 0
     if cmd == "backup":
         j = build()

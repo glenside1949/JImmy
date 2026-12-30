@@ -226,14 +226,26 @@ def _kintone_secret(j: "Jimmy", snap: "Snapshot") -> set[str]:
     return out - {""}
 
 
+def money_test(j: "Jimmy", snap: "Snapshot") -> Callable[[str, str], bool]:
+    """(field code, its name) -> is it money, which only Owners and Billing see?"""
+    from .carpage import MONEY as WORDS
+    known = _kintone_secret(j, snap)
+
+    def is_money(code: str, label: str) -> bool:
+        plain = f"{code} {label}".lower()
+        for w in NOT_MONEY:
+            plain = plain.replace(w, "")
+        return code in known or any(w in plain for w in (*WORDS, *MORE_MONEY)) or bool(OWED.search(plain))
+    return is_money
+
+
 def fields(j: "Jimmy", snap: "Snapshot", secret: bool) -> dict[str, Field]:
     """key -> field, in the order they show. secret=False leaves the money out."""
     from .auctionsheet import all_codes
-    from .carpage import MONEY as WORDS
     out = {f.key: f for f in FIELDS}
     codes, names = all_codes(j, snap)
     hidden = getattr(j.cfg, "hidden_fields", set()) or set()  # an owner hid it in Settings
-    known = _kintone_secret(j, snap)
+    is_money = money_test(j, snap)
     used = getattr(getattr(j, "kintone_raw", None), "used", {}) or {}
     twice = {used.get(k) for k in ("stock", "vin", "year", "make", "model", "color", "miles", "source", "buyer")}  # in FIELDS
     extra = []
@@ -241,11 +253,7 @@ def fields(j: "Jimmy", snap: "Snapshot", secret: bool) -> dict[str, Field]:
         if code in hidden or code in twice:
             continue
         label = str(names.get(code) or code.replace("_", " ").strip().capitalize())
-        text = f"{code} {label}".lower()
-        plain = text
-        for w in NOT_MONEY:
-            plain = plain.replace(w, "")
-        money = code in known or any(w in plain for w in (*WORDS, *MORE_MONEY)) or bool(OWED.search(plain))
+        money = is_money(code, label)
         extra.append(Field(K + code, label, KINTONE, "auto", lambda x, c, code=code: (c.details or {}).get(code), money))
     out.update({f.key: f for f in sorted(extra, key=lambda f: f.label.lower())})
     return {k: f for k, f in out.items() if secret or not f.secret}
@@ -507,6 +515,10 @@ def body(j: "Jimmy", snap: "Snapshot", u: "User", v: View, msg: str = "", pickin
     h = [f"<style>{CSS}</style><div class=iv>"]
     if msg:
         h.append(f"<p class='flash{' err' if msg.startswith(('Not saved', 'Only')) else ''}'>{escape(msg)}</p>")
+    from . import addcar
+    if addcar.may_add(j, u.person):
+        h.append(f"<p class=noprint><a class=btn href='{addcar.PATH}' style='display:inline-block;padding:9px 16px;border-radius:8px;"
+                 "background:#c62828;color:#fff;text-decoration:none;font-weight:600'>Add a car</a></p>")
     chips = [View()] + views(j)
     h.append("<nav class='views noprint' aria-label='Views'>" + "".join(
         f"<a href='{PATH}{f'?view={x.id}' if x.id else ''}'{' class=on aria-current=page' if x.id == v.id else ''}"
