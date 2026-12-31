@@ -470,10 +470,46 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
 
 
 def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
-    """Claude's read (once), plus VIN/stock matches found without Claude."""
+    """Claude's read (once), kept on the card."""
     r = get(j, eid)
     if r is None:
         return {}
+    reading, ids, how = _read(j, snap, r)
+    _upd(j, eid, reading=reading, car_ids=ids, car_how=how)
+    j.db.log("inbox_read", email_id=eid, summary=(reading.get("summary") or "")[:300], cars=ids,
+             urgent=bool(reading.get("urgent")), suggestions=len(reading["suggestions"]))
+    return reading
+
+
+def untouched(j: "Jimmy", r: dict | None) -> bool:
+    """An open card nobody has worked on yet, with one message."""
+    from . import inboxchain
+    return r is not None and r["status"] == NEW and not r["done_acts"] and not r["plan"] and len(inboxchain.messages(j, r)) == 1
+
+
+def reread(j: "Jimmy", snap: Snapshot, eid: int) -> str:
+    """Read an open card and its pictures again (Marc, Dec 31). Only what Jimmy suggests changes: nothing is done or
+    sent, and what else is known about the card stays. Returns what went wrong, or ""."""
+    r = get(j, eid)
+    if not untouched(j, r):
+        return "Someone already worked on this one."
+    reading, ids, how = _read(j, snap, r)
+    now = get(j, eid)
+    if not untouched(j, now):  # someone pressed something while Jimmy was reading
+        return "Someone already worked on this one."
+    if reading.get("error"):
+        return str(reading["error"])
+    if not any(x.get("kind") == "cost" for x in reading["suggestions"]):  # a cost the old-file scan filled in stays
+        reading["suggestions"] += [x for x in (now["reading"] or {}).get("suggestions") or [] if x.get("kind") == "cost"]
+    _upd(j, eid, reading={**(now["reading"] or {}), **reading, "error": None, "reread": True},
+         car_ids=list(dict.fromkeys([*(now["car_ids"] or []), *ids])), car_how={**how, **(now["car_how"] or {})})
+    j.db.log("inbox_reread", email_id=eid, cars=ids, suggestions=len(reading["suggestions"]))
+    return ""
+
+
+def _read(j: "Jimmy", snap: Snapshot, r: dict) -> tuple[dict, list[str], dict[str, str]]:
+    """(the reading, car ids, how each was matched): Claude's read plus VIN/stock matches found without Claude."""
+    eid = r["id"]
     hay = f"{r['subject']}\n{r['body']}"
     how = match_cars(snap, hay)
     reading: dict = {}
@@ -513,10 +549,7 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
         if i not in ids:
             ids.append(i)
             how[i] = "on the cost Jimmy suggests"
-    _upd(j, eid, reading=reading, car_ids=ids, car_how=how)
-    j.db.log("inbox_read", email_id=eid, summary=(reading.get("summary") or "")[:300], cars=ids,
-             urgent=bool(reading.get("urgent")), suggestions=len(reading["suggestions"]))
-    return reading
+    return reading, ids, how
 
 
 def checkers(j: "Jimmy", snap: Snapshot) -> list[Person]:
@@ -1045,12 +1078,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
             return _resplit(j, eid, ticked, cars)
         return do(j, snap, p, r, cars, ticked)
     if what == "reread":
-        if r["done_acts"] or r["status"] != NEW:
-            return "Someone already worked on this one."
-        _upd(j, eid, plan=None)
-        rd = read(j, snap, eid)
-        j.db.log("inbox_reread", email_id=eid, person=p.name, actor=p.name)
-        return rd.get("error") or "Jimmy read it again, the pictures too."
+        return reread(j, snap, eid) or "Jimmy read it again, the pictures too."
     return "Nothing changed."
 
 

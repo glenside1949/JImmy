@@ -17,6 +17,7 @@ Old papers are riskier than new ones, so only what's plain is ready, and everyth
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -42,6 +43,8 @@ PER_RUN = 60  # read in one hourly run
 LIMIT = 400  # read without an owner asking for more: each one costs a few cents
 SMALL = 15_000  # bytes: a picture under this is a signature's logo, not a photo of a paper
 TRIES = 2
+CARDS_BEFORE = datetime(2027, 1, 1, 6, 0, tzinfo=timezone.utc)  # open Inbox cards from before the Dec 31 night update
+K_CARDS = "oldfiles:cards"  # the cards read again, or tried twice: {id: tries}
 OTHER_FILES = re.compile(r"\.(xlsx?|csv|docx?|eml)$", re.I)
 
 old_files = Table(
@@ -520,9 +523,34 @@ def hourly(j: "Jimmy", most: int = PER_RUN, limit: int = LIMIT) -> str:
         found = find(j, j.k.snapshot())
         used = len(rows(j, old_files.c.read_ts.is_not(None)))
         n = read_some(j, min(most, limit - used))
+        cards = read_cards(j, min(most, PER_RUN) - n)
     finally:
         j.db.put(K_LOCK, "")
-    return f"old files found={found} read={n}"
+    return f"old files found={found} read={n} cards={cards}"
+
+
+def read_cards(j: "Jimmy", most: int) -> int:
+    """The cards still open in the Inbox, read again once with the pictures (Marc, Dec 31: "Is it possible that the fix
+    looks at the old items in the inbox"). They get new suggestions for a person to tick; nothing is added by itself, as
+    some were already entered by hand. Not emails from before costs moved to Jimmy, or cards someone worked on."""
+    from . import costs, inbox
+    did = json.loads(j.db.get(K_CARDS) or "{}")
+    first, n = costs.start(j), 0
+    for r in inbox.rows(j, status=inbox.NEW):  # newest first
+        k = str(r["id"])
+        if n >= most:
+            break
+        if did.get(k, 0) >= TRIES or (r["reading"] or {}).get("reread") or _utc(r["ts"]) >= CARDS_BEFORE \
+                or local(j.cfg, _utc(r["ts"])).date() < first or not inbox._papers(r) or not inbox.untouched(j, r):
+            continue
+        n += 1
+        did[k] = did.get(k, 0) + 1
+        j.db.put(K_CARDS, json.dumps(did))
+        try:
+            inbox.reread(j, j.k.snapshot(), r["id"])
+        except Exception as e:  # noqa: BLE001  the next card still gets its turn
+            j.db.log("inbox_reread_failed", email_id=r["id"], error=repr(e)[:300])
+    return n
 
 
 def _behind(j: "Jimmy", work: Any) -> bool:

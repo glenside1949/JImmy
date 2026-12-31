@@ -225,3 +225,37 @@ def test_the_answer_is_on_the_card_and_the_words_stay_in_the_box(site):  # noqa:
     assert f"id=e{eid}><p class=flash>" in page and page.count("class=flash>") == 1 and ">zzz sort this out</textarea>" in page
     r = c.post("/dashboard/emails", data={"id": str(eid), "action": "resolve"}, follow_redirects=False)
     assert "#e" not in r.headers["location"] and "at=" not in r.headers["location"]
+
+
+def test_open_cards_from_before_are_read_again_once_and_nothing_is_added(j, clock, monkeypatch):
+    ready(j, clock)
+    r, _ = kevin(j)
+    I._upd(j, r["id"], reading={"suggestions": [], "summary": "old", "earlier": 7}, car_ids=[])  # as the old version left it
+    mail(j, [jpg("b.jpeg", check(tag="b"))], subject="Handled by hand", body="", mid="p5")
+    worked = I.rows(j)[0]
+    I._upd(j, worked["id"], done_acts=[{"kind": "note", "text": "x"}], reading={"suggestions": []})
+    cars = j.k.snapshot().cars[:2]
+    calls = []
+
+    def read(**k):
+        calls.append(k["subject"])
+        return {"summary": "new", "cars": [{"stock": c.stock, "why": "on the list"} for c in cars], "suggestions": []}
+    monkeypatch.setattr(j.brain, "read_email", read)
+    was = len(j.sms.sent), len(j.email.sent)
+    oldfiles.hourly(j)
+    oldfiles.hourly(j)
+    assert calls == ["3 vehicles transport from Pittsburgh"]
+    got = I.get(j, r["id"])
+    assert got["reading"]["earlier"] == 7 and got["reading"]["summary"] == "new" and got["status"] == I.NEW
+    assert "$500.00 each" in got["reading"]["suggestions"][-1]["label"] and len(got["car_ids"]) == 2
+    assert not costs.lines(j) and (len(j.sms.sent), len(j.email.sent)) == was
+
+
+def test_reading_again_never_undoes_what_someone_just_did(j, monkeypatch):
+    r, _ = kevin(j)
+
+    def read(**k):
+        I._upd(j, r["id"], status=I.DONE)
+        return {"summary": "new", "cars": [], "suggestions": []}
+    monkeypatch.setattr(j.brain, "read_email", read)
+    assert "already worked" in I.reread(j, j.k.snapshot(), r["id"]) and I.get(j, r["id"])["reading"]["summary"] != "new"
