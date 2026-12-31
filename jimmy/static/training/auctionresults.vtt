@@ -1,0 +1,103 @@
+WEBVTT
+
+00:00:00.350 --> 00:00:01.926
+Here's Auction results.
+
+00:00:01.926 --> 00:00:07.545
+After every sale, Jimmy emails the owners what sold, and what we made on each car.
+
+00:00:07.545 --> 00:00:09.395
+It takes about two minutes.
+
+00:00:10.495 --> 00:00:18.308
+Every owner gets this email: each car that sold, with its floor, sold price, estimated profit, and PAAR.
+
+00:00:18.308 --> 00:00:21.013
+The same table is attached in Excel.
+
+00:00:22.113 --> 00:00:27.769
+Jimmy waits until every car on the run has a result, starting at noon on sale day.
+
+00:00:27.769 --> 00:00:34.806
+From three PM, the cars still missing one are an item on the list of the owner who follows up on them.
+
+00:00:35.906 --> 00:00:39.319
+You can also open Reports, then Auction results.
+
+00:00:39.319 --> 00:00:43.586
+The cars with no result are at the top, with what's missing.
+
+00:00:43.586 --> 00:00:49.133
+If one sold, or it's pending, set its status on the car's page, or in Kintone.
+
+00:00:50.233 --> 00:00:52.559
+If a car didn't sell, tap No-sale.
+
+00:00:52.559 --> 00:00:54.543
+Or mark all the rest at once.
+
+00:00:54.543 --> 00:00:56.254
+That mark stays in Jimmy.
+
+00:00:56.254 --> 00:00:59.470
+It doesn't change Kintone, and you can undo it.
+
+00:01:00.570 --> 00:01:06.698
+The top line shows how many sold, the total profit, the total PAAR, and the average days.
+
+00:01:06.698 --> 00:01:13.102
+If cars are still missing at ten the next morning, the email goes out anyway, and names them.
+
+00:01:13.102 --> 00:01:15.994
+One complete copy follows when they're in.
+
+00:01:17.094 --> 00:01:25.575
+Each car that sold has one row, in run number order, with its days, purchase price, total recon, estimates, and floor.
+
+00:01:25.575 --> 00:01:27.300
+The averages are on top.
+
+00:01:27.300 --> 00:01:29.169
+Scroll right for the rest.
+
+00:01:30.269 --> 00:01:33.796
+Estimated profit is the sold price, less the floor.
+
+00:01:33.796 --> 00:01:36.079
+PAAR comes straight from Kintone.
+
+00:01:36.079 --> 00:01:39.122
+The totals are on top, and a loss is in red.
+
+00:01:40.222 --> 00:01:45.743
+If Jimmy's floor isn't the same as Kintone's, the car is named, with both numbers.
+
+00:01:45.743 --> 00:01:48.571
+Usually, a bill was entered in Jimmy only.
+
+00:01:48.571 --> 00:01:54.025
+But check that it wasn't entered in both places, because then it's counted twice.
+
+00:01:55.125 --> 00:01:56.308
+Want a copy now?
+
+00:01:56.308 --> 00:01:59.930
+Download the Excel file, or email it to yourself.
+
+00:01:59.930 --> 00:02:02.591
+Tap Sale before to see an older one.
+
+00:02:03.691 --> 00:02:06.400
+It shows profit, so it goes to the owners.
+
+00:02:06.400 --> 00:02:12.267
+You can change who gets it, or turn it off, in Settings, under Auction sheet and Ask Jimmy.
+
+00:02:13.367 --> 00:02:14.882
+That's Auction results.
+
+00:02:14.882 --> 00:02:19.690
+Give every car a result on sale day, and the email goes out the same day.
+
+00:02:19.690 --> 00:02:20.151
+Thanks!

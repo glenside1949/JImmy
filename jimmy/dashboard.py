@@ -704,7 +704,7 @@ PAGE_VIDEOS = {"/auction-sheet": "auctionsheet", "/days": "days", "/locations": 
                "/ask": "ask", "/reports/builder": "builder", "/asks": "teamasks", "/cover": "covering",
                "/activity": "history", "/help": "helppage", "/about": "about",
                "/pulled": "pulled", "/videos": "videostats", "/costreview": "costreview", "/accrual": "accrual",
-               "/auction/missing": "notthere", "/auction/register": "registerlist", "/inventory": "inventory", "/team-scorecard": "teamscore",
+               "/auction/missing": "notthere", "/auction/register": "registerlist", "/inventory": "inventory", "/team-scorecard": "teamscore", "/auction-results": "auctionresults",
                "/settings/roadmap": "roadmap", "/profit": "profit"}
 
 

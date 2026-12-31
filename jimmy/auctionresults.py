@@ -188,6 +188,7 @@ def build(j: "Jimmy", snap: Snapshot, sale: date) -> Results:
     figs = costreview.figures(j, replace(snap, cars=open_), open_, codes)
     pulls, marks, manheim = pulled.by_car(j, sale), _saved(j, KEY_NS + sale.isoformat()) or {}, _manheim(j, sale)
     kept = set(_saved(j, KEY_RUN + sale.isoformat()) or [])
+    following = next(d for i in range(1, 60) if salecal.is_sale_day(d := sale + timedelta(days=i), j))
     res = Results(sale, [], not_found=[BY_LABEL[k] for k in BY_LABEL if not by[k]])
     for c in cars:
         d, f = c.details or {}, figs[c.id]
@@ -203,6 +204,8 @@ def build(j: "Jimmy", snap: Snapshot, sale: date) -> Results:
             continue  # sold that day some other way, never on this run
         if status in ("VOID", "VOIDED"):  # our purchase was undone: not ours, never a sale
             res.unsold.append({**line, "why": "Voided, our purchase was undone"})
+        elif status == SOLD and c.sold_date and c.sold_date >= following:  # it didn't sell here: it's in that sale's results
+            res.unsold.append({**line, "why": f"No-sale, sold {salecal.label(c.sold_date)}"})
         elif status == SOLD and c.sold_date and c.sold_date < sale:
             res.unsold.append({**line, "why": f"Sold {salecal.label(c.sold_date)}, before the sale"})
         elif status == SOLD:

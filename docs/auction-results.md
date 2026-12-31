@@ -12,6 +12,8 @@ date, sold price and purchase price; Pending; no-sale (Kintone's N/S date is thi
 to another sale. If some cars never get one, it goes out at 10 AM the day after the sale and names them. When the rest come in
 within 7 days, one complete copy follows. Never more than two emails a sale.
 
+A car that sold at a later sale is a no-sale here ("No-sale, sold Tue 12/29") and counts only in the sale it sold at. One sold between the two sales (OVE) still counts here.
+
 **Missing cars:** from 3 PM on sale day they are one item on the list of the owner who follows up pending and sold cars (no
 texts). The page has a No-sale button per car and one for all the rest. A car Manheim's Sales file says sold is never swept up by
 that button. The marks stay in Jimmy; Kintone's N/S isn't changed.
@@ -25,3 +27,7 @@ Price - Purchase Price - $1,382, but Jimmy reads Kintone's field and never works
 
 **Checked:** all 288 cells of Marc's 12/22 spreadsheet, plus its averages and totals, fed through the same code. The live Kintone
 read (`RealKintone.sale_cars`) is only tested against a stand-in.
+
+## Training video
+
+`/training/auctionresults` (2½ minutes), shown at the top of the page and in the owners' Help. Remake it with `scripts/training-video/pages.py auctionresults`.
