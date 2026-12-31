@@ -144,7 +144,7 @@ def test_page_owners_and_billing_only(site):
                follow_redirects=False)
     assert r.status_code == 303 and "1%20added" in r.headers["location"]
     page = c.get("/dashboard/dealjacket").text
-    assert "Owed to us" in page and "$11,965.00" in page and "B33651" in page
+    assert "Manheim still owes us" in page and "$11,965.00" in page and "B33651" in page
     sid = D.sales(j)[0]["id"]
     r = c.post(f"/dashboard/dealjacket/{sid}/pay", data={"amount": "11965", "kind": "ETF", "paid_date": "2026-12-21"},
                follow_redirects=False)

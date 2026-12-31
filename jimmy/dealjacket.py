@@ -1087,13 +1087,9 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
     every = sales(j)
     ms, cur, ever = _hints(j)
     opn = [s for s in every if s["status"] == "open"]
-    owed = sum(s["owed"] for s in opn)
-    late = [s for s in opn if (_days(j, s) or 0) > 7]
     unap = sum(s["unapplied_total"] for s in every if s["status"] in ("open", "closed"))
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
-    tiles = (f"<div class=tiles><div class=tile>Owed to us<b>{_m(owed)}</b></div>"
-             f"<div class=tile>Cars waiting<b>{len(opn)}</b></div>"
-             f"<div class=tile>Sold over 7 days ago<b>{len(late)}</b><small>{_m(sum(s['owed'] for s in late))}</small></div>"
+    tiles = ("<div class=tiles>" + paymatch.headline(j, opn, lambda s: (_days(j, s) or 0) > 7) +
              f"<div class=tile>Unapplied funds at NextGear<b>{_m(unap)}</b><small>not counted in owed</small></div></div>")
     up = ("<div class='card dj'><form method=post action=/dashboard/dealjacket/upload enctype=multipart/form-data>"
           "<p style='margin-top:0'><b>Upload Manheim's Payment History and NextGear's Disbursement Detail</b>, or any "
@@ -1141,7 +1137,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
         pool = sorted(pool, key=lambda s: s["closed_at"] or datetime.min, reverse=True)[:100]
     else:
         pool = sorted(pool, key=lambda s: (s["sold_date"] or "9999", s["stock"] or ""))
-    tabs = (f"<p class=tabs><a href='?show=open'>{'<b>' if show == 'open' else ''}Owed ({len(opn)})"
+    tabs = (f"<p class=tabs><a href='?show=open'>{'<b>' if show == 'open' else ''}Open ({len(opn)})"
             f"{'</b>' if show == 'open' else ''}</a><a href='?show=closed'>{'<b>' if show == 'closed' else ''}Closed"
             f"{'</b>' if show == 'closed' else ''}</a><a href='?show=undone'>{'<b>' if show == 'undone' else ''}Undone sales"
             f"{'</b>' if show == 'undone' else ''}</a><a href='?show=removed'>{'<b>' if show == 'removed' else ''}Removed"

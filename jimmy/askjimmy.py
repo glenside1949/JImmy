@@ -117,7 +117,9 @@ NOTES = {
                 "expected (what we should be paid = sold price - auction fees), unapplied (NextGear unapplied funds), "
                 "title_in, status open (still owed) / closed (owed $0) / undone (buyer withdrew) / void. Owed = expected - "
                 "sum(dj_payments.amount where status='active'). A sale Manheim had already paid when its old Sales file was "
-                "uploaded isn't here: count cars sold from manheim_sales",
+                "uploaded isn't here: count cars sold from manheim_sales. What MANHEIM still owes us is only the open ones whose "
+                "manheim_sales row (same vin, sale_ts = manheim_ts) has invoice_status 'UNPAID'; an open one that is 'PAID' there is "
+                "money already sent (to NextGear when sell_fee is null), not seen by Jimmy yet",
     "dj_payments": "payments received for dj_sales (sale_id; NULL = a receipt line not matched to a car yet): paid_date, "
                    "amount, unapplied, kind (Manheim, NextGear, ETF, Check, Kintone = paid before Jimmy, Other), reference, "
                    "file_id, status active/void/notours, or money that is NOT a sale's: arb (other Manheim credit), out (we paid "
