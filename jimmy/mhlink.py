@@ -62,7 +62,8 @@ mh_links = Table(
 )
 
 IS_RE = re.compile(r"Click\s+the\s+link\S*\s+below\s+to\s+access\s+the\s+\[?[^\]\n]{1,120}\]?\s+report", re.I)
-A_RE = re.compile(r"""<a\b[^>]*?href\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>(.*?)</a>""", re.I | re.S)
+# Manheim's own email has no quotes around the address: <a href=https://...>Payment_History.csv</a>
+A_RE = re.compile(r"""<a\b[^>]*?href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))[^>]*>(.*?)</a>""", re.I | re.S)
 FILE_RE = re.compile(r"[\w .()-]{1,120}\.(?:csv|xlsx)", re.I)
 TEXT_RE = re.compile(r"([\w.()-]{1,120}\.(?:csv|xlsx))\]?\s*[<(\[]\s*(https://[^\s<>)\]]+)", re.I)
 
@@ -86,8 +87,8 @@ def links(em: dict) -> list[tuple[str, str]]:
     from .inbox import html_to_text
     out: dict[str, str] = {}
     for m in A_RE.finditer(em.get("html") or ""):
-        url = unescape(m.group(1) or m.group(2)).strip()
-        name = " ".join(html_to_text(m.group(3)).split())
+        url = unescape(m.group(1) or m.group(2) or m.group(3)).strip()
+        name = " ".join(html_to_text(m.group(4)).split())
         if not FILE_RE.fullmatch(name):
             name = unquote(urlsplit(url).path).rpartition("/")[2]
         if FILE_RE.fullmatch(name) and url.lower().startswith("https://"):

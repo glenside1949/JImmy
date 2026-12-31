@@ -8,6 +8,8 @@ want that file to be searchable").
 * Files overlap (each nightly email covers several days), and one check can have two equal charges with no invoice. So a
   line isn't skipped just because an equal one is in: a file that has it twice makes sure it's in twice, and loading the
   same days again adds nothing. The order the files come in doesn't matter.
+* The report can list what a payment is made of (Item, Item Amount): the same payment is then on one line per item (price, sell
+  fee ...), each with the payment's full amount. One payment number + invoice + car + amount is one payment, kept once.
 * Filled by every upload of a Payment History (either upload page, this page, or the nightly email, mhlink.py), and once
   from the originals Jimmy kept before this page existed (backfill).
 * Search looks at everything on a line: VIN, stock number, car, payment #, invoice #, type, location, title status, date
@@ -31,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from fastapi import Request
-from sqlalchemy import Column, DateTime, Float, Integer, String, Table, insert, select, text
+from sqlalchemy import Column, DateTime, Float, Integer, String, Table, delete, insert, select, text
 
 from .db import _row, metadata
 
@@ -42,6 +44,7 @@ if TYPE_CHECKING:  # pragma: no cover
 PATH = "/dashboard/manheim"
 TITLE = "Manheim payments"
 KEY_FILE = "mhsheet:file:"  # + dj_files id: "done", or how many times its original couldn't be read
+KEY_ONCE = "mhsheet:once"  # payments kept once per item before Dec 31 have been cleaned up
 TRIES = 5
 MAX_LINES = 1000  # on the page at once, newest first, whole days; "Show all" has the rest
 TEXT = {"number": 60, "type": 80, "invoice": 60, "invoice_date": 10, "location": 120, "vin": 32, "ymm": 200, "title_status": 60}
@@ -72,6 +75,31 @@ def _same(r: dict) -> tuple:
     return tuple(r[k] for k in SAME)
 
 
+def _one(r: dict) -> bool:
+    """A line that can only be one payment: its number and invoice are on it. (A check's equal charges with no invoice are real.)"""
+    return bool(r["number"] and r["invoice"])
+
+
+def once(j: "Jimmy") -> int:
+    """Takes out the extra copies of a payment that came in once per item (live Dec 31: $9.4 million "paid to us"). Runs once;
+    the original files are kept."""
+    if j.db.get(KEY_ONCE):
+        return 0
+    with _LOCK, j.db.engine.begin() as c:
+        seen, extra = set(), []
+        for r in c.execute(select(mh_lines).order_by(mh_lines.c.id)):
+            d = _row(r)
+            if _one(d) and _same(d) in seen:
+                extra.append(d["id"])
+            seen.add(_same(d))
+        for i in range(0, len(extra), 500):
+            c.execute(delete(mh_lines).where(mh_lines.c.id.in_(extra[i:i + 500])))
+    j.db.put(KEY_ONCE, "done")
+    if extra:
+        j.db.log("manheim_sheet_copies_removed", lines=len(extra))
+    return len(extra)
+
+
 def load(j: "Jimmy", fid: int, lines: list[dict]) -> int:
     """Add the lines of one file (paymatch.parse_history) that aren't in yet. Returns how many were new."""
     recs = [_rec(ln) for ln in lines]
@@ -84,8 +112,11 @@ def load(j: "Jimmy", fid: int, lines: list[dict]) -> int:
             c.execute(text("LOCK TABLE mh_lines IN SHARE ROW EXCLUSIVE MODE"))
         have = Counter(_same(_row(r)) for r in c.execute(
             select(mh_lines).where(mh_lines.c.paid_date >= min(days), mh_lines.c.paid_date <= max(days))))
-        new = []
+        new, seen = [], set()
         for r in recs:
+            if _one(r) and _same(r) in seen:
+                continue  # the same payment again, for its next item
+            seen.add(_same(r))
             if have[_same(r)] > 0:
                 have[_same(r)] -= 1  # this one is in; a second equal line on the file needs a second one in the table
             else:
@@ -100,6 +131,7 @@ def backfill(j: "Jimmy") -> int:
     """Payment History files that came in before this page existed, or whose load was cut short, from the kept originals."""
     from . import paymatch
     from .dealjacket import dj_files as f
+    once(j)
     with j.db.engine.begin() as c:
         fs = list(c.execute(select(f.c.id, f.c.file_key).where(f.c.source == "manheim").order_by(f.c.id)))
     state, n = j.db.get_prefix(KEY_FILE), 0
