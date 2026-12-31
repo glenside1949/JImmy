@@ -386,3 +386,45 @@ def test_a_returned_car_sold_again_later(make, clock):
     assert s["sold_date"] == "2026-11-13" and s["received"] == 13000.0
     (g,) = P.groups(j, D.unmatched(j))
     assert g["key"] == "undone" and g["bulk"]
+
+
+def test_cars_from_kintones_owed_list_clear_too(make, clock):
+    """Marc, Dec 30: "This is not correct". Five floored cars from the Dec 21 Owed list stayed due after NextGear was paid."""
+    clock.set(2026, 12, 21, 16)
+    j = make()
+    _up(j, "k.csv", ("Stock Number,VIN,Sold Date,Net Sold For,Owed\nF1," + FLOOR + ",12/18/2026,23600,23600\nS1," + STILL
+                     + ",12/18/2026,17030,17030\nA1," + A + ",12/18/2026,25200,25200\nB1," + B + ",12/18/2026,9000,9000\nC1," + CASH
+                     + ",12/18/2026,14005,14005\n").encode())
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (HEAD + _sale(FLOOR, price="24000.0", fee="") + _sale(STILL, price="17400.0", fee="")
+             + _sale(CASH, bal="-14005.0", status="UNPAID", title="Absent")).encode())
+    _up(j, "ng1.xlsx", _xlsx([(STILL, "586797", 15335.0, "At Auction")], run="12/21/2026 08:41 AM"))
+    D.sync_manheim(j, j.k.snapshot())
+    assert _by(j)[FLOOR]["status"] == "open"  # Kintone said owed after that report ran
+    why = {r["vin"]: r["why"] for r in P.lineup(j, "2026-12-18")["rows"]}
+    assert "run after 12/21/2026" in why[FLOOR]
+    clock.set(2026, 12, 30, 21)
+    _up(j, "ng2.xlsx", _xlsx([(STILL, "586797", 15335.0, "At Auction")], run="12/30/2026 08:41 AM"))
+    k = _Kin((A, "2026-12-18", "25200", "25600"), (B, "2026-12-18", "9000", "9270"), (CASH, "2026-12-18", "14005", "14300"))
+    got = k.sold_records
+
+    def paid(since):
+        rows = got(since)
+        rows[0]["purchase"].update(etf_check="20000", floor_payoff="5200")
+        rows[1]["purchase"].update(etf_check="8000")
+        rows[2]["purchase"].update(etf_check="14005")
+        return rows
+    k.sold_records = paid
+    j.kintone_raw = k
+    D.sync_manheim(j, j.k.snapshot())
+    by = _by(j)
+    assert {v: by[v]["status"] for v in (FLOOR, STILL, A, B, CASH)} == {
+        FLOOR: "closed", STILL: "open", A: "closed", B: "open", CASH: "open"}  # CASH: Manheim says it hasn't paid
+    assert by[FLOOR]["payments"][-1]["kind"] == "NextGear" and by[A]["payments"][-1]["reference"] == P.KPAID
+    # the real payment replaces Kintone's word, counted once
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 25200.0, datetime(2026, 12, 18))))
+    assert _by(j)[A]["received"] == 25200.0 and _by(j)[A]["owed"] == 0
+    # voided by a person: it stays off
+    pid = next(p["id"] for p in _by(j)[FLOOR]["payments"] if p["reference"] == P.SETTLED)
+    D.void_payment(j, pid, "Bev Billing")
+    D.sync_manheim(j, j.k.snapshot())
+    assert _by(j)[FLOOR]["status"] == "open"

@@ -70,7 +70,9 @@ instead of "sold" means only Kintone's Owed cars are in Jimmy for that day, not 
 Floored cars: Manheim pays NextGear, and no report lists it by car. On the Sales export they have no Sell fee (true for
 every floored car and no cash car in the December files). Jimmy settles one as "paid to NextGear" once Manheim shows it
 PAID and a NextGear inventory run after the sale day no longer has it. The note says it was worked out; a real payment
-line replaces it; voiding it keeps the sale open. Cars from Kintone's Owed list are never settled this way.
+line replaces it; voiding it keeps the sale open. A car from Kintone's Owed list settles the same way once a NextGear inventory
+run after the day that list came in no longer has it (Dec 30; before, those stayed due for good). A car from that list also closes
+when Kintone's own numbers reach $0 (Net Sold For less check, payoff and unapplied funds), unless Manheim's file says UNPAID.
 
 Due = Manheim's balance while unpaid, else price minus sell fee. The $37.50-type other charges are billed apart. A floored
 car is due its full price, because the fee isn't on the file. "Left over" is an estimate from the last NextGear payoff.

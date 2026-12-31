@@ -549,6 +549,7 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
         n += 1
     from . import paymatch
     paymatch.retry(j, snap)
+    paymatch.paid_in_kintone(j)
     paymatch.settle_floored(j)  # Manheim paid NextGear for the floored ones (Marc, Dec 22)
     return n
 
