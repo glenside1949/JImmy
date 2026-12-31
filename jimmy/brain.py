@@ -588,8 +588,8 @@ do about it. Turn their words into actions Jimmy can take. Jimmy can only do sev
 - kind "assign": send the email itself to people to approve, decide, look into or give feedback ("send it to Rob to
   approve", "get Ben's opinion", "have Bobbi check the title"). It stays on their list until they answer. to_people /
   to_roles as above, text = what they need to do or answer.
-stocks = which of the email's cars it's about (empty = all of them). When the cars are only on a picture, or typed in the
-instruction, take them from the list of all our cars; say in question which ones on the picture aren't on that list. Use only people, roles and stock numbers you are
+stocks = which of the email's cars it's about (empty = all of them); a car number that isn't on our list goes in as written. When the cars are only on a picture, or typed in the
+instruction, take them from the list of all our cars; say in question which ones on the picture aren't on that list. Use only people and roles you are
 given. If they ask for something Jimmy can't do (pay, approve, email someone outside), do the parts Jimmy can and say
 what you left out in question. If it's unclear who to ask, return no actions and ask in question (one short sentence)."""
 # Several messages about one thing share a card (jimmy/inboxchain.py, Marc Dec 26)

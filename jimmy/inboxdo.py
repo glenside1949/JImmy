@@ -21,7 +21,7 @@ from datetime import date
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from . import carstatus, salecal
+from . import carstatus, offlist, salecal
 from .models import PENDING, SOLD, Car, Person, Snapshot
 from .util import fmt_date
 
@@ -58,9 +58,10 @@ def run_text(stocks: list[str], d: date) -> str:
 
 
 def cars_of(snap: Snapshot, a: dict, cars: list[Car]) -> list[Car]:
-    """The cars it names, of the ones the email is about; all of them when it names none."""
+    """The cars it names, of the ones the email is about; all of them when it names none. Not cars that are off the stock
+    list: Jimmy never changes their status or run date from an email."""
     named = {str(s).strip().upper() for s in a.get("stocks") or []}
-    return [c for c in cars if not named or (c.stock or "").upper() in named]
+    return [c for c in cars if (not named or (c.stock or "").upper() in named) and not offlist.off(c)]
 
 
 # ---- who gets an ask -----------------------------------------------------------------------------

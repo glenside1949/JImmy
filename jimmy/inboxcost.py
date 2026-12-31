@@ -124,6 +124,7 @@ def from_form(form: dict[str, str], pre: str, a: dict, cars: list[Car], known: l
     g = lambda k: (form[f"{pre}_{k}"] if f"{pre}_{k}" in form else a.get(k) or "").strip()  # noqa: E731
     named = [c for c in cars if c.stock in a["stocks"] or c.id not in known] or cars
     out = {**a, **{k: g(k) for k in ("cost_type", "paid_by", "paid_to", "amount", "on", "file")}, "stocks": [c.stock for c in named]}
+    out["left_out"] = [x for x in a.get("left_out") or [] if not any(c.stock and c.stock.upper() in x.upper() for c in named)]
     out["resplit"] = len(named) > 1 and set(out["stocks"]) != set(a["stocks"])
     return {**out, "label": label(out), "text": label(out)}
 
@@ -255,6 +256,9 @@ def html(pre: str, a: dict, names: list[str]) -> str:
     n = len(a.get("stocks") or [])
     note = (f"The whole amount, split evenly across the {n} ticked cars{split_words(a)}." if n > 1 else
             "" if n else "For several cars, type all their stock numbers in Add a car. The amount is split evenly.")
+    lost = a.get("left_out") or []
+    note = escape(note) + (f"<br><b style='color:#c62828'>Not in the split: {escape('; '.join(lost))}.</b> Jimmy can't find "
+                           f"{'it' if len(lost) == 1 else 'them'}. Type the right stock number in Add a car before you press Do it." if lost else "")
     return ((f"<div class=who>{note}</div>" if note else "") + "<div class=stc>" + box("amount", "Amount $", "type=text inputmode=decimal style='width:110px'") + sel("cost_type", costs.TYPES, "Type of cost")
             + sel("paid_by", costs.PAID_BY, "How it was paid") + box("paid_to", "Paid to") + box("on", "Receipt date", "type=date")
             + (sel("file", list(dict.fromkeys(names)), "No picture") if names else "") + "</div>")

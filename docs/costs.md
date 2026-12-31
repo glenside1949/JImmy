@@ -20,6 +20,8 @@ Car, Type (Transport, Parts, Service, Body, PDR, Detail, Other), Paid by (Credit
 
 A cost typed for a stock number Kintone doesn't have is still saved, on the Costs page's **No match yet** list. Every hourly run and every Costs page view checks again and files it to the car when it shows up. "File it" fixes a typo by hand; "Not ours" voids it with that reason, so we can see when we're billed for cars that aren't ours.
 
+Since Dec 31 (`jimmy/offlist.py`) the hourly run also looks among sold cars and cars with a blank Status in Kintone, by stock number or 6+ from the end of the VIN (sold in the last 400 days), and adds the cost there by itself, with the sold date shown. If that car already has the same amount from the same vendor, the line stays on the list as "Probably a double" for a person. Lines marked Not ours are looked up once too; the ones that are our cars get a "Put it on the car" button. Receipts and invoices (`bills.py`) match the same way, never touching a sold car's recon steps; a paper that was already waiting isn't sent to Bill.com by itself.
+
 ## Type-ahead
 
 The stock number box suggests every car in Kintone (sold ones too, since bills come late). Paid to suggests vendors from the Vendors list, then stores already used; anything typed is still allowed.

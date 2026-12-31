@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import Request
 from sqlalchemy import JSON, Column, DateTime, Integer, String, Table, Text, insert, select, update
 
-from . import carstatus, costs, inboxdo
+from . import carstatus, costs, inboxdo, offlist
 from . import templates as T
 from .db import _row, metadata
 from .models import Car, Person, Snapshot
@@ -392,6 +392,8 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     if who is None:
         return False
     cars = [c for c in (snap.car(i) for i in r["car_ids"]) if c is not None]
+    if len(cars) != len(r["car_ids"]):  # a sold one: a person looks
+        return False
     if inboxdo.status_of(rd["suggestions"][0]) or rd["suggestions"][0].get("kind") in ("run_date", "cost"):  # a car's status or run date, and money, are always a person's call
         return False
     acts = clean_actions(j, snap, rd["suggestions"][:1], cars)
@@ -511,6 +513,7 @@ def _read(j: "Jimmy", snap: Snapshot, r: dict) -> tuple[dict, list[str], dict[st
     """(the reading, car ids, how each was matched): Claude's read plus VIN/stock matches found without Claude."""
     eid = r["id"]
     hay = f"{r['subject']}\n{r['body']}"
+    snap = offlist.own(j, snap, r["car_ids"] or [], [hay])  # sold cars and ones with no Status too (Marc, Dec 31)
     how = match_cars(snap, hay)
     reading: dict = {}
     fn = getattr(j.brain, "read_email", None)
@@ -536,6 +539,15 @@ def _read(j: "Jimmy", snap: Snapshot, r: dict) -> tuple[dict, list[str], dict[st
         except Exception as e:  # noqa: BLE001  Claude down: a person reads it anyway
             j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
             reading = {"summary": "", "error": "Jimmy couldn't read this one. Read it below."}
+        more = offlist.own(j, snap, texts=[*(reading.get("unmatched") or []), *(x for s in reading.get("suggestions") or []
+                                                                               if isinstance(s, dict) for x in s.get("stocks") or [])])
+        if len(more.cars) > len(snap.cars):  # numbers on a picture that are cars we sold: read once more, with them on the list
+            snap = more
+            how = match_cars(snap, hay)
+            try:
+                reading = ask(images=pics) if pics else ask()
+            except Exception as e:  # noqa: BLE001  the first reading still counts
+                j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
     stocks = {c.stock.strip().upper(): c for c in snap.cars if c.stock}
     for m in reading.get("cars") or []:
         c = stocks.get(str(m.get("stock", "")).strip().upper())
@@ -545,6 +557,10 @@ def _read(j: "Jimmy", snap: Snapshot, r: dict) -> tuple[dict, list[str], dict[st
     ids = [c.id for c in snap.cars if c.id in how]
     from . import inboxcost
     reading["suggestions"] = inboxcost.offers(j, snap, r, reading["suggestions"], ids)  # a check becomes a cost to confirm
+    lost = [str(u) for u in reading.get("unmatched") or [] if offlist.NUMBER.search(str(u))]
+    for s in reading["suggestions"]:
+        if s.get("kind") == "cost" and lost:
+            s["left_out"] = lost[:8]
     for i in _with_costs(snap, ids, reading["suggestions"]):
         if i not in ids:
             ids.append(i)
@@ -673,7 +689,9 @@ def _cars_from_form(j: "Jimmy", snap: Snapshot, r: dict, form: dict[str, str]) -
     for k in re.split(r"[\s,;]+", form.get("add_car", "") or ""):
         if not k:
             continue
-        c = find_car(snap, k)
+        c = offlist.find(j, snap, k)
+        if c is not None and snap.car(c.id) is None:
+            snap.cars.append(c)  # act()'s own copy
         if c is None:
             missing.append(k)
         elif c not in picked:
@@ -730,7 +748,8 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car],
         stocks = [str(s).upper() for s in (a.get("stocks") or []) if str(s).upper() in ours] or [c.stock for c in cars]
         if kind == "cost":
             from . import inboxcost
-            a = inboxcost.tidy(j, snap, a, stocks, a.get("files") or [])
+            lost = [str(s) for s in a.get("stocks") or [] if str(s).upper() not in ours]
+            a = {**inboxcost.tidy(j, snap, a, stocks, a.get("files") or []), **({"left_out": lost[:8]} if lost else {})}
             if by is not None and costs.can_edit_costs(j, by):
                 out.append(a)
                 continue
@@ -748,14 +767,14 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car],
             continue
         want = inboxdo.status_of(a) if kind == "status" else ""
         if want and by is not None and carstatus.can_set(j, by):  # Jimmy does it himself
-            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars}]  # only cars the person ticked
+            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars if not offlist.off(c)}]  # only cars the person ticked
             if stocks:
                 out.append({"kind": "status", "status": want, "stocks": stocks,
                             "text": f"Mark {', '.join(stocks)} {carstatus.LABELS[want]}"})
             continue
         run = inboxdo.run_of(j, a)
         if run and by is not None and carstatus.can_set(j, by):  # Jimmy does it himself
-            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars}]
+            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars if not offlist.off(c)}]
             if stocks:
                 out.append({"kind": "run_date", "run_date": run.isoformat(), "stocks": stocks, "text": inboxdo.run_text(stocks, run)})
             continue
@@ -827,6 +846,7 @@ def plan(j: "Jimmy", snap: Snapshot, p: Person, r: dict, prompt: str, cars: list
     except Exception as e:  # noqa: BLE001
         j.db.log("inbox_plan_failed", email_id=r["id"], error=repr(e)[:300])
         return [], "Jimmy couldn't read that just now. Try again, or tick a suggestion."
+    snap.cars = offlist.own(j, snap, texts=[s for a in got.get("actions") or [] if isinstance(a, dict) for s in a.get("stocks") or []]).cars
     acts = clean_actions(j, snap, [{**a, "files": names} for a in got.get("actions") or [] if isinstance(a, dict)], cars, by=p)
     return acts, str(got.get("question") or "")
 
@@ -956,6 +976,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
     if r is None or p is None or not (can_check(j, p) or is_assigned(r, p.name)):
         return f"Only owners, managers, Billing, whoever has the {NAME} role and people it was sent to can work on emails."
     from . import inboxchain, teamasks
+    snap = offlist.own(j, snap, r["car_ids"] or [], [form.get("prompt", "")])
     what = form.get("action", "")
     if what == "split":
         return inboxchain.split(j, p, r) if can_check(j, p) else "Only the people who check the Inbox can split a card."
@@ -1353,7 +1374,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     chips = "".join(
         f"<label><input type=checkbox name=car_{escape(c.id, quote=True)} value=1 checked>"
         f"<a href='{escape(car_href(c), quote=True)}' target=_blank><b>{escape(c.stock)}</b></a> "
-        f"{escape(' '.join(x for x in (c.year, c.make, c.model) if x))} <small>{escape(how.get(c.id, ''))}</small></label>"
+        f"{escape(' '.join(x for x in (c.year, c.make, c.model) if x))} <small>{escape(offlist.words(c) + (', ' if how.get(c.id) else '') if offlist.off(c) else '')}{escape(how.get(c.id, ''))}</small></label>"
         for c in cars)
     unmatched = [str(x) for x in rd.get("unmatched") or [] if x]
     um = (f"<p class=muted style='margin:4px 0;font-size:13px'>Mentioned but not found in our cars: "
@@ -1514,6 +1535,7 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     auto = [r for r in handled if r["why"] != automail.WHY][:30]
     ng = [r for r in handled if r["why"] == automail.WHY][:30] if viewer is None or statements.can_upload(j, viewer) else []
     closed = rows(j, status=[DONE, DISMISSED], limit=40) if show_all else []
+    snap = offlist.own(j, snap, [i for r in [*new, *prog, *auto, *ng, *closed] for i in r["car_ids"] or []])
     ch = checkers(j, snap)
     who = ", ".join(p.name for p in ch) or "nobody"
     by_role = any(roles.has(j, p, ROLE) for p in ch)

@@ -71,6 +71,8 @@ Jimmy reads the cars off a photo of a list too, or type the stock numbers in Add
 Jimmy's answer is on the card itself, and what you typed stays in the box. "Read it again" reads an open card and its pictures afresh. Cards still
 open from before the Dec 31 update (emails since costs moved to Jimmy, nobody worked on them yet, one message) are read again once by
 themselves, up to 60 an hour. They only get new suggestions to tick.
+Cars that are sold or have a blank Status are found too, with the sold date shown; a number on a list photo that no car has is shown in red
+("Not in the split"). Jimmy never changes such a car's status or run date from an email.
 
 **Old files** (owners, bottom of the page): photos and PDFs from before Dec 30, read again. Jimmy shows what he would do
 with each, and one button adds the ticked ones. See docs/papers.md.

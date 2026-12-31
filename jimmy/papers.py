@@ -28,6 +28,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+from . import offlist
 from .models import Car, Person, Snapshot
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -112,6 +113,8 @@ def apply(j: "Jimmy", snap: Snapshot, p: Person, did: int, name: str = "", car: 
         if car is not None:
             cars = [(car, rd.lines[0] if rd.lines else None)]
         else:
+            if kind in ("title", "purchase"):  # for a car we sold too (Marc, Dec 31)
+                snap = offlist.own(j, snap, texts=[*(ln.car_id for ln in rd.lines), bills.own_words(d["message"])])
             cars, why = cars_for(snap, rd, d["message"] or "")
         if not cars:
             if len({ln.car_id for ln in rd.lines if ln.car_id}) > 1:
@@ -143,6 +146,8 @@ def _on_car(j: "Jimmy", snap: Snapshot, p: Person, kind: str, car: Car, ln: Any,
         return ""
     said = f"Put the {FOR_A_CAR[kind]} on {car.stock}."
     price = ln.amount if ln is not None and ln.confidence == "high" else None
+    if offlist.off(car):
+        return said[:-1] + f" ({offlist.words(car)})."
     if kind == "purchase" and price:
         have = carmoney.values(j, car)["purchase_price"][0]
         sees = carmoney.can_see(j, p)
@@ -218,7 +223,7 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, text: str) -> str | None:
         ts = d["ts"] if d["ts"].tzinfo else d["ts"].replace(tzinfo=timezone.utc)
         if ts > at and stores.waiting_line(j, d):
             return None
-    car = bills.find_car(snap, words[0])
+    car = bills.find_car(snap, words[0]) or offlist.find(j, snap, words[0], recent=True)
     if car is None:
         return f"no single car has stock number {words[0]}. Check it and reply again."
     out, left = [], []
