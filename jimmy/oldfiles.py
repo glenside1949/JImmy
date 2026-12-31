@@ -234,7 +234,7 @@ def _suggest(j: "Jimmy", snap: "Snapshot", r: dict) -> bool:
         if e is None or e["status"] != inbox.NEW or e["done_acts"]:
             continue
         cars = [c for c in (snap.car(i) for i in e["car_ids"] or []) if c is not None]
-        a = inboxcost.offer(j, snap, rd, r["name"] or "", cars[0] if len(cars) == 1 else None)
+        a = inboxcost.offer(j, snap, rd, r["name"] or "", cars)
         had = (e["reading"] or {}).get("suggestions") or []
         new = inboxcost.with_offer(had, a)
         if a is not None:

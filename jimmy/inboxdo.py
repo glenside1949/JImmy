@@ -246,7 +246,7 @@ def picked(j: "Jimmy", snap: Snapshot, p: Person, r: dict, form: dict[str, str],
         if sg.get("kind") == "cost":
             from . import costs, inboxcost
             if costs.can_edit_costs(j, p):
-                a = inboxcost.from_form(form, f"s{i}", sg, cars)
+                a = inboxcost.from_form(form, f"s{i}", sg, cars, r["car_ids"] or [])
                 why = inboxcost.missing(j, snap, r, a)
                 if why:
                     return [], why, False

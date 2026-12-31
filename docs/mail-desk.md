@@ -66,6 +66,9 @@ uploaded; emails Jimmy sent, spam, trash and drafts are left out and counted. Co
 a real cost with the picture. The type, how it was paid, who to, amount, date and picture are boxes to fix before Do it. Jimmy also
 suggests one himself for a check or receipt he read. Never when the car already has that amount or the picture is already on a cost.
 Owners, managers and Billing only; for anyone else it's an ask to Billing. "Put it on Invoices" works too. `jimmy/inboxcost.py`.
+One check for several cars (Marc, Dec 31): the amount is the whole check, split evenly across the ticked cars, with the picture on each.
+Jimmy reads the cars off a photo of a list too, or type the stock numbers in Add a car. A split he hasn't shown yet is shown before it runs.
+Jimmy's answer is on the card itself, and what you typed stays in the box. "Read it again" reads an open card and its pictures afresh.
 
 **Old files** (owners, bottom of the page): photos and PDFs from before Dec 30, read again. Jimmy shows what he would do
 with each, and one button adds the ticked ones. See docs/papers.md.

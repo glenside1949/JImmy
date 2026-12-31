@@ -443,7 +443,8 @@ Rules:
 - summary: one or two short plain-English sentences a busy manager understands at a glance. Name the cars by stock number.
 - original_from: who really wrote it (the forwarded sender's name or company), or "" if it's the sender itself.
 - cars: only stock numbers from the car list you are given. Match by full or partial VIN, stock number, or a clear
-  year/make/model/color description. If a description could be more than one of our cars, list none of them and put
+  year/make/model/color description, in the words or in a picture (a photo of a handwritten list of stock numbers or VIN
+  ends counts: list every one that is on our list, unmatched for the rest). If a description could be more than one of our cars, list none of them and put
   it in unmatched. why = a few words on how you matched it.
 - unmatched: cars the email mentions that you could not match to exactly one car on our list (as written).
 - urgent: true only when something is time-critical today (a car must be moved or picked up today, cars missing for a
@@ -457,11 +458,13 @@ Rules:
   add, put or move a car to a sale's run list or run date and gives the day: run_date = that sale day as YYYY-MM-DD,
   stocks = the cars. Leave to_people and to_roles empty. label like "Put 301458 on the 12/29 run list". In every other
   kind run_date = "". No day given, or only taking a car off a run: that's an ask to a Manager.
-  kind "cost": Jimmy adds a cost to one car himself. Use it, never an ask, when a picture or the words show
+  kind "cost": Jimmy adds a cost to cars himself. Use it, never an ask, when a picture or the words show
   money Glenside paid or owes for work, parts or transport on a car we own (a check, a receipt), with the amount.
   cost_type, paid_by ("Cash / check" for a check or cash, "Credit card", or "Vendor bill" when it isn't paid yet), paid_to
   (who got the money), amount (a number), on (the date on it, YYYY-MM-DD), file (the attachment's name that shows it,
-  exactly as listed), stocks = the one car. Leave a field "" (amount null) when it isn't written: never guess it.
+  exactly as listed), stocks = the car. One check or bill for several cars: ONE cost with all their stocks and amount = the
+  WHOLE amount ("$300 each" for 5 cars is 1500): Jimmy splits it evenly. When the cars' amounts differ, one cost per car.
+  The cars are often on another picture, such as a handwritten list of stock numbers. Leave a field "" (amount null) when it isn't written: never guess it.
   In every other kind these are "" and null.
   kind "ask": status = "". It goes to the top of ONE person's to-do list with one text: to_people = one name from the
   team list when you know who does it, otherwise to_roles = one role name from the team list (e.g. "Driver" for moving
@@ -564,11 +567,13 @@ do about it. Turn their words into actions Jimmy can take. Jimmy can only do sev
 - kind "run_date": put the cars on a sale's run list himself, by changing their Target Run Date ("put it on the 12/29
   run", "move it to the January 8 sale"). run_date = that day as YYYY-MM-DD, "" in every other kind. Never an ask for
   this. No day given: return no action and ask which sale in question. text = what changes, in a few words.
-- kind "cost": add a cost to one car himself ("create a cost", "add $250 transport to 301458", "put this
-  receipt on the car"). Never a note or an ask for this. One action per cost and car.
+- kind "cost": add a cost to cars himself ("create a cost", "add $250 transport to 301458", "put this
+  receipt on the car"). Never a note or an ask for this.
   cost_type, paid_by ("Cash / check" for a check or cash, "Credit card", or "Vendor bill" when it isn't paid yet), paid_to
   (who got the money), amount (a number), on (the date on it, YYYY-MM-DD), file (the attachment's name that shows it,
-  exactly as listed), stocks = the one car. Leave a field "" (amount null) when it isn't typed or in the email: never guess it.
+  exactly as listed), stocks = the car. One check or bill for several cars: ONE cost with all their stocks and amount = the
+  WHOLE amount ("$300 each" for 5 cars is 1500): Jimmy splits it evenly. When the cars' amounts differ, one cost per car.
+  The cars are often on another picture, such as a handwritten list of stock numbers. Leave a field "" (amount null) when it isn't typed or in the email: never guess it.
   In every other kind these are "" and null.
 - kind "invoice": put the attached papers on Office > Invoices, when they say to put or file it as an invoice or bill.
   text = "Put it on Invoices".
@@ -583,7 +588,8 @@ do about it. Turn their words into actions Jimmy can take. Jimmy can only do sev
 - kind "assign": send the email itself to people to approve, decide, look into or give feedback ("send it to Rob to
   approve", "get Ben's opinion", "have Bobbi check the title"). It stays on their list until they answer. to_people /
   to_roles as above, text = what they need to do or answer.
-stocks = which of the given cars it's about (empty = all of them). Use only people, roles and stock numbers you are
+stocks = which of the email's cars it's about (empty = all of them). When the cars are only on a picture, or typed in the
+instruction, take them from the list of all our cars; say in question which ones on the picture aren't on that list. Use only people, roles and stock numbers you are
 given. If they ask for something Jimmy can't do (pay, approve, email someone outside), do the parts Jimmy can and say
 what you left out in question. If it's unclear who to ask, return no actions and ask in question (one short sentence)."""
 # Several messages about one thing share a card (jimmy/inboxchain.py, Marc Dec 26)
@@ -780,13 +786,15 @@ class ClaudeBrain:
         return self._call([{"type": "text", "text": prompt}], CHAIN_SCHEMA, CHAIN_SYSTEM, effort="low")
 
     def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
-                   team: list[dict], today: date, files: list[str] | None = None) -> dict:
+                   team: list[dict], today: date, files: list[str] | None = None,
+                   images: list[tuple[bytes, str]] | None = None, every: list[dict] | None = None) -> dict:
         """What a staff member typed under an incoming email -> asks and notes (jimmy/inbox.py)."""
         prompt = (f"Today is {today.strftime('%A')} {today.isoformat()}.\nThe person typing: {by}\n"
                   f"Team (name, roles):\n{json.dumps(team)}\n\nCars this email is about: {json.dumps(cars)}\n\n"
+                  f"All our cars (stock, VIN end, car, color, status, where it is):\n{json.dumps(every or [], default=str)}\n\n"
                   f"Attachments: {', '.join(files or []) or 'none'}\nEmail subject: {subject[:300]}\nJimmy's summary: {summary[:600]}\n<email>\n{text[:6000]}\n</email>\n\n"
                   f"<instruction>\n{instruction[:2000]}\n</instruction>")
-        return self._call([{"type": "text", "text": prompt}], PLAN_SCHEMA, PLAN_SYSTEM, effort="low")
+        return self._call([self._media_block(b, t) for b, t in images or []] + [{"type": "text", "text": prompt}], PLAN_SCHEMA, PLAN_SYSTEM, effort="low")
 
     def read_arbitration(self, *, subject: str, sender: str, text: str, today: date,
                          images: list[tuple[bytes, str]] | None = None) -> dict:
@@ -917,7 +925,7 @@ class FakeBrain:
                 "summary": subject or text[:120], "sure": side != "unsure" and bool(vin or st)}
 
     def plan_email(self, *, instruction: str, by: str, subject: str, text: str, summary: str, cars: list[dict],
-                   team: list[dict], today: date, files: list[str] | None = None) -> dict:
+                   team: list[dict], today: date, files: list[str] | None = None, images: Any = None, every: Any = None) -> dict:
         low = instruction.lower()
         acts = []
         names = [p["name"] for p in team if p["name"].split()[0].lower() in re.findall(r"[a-z]+", low)]
