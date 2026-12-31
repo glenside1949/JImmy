@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import Request
 from sqlalchemy import JSON, Column, DateTime, Integer, String, Table, Text, insert, select, update
 
-from . import carstatus, costs, inboxdo
+from . import carstatus, costs, inboxdo, offlist
 from . import templates as T
 from .db import _row, metadata
 from .models import Car, Person, Snapshot
@@ -392,6 +392,8 @@ def auto_handle(j: "Jimmy", snap: Snapshot, eid: int) -> bool:
     if who is None:
         return False
     cars = [c for c in (snap.car(i) for i in r["car_ids"]) if c is not None]
+    if len(cars) != len(r["car_ids"]):  # a sold one: a person looks
+        return False
     if inboxdo.status_of(rd["suggestions"][0]) or rd["suggestions"][0].get("kind") in ("run_date", "cost"):  # a car's status or run date, and money, are always a person's call
         return False
     acts = clean_actions(j, snap, rd["suggestions"][:1], cars)
@@ -470,11 +472,48 @@ def file(j: "Jimmy", snap: Snapshot, *, email: dict | None, from_addr: str, body
 
 
 def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
-    """Claude's read (once), plus VIN/stock matches found without Claude."""
+    """Claude's read (once), kept on the card."""
     r = get(j, eid)
     if r is None:
         return {}
+    reading, ids, how = _read(j, snap, r)
+    _upd(j, eid, reading=reading, car_ids=ids, car_how=how)
+    j.db.log("inbox_read", email_id=eid, summary=(reading.get("summary") or "")[:300], cars=ids,
+             urgent=bool(reading.get("urgent")), suggestions=len(reading["suggestions"]))
+    return reading
+
+
+def untouched(j: "Jimmy", r: dict | None) -> bool:
+    """An open card nobody has worked on yet, with one message."""
+    from . import inboxchain
+    return r is not None and r["status"] == NEW and not r["done_acts"] and not r["plan"] and len(inboxchain.messages(j, r)) == 1
+
+
+def reread(j: "Jimmy", snap: Snapshot, eid: int) -> str:
+    """Read an open card and its pictures again (Marc, Dec 31). Only what Jimmy suggests changes: nothing is done or
+    sent, and what else is known about the card stays. Returns what went wrong, or ""."""
+    r = get(j, eid)
+    if not untouched(j, r):
+        return "Someone already worked on this one."
+    reading, ids, how = _read(j, snap, r)
+    now = get(j, eid)
+    if not untouched(j, now):  # someone pressed something while Jimmy was reading
+        return "Someone already worked on this one."
+    if reading.get("error"):
+        return str(reading["error"])
+    if not any(x.get("kind") == "cost" for x in reading["suggestions"]):  # a cost the old-file scan filled in stays
+        reading["suggestions"] += [x for x in (now["reading"] or {}).get("suggestions") or [] if x.get("kind") == "cost"]
+    _upd(j, eid, reading={**(now["reading"] or {}), **reading, "error": None, "reread": True},
+         car_ids=list(dict.fromkeys([*(now["car_ids"] or []), *ids])), car_how={**how, **(now["car_how"] or {})})
+    j.db.log("inbox_reread", email_id=eid, cars=ids, suggestions=len(reading["suggestions"]))
+    return ""
+
+
+def _read(j: "Jimmy", snap: Snapshot, r: dict) -> tuple[dict, list[str], dict[str, str]]:
+    """(the reading, car ids, how each was matched): Claude's read plus VIN/stock matches found without Claude."""
+    eid = r["id"]
     hay = f"{r['subject']}\n{r['body']}"
+    snap = offlist.own(j, snap, r["car_ids"] or [], [hay])  # sold cars and ones with no Status too (Marc, Dec 31)
     how = match_cars(snap, hay)
     reading: dict = {}
     fn = getattr(j.brain, "read_email", None)
@@ -500,6 +539,15 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
         except Exception as e:  # noqa: BLE001  Claude down: a person reads it anyway
             j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
             reading = {"summary": "", "error": "Jimmy couldn't read this one. Read it below."}
+        more = offlist.own(j, snap, texts=[*(reading.get("unmatched") or []), *(x for s in reading.get("suggestions") or []
+                                                                               if isinstance(s, dict) for x in s.get("stocks") or [])])
+        if len(more.cars) > len(snap.cars):  # numbers on a picture that are cars we sold: read once more, with them on the list
+            snap = more
+            how = match_cars(snap, hay)
+            try:
+                reading = ask(images=pics) if pics else ask()
+            except Exception as e:  # noqa: BLE001  the first reading still counts
+                j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
     stocks = {c.stock.strip().upper(): c for c in snap.cars if c.stock}
     for m in reading.get("cars") or []:
         c = stocks.get(str(m.get("stock", "")).strip().upper())
@@ -509,10 +557,15 @@ def read(j: "Jimmy", snap: Snapshot, eid: int) -> dict:
     ids = [c.id for c in snap.cars if c.id in how]
     from . import inboxcost
     reading["suggestions"] = inboxcost.offers(j, snap, r, reading["suggestions"], ids)  # a check becomes a cost to confirm
-    _upd(j, eid, reading=reading, car_ids=ids, car_how=how)
-    j.db.log("inbox_read", email_id=eid, summary=(reading.get("summary") or "")[:300], cars=ids,
-             urgent=bool(reading.get("urgent")), suggestions=len(reading["suggestions"]))
-    return reading
+    lost = [str(u) for u in reading.get("unmatched") or [] if offlist.NUMBER.search(str(u))]
+    for s in reading["suggestions"]:
+        if s.get("kind") == "cost" and lost:
+            s["left_out"] = lost[:8]
+    for i in _with_costs(snap, ids, reading["suggestions"]):
+        if i not in ids:
+            ids.append(i)
+            how[i] = "on the cost Jimmy suggests"
+    return reading, ids, how
 
 
 def checkers(j: "Jimmy", snap: Snapshot) -> list[Person]:
@@ -636,7 +689,9 @@ def _cars_from_form(j: "Jimmy", snap: Snapshot, r: dict, form: dict[str, str]) -
     for k in re.split(r"[\s,;]+", form.get("add_car", "") or ""):
         if not k:
             continue
-        c = find_car(snap, k)
+        c = offlist.find(j, snap, k)
+        if c is not None and snap.car(c.id) is None:
+            snap.cars.append(c)  # act()'s own copy
         if c is None:
             missing.append(k)
         elif c not in picked:
@@ -693,7 +748,8 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car],
         stocks = [str(s).upper() for s in (a.get("stocks") or []) if str(s).upper() in ours] or [c.stock for c in cars]
         if kind == "cost":
             from . import inboxcost
-            a = inboxcost.tidy(j, snap, a, stocks, a.get("files") or [])
+            lost = [str(s) for s in a.get("stocks") or [] if str(s).upper() not in ours]
+            a = {**inboxcost.tidy(j, snap, a, stocks, a.get("files") or []), **({"left_out": lost[:8]} if lost else {})}
             if by is not None and costs.can_edit_costs(j, by):
                 out.append(a)
                 continue
@@ -711,14 +767,14 @@ def clean_actions(j: "Jimmy", snap: Snapshot, acts: list[dict], cars: list[Car],
             continue
         want = inboxdo.status_of(a) if kind == "status" else ""
         if want and by is not None and carstatus.can_set(j, by):  # Jimmy does it himself
-            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars}]  # only cars the person ticked
+            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars if not offlist.off(c)}]  # only cars the person ticked
             if stocks:
                 out.append({"kind": "status", "status": want, "stocks": stocks,
                             "text": f"Mark {', '.join(stocks)} {carstatus.LABELS[want]}"})
             continue
         run = inboxdo.run_of(j, a)
         if run and by is not None and carstatus.can_set(j, by):  # Jimmy does it himself
-            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars}]
+            stocks = [s for s in stocks if s in {c.stock.upper() for c in cars if not offlist.off(c)}]
             if stocks:
                 out.append({"kind": "run_date", "run_date": run.isoformat(), "stocks": stocks, "text": inboxdo.run_text(stocks, run)})
             continue
@@ -781,13 +837,16 @@ def plan(j: "Jimmy", snap: Snapshot, p: Person, r: dict, prompt: str, cars: list
             f"--- {m['sender'] or m['from_name'] or m['from_addr']}: {m['subject'] or ''}\n{(m['body'] or '')[:950]}" for m in ms)
         from . import inboxcost
         names = [f.get("name") or "" for f in inboxcost.files(j, r)]
-        got = fn(files=names, instruction=prompt, by=p.name, subject=r["subject"] or "", text=text,
+        from . import arbmail
+        pics = [x for m in ms for x in arbmail.images_of(j, m)][:4]  # the cars may only be on a photo of a list (Marc, Dec 31)
+        got = fn(files=names, images=pics, every=car_rows(snap), instruction=prompt, by=p.name, subject=r["subject"] or "", text=text,
                  summary=(r["reading"] or {}).get("summary") or "",
                  cars=[{"stock": c.stock, "car": c.label} for c in cars], team=team_rows(j, snap),
                  today=j.today()) or {}
     except Exception as e:  # noqa: BLE001
         j.db.log("inbox_plan_failed", email_id=r["id"], error=repr(e)[:300])
         return [], "Jimmy couldn't read that just now. Try again, or tick a suggestion."
+    snap.cars = offlist.own(j, snap, texts=[s for a in got.get("actions") or [] if isinstance(a, dict) for s in a.get("stocks") or []]).cars
     acts = clean_actions(j, snap, [{**a, "files": names} for a in got.get("actions") or [] if isinstance(a, dict)], cars, by=p)
     return acts, str(got.get("question") or "")
 
@@ -917,6 +976,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
     if r is None or p is None or not (can_check(j, p) or is_assigned(r, p.name)):
         return f"Only owners, managers, Billing, whoever has the {NAME} role and people it was sent to can work on emails."
     from . import inboxchain, teamasks
+    snap = offlist.own(j, snap, r["car_ids"] or [], [form.get("prompt", "")])
     what = form.get("action", "")
     if what == "split":
         return inboxchain.split(j, p, r) if can_check(j, p) else "Only the people who check the Inbox can split a card."
@@ -998,7 +1058,7 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
                 from . import inboxcost
                 if not costs.can_edit_costs(j, p):
                     return "Nothing done yet. Only owners, managers and Billing can add a cost."
-                a = inboxcost.from_form(form, f"p{i}", a, cars)
+                a = inboxcost.from_form(form, f"p{i}", a, cars, r["car_ids"] or [])
                 why = inboxcost.missing(j, snap, r, a)
                 if why:
                     return why
@@ -1009,6 +1069,8 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
                                                    "Tick the car to change.")
                 a = {**a, "stocks": mine}
             acts.append(a)
+        if any(a.get("resplit") for a in acts):
+            return _resplit(j, eid, acts, cars)
         return do(j, snap, p, r, cars, acts)
     if what == "file":
         return run(j, snap, p, r, cars, [])
@@ -1016,12 +1078,14 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
         prompt = (form.get("prompt") or "").strip()[:2000]
         ticked, why, again = inboxdo.picked(j, snap, p, r, form, cars)
         if why:
+            if prompt:
+                _upd(j, eid, prompt=prompt)  # still in the box
             return why
         if prompt:
             acts, question = plan(j, snap, p, r, prompt, cars)
             if ticked:  # they go in the plan too, where a status is filled in again
                 acts = ticked + acts
-            _upd(j, eid, plan=acts, prompt=prompt, car_ids=[c.id for c in cars] or r["car_ids"])
+            _upd(j, eid, plan=acts, prompt=prompt, car_ids=_with_costs(snap, [c.id for c in cars] or r["car_ids"] or [], acts))
             j.db.log("inbox_planned", email_id=eid, person=p.name, actor=p.name, prompt=prompt, actions=acts,
                      question=question or None)
             if not acts:
@@ -1031,8 +1095,24 @@ def act(j: "Jimmy", snap: Snapshot, p: Person, form: dict[str, str]) -> str:
             return "Already done: " + (r["result"] or "that suggestion ran before.")
         if not ticked:
             return "Tick a suggestion or type what Jimmy should do (or press Just file it)."
+        if any(a.get("resplit") for a in ticked):
+            return _resplit(j, eid, ticked, cars)
         return do(j, snap, p, r, cars, ticked)
+    if what == "reread":
+        return reread(j, snap, eid) or "Jimmy read it again, the pictures too."
     return "Nothing changed."
+
+
+def _with_costs(snap: Snapshot, ids: list[str], acts: list[dict]) -> list[str]:
+    """The card's cars, with the ones a cost names (read off a picture): a cost only goes on cars a person can see ticked."""
+    ours = {c.stock: c.id for c in snap.cars if c.stock}
+    return list(dict.fromkeys([*ids, *(ours[s] for a in acts if a.get("kind") == "cost" for s in a.get("stocks") or [] if s in ours)]))
+
+
+def _resplit(j: "Jimmy", eid: int, acts: list[dict], cars: list[Car]) -> str:
+    """The ticked cars aren't the ones Jimmy had: the new split is shown first."""
+    _upd(j, eid, plan=[{k: v for k, v in a.items() if k != "resplit"} for a in acts], car_ids=[c.id for c in cars])
+    return "Nothing done yet. Check how the amount is split across the cars, then press Do it."
 
 
 def _papers(r: dict) -> list[dict]:
@@ -1294,7 +1374,7 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     chips = "".join(
         f"<label><input type=checkbox name=car_{escape(c.id, quote=True)} value=1 checked>"
         f"<a href='{escape(car_href(c), quote=True)}' target=_blank><b>{escape(c.stock)}</b></a> "
-        f"{escape(' '.join(x for x in (c.year, c.make, c.model) if x))} <small>{escape(how.get(c.id, ''))}</small></label>"
+        f"{escape(' '.join(x for x in (c.year, c.make, c.model) if x))} <small>{escape(offlist.words(c) + (', ' if how.get(c.id) else '') if offlist.off(c) else '')}{escape(how.get(c.id, ''))}</small></label>"
         for c in cars)
     unmatched = [str(x) for x in rd.get("unmatched") or [] if x]
     um = (f"<p class=muted style='margin:4px 0;font-size:13px'>Mentioned but not found in our cars: "
@@ -1320,19 +1400,22 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
                                              f"{r['prompt'] or ''} {r['subject'] or ''} {r['body'] or ''}", a.get("cars"))
                          if a["kind"] == "status" and carstatus.can_set(j, viewer) else
                          inboxcost.html(f"p{i}", a, names) if a["kind"] == "cost" else "") + "</div>" for i, a in enumerate(r["plan"]))
-        main = (f"<div class=plan><b>Jimmy will:</b> <small class=muted>(you typed: \"{escape(r['prompt'] or '')}\")</small>"
+        main = ("<div class=plan><b>Jimmy will:</b>" + (f" <small class=muted>(you typed: \"{escape(r['prompt'])}\")</small>" if r["prompt"] else "") +
                 f"{lis}<p class=muted style='margin:4px 0 0;font-size:13px'>Plus a note on each ticked car.</p>"
                 "<div class=btns><button name=action value=confirm>Do it</button>"
                 "<button class=sec name=action value=cancel>Cancel</button></div></div>")
     else:
         main = (f"{sug_html}<p style='margin:8px 0 4px'><b>Tell Jimmy what to do</b></p><textarea name=prompt rows=2 "
                 "placeholder=\"These cars aren't at the auction. Send an alert to the drivers and move it to the top of "
-                "our list. Or: add a $250 transport cost, paid by check to ABC Towing. Or: send it to Rob to approve.\"></textarea>"
+                "our list. Or: add a $250 transport cost, paid by check to ABC Towing. Or: send it to Rob to approve.\">"
+                + (escape(r["prompt"] or "") if r["status"] == NEW and not r["done_acts"] else "") + "</textarea>"
                 "<div class=btns><button name=action value=do>Do it</button>"
                 + ("<button class=sec name=action value=file>Just file it to the cars</button>"
                    + ("" if r["done_acts"] else "<button class=sec name=action value=dismiss>Not about our cars</button>")
                    if r["status"] == NEW else "")
                 + ("<button class=sec name=action value=bill>It's a bill: put it on Invoices</button>" if any(_papers(m) for m in ms) else "")
+                + ("<button class=sec name=action value=reread>Read it again</button>" if r["status"] == NEW and not many
+                   and not r["done_acts"] and _papers(r) and can_check(j, viewer) else "")
                 + "<button class='sec ok' name=action value=resolve>Resolved</button></div>"
                 + "<p class=muted style='margin:6px 0 0;font-size:13px'>Resolved closes it for the whole team, so press it "
                 "only when nothing is left to do."
@@ -1440,7 +1523,7 @@ def arb_box(rd: dict, post_to: str, idf: str, back: str = "") -> str:
 
 
 def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any, flash: str = "",
-         hidden: str = "", show_all: bool = True, viewer: Person | None = None) -> str:
+         hidden: str = "", show_all: bool = True, viewer: Person | None = None, at: int = 0) -> str:
     from . import roles
     only_mine = viewer is not None and not can_check(j, viewer)
     def mine(rs: list[dict]) -> list[dict]:
@@ -1452,6 +1535,7 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     auto = [r for r in handled if r["why"] != automail.WHY][:30]
     ng = [r for r in handled if r["why"] == automail.WHY][:30] if viewer is None or statements.can_upload(j, viewer) else []
     closed = rows(j, status=[DONE, DISMISSED], limit=40) if show_all else []
+    snap = offlist.own(j, snap, [i for r in [*new, *prog, *auto, *ng, *closed] for i in r["car_ids"] or []])
     ch = checkers(j, snap)
     who = ", ".join(p.name for p in ch) or "nobody"
     by_role = any(roles.has(j, p, ROLE) for p in ch)
@@ -1495,6 +1579,10 @@ def body(j: "Jimmy", snap: Snapshot, post_to: str, car_href: Any, file_url: Any,
     sec_closed = (f"<div class='card old'><details><summary style='cursor:pointer'><b>Done lately ({len(closed)})</b></summary>"
                   + items(closed) + "</details></div>") if closed else ""
     fl = f"<p class=flash>{escape(flash)}</p>" if flash else ""
+    here = f"<div class=em id=e{at}>"
+    if flash and at and any(r["id"] == at for r in cards):  # on the card itself: the page opens there, not at the top
+        sec_me, sec, sec_prog = (x.replace(here, here + fl, 1) for x in (sec_me, sec, sec_prog))
+        fl = ""
     fl += ("<p style='margin:0 0 10px;font-size:14px'>New to the Inbox? <a href='/training/inbox' target=_blank "
            "rel=noopener>&#9654; Watch the 3-minute how-to</a> (step-by-step guide under the video).</p>")
     return (f"<style>{CSS}{inboxdo.CSS}</style><div class=ib>{fl}{top}{sec_me}{sec}{sec_prog}{sec_auto}{sec_closed}</div>{inboxdo.JS}")
@@ -1546,10 +1634,10 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         return f"/dashboard/emails/{r['id']}/file/{i}"
 
     @app.get("/dashboard/emails", response_class=HTMLResponse)
-    def ib_get(req: Request, msg: str = "") -> str:
+    def ib_get(req: Request, msg: str = "", at: int = 0) -> str:
         snap, u = need(req)
         b = body(j, snap, "/dashboard/emails", lambda c: "/dashboard" + carpage.path(j.cfg, c), furl, msg,
-                 viewer=u.person if u.person.kind == "team" else None)
+                 viewer=u.person if u.person.kind == "team" else None, at=at)
         if u.owner:
             from . import inboximport
             from . import oldfiles
@@ -1566,7 +1654,7 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
         if p.kind != "team" or not can_check(j, p):
             p = Person(id="", name=u.name, kind="team", role=u.role)
         msg = act(j, snap, p, form)
-        return go("/dashboard/emails" + (f"#e{form['id']}" if str(form.get("id", "")).isdigit() else ""), msg)
+        return go("/dashboard/emails" + _at(j, form), msg)
 
     from . import inboximport  # an owner brings in old emails from a mailbox file
     inboximport.register(app, j, need, go, edited)
@@ -1577,6 +1665,12 @@ def register(app: Any, j: "Jimmy", need: Any, go: Any, edited: Any) -> None:
     def ib_file(req: Request, eid: int, i: int) -> Response:
         need(req)
         return _file(j, eid, i)
+
+
+def _at(j: "Jimmy", form: dict[str, str]) -> str:
+    """Back to the card while it's open. Once it's closed it's off the list, so the message is at the top of the page."""
+    r = get(j, int(form["id"])) if str(form.get("id", "")).isdigit() else None
+    return f"?at={r['id']}#e{r['id']}" if r is not None and r["status"] in OPEN else ""
 
 
 def _file(j: "Jimmy", eid: int, i: int) -> Any:
@@ -1612,11 +1706,11 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         return snap, p
 
     @app.get("/t/{c}/emails", response_class=HTMLResponse)
-    def st_get(c: str, msg: str = "") -> str:
+    def st_get(c: str, msg: str = "", at: int = 0) -> str:
         snap, p = viewer(c)
         j.db.log("page_opened", person=p.name, page="emails")
         b = body(j, snap, f"/t/{c}/emails", lambda car: carpage.path(j.cfg, car) + f"?me={c}",
-                 lambda r, i: f"/t/{c}/emails/{r['id']}/file/{i}", msg, show_all=False, viewer=p)
+                 lambda r, i: f"/t/{c}/emails/{r['id']}/file/{i}", msg, show_all=False, viewer=p, at=at)
         return page(NAME, f"Glenside Auto Sales · <a href='/t/{c}' style='color:inherit'>back to my list</a>", b)
 
     @app.post("/t/{c}/emails")
@@ -1624,8 +1718,8 @@ def register_staff(app: Any, j: "Jimmy") -> None:
         snap, p = viewer(c)
         form = {k: str(v) for k, v in (await req.form()).items()}
         msg = act(j, snap, p, form)
-        anchor = f"#e{form['id']}" if str(form.get("id", "")).isdigit() else ""
-        return RedirectResponse(f"/t/{c}/emails?msg={quote(msg[:300])}{anchor}", status_code=303)
+        at, _, anchor = _at(j, form).partition("#")
+        return RedirectResponse(f"/t/{c}/emails{at or '?'}{'&' if at else ''}msg={quote(msg[:300])}{'#' + anchor if anchor else ''}", status_code=303)
 
     @app.get("/t/{c}/emails/{eid}/file/{i}")
     def st_file(c: str, eid: int, i: int) -> Response:

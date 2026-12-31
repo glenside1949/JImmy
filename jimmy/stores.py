@@ -18,6 +18,7 @@ from datetime import timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
+from . import offlist
 from .models import SOLD, Car, Person, Snapshot
 
 if TYPE_CHECKING:
@@ -158,7 +159,7 @@ def answer(j: "Jimmy", snap: Snapshot, p: Person, text: str, email: str = "") ->
                 + ", ".join(bills._label(d) for d in open_[:5])
                 + f". Reply with the last 5 of its number, then the stock number, like \"{(open_[0]['doc_number'] or '12345')[-5:]} {key}\".")
     d, ln = open_[0], waiting_line(j, open_[0])
-    car = bills.find_car(snap, key)
+    car = bills.find_car(snap, key) or offlist.find(j, snap, key, recent=True)
     if car is None:
         return f"no single car has stock number {key}. Check it and reply again."
     if not make_fits(car, ln["make"]):
