@@ -277,7 +277,8 @@ def test_refunds_with_no_car_and_not_sale_money(make):
     assert D.unmatched(j) == [] and (A, 30735.0) in _other(j)
 
 
-def test_what_is_left_is_grouped_and_cleared_together(site):
+def test_what_is_left_is_grouped_and_cleared_together(site, clock):
+    clock.set(2026, 3, 30, 10)
     j, client, roles = site
     away = lambda n, vin: ("Debit " + str(n), "Debit Applied", f"39{n}", datetime(2026, 3, 13), vin, None, -9000.0)  # noqa: E731
     rows = _book([["Payment History"], ["Payment Date", "Account #", "Account Name", "Payment #", "Type of Payment", "Invoice #",
@@ -299,3 +300,131 @@ def test_what_is_left_is_grouped_and_cleared_together(site):
     assert [p["vin"] for p in D.unmatched(j)] == [C]
     client.post(f"/dashboard/dealjacket/line/{ids.split(',')[0]}", data={"which": "put back"})
     assert {p["vin"] for p in D.unmatched(j)} == {A, C}
+
+
+# ---- sales older than Manheim's export goes back, from Kintone (Marc, Dec 30) ------------------------
+class _Kin:
+    """Kintone's sold cars: (vin, sold date, net sold for, sold price)."""
+
+    def __init__(self, *cars, down=False):
+        self.cars, self.down, self.since = cars, down, []
+
+    def sold_records(self, since):
+        self.since.append(since)
+        if self.down:
+            raise RuntimeError("Kintone 503")
+        return [{"car_id": str(100 + i), "stock": f"K{i}", "vin": vin, "year": "2013", "make": "Ford", "model": "F-150", "source": "ADESA",
+                 "buyer": "Ben", "sold_date": day, "purchase": {"net_sold": net, "sold_price": price, "purchase_kind": "CASH"}}
+                for i, (vin, day, net, price) in enumerate(self.cars) if day >= since.isoformat()]
+
+
+OCT = datetime(2026, 10, 9)
+
+
+def test_older_sales_come_from_kintone(make, clock):
+    from jimmy import salearb, titles
+    clock.set(2026, 12, 30, 10)
+    j = make()
+    salearb.put(j, F, {"outcome": salearb.WITHDREW, "sale_on": "2026-10-09"}, "Jimmy")
+    j.kintone_raw = _Kin((A, "2026-10-09", "14005", "14300"), (B, "2026-10-09", "14005", "14300"), (C, "2026-10-09", "12000", "12300"),
+                         (E, "2026-11-13", "14005", "14300"), (F, "2026-10-09", "14005", "14300"), (H, "2026-10-09", "", "14300"))
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 14005.0, OCT), _dep(2, 902, B, 9000.0, OCT), _dep(3, 902, B, 4955.0, OCT),  # B: in two parts, $50 kept
+                           _dep(4, 904, C, 14005.0, OCT), _dep(5, 905, E, 14005.0, OCT), _dep(6, 906, F, 14005.0, OCT),
+                           _dep(7, 907, G, 14005.0, OCT), _dep(8, 908, H, 14005.0, OCT)))
+    by = _by(j)
+    assert set(by) == {A, B} and {(s["status"], s["owed"], s["origin"]) for s in by.values()} == {("closed", 0, "sold")}
+    assert (by[A]["stock"], by[A]["sold_date"], by[A]["sold_price"], by[A]["expected"]) == ("K0", "2026-10-09", 14300.0, 14005.0)
+    assert by[B]["received"] == 13955.0 and P.open_sales(j) == []
+    assert _other(j) == {(F, 14005.0): P.UNDONE_SALE}
+    got = {g["key"]: g for g in P.groups(j, D.unmatched(j))}
+    assert {k: {p["vin"] for p in g["lines"]} for k, g in got.items()} == {"price": {C, H}, "old": {E, G}}  # E sold on another day
+    assert next(p for p in got["old"]["lines"] if p["vin"] == E)["kintone"] == "Kintone: K3 sold 11/13/2026, $14,005.00 after fees"
+    # nothing moves the second time
+    D.sync_manheim(j, j.k.snapshot())
+    assert len(D.sales(j)) == 2 and len(D.unmatched(j)) == 4
+    # by hand, with the stock number
+    pid = next(p["id"] for p in D.unmatched(j) if p["vin"] == H)
+    assert "Matched to K5" in D.match_line(j, j.k.snapshot(), pid, "Bev Billing", "K5") and _by(j)[H]["owed"] == 295.0
+    assert "No sold car matches" in D.match_line(j, j.k.snapshot(), next(p["id"] for p in D.unmatched(j) if p["vin"] == G), "Bev", G)
+    assert titles.rows(j, j.k.snapshot())[1] == ""
+
+
+def test_manheims_file_later_ties_to_the_kintone_sale(make, clock):
+    clock.set(2026, 12, 30, 10)
+    j = make()
+    j.kintone_raw = _Kin((A, "2026-12-04", "14005", "14300"))
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 14005.0, datetime(2026, 12, 4))))
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (HEAD + _sale(A, "2026/12/04 02:44:56 PM")).encode())
+    (s,) = D.sales(j)
+    assert s["status"] == "closed" and s["manheim_ts"] and s["received"] == 14005.0 and D.unmatched(j) == []
+
+
+def test_a_car_back_in_stock_or_kintone_down_waits(make, clock):
+    clock.set(2026, 12, 30, 10)
+    j = make()
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 14005.0, OCT)))
+    j.kintone_raw = _Kin((A, "2026-10-09", "14005", "14300"))
+    snap = j.k.snapshot()
+    snap.cars[0].vin, snap.cars[0].status = A, "IN STOCK"  # bought back since
+    D.sync_manheim(j, snap)
+    assert D.sales(j) == [] and [g["key"] for g in P.groups(j, D.unmatched(j))] == ["back"]
+    j.kintone_raw = _Kin(down=True)
+    D.sync_manheim(j, j.k.snapshot())
+    (g,) = P.groups(j, D.unmatched(j))
+    assert g["key"] == "old" and "couldn't be read" in g["help"]
+
+
+def test_a_returned_car_sold_again_later(make, clock):
+    """Kintone keeps only the newest sale: the first one's payment is money for a sale that was undone."""
+    from jimmy import salearb
+    clock.set(2026, 12, 30, 10)
+    j = make()
+    salearb.put(j, A, {"outcome": salearb.WITHDREW, "sale_on": "2026-10-09"}, "Jimmy")
+    j.kintone_raw = _Kin((A, "2026-11-13", "13000", "13300"))
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 14005.0, OCT), _dep(2, 902, A, 13000.0, datetime(2026, 11, 13))))
+    (s,) = D.sales(j)
+    assert s["sold_date"] == "2026-11-13" and s["received"] == 13000.0
+    (g,) = P.groups(j, D.unmatched(j))
+    assert g["key"] == "undone" and g["bulk"]
+
+
+def test_cars_from_kintones_owed_list_clear_too(make, clock):
+    """Marc, Dec 30: "This is not correct". Five floored cars from the Dec 21 Owed list stayed due after NextGear was paid."""
+    clock.set(2026, 12, 21, 16)
+    j = make()
+    _up(j, "k.csv", ("Stock Number,VIN,Sold Date,Net Sold For,Owed\nF1," + FLOOR + ",12/18/2026,23600,23600\nS1," + STILL
+                     + ",12/18/2026,17030,17030\nA1," + A + ",12/18/2026,25200,25200\nB1," + B + ",12/18/2026,9000,9000\nC1," + CASH
+                     + ",12/18/2026,14005,14005\n").encode())
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (HEAD + _sale(FLOOR, price="24000.0", fee="") + _sale(STILL, price="17400.0", fee="")
+             + _sale(CASH, bal="-14005.0", status="UNPAID", title="Absent")).encode())
+    _up(j, "ng1.xlsx", _xlsx([(STILL, "586797", 15335.0, "At Auction")], run="12/21/2026 08:41 AM"))
+    D.sync_manheim(j, j.k.snapshot())
+    assert _by(j)[FLOOR]["status"] == "open"  # Kintone said owed after that report ran
+    why = {r["vin"]: r["why"] for r in P.lineup(j, "2026-12-18")["rows"]}
+    assert "run after 12/21/2026" in why[FLOOR]
+    clock.set(2026, 12, 30, 21)
+    _up(j, "ng2.xlsx", _xlsx([(STILL, "586797", 15335.0, "At Auction")], run="12/30/2026 08:41 AM"))
+    k = _Kin((A, "2026-12-18", "25200", "25600"), (B, "2026-12-18", "9000", "9270"), (CASH, "2026-12-18", "14005", "14300"))
+    got = k.sold_records
+
+    def paid(since):
+        rows = got(since)
+        rows[0]["purchase"].update(etf_check="20000", floor_payoff="5200")
+        rows[1]["purchase"].update(etf_check="8000")
+        rows[2]["purchase"].update(etf_check="14005")
+        return rows
+    k.sold_records = paid
+    j.kintone_raw = k
+    D.sync_manheim(j, j.k.snapshot())
+    by = _by(j)
+    assert {v: by[v]["status"] for v in (FLOOR, STILL, A, B, CASH)} == {
+        FLOOR: "closed", STILL: "open", A: "closed", B: "open", CASH: "open"}  # CASH: Manheim says it hasn't paid
+    assert by[FLOOR]["payments"][-1]["kind"] == "NextGear" and by[A]["payments"][-1]["reference"] == P.KPAID
+    # the real payment replaces Kintone's word, counted once
+    _up(j, "h.xlsx", _hist(_dep(1, 901, A, 25200.0, datetime(2026, 12, 18))))
+    assert _by(j)[A]["received"] == 25200.0 and _by(j)[A]["owed"] == 0
+    # voided by a person: it stays off
+    pid = next(p["id"] for p in _by(j)[FLOOR]["payments"] if p["reference"] == P.SETTLED)
+    D.void_payment(j, pid, "Bev Billing")
+    D.sync_manheim(j, j.k.snapshot())
+    assert _by(j)[FLOOR]["status"] == "open"

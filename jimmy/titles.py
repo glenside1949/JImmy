@@ -343,7 +343,7 @@ def rows(j: "Jimmy", snap: "Snapshot") -> tuple[list[dict], str]:
         fill(r, {k: d.get(k, "") for k in KIND}, stock=d.get("stock"), year=d.get("year"), make=d.get("make"))
     deals = _dj(j)
     for vin, s in deals.items():
-        if (vin not in base and s["status"] == "closed" and s["origin"] == "manheim"
+        if (vin not in base and s["status"] == "closed" and s["origin"] in ("manheim", "sold")
                 and (s["sold_date"] or "9") < (today - timedelta(days=RECENT_DAYS)).isoformat()):
             continue  # an old sale Manheim paid in full, not in Kintone's cars or lists: no title to chase
         r = car(vin)

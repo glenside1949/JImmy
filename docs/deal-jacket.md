@@ -70,7 +70,9 @@ instead of "sold" means only Kintone's Owed cars are in Jimmy for that day, not 
 Floored cars: Manheim pays NextGear, and no report lists it by car. On the Sales export they have no Sell fee (true for
 every floored car and no cash car in the December files). Jimmy settles one as "paid to NextGear" once Manheim shows it
 PAID and a NextGear inventory run after the sale day no longer has it. The note says it was worked out; a real payment
-line replaces it; voiding it keeps the sale open. Cars from Kintone's Owed list are never settled this way.
+line replaces it; voiding it keeps the sale open. A car from Kintone's Owed list settles the same way once a NextGear inventory
+run after the day that list came in no longer has it (Dec 30; before, those stayed due for good). A car from that list also closes
+when Kintone's own numbers reach $0 (Net Sold For less check, payoff and unapplied funds), unless Manheim's file says UNPAID.
 
 Due = Manheim's balance while unpaid, else price minus sell fee. The $37.50-type other charges are billed apart. A floored
 car is due its full price, because the fee isn't on the file. "Left over" is an estimate from the last NextGear payoff.
@@ -92,9 +94,14 @@ An old sale Manheim still shows UNPAID is real money due and is added.
   that name an old invoice instead of a VIN ("INV...REFNO...").
 - **What's left** is for a person: Match (also finds older sales by VIN), Not sale money (ours, but not what a car sold for),
   or Not ours.
-- **Grouped by what clears them**: sale not in Jimmy yet (with the dates to export), car came back, amount is different,
+- **Older than Manheim's Sales export goes back** (Dec 30: the portal only reached Dec 1): Jimmy looks the car up in
+  Kintone's sold cars, read only. Same VIN, sold within 6 days of the date on Manheim's invoice, and the money is its Net Sold
+  For (within $100): the sale goes on the list, already closed (`origin` = sold). A different amount waits for a person, with
+  Kintone's sale shown on the line. Kintone keeps only a car's newest sale, so the first payment on a car that came back and
+  sold again is grouped as undone when Sales ARB says the buyer withdrew.
+- **Grouped by what clears them**: sale not in Jimmy yet (with the dates to export), older sale Jimmy can't find, car came back, amount is different,
   probably refunds on cars we bought (another Manheim location; ours all sell at Manheim Pennsylvania), and no sale of that
-  car on the files. The last two have one button for the whole group; "Not sale money" lines have Put back.
+  car on the files. The last two, and undone sales, have one button for the whole group; "Not sale money" lines have Put back.
 
 ## Manheim's daily payment activity email (Dec 25)
 The email lists a date, words and an amount, with no VIN; the cars are behind links to account.manheim.com, which Jimmy

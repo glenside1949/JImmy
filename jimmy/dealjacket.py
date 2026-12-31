@@ -91,7 +91,7 @@ dj_sales = Table(
     Column("title_in", String(10)),  # Title Turned In
     Column("title_status", String(60)),  # Kintone Title Status (VALIDATED, NO, PROBLEM ...)
     Column("notes", Text),
-    Column("origin", String(20)),  # kintone / manheim
+    Column("origin", String(20)),  # kintone (its Owed list) / manheim / sold (Kintone's sold cars, add_sold)
     Column("manheim_ts", String(19)),  # the Manheim sale it came from / was matched to
     Column("status", String(20), index=True),  # open / closed / undone / void
     Column("closed_at", DateTime(timezone=True)),
@@ -477,6 +477,19 @@ def add_manheim(j: "Jimmy", car: Car | None, m: dict) -> int:
     return sid
 
 
+def add_sold(j: "Jimmy", car: Car | None, k: dict) -> int:
+    """A sale only Kintone knows (paymatch.kintone_sold): Manheim's Sales export goes back about a month (Marc, Dec 30). If a
+    Manheim file with it does come in, sync_manheim ties the two together."""
+    with j.db.engine.begin() as c:
+        sid = c.execute(insert(dj_sales).values(
+            vin=k["vin"], stock=k["stock"], car_id=k["car_id"], ymm=k["ymm"], purchase_type=k["purchase_type"],
+            source=k["source"], buyer=k["buyer"], sold_date=k["sold_date"], sold_price=k["price"], expected=k["due"] or k["price"] or 0,
+            origin="sold", status="open", created=j.now(), updated=j.now())).inserted_primary_key[0]
+    j.db.log("deal_jacket_added", car_id=k["car_id"] or None, sale=sid, vin=k["vin"], sale_date=k["sold_date"],
+             expected=k["due"] or k["price"], origin="sold")
+    return sid
+
+
 def off_list(j: "Jimmy") -> list[dict]:
     """Manheim sales that stand but aren't on this list: Manheim had paid them before their file came in."""
     from . import statements
@@ -536,6 +549,7 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
         n += 1
     from . import paymatch
     paymatch.retry(j, snap)
+    paymatch.paid_in_kintone(j)
     paymatch.settle_floored(j)  # Manheim paid NextGear for the floored ones (Marc, Dec 22)
     return n
 
@@ -983,8 +997,16 @@ def match_line(j: "Jimmy", snap: Snapshot, pay_id: int, by: str, which: str) -> 
         if len({m["vin"] for m in old}) == 1:
             m = max(old, key=lambda m: m["sale_ts"])
             s = sale(j, add_manheim(j, find_car(snap, m["vin"], ""), m))
+    if s is None:  # older than Manheim's Sales files go back: Kintone has the sale
+        from . import paymatch
+        v, st, day = _vin(which), _stock(which), p.paid_date or "9"
+        found, _ = paymatch.kintone_sold(j, [day])
+        old = [k for ks in found.values() for k in ks if (k["due"] or k["price"]) and k["sold_date"] <= day
+               and (len(v) >= 6 and k["vin"].endswith(v) or st and _stock(k["stock"]) == st)]
+        if len({k["vin"] for k in old}) == 1:
+            s = sale(j, add_sold(j, None, max(old, key=lambda k: k["sold_date"])))
     if s is None:
-        return f"No sold car on the list matches {which!r}. Upload the Manheim Sales file with its sale first."
+        return f"No sold car matches {which!r} on the list, on the Manheim Sales files or in Kintone."
     with j.db.engine.begin() as c:
         c.execute(update(dj_payments).where(dj_payments.c.id == pay_id).values(sale_id=s["id"]))
     j.db.log("deal_jacket_matched", actor=by, person=by, payment=pay_id, sale=s["id"], car_id=s["car_id"] or None)
@@ -1088,7 +1110,7 @@ def render_body(j: "Jimmy", snap: Snapshot, flash: str, show: str = "open", q: s
         def lines(ps: list[dict]) -> str:
             return "".join(
                 f"<tr><td>{escape(p['stock'] or '')}{' · ' if p['stock'] and p['vin'] else ''}{escape(p['vin'] or '')}"
-                f"<br><small>{escape(p['description'] or '')}</small></td><td>{_d(p['paid_date'])}<br><small>"
+                f"<br><small>{escape(p['description'] or '')}{'<br>' + escape(p['kintone']) if p.get('kintone') else ''}</small></td><td>{_d(p['paid_date'])}<br><small>"
                 f"{escape(p['kind'])} {escape(p['reference'] or '')}</small></td><td class=num>{_m(p['amount'])}</td>"
                 f"<td><form method=post action=/dashboard/dealjacket/line/{p['id']} style='margin:0'>"
                 f"<input type=text name=which placeholder='stock or VIN' size=12> <button>Match</button> "
