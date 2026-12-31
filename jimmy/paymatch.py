@@ -834,14 +834,77 @@ def _day(iso: str) -> str:
     return D._d(D._date(iso))
 
 
+def split(j: "Jimmy", rows: list[dict]) -> dict[str, dict]:
+    """The cars still open, by who has the money (Marc, Dec 30: Jimmy said $971,275, "when I go to Manheim online it shows they only
+    owe us $225,000"): owes = Manheim's newest file says UNPAID, the only money Manheim owes; ng / us = it says PAID, and Jimmy hasn't
+    seen NextGear's payoff / our payment yet; file = on no Manheim Sales file, so nobody knows. n, amount and rows of each."""
+    from . import statements as S
+    ms = {(m["vin"], m["sale_ts"]): m for m in S.sales(j)}
+    out: dict[str, dict] = {k: {"n": 0, "amount": 0.0, "rows": []} for k in ("owes", "ng", "us", "file")}
+    for s in rows:
+        if s["status"] != "open" or s["owed"] <= 0.004:
+            continue
+        m = ms.get((s["vin"], s["manheim_ts"]))
+        g = out["file" if m is None else "owes" if m["invoice_status"] != "PAID" else "ng" if through_floor_plan(m) else "us"]
+        g["n"] += 1
+        g["amount"] = round(g["amount"] + s["owed"], 2)
+        g["rows"].append(s)
+    return out
+
+
+def sales_file_day(j: "Jimmy") -> str:
+    """The day the newest Manheim Sales export came in: what Manheim owes is as of then."""
+    from . import dealjacket as D
+    from . import statements as S
+    from .util import local
+    with j.db.engine.begin() as c:
+        r = c.execute(select(S.stmt_files.c.ts).where(S.stmt_files.c.source == "manheim").order_by(S.stmt_files.c.ts.desc()).limit(1)).first()
+    return D._d(local(j.cfg, r.ts).date()) if r else ""
+
+
+def cars(n: int) -> str:
+    return f"{n} car{'' if n == 1 else 's'}"
+
+
+def rest(g: dict[str, dict]) -> list[str]:
+    """What is still open and isn't money Manheim owes, in words."""
+    from .dealjacket import _m
+    words = {"ng": "paid to NextGear, to confirm", "us": "paid to us, to confirm", "file": "not on Manheim's file"}
+    return [f"{_m(g[k]['amount'])} {w} ({cars(g[k]['n'])})" for k, w in words.items() if g[k]["n"]]
+
+
+def headline(j: "Jimmy", every: list[dict], late: Any) -> str:
+    """The tiles over the list: what Manheim owes by itself, then what it says it paid."""
+    from .dealjacket import _m
+    g = split(j, every)
+    old = [s for s in g["owes"]["rows"] if late(s)]
+    day = sales_file_day(j)
+
+    def tile(name: str, x: dict, small: str) -> str:
+        return f"<div class=tile>{name}<b>{_m(x['amount']) or '$0.00'}</b><small>{cars(x['n'])}{small}</small></div>"
+    out = tile("Manheim still owes us", g["owes"], f", from the Sales file of {day}" if day else "")
+    if old:
+        out += tile("Of that, sold over 7 days ago", {"n": len(old), "amount": round(sum(s["owed"] for s in old), 2)}, "")
+    if g["ng"]["n"]:
+        out += tile("Manheim paid NextGear, to confirm", g["ng"], ". A newer NextGear inventory clears them")
+    if g["us"]["n"]:
+        out += tile("Manheim says it paid us, to confirm", g["us"], ". The Payment History clears them")
+    if g["file"]["n"]:
+        out += tile("Not on Manheim's Sales file", g["file"], ", from Kintone")
+    return out
+
+
 def open_sales(j: "Jimmy") -> list[dict]:
     """One entry per sale day that still has money due, newest first (Marc, Dec 22: "a tile of each sale that has an
     open amount due. It would show sale date, cars sold, amount due from sale"). Undone sales don't count."""
     from . import dealjacket as D
     by: dict[str, dict] = {}
+    opened: dict[str, list[dict]] = {}
     for s in D.sales(j):
         if s["status"] in ("undone", "void"):
             continue
+        if s["status"] == "open":
+            opened.setdefault(s["sold_date"] or "", []).append(s)
         t = by.setdefault(s["sold_date"] or "", {"day": s["sold_date"] or "", "sold": 0, "owing": 0, "owed": 0.0, "full": False})
         t["sold"] += 1
         t["full"] = t["full"] or bool(s["manheim_ts"])  # else only the cars on Kintone's Owed list are here
@@ -851,13 +914,16 @@ def open_sales(j: "Jimmy") -> list[dict]:
     for m in D.off_list(j):  # paid before Jimmy had the file: sold that day, nothing due
         if m["sale_date"] in by:
             by[m["sale_date"]]["sold"] += 1
+    for day, t in by.items():
+        g = split(j, opened.get(day, [])) if t["owing"] else {}
+        t["unpaid"], t["unpaid_n"], t["rest"] = (g["owes"]["amount"], g["owes"]["n"], rest(g)) if g else (0.0, 0, [])
     return sorted((t for t in by.values() if t["owing"]), key=lambda t: t["day"], reverse=True)
 
 
 CSS = (".sales{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin:0 0 14px}"
        ".sales a{display:block;background:#fff;border:1px solid #ddd;border-top:4px solid #c62828;border-radius:10px;"
        "padding:10px 14px;color:inherit;text-decoration:none!important}.sales a.on{background:#2f3237;color:#fff}"
-       ".sales a *{text-decoration:none!important}.sales b{display:block;font-size:20px;margin:2px 0}.sales small{display:block}.sales a.on small{color:#ddd}")
+       ".sales a *{text-decoration:none!important}.sales b{display:block;font-size:20px;margin:2px 0}.sales small{display:block}.sales .rest{color:#666;margin-top:4px}.sales a.paid{border-top-color:#9aa0a6}.sales a.on small{color:#ddd}")
 
 
 def tiles(j: "Jimmy", day: str) -> str:
@@ -866,11 +932,12 @@ def tiles(j: "Jimmy", day: str) -> str:
     ts = open_sales(j)
     if not ts:
         return ""
-    return f"<style>{CSS}</style><h2>Sales with money due ({len(ts)})</h2><div class=sales>" + "".join(
+    return f"<style>{CSS}</style><h2>Sales still open ({len(ts)})</h2><div class=sales>" + "".join(
         f"<a href='/dashboard/dealjacket{'' if t['day'] == day else '?sale=' + (t['day'] or 'none')}#list'"
-        f"{' class=on' if t['day'] == day else ''}><small>Sale {D._d(t['day']) or 'date missing'}</small>"
+        f"{' class=on' if t['day'] == day else '' if t['unpaid_n'] else ' class=paid'}><small>Sale {D._d(t['day']) or 'date missing'}</small>"
         f"<small>{t['sold']} car{'' if t['sold'] == 1 else 's'} {'sold' if t['full'] else 'on file'}</small>"
-        f"<b>{D._m(t['owed'])}</b><small>due on {t['owing']} car{'' if t['owing'] == 1 else 's'}</small></a>" for t in ts) + "</div>"
+        f"<b>{D._m(t['unpaid']) or '$0.00'}</b><small>{'Manheim owes on ' + cars(t['unpaid_n']) if t['unpaid_n'] else 'owed by Manheim'}</small>"
+        + "".join(f"<small class=rest>{escape(x)}</small>" for x in t["rest"]) + "</a>" for t in ts) + "</div>"
 
 
 def sale_list(j: "Jimmy", snap: Snapshot, day: str) -> str:
@@ -879,13 +946,15 @@ def sale_list(j: "Jimmy", snap: Snapshot, day: str) -> str:
     got = lineup(j, day)
     rows, t = got["rows"], got["totals"]
     m = D._m
+    g = split(j, rows)
     head = "<div class=tiles>" + "".join(
         f"<div class=tile>{a}<b>{m(v) or '$0.00'}</b><small>{b}</small></div>" for a, v, b in (
             (f"Due from {len(rows)} cars", t["due"], "floored cars: before the auction fee"),
             ("Paid to us", round(t["to_us"] + t["kintone"], 2),
              f"{m(t['kintone'])} of it before Jimmy (Kintone)" if t["kintone"] else ""),
             ("Paid to NextGear", t["to_ng"], f"about {m(t['left'])} left over for us" if t["left"] else ""),
-            ("Still due", t["owed"], f"{sum(1 for r in rows if r['owed'] > 0.004)} cars"))) + "</div>"
+            ("Manheim still owes", g["owes"]["amount"], cars(g["owes"]["n"])),
+            ("Not confirmed yet", round(t["owed"] - g["owes"]["amount"], 2), "; ".join(rest(g))))) + "</div>"
 
     def table(rs: list[dict], last: str, cell: Any) -> str:
         return (f"<table><tr><th>Car</th><th class=num>Due</th><th class=num>Paid to us</th><th class=num>Paid to NextGear"
@@ -903,8 +972,8 @@ def sale_list(j: "Jimmy", snap: Snapshot, day: str) -> str:
         out += (f"<p class=muted>{off} more car{'' if off == 1 else 's'} sold that day {'is' if off == 1 else 'are'}n't in these totals: "
                 "Manheim had already paid before the Sales file was uploaded here.</p>")
     if wait:
-        out += f"<h3>Not paid yet ({len(wait)})</h3><div class='card dj'>" + table(
-            wait, "Still due", lambda r: f"<b>{m(r['owed'])}</b><br><small>{escape(r['why'])}</small>") + "</div>"
+        out += f"<h3>Still open ({len(wait)})</h3><div class='card dj'>" + table(
+            wait, "Open", lambda r: f"<b>{m(r['owed'])}</b><br><small>{escape(r['why'])}</small>") + "</div>"
     if paid:
         out += (f"<h3>Paid ({len(paid)})</h3><div class='card dj'><p class=muted style='margin-top:0'>Left over is the "
                 "sale money minus the payoff on the car's last NextGear report. It's an estimate: NextGear adds interest "

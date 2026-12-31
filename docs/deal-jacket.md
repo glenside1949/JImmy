@@ -60,6 +60,11 @@ date, cars sold, amount due from sale." Code: `jimmy/paymatch.py`. Each tile fil
 sale (`?sale=YYYY-MM-DD`). A tile goes away once the sale is fully paid. Undone and removed sales don't count. "On file"
 instead of "sold" means only Kintone's Owed cars are in Jimmy for that day, not the whole sale.
 
+**What Manheim owes** (Marc, Dec 30: Jimmy said $971,275, Manheim's site $224,460). The main number, and the big number on each
+sale's tile, is only the open cars Manheim's newest Sales file says are UNPAID. The rest is shown apart: Manheim paid NextGear
+(waiting for a newer NextGear inventory), Manheim says it paid us (waiting for the Payment History), and cars on no Manheim file.
+On his 12/1 to 12/30 file: 16 of 67 cars, $201,475. Sales from before the file starts aren't in it, so Manheim's own total can be higher.
+
 1. After the auction and each weekday: upload the Manheim Sales export, Manheim Payment History, NextGear Exportable
    Inventory, and NextGear Disbursement Detail (even an empty one). Either upload box takes all of them. The daily to-do
    asks for all four and says which date to export from. Overlap is fine.

@@ -145,7 +145,7 @@ def test_pages_and_daily_upload(site):
     assert c.get("/dashboard/dealjacket?sale=2026-12-18").status_code == 404
     c.cookies.clear()
     sign_in(j, c, roles["owner"].email)
-    assert "Sales with money due" not in c.get("/dashboard/dealjacket").text
+    assert "Sales still open" not in c.get("/dashboard/dealjacket").text
     _loaded(j)
     assert "payments" not in S.uploaded_today(j)
     c.post("/dashboard/statements/upload", files=[("file", ("Payment_History.xlsx", HIST, P.XLSX))])  # either box takes it
@@ -153,10 +153,10 @@ def test_pages_and_daily_upload(site):
     _up(j, "undone.csv", (HEAD + _sale(BOUGHT, fee="", arb="Buyer withdrew")).encode())
     page = c.get("/dashboard/dealjacket").text
     # one tile: the November sale is fully paid, and the undone sale isn't a car sold or money due
-    assert "Sales with money due (1)" in page and "Sale 12/18/2026" in page and "Sale 11/13/2026" not in page
-    assert "<b>$41,400.00</b><small>due on 2 cars" in page and "3 cars sold" in page and "Not sale money" in page
+    assert "Sales still open (1)" in page and "Sale 12/18/2026" in page and "Sale 11/13/2026" not in page
+    assert "<b>$0.00</b><small>owed by Manheim" in page and "$41,400.00 paid to NextGear, to confirm (2 cars)" in page and "3 cars sold" in page and "Not sale money" in page
     one = c.get("/dashboard/dealjacket?sale=2026-12-18").text
-    assert "Due from 3 cars" in one and "Paid (1)" in one and "Not paid yet (2)" in one and "Show all sales" in one
+    assert "Due from 3 cars" in one and "Paid (1)" in one and "Still open (2)" in one and "Show all sales" in one
     assert OLD[-6:] not in one and FLOOR[-6:] in one
     assert "Paid to us (Manheim)" in P.car_rows(j, CASH, [_by(j)[CASH]["id"]])
     assert "when we bought it" in P.car_rows(j, BOUGHT, [])
@@ -428,3 +428,22 @@ def test_cars_from_kintones_owed_list_clear_too(make, clock):
     D.void_payment(j, pid, "Bev Billing")
     D.sync_manheim(j, j.k.snapshot())
     assert _by(j)[FLOOR]["status"] == "open"
+
+
+def test_what_manheim_owes_is_only_what_it_hasnt_paid(site, clock):
+    """Marc, Dec 30: "when I go to Manheim online it shows they only owe us $225,000"."""
+    clock.set(2026, 12, 30, 21)
+    j, c, roles = site
+    D18 = "2026/12/18 02:00:00 PM"
+    _up(j, "k.csv", ("Stock Number,VIN,Sold Date,Net Sold For,Owed\nX1," + G + ",10/23/2026,3960,3960\n").encode())
+    S.upload(j, j.k.snapshot(), "Bev Billing", "s.csv", (
+        HEAD + _sale(A, D18, bal="-14005.0", status="UNPAID", title="Absent") + _sale(B, D18, price="24000.0", fee="")
+        + _sale(C, D18) + _sale(E, "2026/12/29 02:00:00 PM", bal="-14005.0", status="UNPAID", title="Absent")).encode())
+    D.sync_manheim(j, j.k.snapshot())
+    g = P.split(j, D.sales(j))
+    assert {k: (x["n"], x["amount"]) for k, x in g.items()} == {"owes": (2, 28010.0), "ng": (1, 24000.0), "us": (1, 14005.0), "file": (1, 3960.0)}
+    sign_in(j, c, roles["owner"].email)
+    page = c.get("/dashboard/dealjacket").text
+    assert "Manheim still owes us<b>$28,010.00</b><small>2 cars, from the Sales file of 12/30/2026" in page
+    assert "Of that, sold over 7 days ago<b>$14,005.00</b><small>1 car" in page
+    assert "$3,960.00 not on Manheim&#x27;s file (1 car)" in page and "Open (5)" in page
