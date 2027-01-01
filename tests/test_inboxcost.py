@@ -223,6 +223,9 @@ def test_the_answer_is_on_the_card_and_the_words_stay_in_the_box(site):  # noqa:
     assert f"at={eid}" in r.headers["location"] and r.headers["location"].endswith(f"#e{eid}")
     page = c.get(r.headers["location"]).text
     assert f"id=e{eid}><p class=flash>" in page and page.count("class=flash>") == 1 and ">zzz sort this out</textarea>" in page
+    I.reread_failed(j, eid, "RuntimeError('<overloaded>')")
+    page = c.get("/dashboard/emails").text
+    assert "Jimmy tried to read this again" in page and "&lt;overloaded&gt;" in page
     r = c.post("/dashboard/emails", data={"id": str(eid), "action": "resolve"}, follow_redirects=False)
     assert "#e" not in r.headers["location"] and "at=" not in r.headers["location"]
 
@@ -259,3 +262,30 @@ def test_reading_again_never_undoes_what_someone_just_did(j, monkeypatch):
         return {"summary": "new", "cars": [], "suggestions": []}
     monkeypatch.setattr(j.brain, "read_email", read)
     assert "already worked" in I.reread(j, j.k.snapshot(), r["id"]) and I.get(j, r["id"])["reading"]["summary"] != "new"
+
+
+def test_a_failed_second_read_says_so_and_is_tried_again_the_next_hour(j, clock, monkeypatch):
+    """Marc, Jan 1: "Im still seeing this in the inbox" - the card kept its old read and nothing said why."""
+    ready(j, clock)
+    r, _ = kevin(j)
+    I._upd(j, r["id"], reading={"suggestions": [], "summary": "old"}, car_ids=[])
+    cars = j.k.snapshot().cars[:2]
+    how = {"mode": "down"}
+
+    def read(**k):
+        if how["mode"] == "down" or how["mode"] == "pictures" and k.get("images"):
+            raise RuntimeError("overloaded")
+        return {"summary": "new", "cars": [{"stock": c.stock, "why": "on the list"} for c in cars], "suggestions": []}
+    monkeypatch.setattr(j.brain, "read_email", read)
+    monkeypatch.setattr(oldfiles, "find", lambda *a: 1 / 0)  # trouble with the old files doesn't hold the cards up
+    for how["mode"] in ("down", "down", "pictures"):
+        with pytest.raises(ZeroDivisionError):
+            oldfiles.hourly(j)
+        got = I.get(j, r["id"])["reading"]
+        assert got["summary"] == "old" and "overloaded" in got["reread_failed"]["why"]
+    assert "couldn't open the pictures" in act(j, action="reread")
+    how["mode"] = "up"
+    with pytest.raises(ZeroDivisionError):
+        oldfiles.hourly(j)
+    got = I.get(j, r["id"])
+    assert got["reading"]["summary"] == "new" and not got["reading"]["reread_failed"] and len(got["car_ids"]) == 2
