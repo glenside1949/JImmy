@@ -9,7 +9,10 @@ Everyone else active on the lists falls in one of these, in this order on the ca
   Never used it            work is waiting on them and Jimmy has no sign of them, ever
   Not lately               work is waiting on them; they used it before
   Jimmy can't reach them   work is waiting, but there's no way to send it: no mobile or email, texted STOP or no signed
-                           text consent (with no email either), or left off the pilot list
+                           text consent (with no email either), or left off the pilot list; the last message failed; or,
+                           for a vendor who never used it, Jimmy never sent them anything
+  Uses it, skips steps     vendors only (Marc, Dec 31): they used it lately, but not for every one of the four things he
+                           wants on a job: has the car, estimate, done, invoice (foursteps.py)
   Nothing to do right now  no open work, or somebody is covering for them: folded away, not a problem
 
 Waiting on them = the items on their own Jimmy list that need doing (for-your-information items don't count).
@@ -18,12 +21,13 @@ Vendors never see this card.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from html import escape
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import and_, func, or_, select
 
+from . import foursteps
 from .db import _row, events, messages
 from .util import add_business_days, fmt_date, local, norm_phone
 
@@ -32,8 +36,9 @@ if TYPE_CHECKING:
     from .models import Person, Snapshot
 
 LATELY = 2  # working days
-NEVER, STALE, CANT, IDLE = "never", "stale", "cant", "idle"
-LABEL = {NEVER: "Never used it", STALE: "Not lately", CANT: "Jimmy can't reach them"}
+EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+NEVER, STALE, SKIP, CANT, IDLE = "never", "stale", "skip", "cant", "idle"
+LABEL = {NEVER: "Never used it", STALE: "Not lately", SKIP: "Uses it, skips steps", CANT: "Jimmy can't reach them"}
 # the person the event is about is the one who did it (most kinds put that in actor)
 BY_PERSON = ("page_opened", "page_action", "reply_from", "bill_received", "car_search", "dash_view", "dash_signin", "inspection_saved")
 SIGNUP = ("consent_signed", "agreement_signed", "consent_page_viewed", "coi_added")
@@ -48,6 +53,7 @@ class Row:
     messaged: datetime | None = None  # the last message that really went to them
     why: str = ""  # why Jimmy can't reach them, or who's covering
     tasks: list[str] = field(default_factory=list)
+    four: dict[str, foursteps.Thing] | None = None  # vendors: has the car, estimate, done, invoice
 
 
 def _latest(j: "Jimmy", names: list[str]) -> tuple[dict[str, datetime], dict[str, datetime], dict[str, datetime]]:
@@ -92,25 +98,35 @@ def collect(j: "Jimmy", snap: "Snapshot", kind: str) -> tuple[list[Row], int]:
     used, signed, sent = _latest(j, [p.name for p in people])
     contacts = j.db.contacts()
     since = add_business_days(j.cfg, j.today(), -LATELY)
+    four = foursteps.collect(j, snap, people) if kind == "vendor" else {}
+    bad = foursteps.failed(j, [p.name for p in people])
     out: list[Row] = []
     using = 0
     for p in people:
         last = used.get(p.name)
-        if last and local(j.cfg, last).date() >= since:
-            using += 1
+        lately = bool(last and local(j.cfg, last).date() >= since)
+        using += lately
+        skipped = foursteps.missed(four.get(p.name))
+        if lately and not skipped:
             continue
-        r = Row(p, IDLE, last, signed.get(p.name), sent.get(p.name))
-        r.why = unreachable(j, p, contacts)
+        r = Row(p, IDLE, last, signed.get(p.name), sent.get(p.name), four=four.get(p.name))
+        r.why = "" if lately else unreachable(j, p, contacts)
+        if not r.why and p.name in bad and bad[p.name][0] > max([t for t in (last, r.messaged) if t], default=EPOCH):
+            r.why = f"The last {bad[p.name][1]} to them didn't go through"
+        if not r.why and kind == "vendor" and not last and not r.messaged:
+            r.why = "Jimmy hasn't sent them anything yet"
         r.tasks = [f"{t.group}: {t.title}" for t in todo.tasks_for(j, snap, p) if t.to_do and t.group != "Updates"
                    and any(a != "seen" for a, _ in t.actions or [("", "")])]
         stand = cover.stand_in(j, p.name) if kind == "team" else p.name
         if stand != p.name:
             r.why = f"Out: {stand} is covering"
-        elif r.tasks:
+        elif lately:
+            r.group = SKIP
+        elif r.tasks or skipped:
             r.group = CANT if r.why else STALE if last else NEVER
         out.append(r)
-    order = [NEVER, STALE, CANT, IDLE]
-    out.sort(key=lambda r: (order.index(r.group), -len(r.tasks), r.person.name.lower()))
+    order = [NEVER, STALE, SKIP, CANT, IDLE]
+    out.sort(key=lambda r: (order.index(r.group), -foursteps.missed(r.four), -len(r.tasks), r.person.name.lower()))
     return out, using
 
 
@@ -131,13 +147,26 @@ def card(j: "Jimmy", snap: "Snapshot", kind: str) -> str:
         if r.last:
             return escape(_day(j, r.last))
         return "Never" + (f"<br><small>signed up {escape(_day(j, r.signed_up))}</small>" if r.signed_up else "")
-    color = {NEVER: "#c62828", STALE: "#a15c00", CANT: "#555"}
+    color = {NEVER: "#c62828", STALE: "#a15c00", SKIP: "#a15c00", CANT: "#555"}
+    vendor = kind == "vendor"
+
+    def thing(r: Row, k: str) -> str:
+        t = (r.four or {}).get(k)
+        if not t or not t.due:
+            return "<td>-</td>"
+        cars = ", ".join(escape(s) + (" (our team)" if ours else "") for s, ours in t.missed[:6])
+        more = f" and {len(t.missed) - 6} more" if len(t.missed) > 6 else ""
+        red = " style='color:#c62828'" if t.missed else ""
+        return f"<td><b{red}>{t.did} of {t.due}</b>" + (f"<br><small>Missing: {cars}{more}</small>" if cars else "") + "</td>"
     body = "".join(
         f"<tr><td><b>{escape(r.person.name)}</b></td>"
         f"<td><b style='color:{color[r.group]};white-space:nowrap'>{LABEL[r.group]}</b>{'<br><small>' + escape(r.why) + '</small>' if r.why else ''}</td>"
-        f"<td>{last(r)}</td><td>{len(r.tasks)}<br><small>{escape(r.tasks[0][:110])}{f' and {len(r.tasks) - 1} more' if len(r.tasks) > 1 else ''}</small></td>"
+        + ("".join(thing(r, k) for k in foursteps.THINGS) if vendor else "") +
+        f"<td>{last(r)}</td><td>{len(r.tasks)}<br><small>{escape(r.tasks[0][:110]) if r.tasks else ''}{f' and {len(r.tasks) - 1} more' if len(r.tasks) > 1 else ''}</small></td>"
         f"<td>{escape(_day(j, r.messaged)) or 'None yet'}</td></tr>" for r in need)
-    table = (f"<div class=tw><table><tr><th>{one.title()}</th><th>Status</th><th>Last used Jimmy</th><th>Waiting on them</th>"
+    heads = "".join(f"<th>{k}</th>" for k in foursteps.THINGS) if vendor else ""
+    skip = sum(r.group == SKIP for r in need)
+    table = (f"<div class=tw><table><tr><th>{one.title()}</th><th>Status</th>{heads}<th>Last used Jimmy</th><th>Waiting on them</th>"
              f"<th>Last message to them</th></tr>{body}</table></div>" if need else
              f"<p><b>Every {one} with work waiting has used Jimmy lately.</b></p>")
     quiet = "".join(f"<li>{escape(r.person.name)}: " + escape("; ".join(x for x in (
@@ -145,8 +174,13 @@ def card(j: "Jimmy", snap: "Snapshot", kind: str) -> str:
     test = ("<p style='color:#a15c00'><b>Test mode is on:</b> nothing Jimmy sends reaches these people.</p>" if j.cfg.test_mode else
             "<p style='color:#a15c00'><b>Jimmy is read-only:</b> it isn't sending messages.</p>" if j.cfg.read_only else "")
     return (f"<div class=card id=notusing style='background:#fff;border-radius:12px;padding:16px;margin:12px 0'>"
-            f"<h3 style='margin:0 0 6px'>Not using Jimmy: {len(need)}</h3>"
+            f"<h3 style='margin:0 0 6px'>Not using Jimmy: {len(need) - skip}{f' &middot; Skipping steps: {skip}' if skip else ''}</h3>"
             f"<p style='font-size:13px;color:#666'>{many.title()} with work waiting who haven't opened a page, tapped, texted or emailed "
-            f"Jimmy in the last {LATELY} working days. {n(using)} used it in that time.</p>{test}{table}"
+            f"Jimmy in the last {LATELY} working days. {n(using)} used it in that time.</p>"
+            + (f"<p style='font-size:13px;color:#666'><b>The four things on every job, last {foursteps.DAYS} days:</b> says they have the car, sends "
+               f"an estimate, says it's done, sends the invoice. 1 of 3 = did it through Jimmy on 1 of the 3 jobs where it was due. "
+               f"Our team = it came in, but one of us put it in. Jobs from before Jimmy first messaged a vendor don't count. "
+               f"Jimmy can't see Bill.com payments, so check there for what a vendor is still owed.</p>" if vendor else "")
+            + f"{test}{table}"
             + (f"<details style='margin-top:10px'><summary style='cursor:pointer;font-size:14px'>{n(len(idle))} not using it, with nothing to do "
                f"right now</summary><ul style='font-size:13px'>{quiet}</ul></details>" if idle else "") + "</div>")

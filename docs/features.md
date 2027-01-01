@@ -182,7 +182,7 @@ For cars that aren't what we thought we were buying.
 - **Plain-English search.** "Blue Chevy truck I bought at JL Freed last Tuesday" works; if nothing matches, AI suggests the closest cars.
 - **Team notes and @asks on car pages.** Tag a teammate with a request and a due date; it sits at #1 on their page with its dollar score, the answer posts back on the car, and one text goes out only if it's overdue.
 - **Who's covering.** Hand someone's role and tasks to another person for a few days (vacation, sick day) or for good.
-- **Vendor scorecard.** Spend, turnaround vs target, cars held, holding cost, a score and advice for each vendor type. **Not using Jimmy (Dec 22):** at the top, vendors with work waiting who haven't opened a page, tapped, texted or emailed in 2 working days (never, not lately, or can't be reached and why). Vendors never see it.
+- **Vendor scorecard.** Spend, turnaround vs target, cars held, holding cost, a score and advice for each vendor type. **Not using Jimmy (Dec 22):** at the top, vendors with work waiting who haven't opened a page, tapped, texted or emailed in 2 working days (never, not lately, or can't be reached and why). **The four things (Jan 1):** for each of those vendors, and any who use Jimmy but skip steps, how many jobs in 30 days they said they have the car, sent an estimate, said it's done and sent the invoice, with the stock numbers missed. Vendors never see it.
 - **Team scorecard (Dec 22).** Internal details, check-ins, final checks and cars moved by drivers, per person by day and week, and each person's average response time in working hours. The same Not using Jimmy list for our own people. Owners only.
 
 ---
