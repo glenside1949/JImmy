@@ -49,7 +49,7 @@ def test_exports_go_in_the_history_log(site):  # noqa: F811
 
 def test_recipes_match_the_pages():
     """The card lists' class names still exist in the page that draws them."""
-    for module, names in {"boardcols": ("ccard", "stk", "mk ", "amt", "cols-h"), "fixloc": ("fl-car", "class=now"),
+    for module, names in {"boardcols": ("ccard", "stk", "mk ", "amt", "cols-h"), "fixloc": ("fl-car", "class=now"), "tofinish": ("fl-car tfc", "class=now"),
                           "carstatus": ("class=pc", "class=ps", "class=m>"), "inbox": ("class=em", "class=sub", "class=cars", "class=sum", "class=wt"),
                           "todo": ("class=lflist", "class=wait", "class=js", "class='why"), "crdrop": ("details id=d", "class=crd"),
                           "arbitration": ("details id=a", "arb"), "salearb": ("claim", "sarb"), "pulled": ("pr-row", "class=meta"),

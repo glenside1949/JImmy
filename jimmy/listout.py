@@ -56,7 +56,10 @@ CARDS = r"""[
 {q:'.cols .ccard',name:'Cars by step',at:'.cols-h',cells:function(c){var m=Q(c,'.mk'),s=c.closest('.col');return[['Step',s?s.getAttribute('aria-label'):''],
 ['Stock',T(Q(c,'.stk')).replace(/^STK\s*/,'')],['Car',T(Q(c,'.t'))],['With',T(Q(c,'.s'))],['Status',m?m.title:''],['Open work',T(Q(c,'.amt'))],
 ['Notes',tags(c,'.tags .tg')]]}},
-{q:'.fl-car',cells:function(c){var h=Q(c,'.h>div'),b=T(Q(h,'b')),n=Q(h,'.now'),w=T(n).split(' \u00b7 '),t=T(h).split('\n')[0];
+{q:'.tfc',cells:function(c){var h=Q(c,'.h>div'),b=T(Q(h,'b')),n=Q(h,'.now'),w=T(n).split(' \u00b7 '),t=T(h).split('\n')[0];
+return[['Stock',b],['Car',t.slice(b.length).trim()],['VIN (last 6)',w[0].replace(/^VIN\s*\u2026?/,'')],['Location',T(Q(n,'b'))],
+['Needs',(w[2]||'').replace(/^Needs: /,'')],['Days in stock',(w[3]||'').replace(/ days.*/,'')]]}},
+{q:'.fl-car:not(.tfc)',cells:function(c){var h=Q(c,'.h>div'),b=T(Q(h,'b')),n=Q(h,'.now'),w=T(n).split(' \u00b7 '),t=T(h).split('\n')[0];
 return[['Stock',b],['Car',t.slice(b.length).trim()],['VIN (last 6)',w[0].replace(/^VIN\s*\u2026?/,'')],['Location',T(Q(n,'b'))],['Set by',w.slice(2).join(' \u00b7 ')]]}},
 {q:'.ps .pc',cells:function(c){var h=Q(c,'.h>div');if(!h)return null;var b=Q(h,'b'),a=Q(h,'a')||h;return[['Stock',T(b)],
 ['Car',(Q(h,'a')?T(a):own(h)).replace(T(b),'').trim()],['Status',tags(h,'.tag')],['Details',T(Q(h,'.m'))]]}},

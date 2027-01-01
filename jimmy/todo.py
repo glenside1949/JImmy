@@ -1121,6 +1121,8 @@ def render(j: "Jimmy", snap: Snapshot, p: Person, base: str, flash: str = "", pr
     html.append(costs.link_line(j, p, base))
     from . import fixloc  # move a car whose location is wrong (Dec 21): the whole team
     html.append(fixloc.link_line(p, base))
+    from . import tofinish  # cars missing a location, run date or check (Dec 31): the whole team
+    html.append(tofinish.link_line(j, snap, p, base))
     if p.kind in ("team", "vendor"):  # "how do I ...?" (help.py; vendors too since Dec 17)
         from . import help as help_
         html.append(help_.staff_box(base, p))

@@ -654,6 +654,8 @@ from . import automail as _automail  # noqa: E402  the copy of a NextGear or Man
 _automail.register_staff(app, jimmy, _viewer, _any_car)
 from . import fixloc as _fixloc  # noqa: E402  /t/<code>/locations: fix car locations (whole team)
 _fixloc.register_staff(app, lambda: jimmy)
+from . import tofinish as _tofinish  # noqa: E402  /t/<code>/tofinish: what each car is still missing (whole team)
+_tofinish.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import runorder as _runorder  # noqa: E402  /t/<code>/auction/order: drag or number the run list
 _runorder.register_staff(app, lambda: jimmy, lambda c: _me(c))
 from . import runmove as _runmove  # noqa: E402  /t/<code>/auction/date: move a car to another sale
