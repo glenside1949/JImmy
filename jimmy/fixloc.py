@@ -18,6 +18,7 @@ Many locations came over from Kintone's Vehicle Location (checkinimport.py) and 
 """
 from __future__ import annotations
 
+import json
 import re
 
 from html import escape
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 
 DOUBT_SOURCES = ("", "no report yet", "Kintone import")
 MAX_BULK = 200
+CHECK = "loccheck:"  # loccheck:<car id>: who last said the car is where Jimmy has it, and when (tofinish.py)
 
 
 def can_move(p: "Person | None") -> bool:
@@ -138,6 +140,35 @@ def set_location(j: "Jimmy", car: "Car", loc: str, ltype: str, who: str, how: st
     return True
 
 
+def _mark_checked(j: "Jimmy", car: "Car", who: str) -> None:
+    j.db.put(CHECK + car.id, json.dumps({"loc": car.current_location, "by": who, "ts": j.now().isoformat()}))
+
+
+def still_there(j: "Jimmy", snap: "Snapshot", p: "Person", car_ids: list[str], how: str) -> str:
+    """"Yes, it's there": the car is where Jimmy has it. Saves who checked and when; the day it got there stays."""
+    if not can_move(p):
+        return "Only the Glenside team can move cars."
+    picked = [c for c in (snap.car(i) for i in dict.fromkeys(car_ids[:MAX_BULK])) if c is not None]
+    if not picked:
+        return "Tick at least one car first."
+    unknown = [c.stock for c in picked if (c.current_location or "Unknown") == "Unknown"]
+    ok = [c for c in picked if (c.current_location or "Unknown") != "Unknown"]
+    notes = []
+    for c in ok:
+        if doubtful(c):  # only Kintone said so until now: save it in Jimmy as a move
+            msg = move(j, snap, p, [c.id], "other", c.current_location, how)
+            if doubtful(c):  # not saved (Kintone's text was a status, not a place)
+                notes.append(f"{c.stock}: {msg}")
+                continue
+        _mark_checked(j, c, p.name)
+        j.db.log("location_checked", car_id=c.id, actor=p.name, person=p.name, loc=c.current_location, how=how)
+    n = len(ok) - len(notes)
+    out = [f"Stock {ok[0].stock} confirmed at {ok[0].current_location}." if n == 1 and len(ok) == 1 else f"{n} cars confirmed."] if n else []
+    if unknown:
+        out.append(f"Jimmy doesn't know where {', '.join(unknown)} {'is' if len(unknown) == 1 else 'are'}, so say where.")
+    return " ".join(out + notes) + (" Saved with your name." if n else "")
+
+
 def _vendor_note(car: "Car", loc: str) -> str:
     s = next((s for s in car.steps if s.status == AT_VENDOR and s.vendor), None)
     if s is None or s.vendor.lower() in loc.lower():
@@ -163,6 +194,7 @@ def move(j: "Jimmy", snap: "Snapshot", p: "Person", car_ids: list[str], where: s
     for c in picked:
         if set_location(j, c, loc, ltype, p.name, how):
             moved.append(c)
+        _mark_checked(j, c, p.name)
         n = _vendor_note(c, loc)
         if n:
             notes.append(n)

@@ -119,6 +119,9 @@ SECTIONS: list[tuple[str, str, str, list[Feature]]] = [
          "work on site need no move. A driver's tap at the car moves it (the phone's location goes with the tap). Anyone "
          "on the team can also fix where a car is: Fix car locations on their list, or a text like \"Move stock "
          "B96936 to C&H Quality Car Care\".", "Drivers' lists", ""),
+        ("Cars to update", "One list of the cars in stock that are missing something: a confirmed location, a run date, the "
+         "check-in or the final check. Each car shows only what it's missing and is fixed right there, one at a time or "
+         "several together. The number on top is how many are left.", "Cars > Cars to update", "/tofinish"),
         ("Estimate and before photos first", "When a car reaches a vendor, Jimmy asks for an estimate and a few before "
          "photos. No work until it's approved. No before photos, no approval. Detail, Parts and Transport skip the "
          "estimate.", "Vendor pages and texts", ""),

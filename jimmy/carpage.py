@@ -127,6 +127,8 @@ def history(j: "Jimmy", snap: Snapshot, car: Car, limit: int = 80) -> list[tuple
         elif kind == "location_change":
             text = f"Moved to {d.get('to') or d.get('location') or d.get('new') or '?'}" + (
                 f" ({d.get('source')})" if d.get("source") else "")
+        elif kind == "location_checked":
+            text = f"Still at {d.get('loc')}, checked by {who}"
         elif kind == "off_track":
             text = "Off track: " + "; ".join(d.get("reasons") or []) if d.get("reasons") else "Off track"
         elif kind in ("vendor_reassigned", "vendor_assigned"):

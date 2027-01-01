@@ -187,6 +187,14 @@ FAQ = [
      "- **On your Jimmy list:** tap **Fix car locations**, then one tap per car (tick several to move them together).\n"
      "- **On the car page:** the **Where it is** box.\n\n"
      "Every move is saved with your name. Our Manheim lot and Manheim Auto Auction are different places."),
+    ("cars to update up to date missing still need something left tuesday", "Which cars aren't up to date?",
+     "Tap **Cars to update** at the bottom of your Jimmy list (on the dashboard: **Cars > Cars to update**). The number is how many "
+     "cars in stock still need something, and each car shows only what it's missing:\n\n"
+     "- **Location:** tap **Yes, it's there**, or say where it really is.\n"
+     "- **Run date:** pick the sale and tap **Set**. Managers and owners can, and so can Check In / Final Check and Parts people "
+     "when the car has no good date.\n"
+     "- **Check-in** and **Final check:** the button opens the form on the car's page.\n\n"
+     "Tick several cars to confirm, move or date them together. A car drops off when nothing is missing."),
     ("run list run date target run date add car put on run sale auction change text", "How do I put a car on a run list?",
      "Owners and managers can:\n\n"
      "- **By text:** text Jimmy the stock number and the sale, like \"Add 4821 to the 12/29 run list\" or \"Move 4821 to the "
