@@ -16,12 +16,12 @@ How to keep it current (`tests/test_roadmap.py` checks the layout):
   `### Notes for the build` doesn't.
 - `Public line` is shown to staff on `/about`, which needs no sign-in. Leave it out for anything only Owners should know about.
 
-Updated: December 30, 2026
+Updated: January 1, 2027
 
 ## Replace Kintone with Jimmy
 
 - Status: Partly built
-- When: Switch planned for the week of January 4, 2027. Cancel Kintone after the January 8 sale and once every file is copied.
+- When: Switch planned for the week of January 11, 2027. Until then cars stay in Kintone, including the January 8 sale. Cancel Kintone once Settings > Move off Kintone says everything is out.
 - Asked by: Marc, Dec 30
 - In short: Cars are entered and changed in Jimmy, Jimmy keeps the car records himself, and the Kintone account goes away.
 - Who uses it: Owners, managers and billing add cars. Owners and managers change them. Owners make the switch.
