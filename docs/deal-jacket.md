@@ -39,7 +39,8 @@ adjustment, with why), notes, Void a payment.
 
 ## The "Owed" export (Dec 21)
 
-Stock numbers only, no VINs. Expected = Net Sold For; whatever Kintone already shows as paid (Net Sold For - Owed:
+A stock number is the end of the VIN, so once Manheim's Sales file has a car sold within 3 days whose VIN ends that way, the row is that
+sale: it gets the VIN, or, when the sale is already on the list, the second copy goes to Removed (Put back undoes it). Stock numbers only, no VINs. Expected = Net Sold For; whatever Kintone already shows as paid (Net Sold For - Owed:
 floor plan payoff, ETF/check) comes in as one "Paid before Jimmy (Kintone)" payment, so owed matches Kintone. Title
 Status shows in the Title column (red on an owed car when not VALIDATED/YES). A car is the same sale on both kinds of
 list when the VINs match, or, when either list has no VIN, the stock number matches with sold dates within 10 days.

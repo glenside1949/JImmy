@@ -196,6 +196,34 @@ def test_stock_only_list_and_vin_list_are_the_same_cars(make):
     assert s["vin"] == V1 and s["owed"] == 11965.0
 
 
+def test_stock_only_cars_are_tied_to_manheims_sale(make):
+    """Live Dec 31: 11 cars of the 12/22 sale were on the list twice, once from Kintone by stock number and once from Manheim."""
+    from jimmy import statements as S
+    from tests.test_statements import HEAD
+    from tests.test_paymatch import _sale
+    j = make()
+    snap = j.k.snapshot()
+    owed = "".join(f'"","","2020","FORD","X","{st}","FLOORED","MANHEIM","12/22/2026","13705","","","","","NO","13705"\n'
+                   for st in ("281377", "B33651", "135087", "999999"))
+    day = "2026/12/22 01:00:00 PM"
+    S.upload(j, snap, "Marc", "s.csv", (HEAD + _sale(V2, day, "14000.0", "") + _sale(V3, day, "13000.0", "", arb="Buyer withdrew")).encode())
+    D.sync_manheim(j, snap)
+    D.upload(j, snap, "Marc", "owed.csv", (NHEAD + owed).encode())
+    D.sync_manheim(j, snap)
+    S.upload(j, snap, "Marc", "s2.csv", (HEAD + _sale(V1, day, "14000.0", "295.0", "-13705.0", "UNPAID")).encode())
+    D.sync_manheim(j, snap)
+    by = {(s["stock"], s["origin"]): s for s in D.sales(j)}
+    two, one = by[("281377", "kintone")], by[("281377", "manheim")]
+    assert two["status"] == "void" and V2 in two["notes"]  # the second copy is off
+    assert one["status"] == "open" and one["title_status"] == "NO" and one["owed"] == 14000.0
+    assert by[("135087", "kintone")]["status"] == "undone"  # the buyer backed out
+    assert by[("B33651", "kintone")]["vin"] == V1 and by[("B33651", "kintone")]["manheim_ts"] and len(D.sales(j)) == 5
+    assert by[("999999", "kintone")]["status"] == "open"  # not on Manheim's file: still due
+    D.put_back(j, two["id"], "Marc")
+    D.sync_manheim(j, snap)
+    assert D.sale(j, two["id"])["status"] == "open"  # a person's word stays
+
+
 def test_remove_stays_off_after_reupload(site):
     j, c, roles = site
     snap = j.k.snapshot()

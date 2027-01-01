@@ -153,6 +153,9 @@ def test_only_from_manheim(make, web):
 def test_links():
     assert L.links({"html": html(url="https://r.manheim.com/d?a=1&amp;b=2")}) == [("Payment_History.csv", "https://r.manheim.com/d?a=1&b=2")]
     assert L.links({"html": html(url="http://r.manheim.com/x.csv")}) == []
+    # Manheim's real email (Dec 31): no quotes around the address, and none of the nightly files loaded because of it
+    real = "https://reports.example.manheim.com/r/1/Payment_History_0600-0.csv?Expires=18&Signature=eH6z~x-__&Key-Pair-Id=K1"
+    assert L.links({"html": f"<p><a href={real}>Payment_History.csv</a></p><a href='{MAPPING}'>View</a>"}) == [("Payment_History.csv", real)]
     assert L.links({"text": f"Payment_History.csv <{URL}>\nView Column Mapping Files <{MAPPING}>"}) == [("Payment_History.csv", URL)]
     assert L.place("https://s3.us-east-1.amazonaws.com/bucket-a/f.csv") == "s3.us-east-1.amazonaws.com/bucket-a"
 

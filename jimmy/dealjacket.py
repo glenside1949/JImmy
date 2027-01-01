@@ -70,6 +70,7 @@ MAX_BYTES = 25 * 1024 * 1024
 SAME_PAYMENT_DAYS = 7
 SAME_SALE_DAYS = 10  # a Manheim sale within 10 days of a sale already on the list (same VIN) is that sale
 OLD_DAYS = 14  # a sale that was already paid and this old when its file came in isn't money to follow (Marc, Dec 29)
+TWIN = "the same sale is already on the list from Manheim's file:"
 RESALE_DAYS = 3  # after an undone sale, a sale more than 3 days later is the car sold again (weekly sales)
 KINDS = ("ETF", "Check", "Manheim", "NextGear", "Other")
 
@@ -498,6 +499,43 @@ def off_list(j: "Jimmy") -> list[dict]:
     return [m for m in statements.sales(j) if m["arb_status"] != statements.UNDONE and (m["vin"], m["sale_ts"]) not in have]
 
 
+def tie_stock_only(j: "Jimmy", ms: list[dict]) -> int:
+    """Kintone's Owed list can come with stock numbers and no VINs, and a sold car has left the cars in stock, so nothing ties
+    the row to its Manheim sale and the car is on the list twice (live Dec 31: 11 cars from the 12/22 sale, $132,790). A stock
+    number is the end of the VIN: the one Manheim car sold within RESALE_DAYS whose VIN ends that way is this car. A second copy
+    comes off the list (Removed, where Put back undoes it); an only copy gets its VIN."""
+    every = sales(j)
+    loose = [s for s in every if s["origin"] == "kintone" and s["status"] == "open" and not s["vin"] and not s["manheim_ts"]
+             and TWIN not in (s["notes"] or "")]  # put back by a person: it stays
+    if not loose:
+        return 0
+    known = {(s["vin"], s["manheim_ts"]): s for s in every if s["manheim_ts"]}
+    n = 0
+    for s in loose:
+        st, sd = _stock(s["stock"]), _date(s["sold_date"] or "")
+        if len(st) < 6 or sd is None:
+            continue
+        hits = [m for m in ms if (m["vin"].endswith(st) or m["vin"].endswith(st[-6:])) and _date(m["sale_date"])
+                and abs((_date(m["sale_date"]) - sd).days) <= RESALE_DAYS]
+        if len({m["vin"] for m in hits}) != 1:
+            continue
+        m = min(hits, key=lambda x: abs((_date(x["sale_date"]) - sd).days))
+        twin = known.get((m["vin"], m["sale_ts"]))
+        if twin is None:
+            with j.db.engine.begin() as c:
+                c.execute(update(dj_sales).where(dj_sales.c.id == s["id"]).values(vin=m["vin"], updated=j.now()))
+        elif any(p["status"] == "active" for p in s["payments"]):
+            continue  # money was put on this copy: a person decides
+        else:
+            fill = {k: s[k] for k in ("stock", "purchase_type", "source", "buyer", "title_in", "title_status", "unapplied") if s[k] and not twin[k]}
+            if fill:
+                with j.db.engine.begin() as c:
+                    c.execute(update(dj_sales).where(dj_sales.c.id == twin["id"]).values(**fill, updated=j.now()))
+            remove(j, s["id"], "Jimmy", f"{TWIN} {m['vin']}")
+        n += 1
+    return n
+
+
 def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
     """Add Manheim sales that aren't on the list; an undone sale ("Buyer withdrew") leaves the list owing nothing. Then
     payments still waiting for a car are tried again."""
@@ -506,6 +544,7 @@ def sync_manheim(j: "Jimmy", snap: Snapshot) -> int:
         ms = statements.sales(j)
     except Exception:  # noqa: BLE001  (table not there yet)
         return 0
+    tie_stock_only(j, ms)
     with j.db.engine.begin() as c:
         have = [_row(r) for r in c.execute(select(dj_sales))]
     n = 0

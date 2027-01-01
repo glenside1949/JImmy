@@ -136,3 +136,19 @@ def test_managers_do_not_see_it(site):  # noqa: F811
     sign_in(j, c, roles["manager"].email)
     assert c.get("/dashboard/manheim").status_code == 404
     assert "/dashboard/manheim" not in c.get("/dashboard").text
+
+
+def test_a_payment_listed_once_per_item_counts_once(make):
+    """Live Dec 31: the report with items has the payment's full amount on the price, the sell fee and each other item."""
+    from sqlalchemy import insert
+    j = make()
+    _up(j, _file(*TUE, TUE[0], TUE[0], *WED, CHECK, CHECK))
+    assert len(M.rows(j)) == 6 and M.totals(M.rows(j))["paid"] == 14005 + 14740 - 250
+    row = {k: v for k, v in M.rows(j)[0].items() if k not in ("id", "paid", "floor")}
+    copy = next(r for r in M.rows(j) if r["vin"] == CASH)
+    with j.db.engine.begin() as c:  # as they came in before
+        c.execute(insert(M.mh_lines), [{k: copy[k] for k in row}] * 2)
+    j.db.put(M.KEY_ONCE, "")
+    assert len(M.rows(j)) == 8
+    assert M.once(j) == 2 and M.once(j) == 0
+    assert len(M.rows(j)) == 6 and copy["id"] in {r["id"] for r in M.rows(j)}
