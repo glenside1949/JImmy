@@ -286,6 +286,7 @@ def register_staff(app: Any, get_j: Any, me: Any) -> None:
     from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
     from . import carpage
+    from . import training
     from .dashboard import page
     from .notthere import _posted
 
@@ -300,7 +301,7 @@ def register_staff(app: Any, get_j: Any, me: Any) -> None:
         snap, p = who(c)
         j = get_j()
         j.db.log("page_opened", person=p.name, page="cars to update")
-        return page(TITLE, SUB, body(j, snap, p, f"/t/{c}/tofinish", show, msg,
+        return page(TITLE, SUB, training.slim_link("tofinish", "this list") + body(j, snap, p, f"/t/{c}/tofinish", show, msg,
                                      lambda car, at: carpage.path(j.cfg, car) + f"?me={c}" + (f"#{at}" if at else "")))
 
     @app.post("/t/{c}/tofinish")

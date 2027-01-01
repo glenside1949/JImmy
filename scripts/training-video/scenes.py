@@ -1875,3 +1875,34 @@ DRIVERS = dict(
  dict(card=True, t="Moved a car? Tell Jimmy.", s="Look it up and tap, or send a text",
       vo="So remember. Any time you move a car, tell Jimmy. Look it up and tap where it is, or send a text. Then nobody has to call you to ask where it is. Thanks!"),
 ])
+
+
+TOFINISH = dict(
+ title="Cars to update", tag="Cars to update", autopan=True,
+ scenes=[
+ dict(card=True, t="Cars to update", s="What is each car still missing?",
+      vo="Here's one list of what every car is still missing in Jimmy. It takes about a minute."),
+ dict(shot='tf_top', hl=[0], t='Cars, then Cars to update',
+      c='The big number is how many cars in stock still need something. Get it to zero.',
+      vo="Open Cars, then Cars to update. The big number is how many cars in stock still need something. Each car shows only what it's missing."),
+ dict(shot='tf_tabs', hl=[0], t='Work on one thing at a time',
+      c='Tap Location to check, Run date, Check-in or Final check to see just those cars.',
+      vo='Tap a button to work on one thing at a time. Location to check, run date, check-in, or final check. The cars are in order of where they are, so you can walk the lot.'),
+ dict(shot='tf_loc', hl=[0], t='Is the car really there?',
+      c="Tap Yes, it's at, or tap No, it is somewhere else and say where.",
+      vo="Look at the car. If it's where Jimmy says, tap Yes. If not, tap No, it is somewhere else, and say where it really is. Don't guess. It's saved with your name."),
+ dict(shot='tf_date', hl=[0], t='Set the run date',
+      c='Pick the sale and tap Set. Managers, owners, inspectors and Parts can, when the car has no good date.',
+      vo='Pick the sale, and tap Set. Managers and owners can do this. So can inspectors and Parts, when a car has no date, or its date has passed.'),
+ dict(shot='tf_bulk', hl=[0, 1], t='Several cars at once',
+      c='Tick the cars, then confirm them, move them, or give them one run date with the bar at the bottom.',
+      vo='Got several cars going to the same sale? Tick them, and use the bar at the bottom. You can confirm them, move them, or set one run date for all of them.'),
+ dict(shot='tf_final', hl=[0], t='Check-in and Final check',
+      c='The button opens the form. Car not ready? A Fail on the final check adds the work it needs.',
+      vo="For a check-in or a final check, the button opens the form on the car's page. If the car isn't ready, a fail on the final check adds the work it still needs."),
+ dict(shot='tf_phone', hl=[0], t='On your phone',
+      c='The link is at the bottom of your own Jimmy list, with the count. No sign-in.',
+      vo="On your phone, the link is at the bottom of your own Jimmy list, with the count. There's no sign-in."),
+ dict(card=True, t="Get the number to zero", s="Cars > Cars to update",
+      vo="That's it. When a car has everything, it drops off the list. Get the number to zero. Thanks!"),
+])
