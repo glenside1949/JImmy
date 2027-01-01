@@ -6,6 +6,7 @@ from jimmy import inbox as I
 
 from .test_bills import _billing
 from .test_oldfiles import mail as old_mail
+from .test_dashboard import sign_in, site  # noqa: F401
 from .test_oldfiles import ready
 from .test_papers import mail, paper
 
@@ -140,3 +141,121 @@ def test_the_old_file_scan_never_adds_kevins_check_but_fills_in_the_card(make, c
     assert len(costs.lines(j, "c1")) == 1
     assert oldfiles.judge(j, j.k.snapshot(), oldfiles.rows(j)[0])[0] == oldfiles.DUP
     assert inboxcost.used(j, blob)
+
+
+def kevin(j, **kw):
+    """The check for several cars, and a photo of the list (Marc, Dec 31)."""
+    mail(j, [jpg("IMG_1994.jpeg", check(vendor="GB Cargo INC", total=1000.0)), jpg("list.jpeg", paper("other", lines=[]))],
+         subject="3 vehicles transport from Pittsburgh", body="")
+    r = I.rows(j)[0]
+    return r, len(r["reading"]["suggestions"]) - 1
+
+
+def test_one_check_for_several_cars_is_split_after_it_is_shown(j):
+    r, i = kevin(j)
+    ids = [c.stock for c in j.k.snapshot().cars][:3]
+    said = act(j, action="do", add_car=" ".join(ids), **{f"s{i}": "1"})
+    assert "Check how the amount is split" in said and not costs.lines(j)
+    r = I.rows(j)[0]
+    assert "split across 3 cars ($333.33 each)" in r["plan"][0]["label"] and len(r["car_ids"]) == 3
+    act(j, action="confirm", p0="1", **{f"car_{c}": "1" for c in r["car_ids"]})
+    got = costs.lines(j)
+    assert sorted(x["amount"] for x in got) == [333.33, 333.33, 333.34] and len({x["car_id"] for x in got}) == 3
+    assert len({x["receipt_key"] for x in got}) == 1 and "its share of $1,000.00 for 3 cars" in got[0]["note"]
+    assert I.rows(j)[0]["status"] == I.DONE
+
+
+def test_unticking_a_car_shows_the_new_split_first(j):
+    r, i = kevin(j)
+    act(j, action="do", add_car=" ".join(c.stock for c in j.k.snapshot().cars[:3]), **{f"s{i}": "1"})
+    r = I.rows(j)[0]
+    two = {f"car_{c}": "1" for c in r["car_ids"][:2]}
+    assert "Check how the amount is split" in act(j, action="confirm", p0="1", **two) and not costs.lines(j)
+    assert "$500.00 each" in I.rows(j)[0]["plan"][0]["label"]
+    act(j, action="confirm", p0="1", **two)
+    assert [x["amount"] for x in costs.lines(j)] == [500.0, 500.0]
+
+
+def test_cars_read_off_the_list_photo(j, monkeypatch):
+    kevin(j)
+    cars = j.k.snapshot().cars[:3]
+    seen = {}
+
+    def plan(**k):
+        seen.update(k)
+        return {"actions": [{"kind": "cost", "cost_type": "Transport", "paid_by": "Cash / check", "paid_to": "GB Cargo INC", "amount": 900, "on": "2026-12-12",
+                             "file": "IMG_1994.jpeg", "text": "", "stocks": [c.stock for c in cars]}], "question": ""}
+    monkeypatch.setattr(j.brain, "plan_email", plan)
+    act(j, action="do", prompt="split the check across the cars on the list")
+    assert len(seen["images"]) == 2 and len(seen["every"]) >= 3 and seen["cars"] == []
+    r = I.rows(j)[0]
+    assert set(r["car_ids"]) == {c.id for c in cars}
+    act(j, action="confirm", p0="1", **{f"car_{c.id}": "1" for c in cars})
+    assert [x["amount"] for x in costs.lines(j)] == [300.0] * 3
+
+
+def test_read_it_again_finds_the_cars_and_fills_in_the_split(j, monkeypatch):
+    r, _ = kevin(j)
+    cars = j.k.snapshot().cars[:2]
+    monkeypatch.setattr(j.brain, "read_email", lambda **k: {"summary": "x", "cars": [{"stock": c.stock, "why": "on the list"} for c in cars], "suggestions": []})
+    assert "read it again" in act(j, action="reread")
+    s = I.rows(j)[0]["reading"]["suggestions"][-1]
+    assert s["stocks"] == [c.stock for c in cars] and "$500.00 each" in s["label"]
+    act(j, action="do", s0="1", **{f"car_{c.id}": "1" for c in cars})
+    assert len(costs.lines(j)) == 2
+
+
+def test_a_share_already_there_stops_all_of_it(j):
+    r, i = kevin(j)
+    cars = j.k.snapshot().cars[:2]
+    costs.add(j, cars[1], "Bev", {"kind": "Transport", "paid_by": "Cash / check", "paid_to": "GB", "amount": "500", "on": ""})
+    said = act(j, action="do", add_car=" ".join(c.stock for c in cars), **{f"s{i}": "1"})
+    assert f"{cars[1].stock} already has a $500.00 cost" in said and len(costs.lines(j)) == 1
+
+
+def test_the_answer_is_on_the_card_and_the_words_stay_in_the_box(site):  # noqa: F811
+    j, c, _ = site
+    kevin(j)
+    mail(j, [], subject="Another one", body="hello", mid="p9")
+    eid = next(r["id"] for r in I.rows(j) if "Pittsburgh" in r["subject"])
+    sign_in(j, c, "boss@example.com")
+    r = c.post("/dashboard/emails", data={"id": str(eid), "action": "do", "prompt": "zzz sort this out"}, follow_redirects=False)
+    assert f"at={eid}" in r.headers["location"] and r.headers["location"].endswith(f"#e{eid}")
+    page = c.get(r.headers["location"]).text
+    assert f"id=e{eid}><p class=flash>" in page and page.count("class=flash>") == 1 and ">zzz sort this out</textarea>" in page
+    r = c.post("/dashboard/emails", data={"id": str(eid), "action": "resolve"}, follow_redirects=False)
+    assert "#e" not in r.headers["location"] and "at=" not in r.headers["location"]
+
+
+def test_open_cards_from_before_are_read_again_once_and_nothing_is_added(j, clock, monkeypatch):
+    ready(j, clock)
+    r, _ = kevin(j)
+    I._upd(j, r["id"], reading={"suggestions": [], "summary": "old", "earlier": 7}, car_ids=[])  # as the old version left it
+    mail(j, [jpg("b.jpeg", check(tag="b"))], subject="Handled by hand", body="", mid="p5")
+    worked = I.rows(j)[0]
+    I._upd(j, worked["id"], done_acts=[{"kind": "note", "text": "x"}], reading={"suggestions": []})
+    cars = j.k.snapshot().cars[:2]
+    calls = []
+
+    def read(**k):
+        calls.append(k["subject"])
+        return {"summary": "new", "cars": [{"stock": c.stock, "why": "on the list"} for c in cars], "suggestions": []}
+    monkeypatch.setattr(j.brain, "read_email", read)
+    was = len(j.sms.sent), len(j.email.sent)
+    oldfiles.hourly(j)
+    oldfiles.hourly(j)
+    assert calls == ["3 vehicles transport from Pittsburgh"]
+    got = I.get(j, r["id"])
+    assert got["reading"]["earlier"] == 7 and got["reading"]["summary"] == "new" and got["status"] == I.NEW
+    assert "$500.00 each" in got["reading"]["suggestions"][-1]["label"] and len(got["car_ids"]) == 2
+    assert not costs.lines(j) and (len(j.sms.sent), len(j.email.sent)) == was
+
+
+def test_reading_again_never_undoes_what_someone_just_did(j, monkeypatch):
+    r, _ = kevin(j)
+
+    def read(**k):
+        I._upd(j, r["id"], status=I.DONE)
+        return {"summary": "new", "cars": [], "suggestions": []}
+    monkeypatch.setattr(j.brain, "read_email", read)
+    assert "already worked" in I.reread(j, j.k.snapshot(), r["id"]) and I.get(j, r["id"])["reading"]["summary"] != "new"

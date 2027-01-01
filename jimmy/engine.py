@@ -221,7 +221,8 @@ class Jimmy:
                 self.db.log("agreement_auto_failed", error=repr(e)[:500])
             try:  # costs typed for a stock number Kintone didn't have yet: match them once the car shows up (costs.py)
                 from . import costs
-                costs.recheck(self, snap)
+                costs.recheck(self, snap, sold=True)
+                costs.check_not_ours(self, snap)
                 from . import kintonecosts  # Kintone Vehicle Costing boxes for active cars (Dec 21)
                 kintonecosts.auto(self, snap)
             except Exception as e:  # noqa: BLE001

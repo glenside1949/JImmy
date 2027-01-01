@@ -42,6 +42,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import re
 from datetime import date
 from html import escape
@@ -300,15 +301,70 @@ def _file_to(j: "Jimmy", x: dict, car: Car, by: str, how: str) -> None:
              amount=x["amount"], how=how)
 
 
-def recheck(j: "Jimmy", snap: Snapshot) -> int:
-    """File each No match yet line to its car once Kintone has the stock number. Returns how many."""
+K_HELD = "costs:held"  # {line id: the other line's id}: probably a double, so a person decides
+
+
+def recheck(j: "Jimmy", snap: Snapshot, sold: bool = False) -> int:
+    """File each No match yet line to its car once Kintone has the stock number. Returns how many. sold (the hourly run):
+    look among the sold cars and the ones with a blank Status too, and add the cost there (Marc, Dec 31: "I want them added
+    by jimmy"), unless that car already has the same amount from the same vendor."""
+    from . import offlist
     n = 0
+    held = json.loads(j.db.get(K_HELD) or "{}")
     for x in unmatched(j):
         car = find_car(snap, x["written_car"] or "")
         if car is not None:
             _file_to(j, x, car, "Jimmy", "stock number showed up in Kintone")
             n += 1
+        elif sold:
+            car = offlist.find(j, snap, x["written_car"] or "")
+            if car is None:
+                continue
+            other = next((y for y in lines(j, car.id, live=True) if y["amount"] == x["amount"] and _same_store(x, y)), None)
+            if other is not None:
+                held[str(x["id"])] = other["id"]
+                j.db.put(K_HELD, json.dumps(held))
+                continue
+            _file_to(j, x, car, "Jimmy", f"car is off the stock list: {offlist.words(car)}")
+            n += 1
     return n
+
+
+def _same_store(x: dict, y: dict) -> bool:
+    a, b = (re.sub(r"[^a-z0-9]", "", (z["paid_to"] or "").lower()) for z in (x, y))
+    return not a or not b or a in b or b in a
+
+
+def not_ours(j: "Jimmy") -> list[dict]:
+    return [x for x in lines(j) if x["status"] == "void" and not x["car_id"] and x["void_why"] == "Not ours"]
+
+
+K_OURS = "costs:ours"  # {line id: car id, "" when no car has the number}: Not ours lines that were looked up
+
+
+def check_not_ours(j: "Jimmy", snap: Snapshot) -> None:
+    """Lines marked Not ours when Jimmy couldn't find sold cars yet: look each number up once, for a person to put back."""
+    from . import offlist
+    seen = json.loads(j.db.get(K_OURS) or "{}")
+    for x in not_ours(j):
+        if str(x["id"]) not in seen:
+            car = offlist.find(j, snap, x["written_car"] or "")
+            seen[str(x["id"])] = car.id if car is not None else ""
+            j.db.put(K_OURS, json.dumps(seen))
+
+
+def put_back(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
+    """A person says a Not ours line is for our car after all."""
+    from . import offlist
+    x = next((x for x in not_ours(j) if str(x["id"]) == str(form.get("id", ""))), None)
+    cid = json.loads(j.db.get(K_OURS) or "{}").get(str(form.get("id", "")))
+    car = offlist.own(j, snap, [cid]).car(cid) if x is not None and cid else None
+    if car is None:
+        return "That line isn't there any more."
+    with j.db.engine.begin() as c:
+        c.execute(cost_lines.update().where(cost_lines.c.id == x["id"]).values(status="active", void_by=None, void_ts=None, void_why=None))
+    _file_to(j, x, car, by, "was marked Not ours; the car is ours")
+    return f"Added {_m(x['amount'])} to {car.stock}."
 
 
 def match(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
@@ -316,11 +372,12 @@ def match(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str]) -> str:
     x = get(j, int(form["id"])) if str(form.get("id", "")).isdigit() else None
     if x is None or x["status"] != "active" or x["car_id"]:
         return "That line isn't on the No match yet list."
-    car = find_car(snap, form.get("car", ""))
+    from . import offlist
+    car = offlist.find(j, snap, form.get("car", ""))
     if car is None:
         return f"No car with stock or VIN \"{form.get('car', '').strip()}\" either."
     _file_to(j, x, car, by, f"matched by hand (typed {x['written_car']})")
-    return f"Filed {_m(x['amount'])} to {car.stock}."
+    return f"Filed {_m(x['amount'])} to {car.stock}{f' ({offlist.words(car)})' if offlist.off(car) else ''}."
 
 
 def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
@@ -329,6 +386,8 @@ def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
     are listed even with a recon step: they don't go to Bill.com, so this is where they're costed."""
     from . import bills
     used = {x["bill_line_id"] for x in lines(j) if x["bill_line_id"] and x["void_why"] != MOVED}
+    from . import offlist
+    gone = offlist.known(j)
     first = start(j)
     out = []
     for ln in bills.lines(j, status="filed"):
@@ -337,7 +396,7 @@ def forwarded(j: "Jimmy", snap: Snapshot) -> list[tuple[dict, dict, Car]]:
         d = bills.doc(j, ln["doc_id"])
         if ln["step_id"] and (d is None or bills.paid_state(d) != "paid"):
             continue
-        car = snap.car(ln["car_id"] or "")
+        car = snap.car(ln["car_id"] or "") or (gone.get(ln["car_id"]) if "off the stock list" in (ln["how"] or "") else None)
         if d is None or car is None or local(j.cfg, d["ts"]).date() < first:
             continue
         out.append((ln, d, car))
@@ -501,6 +560,8 @@ def act(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str], files: dict[in
         return void(j, int(form["id"]), p.name, form.get("why", ""))
     if what == "from_bill":
         return from_bill(j, snap, p.name, form)
+    if what == "put_back":
+        return put_back(j, snap, p.name, form)
     if what == "match":
         return match(j, snap, p.name, form)
     if what == "add" and car is not None:
@@ -513,13 +574,14 @@ def act(j: "Jimmy", snap: Snapshot, p: Any, form: dict[str, str], files: dict[in
 
 def add_rows(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str], files: dict[int, tuple[bytes, str]]) -> str:
     """The quick-entry grid: each filled row is one cost line."""
+    from . import offlist
     said, saved = [], 0
     last_receipt: tuple[str, str] = ("", "")
     for i in range(ROWS):
         f = {k: form.get(f"{k}_{i}", "") for k in ("car", "kind", "paid_by", "paid_to", "amount", "on", "note")}
         if not (f["car"].strip() or f["amount"].strip()):
             continue
-        car = find_car(snap, f["car"])
+        car = offlist.find(j, snap, f["car"])
         if car is None and not f["car"].strip():
             said.append(f"Row {i + 1}: type the stock number.")
             continue
@@ -535,6 +597,8 @@ def add_rows(j: "Jimmy", snap: Snapshot, by: str, form: dict[str, str], files: d
         saved += 1
         if car is None:
             said.append(f"Row {i + 1}: no car \"{f['car'].strip().upper()}\" yet, so it's on the No match yet list.")
+        elif offlist.off(car):
+            said.append(f"Row {i + 1}: {car.stock} is off the stock list ({offlist.words(car)}). The cost is on that car.")
         if rk:
             last_receipt = (rk, rt)
         if "looks like line" in msg:
@@ -558,8 +622,10 @@ def csv_text(j: "Jimmy", snap: Snapshot, month: str, paid_by: str | None = None)
     w = csv.writer(buf)
     w.writerow(["Line", "Date", "Stock", "VIN", "Car", "Type", "Kintone box", "Paid by", "Paid to", "Amount", "Note",
                 "Receipt", "Added by", "Added", "Status", "Void reason"])
+    from . import offlist
+    gone = offlist.known(j)
     for x in month_lines(j, month, paid_by):
-        c = snap.car(x["car_id"])
+        c = snap.car(x["car_id"]) or gone.get(x["car_id"])
         w.writerow([x["id"], x["paid_on"], c.stock if c else f"{x['written_car'] or ''} (no match)", c.vin if c else x["car_id"],
                     f"{c.year} {c.make} {c.model}" if c else "", x["kind"], box(x), x["paid_by"], x["paid_to"],
                     f"{x['amount']:.2f}", x["note"], "yes" if x["receipt_key"] else "no", x["added_by"],
@@ -754,10 +820,12 @@ def car_lines(j: "Jimmy", snap: Snapshot, key: str) -> list[dict]:
 
 def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, carlink: Any, csv_link: str,
                 flash: str = "", month: str = "", bill_file: Any = None, bill_page: Any = None, find: str = "") -> str:
+    from . import offlist
     today = j.today()
     month = month if re.match(r"^\d{4}-\d{2}$", month or "") else today.strftime("%Y-%m")
     recheck(j, snap)  # a car added in Kintone since the last run picks up its costs now
     cars = {c.id: c for c in snap.cars}
+    gone = offlist.known(j)
 
     def carcell(x: dict) -> str:
         c = cars.get(x["car_id"])
@@ -766,6 +834,10 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                 tag = "no match yet" if x["status"] == "active" else "no match, voided"
                 return (f"<td><b>{escape(x['written_car'] or '?')}</b><br><small style='color:#c62828'>{tag}"
                         "</small></td>")
+            s = gone.get(x["car_id"])
+            if s is not None:
+                return (f"<td><a href='{escape(carlink(s))}#costs'><b>{escape(s.stock or s.vin[-6:])}</b></a><br>"
+                        f"<small>{escape(f'{s.year} {s.make} {s.model}')}<br>{escape(offlist.words(s))}</small></td>")
             return f"<td><b>{escape(x['written_car'] or x['car_id'])}</b><br><small>not in stock</small></td>"  # sold or voided
         return (f"<td><a href='{escape(carlink(c))}#costs'><b>{escape(c.stock or c.vin[-6:])}</b></a><br>"
                 f"<small>{escape(f'{c.year} {c.make} {c.model}')}</small></td>")
@@ -823,14 +895,21 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
     sec_um = ""
     if um:
         items = []
+        held = json.loads(j.db.get(K_HELD) or "{}")
         for x in reversed(um):
+            twin_ = get(j, held[str(x["id"])]) if str(x["id"]) in held else None
+            twin_ = twin_ if twin_ is not None and twin_["status"] == "active" else None
+            s = gone.get(twin_["car_id"]) if twin_ is not None else None
+            double = ("<br><b style='color:#8a4b00'>Probably a double:</b> " + escape((s.stock if s else x["written_car"]) + (
+                f" ({offlist.words(s)})" if s else "")) + f" already has {_m(twin_['amount'])} from {escape(twin_['paid_to'] or 'an unnamed vendor')}"
+                      f", {_d(twin_['paid_on'])}. A different one? Type the stock number again and press File it.") if twin_ else ""
             waited = (today - local(j.cfg, x["ts"]).date()).days if x["ts"] else 0
             items.append(
                 f"<div class=row id=c{x['id']}><div style='display:flex;gap:10px;align-items:flex-start'>"
                 f"{_receipt(x, rbase) if x['receipt_key'] else ''}<div><b>\"{escape(x['written_car'] or '?')}\"</b> · "
                 f"{escape(x['kind'])} · {escape(x['paid_to'] or '?')} · <b>{_m(x['amount'])}</b> · {_d(x['paid_on'])}<br>"
                 f"<small class=muted>{escape(x['note'] or '')} Added by {escape(x['added_by'] or '?')}, "
-                f"{'today' if waited == 0 else f'{waited} day' + ('s' if waited != 1 else '') + ' ago'}.</small></div></div>"
+                f"{'today' if waited == 0 else f'{waited} day' + ('s' if waited != 1 else '') + ' ago'}.</small>{double}</div></div>"
                 f"<div style='display:flex;gap:12px;flex-wrap:wrap;margin-top:6px'>"
                 f"<form method=post action='{escape(post)}'>{hidden}<input type=hidden name=action value=match>"
                 f"<input type=hidden name=id value={x['id']}><input name=car list=cstcars autocomplete=off "
@@ -838,13 +917,25 @@ def render_body(j: "Jimmy", snap: Snapshot, post: str, hidden: str, rbase: str, 
                 f"<form method=post action='{escape(post)}'>{hidden}<input type=hidden name=action value=void>"
                 f"<input type=hidden name=id value={x['id']}><input type=hidden name=why value='Not ours'>"
                 f"<button style='background:#fff;color:#c62828;border:1px solid #c62828'>Not ours</button></form></div></div>")
-        notours = [x for x in lines(j) if x["status"] == "void" and not x["car_id"] and x["void_why"] == "Not ours"]
+        notours = not_ours(j)
         sec_um = (f"<div class=card id=nomatch><h3 style='margin-top:0'>No match yet ({len(um)}, "
                   f"{_m(sum(x['amount'] or 0 for x in um))})</h3><p class=muted>Costs typed for a stock number that "
-                  "isn't in Kintone. Jimmy checks again every hour and files each one when the car shows up. A typo? "
+                  "isn't in Kintone, sold cars included. Jimmy checks again every hour and files each one when the car shows up. A typo? "
                   "Type the right stock number. Billed for a car that isn't ours? Press Not ours: it stays counted"
                   + (f" ({len(notours)} so far, {_m(sum(x['amount'] or 0 for x in notours))})" if notours else "")
                   + f".</p>{''.join(items)}</div>")
+    ours = json.loads(j.db.get(K_OURS) or "{}")
+    back_ = [(x, gone.get(ours.get(str(x["id"]), "")) or cars.get(ours.get(str(x["id"]), ""))) for x in not_ours(j)]
+    back_ = [(x, c) for x, c in back_ if c is not None]
+    if back_:
+        sec_um += (f"<div class=card id=ours><h3 style='margin-top:0'>Marked Not ours, but the car is ours ({len(back_)}, "
+                   f"{_m(sum(x['amount'] or 0 for x, _ in back_))})</h3><p class=muted>Jimmy couldn't find sold cars before Jan 1. "
+                   "These numbers do belong to a car of ours. If the cost is real, put it on the car.</p>" + "".join(
+                       f"<div class=row id=c{x['id']}><b>{escape(c.stock)}</b> {escape(f'{c.year} {c.make} {c.model}')}"
+                       f"{escape(f' ({offlist.words(c)})' if offlist.off(c) else '')} · {escape(x['kind'])} · {escape(x['paid_to'] or '?')} · "
+                       f"<b>{_m(x['amount'])}</b> · {_d(x['paid_on'])}<br><small class=muted>{escape(x['note'] or '')}</small>"
+                       f"<form method=post action='{escape(post)}' style='margin-top:6px'>{hidden}<input type=hidden name=action value=put_back>"
+                       f"<input type=hidden name=id value={x['id']}><button>Put it on the car</button></form></div>" for x, c in back_) + "</div>")
     sec_um = bills_section(j, bill_page) + sec_um if bill_page else sec_um
     recent = list(reversed(lines(j)))[:60]
     rows = "".join(_line_row(j, x, rbase, post, hidden, carcell(x)) for x in recent)
