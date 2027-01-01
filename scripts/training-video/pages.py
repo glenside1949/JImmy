@@ -786,16 +786,29 @@ def usage_sample(kind, never=1, stale=1, cant=0):
             p.email, p.opted_in = "", False
 
 
+def four_sample():
+    """Has the car, estimate, done, invoice for the vendors on the Not using Jimmy card (jimmy/foursteps.py), with made-up counts."""
+    from jimmy import foursteps, notusing
+    rows = [r.person.name for r in notusing.collect(j, snap(), "vendor")[0] if r.group != notusing.IDLE]
+    st = [x.stock for x in snap().cars][:5]
+    T = foursteps.Thing
+    counts = [[T(3, 0, [(s, False) for s in st[:3]]), T(3, 0, [(st[0], False), (st[1], True), (st[2], False)]), T(1, 0, [(st[2], False)]), T(1, 0, [(st[2], True)])],
+              [T(2, 1, [(st[3], False)]), T(2, 2), T(1, 0, [(st[4], False)]), T()]]
+    foursteps.collect = lambda *a: {n: dict(zip(foursteps.THINGS, t)) for n, t in zip(rows, counts)}
+
+
 def vendors_():
     V = "/dashboard/vendors"
     usage_sample("vendors", cant=1)
+    four_sample()
     save("v_unused", get(V, MARC), desk=True, at="#notusing", off=80, hl=["#notusing"])
+    save("v_four", get(V, MARC), desk=True, at="#notusing table", off=80, hl=["#notusing table"])
     save("v_top", get(V, MARC), desk=True, top=True, hl=[".per", ".k"])
-    save("v_type", get(V, MARC), desk=True, top=True, hl=["#h-mechanical", "#h-mechanical + table tr:nth-child(2)"])
-    save("v_score", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(2)",
-                                                       "#h-mechanical + table tr:nth-child(2) td:nth-child(6)"])
-    save("v_todo", get(V, MARC), desk=True, top=True, hl=["#h-mechanical + table tr:nth-child(2) td:nth-child(8)"])
-    save("v_badges", get(V, MARC), desk=True, at="#h-body", off=80, hl=["#h-body + table tr:nth-child(3) td:first-child"])
+    save("v_type", get(V, MARC), desk=True, top=True, hl=["#h-mechanical", "#h-mechanical ~ table tr:nth-child(2)"])
+    save("v_score", get(V, MARC), desk=True, top=True, hl=["#h-mechanical ~ table tr:nth-child(2) td:nth-child(2)",
+                                                       "#h-mechanical ~ table tr:nth-child(2) td:nth-child(6)"])
+    save("v_todo", get(V, MARC), desk=True, top=True, hl=["#h-mechanical ~ table tr:nth-child(2) td:nth-child(8)"])
+    save("v_badges", get(V, MARC), desk=True, at="#h-body", off=80, hl=["#h-body ~ table tr:nth-child(3) td:first-child"])
 
 
 def ask_():

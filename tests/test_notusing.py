@@ -36,9 +36,15 @@ def test_nothing_to_do_is_not_a_problem(make):
     assert vendor.name in html.split("<details")[1] and vendor.name not in html.split("<details")[0]
 
 
+def _text(j, p, status="sent"):
+    j.db.add_message(direction="out", channel="sms", person=p.name, intended_to=p.mobile, actual_to=p.mobile, body="hi", status=status)
+
+
 def test_cant_reach_says_why(make):
     j = make()
     p = next(v for v in j.k.vendors if todo.tasks_for(j, j.k.snapshot(), v))
+    assert _rows(j, "vendor")[p.name].why == "Jimmy hasn't sent them anything yet"  # not the vendor's fault
+    _text(j, p)
     assert _rows(j, "vendor")[p.name].group == N.NEVER
     p.email, p.opted_in = "", False
     r = _rows(j, "vendor")[p.name]
@@ -57,6 +63,7 @@ def test_cant_reach_says_why(make):
 def test_signing_up_is_not_using_but_a_text_back_is(make):
     j = make()
     p = next(v for v in j.k.vendors if todo.tasks_for(j, j.k.snapshot(), v))
+    _text(j, p)
     j.db.log("consent_signed", person=p.name, actor=p.name)
     r = _rows(j, "vendor")[p.name]
     assert r.group == N.NEVER and r.signed_up
