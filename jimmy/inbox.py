@@ -51,7 +51,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
@@ -500,13 +500,24 @@ def reread(j: "Jimmy", snap: Snapshot, eid: int) -> str:
     if not untouched(j, now):  # someone pressed something while Jimmy was reading
         return "Someone already worked on this one."
     if reading.get("error"):
-        return str(reading["error"])
+        reread_failed(j, eid, str(reading.get("error_why") or ""))
+        return "Jimmy couldn't read it again just now, so nothing changed. Try once more in a few minutes."
+    if reading.get("files_unread"):  # only the words again: no better than what's there
+        reread_failed(j, eid, reading["files_unread"])
+        return "Jimmy couldn't open the pictures just now, so nothing changed. Try once more in a few minutes."
     if not any(x.get("kind") == "cost" for x in reading["suggestions"]):  # a cost the old-file scan filled in stays
         reading["suggestions"] += [x for x in (now["reading"] or {}).get("suggestions") or [] if x.get("kind") == "cost"]
-    _upd(j, eid, reading={**(now["reading"] or {}), **reading, "error": None, "reread": True},
+    _upd(j, eid, reading={**(now["reading"] or {}), **reading, "error": None, "error_why": None, "reread_failed": None, "reread": True},
          car_ids=list(dict.fromkeys([*(now["car_ids"] or []), *ids])), car_how={**how, **(now["car_how"] or {})})
     j.db.log("inbox_reread", email_id=eid, cars=ids, suggestions=len(reading["suggestions"]))
     return ""
+
+
+def reread_failed(j: "Jimmy", eid: int, why: str) -> None:
+    """The card says so, instead of quietly showing the old read (Marc, Jan 1: "Im still seeing this in the inbox")."""
+    r = get(j, eid)
+    if r is not None:
+        _upd(j, eid, reading={**(r["reading"] or {}), "reread_failed": {"on": j.now().isoformat(), "why": why[:300]}})
 
 
 def _read(j: "Jimmy", snap: Snapshot, r: dict) -> tuple[dict, list[str], dict[str, str]]:
@@ -535,10 +546,10 @@ def _read(j: "Jimmy", snap: Snapshot, r: dict) -> tuple[dict, list[str], dict[st
                 if not pics:
                     raise
                 j.db.log("inbox_files_unread", email_id=eid, error=repr(e)[:300])
-                reading = ask()
+                reading = {**ask(), "files_unread": repr(e)[:300]}
         except Exception as e:  # noqa: BLE001  Claude down: a person reads it anyway
             j.db.log("inbox_read_failed", email_id=eid, error=repr(e)[:300])
-            reading = {"summary": "", "error": "Jimmy couldn't read this one. Read it below."}
+            reading = {"summary": "", "error": "Jimmy couldn't read this one. Read it below.", "error_why": repr(e)[:300]}
         more = offlist.own(j, snap, texts=[*(reading.get("unmatched") or []), *(x for s in reading.get("suggestions") or []
                                                                                if isinstance(s, dict) for x in s.get("stocks") or [])])
         if len(more.cars) > len(snap.cars):  # numbers on a picture that are cars we sold: read once more, with them on the list
@@ -1244,7 +1255,6 @@ def _thread_html(j: "Jimmy", r: dict) -> str:
     items = []
     for t in r.get("thread") or []:
         try:
-            from datetime import datetime
             on = fmt_time(j.cfg, datetime.fromisoformat(t["on"]))
         except Exception:  # noqa: BLE001
             on = ""
@@ -1353,6 +1363,12 @@ def item_html(j: "Jimmy", snap: Snapshot, r: dict, post_to: str, car_href: Any, 
     summ_html = f"<p class=sum><b>Jimmy's read:</b> {escape(summ)}</p>" if summ else ""
     if rd.get("urgent_why") and rd.get("urgent") and r["status"] == NEW:
         summ_html += f"<p class=muted style='margin:0'>Urgent because {escape(rd['urgent_why'])}</p>"
+    bad = rd.get("reread_failed")
+    if bad and r["status"] == NEW:
+        from .statements import is_owner
+        summ_html += (f"<p class=muted style='margin:4px 0 0'>Jimmy tried to read this again {escape(fmt_time(j.cfg, datetime.fromisoformat(bad['on'])))} "
+                      "and couldn't. This is his earlier read."
+                      + (f" <small>({escape(bad['why'])})</small>" if bad.get("why") and viewer is not None and is_owner(j, viewer) else "") + "</p>")
     if wait:
         summ_html += f"<p class=wt>Waiting on <b>{escape(', '.join(wait))}</b></p>"
     if r["status"] in OPEN:

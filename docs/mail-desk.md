@@ -69,8 +69,9 @@ Owners, managers and Billing only; for anyone else it's an ask to Billing. "Put 
 One check for several cars (Marc, Dec 31): the amount is the whole check, split evenly across the ticked cars, with the picture on each.
 Jimmy reads the cars off a photo of a list too, or type the stock numbers in Add a car. A split he hasn't shown yet is shown before it runs.
 Jimmy's answer is on the card itself, and what you typed stays in the box. "Read it again" reads an open card and its pictures afresh. Cards still
-open from before the Dec 31 update (emails since costs moved to Jimmy, nobody worked on them yet, one message) are read again once by
-themselves, up to 60 an hour. They only get new suggestions to tick.
+open from before the Jan 1 update (emails since costs moved to Jimmy, nobody worked on them yet, one message) are read again by
+themselves, up to 60 an hour, before the old files. They only get new suggestions to tick. When a read fails, or the pictures don't open, the
+card keeps its old read and says so (owners also see the reason), and Jimmy tries again the next hour, 5 times at most.
 Cars that are sold or have a blank Status are found too, with the sold date shown; a number on a list photo that no car has is shown in red
 ("Not in the split"). Jimmy never changes such a car's status or run date from an email.
 
