@@ -172,6 +172,10 @@ VIDEOS: dict[str, dict[str, str]] = {
                      "ask": "Questions? Text Jimmy HELP and your question.",
                      "covers": "The list that tells the auction which cars we're running: when it's due, checking it, and the Excel "
                                "file to email."},
+    "tofinish": {"label": "Cars to update", "for": "For the Glenside team", "title": "Cars to update",
+                 "short": "Cars to update", "length": "1 min", "who": "Glenside employees",
+                 "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
+                 "covers": "What each car is still missing, confirming where it is, setting run dates, and starting its checks."},
     "notthere": {"label": "Not at auction yet", "for": "For the Glenside team", "title": "Not at the auction yet",
                  "short": "Not at auction yet", "length": "1 min", "who": "Glenside employees",
                  "ask": "Questions? Text Jimmy HELP and your question, or ask your manager.",
@@ -321,7 +325,7 @@ VIDEOS: dict[str, dict[str, str]] = {
 }
 # Which videos go with which dashboard page (shown on the page: page_link)
 MONEY = ("purchasearb", "salesarb", "carmoney", "titles", "dealjacket", "pendingsold")
-PAGES = ("mylist", "carpage", "board", "fixloc", "auction", "registerlist", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
+PAGES = ("mylist", "carpage", "board", "fixloc", "tofinish", "auction", "registerlist", "notthere", "inventory", "people", "ownerhome", "map", "underwater", "crtracker", "carreports", "crdrops",
          "auctionsheet", "days", "locations", "scorecard", "ask", "builder", "teamasks", "covering", "settings", "roadmap", "profit",
          "consentpage", "agreementpage", "history", "helppage", "about", "pulled", "videostats", "costreview", "auctionresults", "teamscore")  # one video per page (Dec 21)
 # The written guide: the same steps as the video, word for word with its on-screen captions
@@ -647,6 +651,15 @@ GUIDE: dict[str, list[tuple[str, str]]] = {
         ('Fix it on the auction list', 'Same cars, same order. Change a Run # or a sale date on the auction list, and it changes here.'),
         ('Pulled cars are left off', "They're named here with the reason, so you know why they aren't on the file."),
         ('Download, then email it', 'Tap Download the Excel file, and email it to the auction. Jimmy does not send it.'),
+    ],
+    'tofinish': [
+        ('Cars, then Cars to update', 'The big number is how many cars in stock still need something. Get it to zero.'),
+        ('Work on one thing at a time', 'Tap Location to check, Run date, Check-in or Final check to see just those cars.'),
+        ('Is the car really there?', "Tap Yes, it's at, or tap No, it is somewhere else and say where."),
+        ('Set the run date', 'Pick the sale and tap Set. Managers, owners, inspectors and Parts can, when the car has no good date.'),
+        ('Several cars at once', 'Tick the cars, then confirm them, move them, or give them one run date with the bar at the bottom.'),
+        ('Check-in and Final check', 'The button opens the form. Car not ready? A Fail on the final check adds the work it needs.'),
+        ('On your phone', 'The link is at the bottom of your own Jimmy list, with the count. No sign-in.'),
     ],
     'notthere': [
         ('Office, then Not at auction yet', "The big number is how many cars due for the next sale aren't at Manheim Auto Auction."),
@@ -1024,7 +1037,7 @@ def section(p: "Person", both: bool = False, j: "Jimmy | None" = None) -> str:
     kinds = (["team", "drivers", "process", *PAGES, "billing", "costs", "costspage", "invoices", "statements", "manheim", "accrual", "maildesk", *MONEY,
               "vendors", "vendors-email"] if both else
              [kind_for(p, j)] + (["team"] if kind_for(p) == "drivers" else [])
-             + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "auction", "notthere"]))
+             + ([] if is_vendor_kind(kind_for(p)) else ["process", "mylist", "carpage", "fixloc", "tofinish", "auction", "notthere"]))
     if not both and j is not None and not is_vendor_kind(kind_for(p)):
         from . import arbitration, carmoney, carstatus, costs, dealjacket, inbox, salearb, titles
         if costs.can_edit_costs(j, p):

@@ -488,6 +488,33 @@ def notthere_():
     save("nt_phone", get(f"/t/{code('Dan Driver')}"), at="a[href*='/auction/missing']", off=300, hl=["a[href*='/auction/missing']"])
 
 
+def tofinish_():
+    """Cars with no confirmed location, no run date, or a check waiting."""
+    F_ = "/dashboard/tofinish"
+    cars = [x for x in j.k.cars if x.status == "IN STOCK"]
+    for i, x in enumerate(cars):
+        x.current_location, x.location_type = ("Manheim lot", "Wyandotte Road lot")[i % 2], "Lot"
+        x.location_source, x.location_since = "Kintone import", None
+        if i % 3 == 0:
+            x.target_sale = None
+        if i % 4 == 1:
+            x.steps, x.checkin_inspection = [], "Done"
+    from jimmy import tofinish as TF
+    rows = TF.missing(j, snap())[1]
+    first = next(x.id for x, n in rows if {"loc", "run"} <= set(n))
+    fin = next(x.id for x, n in rows if "final" in n)
+    save("tf_top", get(F_, MARC), desk=True, top=True, hl=[".tf .hero"])
+    save("tf_tabs", get(F_, MARC), desk=True, at=".fl-tabs", off=120, hl=[".fl-tabs"])
+    dan, ben = code("Dan Driver"), code("Ben Catanese")
+    save("tf_loc", get(f"/t/{dan}/tofinish?show=loc"), at=f"#r{first}", off=230, hl=[f"#r{first} .row:nth-of-type(2)"])
+    save("tf_date", get(f"/t/{ben}/tofinish?show=run"), at=f"#r{first}", off=230, hl=[f"#r{first} .row:has(select)"])
+    ids = re.findall(r"id='r([^']+)'", get(f"/t/{ben}/tofinish?show=run"))[:2]
+    save("tf_bulk", get(f"/t/{ben}/tofinish?show=run"), at=f"#r{ids[0]}", off=230, tick=[f"input[value='{x}']" for x in ids],
+         hl=[f"#r{ids[0]} input[type=checkbox]", "#flbulk"])
+    save("tf_final", get(f"/t/{ben}/tofinish?show=final"), at=f"#r{fin} a.go", off=400, hl=[f"#r{fin} .row:has(a.go)"])
+    save("tf_phone", get(f"/t/{dan}"), at="a[href$='/tofinish']", off=300, hl=["p:has(> a[href$='/tofinish'])"])
+
+
 def inventory_():
     """Every sample car with made-up buyers, sellers and prices; three saved views; a manager and a phone."""
     from jimmy import inventory as IV
@@ -1375,6 +1402,6 @@ def drivers_():
 print(WHICH, {"titles": titles_, "teamscore": teamscore_, "drivers": drivers_, "costreview": costreview_, "auctionresults": auctionresults_, "videos": videos_, "asks": asks_, "cover": cover_, "settings": settings_, "roadmap": roadmap_, "profit": profit_, "consent": consent_, "agreement": agreement_,
                 "activity": activity_, "help": help_, "about": about_, "auctionsheet": auctionsheet_, "days": days_, "locations": locations_, "vendors": vendors_, "ask": ask_,
                 "builder": builder_, "home": home_, "map": map_, "underwater": underwater_, "crdrops": crdrops_, "crtracker": crtracker_, "carreports": carreports_, "statements": statements_, "manheim": manheim_,
-                "auction": auction_, "registerlist": registerlist_, "accrual": accrual_, "notthere": notthere_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
+                "auction": auction_, "registerlist": registerlist_, "accrual": accrual_, "notthere": notthere_, "tofinish": tofinish_, "inventory": inventory_, "people": people_, "dump": dump, "pulled": pulled_, "fixloc": fixloc, "carpage": carpage_, "pendingsold": pendingsold_, "board": board_, "mylist": mylist_}[WHICH]())
 json.dump(plan, open("plan.json", "w"), indent=1)
 print("shots:", list(plan))
